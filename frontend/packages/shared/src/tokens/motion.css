@@ -1,0 +1,60 @@
+/* SPDX-License-Identifier: MIT */
+/* Copyright (c) 2026 Sergiu Ro -- magentofullstackdev */
+
+/*
+ * @magentofullstackdev/hyperion-shared -- motion tokens.
+ *
+ * Four durations, three easings and a drawer curve shared by the theme
+ * stylesheet, every shadow root of the theme components (custom properties
+ * inherit into them) and the checkout build. The Tailwind preset maps them
+ * to `duration-instant|fast|base|slow` and `ease-standard|out|in`; the plain
+ * `transition-*` utilities take `fast` and `standard` as their defaults.
+ *
+ * Rule for a pair of transitions: an exit uses the next shorter duration
+ * than its enter (a `slow` enter leaves at `base`, a `base` enter at `fast`)
+ * with `--hyperion-ease-in`.
+ *
+ * Under `prefers-reduced-motion: reduce` every duration is 0.01ms: near
+ * zero rather than 0, so `transitionend` and `animationend` still fire for
+ * the code that waits for them. A child theme overrides a token on :root in
+ * its own `_theme.css`; `--hyperion-motion-fast: 0ms` turns the fades of
+ * `_motion.css` off.
+ *
+ * Timers that are not transitions stay JavaScript constants: the 250ms
+ * close grace of the mega menu panels (`lib/mega-hover.js`) is a pointer
+ * intent delay, not a duration of these tokens, and does not follow them.
+ */
+:root {
+    --hyperion-motion-instant: 80ms;   /* press feedback, hover color */
+    --hyperion-motion-fast: 120ms;     /* fades, htmx swaps, page cross-fade, small state changes */
+    --hyperion-motion-base: 200ms;     /* menus, popovers, toasts, dialogs, accordions */
+    --hyperion-motion-slow: 320ms;     /* drawers, sheets, lightbox, image hover */
+    --hyperion-ease-standard: cubic-bezier(0.4, 0, 0.2, 1);
+    --hyperion-ease-out: cubic-bezier(0.2, 0, 0, 1);    /* things that enter */
+    --hyperion-ease-in: cubic-bezier(0.4, 0, 1, 1);     /* things that leave */
+    --hyperion-ease-drawer: var(--hyperion-ease-out);
+    --hyperion-motion-distance-sm: 4px;
+    --hyperion-motion-distance-md: 12px;
+}
+
+/*
+ * A spring-like curve for panels that slide in. It overshoots its end by at
+ * most 1.7% (the 1.017 stop): a drawer that moves past its resting edge for
+ * a moment must not show the page behind it, so the drawers paint a strip
+ * of their own background beyond that edge (hyperion-dropdown,
+ * hyperion-mini-cart). Keep the overshoot under 2%.
+ */
+@supports (transition-timing-function: linear(0, 1)) {
+    :root {
+        --hyperion-ease-drawer: linear(0, 0.006, 0.025 2.8%, 0.101 6.1%, 0.539 18.9%, 0.721 25.3%, 0.849 31.5%, 0.937 38.1%, 0.968 41.8%, 0.991 45.7%, 1.006 50.1%, 1.015 55%, 1.017 63.9%, 1.001 85.9%, 1);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    :root {
+        --hyperion-motion-instant: 0.01ms;
+        --hyperion-motion-fast: 0.01ms;
+        --hyperion-motion-base: 0.01ms;
+        --hyperion-motion-slow: 0.01ms;
+    }
+}

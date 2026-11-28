@@ -76,7 +76,7 @@
     [data-hyperion-topmenu] > li:focus-within:not(.is-closed) > [data-hyperion-submenu] {
         display: block;
         top: 100%;
-        left: 0;
+        inset-inline-start: 0;
     }
 
     /* Hover bridge below the root item -- extends the parent <li>'s
@@ -85,8 +85,8 @@
     [data-hyperion-topmenu] > li > a::after {
         content: "";
         position: absolute;
-        left: 0;
-        right: 0;
+        inset-inline-start: 0;
+        inset-inline-end: 0;
         top: 100%;
         height: 6px;
     }
@@ -96,7 +96,7 @@
     [data-hyperion-submenu] li:focus-within:not(.is-closed) > [data-hyperion-submenu] {
         display: block;
         top: 0;
-        left: 100%;
+        inset-inline-start: 100%;
     }
 
     /* Hover bridge to the right of a depth-2+ row -- extends the
@@ -107,7 +107,7 @@
         position: absolute;
         top: 0;
         bottom: 0;
-        left: 100%;
+        inset-inline-start: 100%;
         width: 8px;
     }
 
@@ -135,8 +135,8 @@
     [data-hyperion-topmenu] > li[data-hyperion-mega-item].is-open      > [data-hyperion-mega-panel] {
         display: block;
         top: 100%;
-        left: 0;
-        right: 0;
+        inset-inline-start: 0;
+        inset-inline-end: 0;
     }
 
     /* Hover bridge under the root link: the link's wrapper (the panel is a div
@@ -152,8 +152,8 @@
     [data-hyperion-topmenu] > li[data-hyperion-mega-item].is-open > div:not([data-hyperion-mega-panel])::after {
         content: "";
         position: absolute;
-        left: 0;
-        right: 0;
+        inset-inline-start: 0;
+        inset-inline-end: 0;
         top: 100%;
         height: var(--hyperion-mega-gap, 1.5rem);
     }
@@ -163,8 +163,8 @@
         min-width: 0;
         padding: 0;
         border-radius: 0;
-        border-left: 0;
-        border-right: 0;
+        border-inline-start: 0;
+        border-inline-end: 0;
     }
 
     /* The column lists are plain lists: never flyouts. */

@@ -5,7 +5,9 @@
 // jsdom, not happy-dom: nested Lit templates inside a shadow root render
 // empty under happy-dom 14, and the stage and the thumbs are nested.
 import { describe, test, expect, beforeEach } from 'vitest';
-import { HyperionGallery } from '../hyperion-gallery.js';
+import '../hyperion-gallery.js';
+import { HyperionGallery } from '../gallery.js';
+import { reducedMotion } from '../../lib/motion-styles.js';
 import { mount } from './helpers.js';
 
 const images = [
@@ -178,19 +180,14 @@ describe('<hyperion-gallery> touch swipe on the stage', () => {
 
 describe('<hyperion-gallery> reduced motion', () => {
     // The document's `_motion.css` never reaches the shadow root: the sheet
-    // carries its own media rule for the thumbnail strip and the transitions
-    // it declares.
-    test('the shadow stylesheet turns smooth scrolling and its transitions off under reduce', () => {
-        const cssText = [].concat(HyperionGallery.styles).map((style) => style.cssText).join('\n');
+    // ends with the shared reduced motion fragment, which cuts the smooth
+    // scroll of the thumbnail strip and every transition it declares.
+    test('the shadow stylesheet ends with the shared reduced motion fragment', () => {
+        const styles = [].concat(HyperionGallery.styles);
+        const cssText = styles.map((style) => style.cssText).join('\n');
         expect(cssText).toMatch(/\[part="thumbs"\]\s*\{[^}]*scroll-behavior:\s*smooth/);
-        const reduce = cssText.match(/@media \(prefers-reduced-motion: reduce\)\s*\{([\s\S]*?)\n\s{8}\}/);
-        expect(reduce).not.toBeNull();
-        expect(reduce[1]).toMatch(/\[part="thumbs"\]\s*\{[^}]*scroll-behavior:\s*auto/);
-        // Every part that declares a transition in the sheet is covered.
-        const transitioned = [...cssText.matchAll(/\[part="([^"]+)"\]\s*\{[^}]*\btransition:/g)].map((m) => m[1]);
-        expect(transitioned.length).toBeGreaterThan(0);
-        transitioned.forEach((part) => expect(reduce[1]).toContain(`[part="${part}"]`));
-        expect(reduce[1]).toMatch(/transition-duration:\s*0\.01ms/);
+        expect(styles.at(-1)).toBe(reducedMotion);
+        expect(cssText.match(/@media \(prefers-reduced-motion/g)).toHaveLength(1);
         expect(cssText).not.toMatch(/transform:\s*none/);
     });
 });

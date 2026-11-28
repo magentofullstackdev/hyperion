@@ -4,10 +4,10 @@
 /*
  * Hyperion theme -- main CSS entry.
  *
- * Tailwind JIT scans the content globs declared in tailwind.config.js and
+ * Tailwind JIT scans the content globs declared in tailwind.config.ts and
  * emits only the classes actually referenced in .phtml and component source
  * files. Semantic color tokens resolve through the CSS Custom Properties
- * declared in _theme.css (Requirement 18).
+ * declared in _theme.css.
  *
  * @import order matters: the CSS spec requires every @import before any
  * other declaration, and PostCSS silently drops imports that violate
@@ -25,6 +25,7 @@
 @import './_pagebuilder.css';
 @import './_widgets.css';
 @import './_components.css';
+@import './_stars.css';
 @import './_checkout-link.css';
 @import './_print.css';
 

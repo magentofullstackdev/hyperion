@@ -7,7 +7,7 @@
  * Single source of truth for the suite-level palette and typography
  * tokens lives in @magentofullstackdev/hyperion-shared. This file imports
  * them and adds theme-level component-specific tokens (slider, carousel,
- * mini-cart, dropdown, image-zoom, etc.) that are not part of the
+ * mini-cart, dropdown, swatches, etc.) that are not part of the
  * cross-package shared contract.
  *
  * Child themes override any of these declarations in their own
@@ -26,16 +26,13 @@ html {
 }
 
 :root {
-    /* --- Motion: the one knob of _motion.css, 0ms turns it off --- */
-    --hyperion-motion-fast: 120ms;
-
     /* --- Height of the sticky site header (h-16 plus its border): the
        offset of anything that sticks below it --- */
     --hyperion-header-height: calc(4rem + 1px);
 
     /* --- Component: hyperion-slider --- */
     --slide-gap: 0px;
-    --slide-transition-duration: 300ms;
+    --slide-transition-duration: var(--hyperion-motion-slow);
 
     /* --- Component: hyperion-carousel --- */
     --carousel-gap: 16px;
@@ -48,13 +45,6 @@ html {
     /* --- Component: hyperion-dropdown --- */
     --dropdown-border-radius: 0.25rem;
 
-    /* --- Component: hyperion-image-zoom --- */
-    --zoom-scale: 2.5;
-
-    /* --- Component: hyperion-checkout --- */
-    --checkout-border-radius: 0.5rem;
-    --checkout-section-gap: 1.5rem;
-
     /* --- Component: hyperion-swatches --- */
     --swatch-size: 2rem;
     --swatch-border-radius: 0.25rem;
@@ -66,7 +56,4 @@ html {
     /* --- Component: hyperion-accordion --- */
     --accordion-header-padding: 1rem;
     --accordion-body-padding: 1rem;
-
-    /* --- Component: hyperion-rating --- */
-    --rating-star-size: 1.5rem;
 }

@@ -18,7 +18,9 @@
  *
  * @var \Magento\LayeredNavigation\Block\Navigation\State $block
  * @var \Magento\Framework\Escaper $escaper
+ * @var \Magentofullstackdev\HyperionCore\Model\ViewModelRegistry $viewModels
  */
+$icons = $viewModels->require(\Magentofullstackdev\HyperionCore\ViewModel\Icon::class);
 
 $activeFilters = $block->getActiveFilters();
 
@@ -63,10 +65,7 @@ $gridId = $listing->getGridTargetId();
                 <?php /* Filter labels are server-formatted (price -> markup, others -> text);
                         strip tags before escape to keep the chip compact. */ ?>
                 <?= $escaper->escapeHtml($block->stripTags((string) $filter->getLabel())) ?>
-                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                          d="M6 18L18 6M6 6l12 12"/>
-                </svg>
+                <?= /* @noEscape */ $icons->render('close', 'w-3.5 h-3.5') ?>
             </a>
         <?php endforeach; ?>
 

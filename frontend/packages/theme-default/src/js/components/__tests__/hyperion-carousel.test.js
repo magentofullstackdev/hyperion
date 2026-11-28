@@ -8,13 +8,15 @@ import fc from 'fast-check';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, resolve } from 'node:path';
-import { HyperionCarousel } from '../hyperion-carousel.js';
+import '../hyperion-carousel.js';
+import { HyperionCarousel } from '../carousel.js';
+import { reducedMotion } from '../../lib/motion-styles.js';
 import { mount, spyFetch, FORBIDDEN_PALETTE_REGEX, HEX_COLOR_REGEX } from './helpers.js';
 
-const SOURCE_PATH = resolve(dirname(fileURLToPath(import.meta.url)), '..', 'hyperion-carousel.js');
+const SOURCE_PATH = resolve(dirname(fileURLToPath(import.meta.url)), '..', 'carousel.js');
 const SOURCE = readFileSync(SOURCE_PATH, 'utf8');
 
-describe('hyperion-carousel -- Property 11 (no network on initial render)', () => {
+describe('hyperion-carousel: no network on initial render', () => {
     afterEach(() => { vi.restoreAllMocks(); });
 
     test('mounts with any attribute combo without any fetch', async () => {
@@ -45,7 +47,7 @@ describe('hyperion-carousel -- Property 11 (no network on initial render)', () =
     });
 });
 
-describe('hyperion-carousel -- Property 12 (degrades gracefully)', () => {
+describe('hyperion-carousel: degrades gracefully', () => {
     test('slotted items remain in light DOM after upgrade', async () => {
         const el = document.createElement('hyperion-carousel');
         el.innerHTML = '<div class="it-0">Item 0</div><div class="it-1">Item 1</div>';
@@ -55,7 +57,7 @@ describe('hyperion-carousel -- Property 12 (degrades gracefully)', () => {
     });
 });
 
-describe('hyperion-carousel -- Property 22 (a11y labels from attributes)', () => {
+describe('hyperion-carousel: a11y labels from attributes', () => {
     test('prev-label and next-label propagate to button aria-labels', async () => {
         await fc.assert(
             fc.asyncProperty(
@@ -164,12 +166,12 @@ describe('hyperion-carousel -- reduced motion', () => {
         expect(moving.el._autoplayTimer).toBeNull();
     });
 
-    test('the shadow stylesheet turns smooth scrolling off under reduce', () => {
-        const cssText = [].concat(HyperionCarousel.styles).map((style) => style.cssText).join('\n');
+    test('the shadow stylesheet ends with the shared fragment that turns smooth scrolling off under reduce', () => {
+        const styles = [].concat(HyperionCarousel.styles);
+        const cssText = styles.map((style) => style.cssText).join('\n');
         expect(cssText).toMatch(/\[part="track"\]\s*\{[^}]*scroll-behavior:\s*smooth/);
-        const reduce = cssText.match(/@media \(prefers-reduced-motion: reduce\)\s*\{([\s\S]*?)\n\s{8}\}/);
-        expect(reduce).not.toBeNull();
-        expect(reduce[1]).toMatch(/\[part="track"\]\s*\{[^}]*scroll-behavior:\s*auto/);
+        expect(styles.at(-1)).toBe(reducedMotion);
+        expect(reducedMotion.cssText).toMatch(/scroll-behavior:\s*auto !important/);
         expect(cssText).not.toMatch(/transform:\s*none/);
     });
 });

@@ -14,7 +14,9 @@ declare(strict_types=1);
  *
  * @var \Magento\Customer\Block\Account\Dashboard\Info $block
  * @var \Magento\Framework\Escaper $escaper
+ * @var \Magentofullstackdev\HyperionCore\Model\ViewModelRegistry $viewModels
  */
+$icons = $viewModels->require(\Magentofullstackdev\HyperionCore\ViewModel\Icon::class);
 $customer = $block->getCustomer();
 $isNewsletterEnabled = $block->isNewsletterEnabled();
 $isSubscribed = $block->getIsSubscribed();
@@ -26,11 +28,7 @@ $editNewsletterUrl = $block->getUrl('newsletter/manage');
     <div class="flex items-start gap-4">
         <span class="shrink-0 w-10 h-10 rounded-full bg-primary/10 text-primary
                      inline-flex items-center justify-center" aria-hidden="true">
-            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2"
-                 viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round"
-                      d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"/>
-            </svg>
+            <?= /* @noEscape */ $icons->render('user', 'w-5 h-5') ?>
         </span>
 
         <div class="flex-1 space-y-1">

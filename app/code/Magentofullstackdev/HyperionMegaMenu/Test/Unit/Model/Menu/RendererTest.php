@@ -7,11 +7,14 @@ namespace Magentofullstackdev\HyperionMegaMenu\Test\Unit\Model\Menu;
 
 use Magento\Framework\Escaper;
 use Magento\Framework\Translate\InlineInterface;
+use Magentofullstackdev\HyperionCore\Block\AssetManifest;
+use Magentofullstackdev\HyperionCore\ViewModel\Icon;
 use Magentofullstackdev\HyperionMegaMenu\Model\Group;
 use Magentofullstackdev\HyperionMegaMenu\Model\Menu\Renderer;
 use Magentofullstackdev\HyperionMegaMenu\Model\Menu\Tree;
 use Magentofullstackdev\HyperionNavigation\Model\Menu\SourceInterface;
 use PHPUnit\Framework\TestCase;
+use Psr\Log\LoggerInterface;
 
 /**
  * @covers \Magentofullstackdev\HyperionMegaMenu\Model\Menu\Renderer
@@ -51,9 +54,23 @@ class RendererTest extends TestCase
 
         self::assertStringContainsString('<ul class="flex flex-col gap-0" data-hyperion-topmenu', $html);
         self::assertStringNotContainsString('data-hyperion-mega-panel', $html);
-        self::assertStringContainsString('<ul class="hidden pl-4" data-hyperion-submenu>', $html);
+        self::assertStringContainsString('<ul class="hidden ps-4" data-hyperion-submenu>', $html);
         self::assertSame(3, substr_count($html, 'data-hyperion-submenu-toggle'), 'Women, Tops and Account have children');
         self::assertStringContainsString('data-hyperion-badge>SALE</span>', $html);
+    }
+
+    public function testTheSubmenuToggleUsesTheChevronOfTheSprite(): void
+    {
+        $html = $this->renderer()->render($this->tree(Group::TYPE_MEGA_HORIZONTAL), SourceInterface::DEVICE_MOBILE);
+
+        self::assertStringContainsString(
+            ' aria-expanded="false" data-hyperion-submenu-toggle>'
+            . '<svg class="w-4 h-4 transition-transform" aria-hidden="true" focusable="false">'
+            . '<use href="#hi-chevron-down"/></svg></button>',
+            $html
+        );
+        self::assertSame(3, substr_count($html, '<use href="#hi-chevron-down"/>'));
+        self::assertStringNotContainsString('<path', $html, 'no inline drawing is left');
     }
 
     public function testAnEmptyTreeRendersNothing(): void
@@ -73,7 +90,10 @@ class RendererTest extends TestCase
         $property = new \ReflectionProperty(Escaper::class, 'translateInline');
         $property->setValue($escaper, $inline);
 
-        return new Renderer($escaper);
+        $manifest = $this->createStub(AssetManifest::class);
+        $manifest->method('getIconSymbols')->willReturn(['chevron-down']);
+
+        return new Renderer($escaper, new Icon($manifest, $escaper, $this->createStub(LoggerInterface::class)));
     }
 
     private function tree(string $type): Tree

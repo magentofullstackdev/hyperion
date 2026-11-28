@@ -5,7 +5,8 @@
 // follows the price, SDK requested lazily.
 
 import { describe, test, expect, beforeEach, afterEach, vi } from 'vitest';
-import { parsePrice } from '../hyperion-paypal-message.js';
+import '../hyperion-paypal-message.js';
+import { parsePrice } from '../paypal-message.js';
 import { resetPaypalSdk } from '../../lib/paypal-sdk.js';
 import { mount } from './helpers.js';
 import {

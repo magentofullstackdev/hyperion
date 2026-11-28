@@ -39,6 +39,7 @@ const SRC = '../..';
 export const FOLD_COMMON: string[] = [
     `${THEME}/Magento_Theme/templates/root.phtml`,
     `${THEME}/Magento_Theme/templates/messages.phtml`,
+    `${THEME}/Magento_Theme/templates/html/icons.phtml`,
     `${THEME}/Magento_Theme/templates/html/header.phtml`,
     `${THEME}/Magento_Theme/templates/html/header/*.phtml`,
     `${THEME}/Magento_Theme/templates/html/topmenu.phtml`,

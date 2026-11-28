@@ -6,7 +6,9 @@
  *
  * @var \Magento\Checkout\Block\Cart\Grid $block
  * @var \Magento\Framework\Escaper $escaper
+ * @var \Magentofullstackdev\HyperionCore\Model\ViewModelRegistry $viewModels
  */
+$icons = $viewModels->require(\Magentofullstackdev\HyperionCore\ViewModel\Icon::class);
 ?>
 <?= $block->getChildHtml('form_before') ?>
 
@@ -20,10 +22,10 @@
         <table class="w-full text-sm" id="shopping-cart-table">
             <thead class="bg-surface-raised border-b border-subtle text-xs uppercase tracking-wider text-muted">
                 <tr>
-                    <th class="px-6 py-3 text-left font-semibold"><?= $escaper->escapeHtml(__('Item')) ?></th>
-                    <th class="px-6 py-3 text-right font-semibold w-32"><?= $escaper->escapeHtml(__('Price')) ?></th>
+                    <th class="px-6 py-3 text-start font-semibold"><?= $escaper->escapeHtml(__('Item')) ?></th>
+                    <th class="px-6 py-3 text-end font-semibold w-32"><?= $escaper->escapeHtml(__('Price')) ?></th>
                     <th class="px-6 py-3 text-center font-semibold w-32"><?= $escaper->escapeHtml(__('Qty')) ?></th>
-                    <th class="px-6 py-3 text-right font-semibold w-32"><?= $escaper->escapeHtml(__('Subtotal')) ?></th>
+                    <th class="px-6 py-3 text-end font-semibold w-32"><?= $escaper->escapeHtml(__('Subtotal')) ?></th>
                 </tr>
             </thead>
             <?php foreach ($block->getItems() as $_item): ?>
@@ -36,9 +38,7 @@
         <?php if ($block->getContinueShoppingUrl()): ?>
             <a href="<?= $escaper->escapeUrl($block->getContinueShoppingUrl()) ?>"
                class="inline-flex items-center gap-2 text-sm font-medium text-secondary hover:text-primary transition-colors">
-                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"/>
-                </svg>
+                <?= /* @noEscape */ $icons->render('chevron-left', 'w-4 h-4') ?>
                 <?= $escaper->escapeHtml(__('Continue Shopping')) ?>
             </a>
         <?php else: ?>

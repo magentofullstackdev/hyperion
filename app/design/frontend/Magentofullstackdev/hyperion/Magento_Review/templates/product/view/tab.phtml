@@ -22,7 +22,7 @@ $breakdown = $product
         <section class="bg-surface border border-subtle rounded-xl p-5 flex flex-col sm:flex-row gap-6"
                  aria-labelledby="hyperion-rating-breakdown-heading"
                  data-hyperion-rating-breakdown="<?= (int) $breakdown['total'] ?>">
-            <div class="sm:w-40 shrink-0 text-center sm:text-left">
+            <div class="sm:w-40 shrink-0 text-center sm:text-start">
                 <h3 id="hyperion-rating-breakdown-heading" class="text-sm font-semibold text-muted uppercase tracking-wide">
                     <?= $escaper->escapeHtml(__('Rating breakdown')) ?>
                 </h3>
@@ -45,7 +45,7 @@ $breakdown = $product
                                  aria-label="<?= $escaper->escapeHtmlAttr((int) $star === 1 ? __('1 star: %1%', $row['percent']) : __('%1 stars: %2%', $star, $row['percent'])) ?>">
                                 <div class="h-full rounded-full bg-accent" style="width: <?= (int) $row['percent'] ?>%"></div>
                             </div>
-                            <span class="w-10 text-right text-xs text-muted tabular-nums"><?= (int) $row['percent'] ?>%</span>
+                            <span class="w-10 text-end text-xs text-muted tabular-nums"><?= (int) $row['percent'] ?>%</span>
                         </dd>
                     </div>
                 <?php endforeach; ?>

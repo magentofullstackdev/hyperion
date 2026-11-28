@@ -6,18 +6,16 @@
 <!--
     Hyperion default layout handle - single source of truth for:
 
-      1. Global asset loading (Task 10 / Requirements 3.5, 3.6):
+      1. Global asset loading:
          - Load HTMX from the pinned CDN URL with SRI and crossorigin attributes
-           via Magentofullstackdev\HyperionCore\ViewModel\HtmxConfig (Requirement 3.6).
+           via Magentofullstackdev\HyperionCore\ViewModel\HtmxConfig.
          - Load the Vite-compiled entry bundle via
            Magentofullstackdev\HyperionCore\Block\AssetManifest, which resolves entry names to
-           cache-busted hashed filenames from pub/static/.../manifest.json
-           (Requirement 9.3).
+           cache-busted hashed filenames from pub/static/.../manifest.json.
          - Remove every Luma JS block - require.js, knockout, jquery - so no
-           Luma asset is served on any Hyperion page (Requirement 3.5,
-           Property 1 - No Luma Assets on Any Hyperion Page).
+           Luma asset is served on any Hyperion page.
 
-      2. Header / footer / topmenu block wiring (Tasks 11-12):
+      2. Header / footer / topmenu block wiring:
          - Mount Magentofullstackdev\HyperionNavigation\Block\Header inside header.container.
          - Mount two Magentofullstackdev\HyperionNavigation\Block\Topmenu children (desktop +
            mobile) as children of the Header block so the header template
@@ -30,7 +28,7 @@
       xsi:noNamespaceSchemaLocation="urn:magento:framework:View/Layout/etc/page_configuration.xsd">
     <head>
         <!-- Drop every Luma-era JS entry point. Hyperion does not ship
-             RequireJS, Knockout, or jQuery at runtime (Requirement 3.5). -->
+             RequireJS, Knockout, or jQuery at runtime. -->
         <remove src="requirejs/require.js"/>
         <remove src="mage/requirejs/mixins.js"/>
         <remove src="jquery.js"/>
@@ -72,7 +70,7 @@
              directives strip the head markup emitted by the core modules
              so the rendered page contains no require-config, translate
              config, cookie-status check, Google Maps bootstrap, or Luma
-             theme editor script (Requirement 3.5, Property 1).
+             theme editor script.
              =========================================================== -->
         <!-- `require.js` is Magento_Theme::page/js/require_js.phtml, the inline
              `var require = { baseUrl: ... }` bootstrap object for RequireJS.
@@ -181,6 +179,19 @@
              body HTML begins streaming before the scripts block parsing.
              =========================================================== -->
         <referenceContainer name="after.body.start">
+            <!-- Icon sprite (Magento_Theme::html/icons.phtml): the first child of
+                 <body>, the symbols every <use href="#hi-..."> of the page
+                 references. No block cache: the asset manifest reads the file
+                 once per request and the page itself is full page cached. -->
+            <block class="Magento\Framework\View\Element\Template"
+                   name="hyperion.icons"
+                   template="Magento_Theme::html/icons.phtml"
+                   before="hyperion.head.scripts">
+                <arguments>
+                    <argument name="asset_manifest" xsi:type="object">Magentofullstackdev\HyperionCore\Block\AssetManifest</argument>
+                </arguments>
+            </block>
+
             <block class="Magento\Framework\View\Element\Template"
                    name="hyperion.head.scripts"
                    as="hyperion.head.scripts"
@@ -210,7 +221,7 @@
         </referenceContainer>
 
         <!-- ===========================================================
-             Mini-cart architecture (Task 41 revision).
+             Mini-cart architecture.
 
              The <hyperion-mini-cart> Lit element in header.phtml is the
              SOLE surface for the cart UI. It renders a fixed off-canvas

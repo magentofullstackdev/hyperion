@@ -37,7 +37,9 @@
  *
  * @var \Magento\LayeredNavigation\Block\Navigation $block
  * @var \Magento\Framework\Escaper $escaper
+ * @var \Magentofullstackdev\HyperionCore\Model\ViewModelRegistry $viewModels
  */
+$icons = $viewModels->require(\Magentofullstackdev\HyperionCore\ViewModel\Icon::class);
 
 // Collect only filters that have items.
 $filters = [];
@@ -127,11 +129,7 @@ $showSection = !empty($filters) || $hasActiveFilters;
                                 hover:bg-surface-raised transition-colors
                                 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
                     <span><?= $escaper->escapeHtml(__($name)) ?></span>
-                    <svg class="w-4 h-4 text-muted transition-transform group-open:rotate-180"
-                         fill="none" stroke="currentColor" stroke-width="2"
-                         viewBox="0 0 24 24" aria-hidden="true">
-                        <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/>
-                    </svg>
+                    <?= /* @noEscape */ $icons->render('chevron-down', 'w-4 h-4 text-muted transition-transform group-open:rotate-180') ?>
                 </summary>
 
                 <?php if ($swatchFilters->isSwatchFilter($filter)): ?>

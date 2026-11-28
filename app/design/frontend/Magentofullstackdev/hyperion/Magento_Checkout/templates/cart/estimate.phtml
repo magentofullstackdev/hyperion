@@ -28,6 +28,7 @@ declare(strict_types=1);
  * @var \Magento\Framework\Escaper $escaper
  * @var \Magentofullstackdev\HyperionCore\Model\ViewModelRegistry $viewModels
  */
+$icons = $viewModels->require(\Magentofullstackdev\HyperionCore\ViewModel\Icon::class);
 
 use Magentofullstackdev\HyperionCheckout\ViewModel\CartData;
 use Magentofullstackdev\HyperionCore\ViewModel\FormKey;
@@ -64,10 +65,7 @@ $labelClass = 'block text-xs font-medium text-muted mb-1';
                     font-medium text-secondary hover:text-primary
                     focus:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded-lg">
         <?= $escaper->escapeHtml(__('Estimate Shipping and Tax')) ?>
-        <svg class="w-4 h-4 transition-transform group-open:rotate-180" fill="none" stroke="currentColor"
-             stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
-            <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/>
-        </svg>
+        <?= /* @noEscape */ $icons->render('chevron-down', 'w-4 h-4 transition-transform group-open:rotate-180') ?>
     </summary>
 
     <form action="<?= $escaper->escapeUrl($block->getUrl('hyperion/cart/estimate')) ?>"
@@ -182,7 +180,7 @@ $labelClass = 'block text-xs font-medium text-muted mb-1';
                                    class="text-primary focus:ring-primary">
                             <span><?= $escaper->escapeHtml($rate['title']) ?></span>
                         </span>
-                        <span class="font-medium text-right" data-hyperion-cart-estimate-price>
+                        <span class="font-medium text-end" data-hyperion-cart-estimate-price>
                             <span data-hyperion-cart-estimate-amount><?= $escaper->escapeHtml($rate['formatted_price']) ?></span>
                             <?php if ($rate['formatted_price_excl'] !== null): ?>
                                 <span class="block text-xs font-normal text-muted">

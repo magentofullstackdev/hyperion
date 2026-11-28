@@ -2,10 +2,22 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Sergiu Ro -- magentofullstackdev
 // Quick lab performance probe for a Hyperion storefront (warm Varnish, second load measured).
-// Usage: node e2e/pw-perf.mjs <baseUrl> [path ...]
+// Usage: node e2e/pw-perf.mjs <baseUrl> [path ...] [--assert] [--json <file>] [--manifest <path>]
 // Prints per page: cache status, TTFB, DOMContentLoaded, load, LCP (+ element), CLS, request count,
 // transfer size by type and how many requests went to third parties.
+//
+// With any of the flags, every page is also loaded once more in a fresh context (cold HTTP cache)
+// and the result gains a `cold` record: uncompressed document bytes (decoded body), the share of
+// leading whitespace in its lines, the inline `<svg>` elements that draw paths, the JavaScript
+// requests of that first load and their transferred bytes. `--manifest <path>` (the theme's
+// `web/manifest.json`) adds the gzip size of the entry chunk plus its static imports.
+//   --assert           exit 1 when a threshold below is missed (the four default pages only)
+//   --json <file>      also write the result to <file>
+//   --manifest <path>  read the entry size from that build manifest
+import { readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
+import { dirname, join } from 'node:path';
+import { gzipSync } from 'node:zlib';
 import { makeUrl, resolveUrlSuffix } from './lib/url-suffix.mjs';
 const require = createRequire(import.meta.url);
 const { chromium } = require('@playwright/test');
@@ -13,11 +25,76 @@ const { chromium } = require('@playwright/test');
 // that is not in /etc/hosts yet (Chromium host resolver rules).
 const launchOptions = () => (process.env.PW_HOST_RESOLVER ? { args: [`--host-resolver-rules=${process.env.PW_HOST_RESOLVER}`] } : {});
 
-const [base, ...paths] = process.argv.slice(2);
+// JavaScript requests on a cold first load, per page role.
+const JS_REQUEST_LIMITS = { home: 14, category: 16, product: 18, cart: 16 };
+// Uncompressed document bytes, per page role.
+const HTML_BYTE_LIMITS = { category: 350 * 1024, product: 260 * 1024 };
+// While false, a document above its byte limit is reported as a warning and does not fail `--assert`.
+const HTML_LIMITS_ENFORCED = false;
+// Gzip bytes of the entry chunk plus the chunks it imports statically (gzip level 9 per file).
+const ENTRY_GZIP_LIMIT = 18819;
+
+const args = process.argv.slice(2);
+const flags = { assert: false, json: '', manifest: '' };
+const positional = [];
+for (let i = 0; i < args.length; i++) {
+    const arg = args[i];
+    if (arg === '--assert') flags.assert = true;
+    else if (arg === '--json' || arg === '--manifest') {
+        const value = args[++i];
+        if (!value || value.startsWith('--')) {
+            console.error(`${arg} needs a value`);
+            process.exit(2);
+        }
+        flags[arg.slice(2)] = value;
+    } else positional.push(arg);
+}
+const [base, ...paths] = positional;
+if (!base) {
+    console.error('Usage: node e2e/pw-perf.mjs <baseUrl> [path ...] [--assert] [--json <file>] [--manifest <path>]');
+    process.exit(2);
+}
+const extended = flags.assert || flags.json !== '' || flags.manifest !== '';
+
 const u = makeUrl(await resolveUrlSuffix(base));
-const pages = paths.length ? paths : ['/', u('/women/tops-women.html'), u('/juno-jacket.html'), '/checkout/cart/'];
+const defaults = [['home', '/'], ['category', u('/women/tops-women.html')], ['product', u('/juno-jacket.html')], ['cart', '/checkout/cart/']];
+const roles = new Map(paths.length ? [] : defaults.map(([role, path]) => [path, role]));
+const pages = paths.length ? paths : defaults.map(([, path]) => path);
+
+// The document as text, measured outside the browser: leading whitespace and path-drawing inline SVG.
+function documentFacts(html) {
+    const lines = html.split('\n');
+    const leading = lines.reduce((sum, line) => sum + (line.length - line.trimStart().length), 0);
+    const svgs = html.match(/<svg\b[\s\S]*?<\/svg>/gi) ?? [];
+    return {
+        leadingWhitespaceShare: html.length ? +(leading / html.length).toFixed(3) : 0,
+        inlineSvgWithPaths: svgs.filter((svg) => /<(path|circle|rect|polygon|polyline|line|ellipse)\b/i.test(svg)).length,
+    };
+}
+
+function entryClosureGzip(manifestPath) {
+    const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'));
+    const entryKey = Object.keys(manifest).find((key) => manifest[key].isEntry && manifest[key].name === 'entry')
+        ?? 'src/js/entry.js';
+    if (!manifest[entryKey]) throw new Error(`no entry chunk in ${manifestPath}`);
+    const seen = new Set();
+    const walk = (key) => {
+        if (seen.has(key) || !manifest[key]) return;
+        seen.add(key);
+        (manifest[key].imports ?? []).forEach(walk);
+    };
+    walk(entryKey);
+    const root = dirname(manifestPath);
+    const files = [...seen].map((key) => {
+        const file = manifest[key].file;
+        return { file, gzip: gzipSync(readFileSync(join(root, file)), { level: 9 }).length };
+    });
+    return { files, gzip: files.reduce((sum, f) => sum + f.gzip, 0) };
+}
+
 const browser = await chromium.launch({ headless: true, ...launchOptions() });
 const out = {};
+const cold = {};
 for (const path of pages) {
     const ctx = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1366, height: 900 } });
     // The VCL delivers x-magento-cache-debug only on a debug exchange.
@@ -43,6 +120,60 @@ for (const path of pages) {
         return { cache, ttfbMs: Math.round(nav.responseStart - nav.requestStart), htmlKB: Math.round(nav.transferSize / 1024), dclMs: Math.round(nav.domContentLoadedEventEnd), loadMs: Math.round(nav.loadEventEnd), lcpMs: Math.round(window.__lcp), lcpEl: window.__lcpEl.trim(), cls: +window.__cls.toFixed(3), requests: res.length + 1, thirdParty: res.filter((r) => !r.name.startsWith(origin)).length, by };
     }, [resp.headers()['x-magento-cache-debug'] ?? '', base]);
     await ctx.close();
+
+    if (!extended) continue;
+    // A fresh context has an empty HTTP cache: this is the visitor's first load.
+    const coldCtx = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1366, height: 900 } });
+    const first = await coldCtx.newPage();
+    const coldResp = await first.goto(base + path, { waitUntil: 'networkidle' });
+    await first.waitForTimeout(800);
+    const html = coldResp ? await coldResp.text() : '';
+    const timing = await first.evaluate(() => {
+        const nav = performance.getEntriesByType('navigation')[0];
+        const js = performance.getEntriesByType('resource').filter((r) => /\.m?js(\?|$)/.test(r.name));
+        return {
+            documentBytes: nav.decodedBodySize,
+            jsRequests: js.length,
+            jsTransferKB: Math.round(js.reduce((sum, r) => sum + (r.transferSize || 0), 0) / 1024),
+        };
+    });
+    cold[path] = { ...timing, ...documentFacts(html) };
+    await coldCtx.close();
 }
 await browser.close();
-console.log(JSON.stringify(out, null, 1));
+
+if (!extended) {
+    console.log(JSON.stringify(out, null, 1));
+    process.exit(0);
+}
+
+const failures = [];
+const warnings = [];
+for (const path of pages) {
+    out[path].cold = cold[path];
+    const role = roles.get(path);
+    if (!role) continue;
+    const jsLimit = JS_REQUEST_LIMITS[role];
+    if (jsLimit !== undefined && cold[path].jsRequests > jsLimit) {
+        failures.push(`${role} ${path}: ${cold[path].jsRequests} JavaScript requests on a first load, limit ${jsLimit}`);
+    }
+    const htmlLimit = HTML_BYTE_LIMITS[role];
+    if (htmlLimit !== undefined && cold[path].documentBytes > htmlLimit) {
+        (HTML_LIMITS_ENFORCED ? failures : warnings)
+            .push(`${role} ${path}: document ${cold[path].documentBytes} bytes, limit ${htmlLimit}`);
+    }
+}
+const result = { pages: out };
+if (flags.manifest) {
+    const entry = entryClosureGzip(flags.manifest);
+    result.entry = { ...entry, limit: ENTRY_GZIP_LIMIT };
+    if (entry.gzip > ENTRY_GZIP_LIMIT) failures.push(`entry closure ${entry.gzip} bytes gzip, limit ${ENTRY_GZIP_LIMIT}`);
+}
+result.warnings = warnings;
+result.failures = failures;
+
+console.log(JSON.stringify(result, null, 1));
+if (flags.json) writeFileSync(flags.json, JSON.stringify(result, null, 1) + '\n');
+warnings.forEach((line) => console.warn(`WARN ${line}`));
+failures.forEach((line) => console.error(`FAIL ${line}`));
+if (flags.assert && failures.length) process.exit(1);

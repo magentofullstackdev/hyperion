@@ -128,7 +128,7 @@
     [data-hyperion-inline-filters] details[open] > ul {
         position: absolute;
         top: calc(100% + 4px);
-        left: 0;
+        inset-inline-start: 0;
         z-index: 40;
         min-width: 16rem;
         max-height: 20rem;

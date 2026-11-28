@@ -37,10 +37,11 @@ hyperion-notification[hidden] {
 hyperion-notification[data-hyperion-notification]:not([hidden]) {
     position: fixed;
     top: 6rem;
-    right: 1rem;
+    inset-inline-end: 1rem;
     z-index: 60;
     max-width: 24rem;
-    padding: 1rem 2.5rem 1rem 1rem;
+    padding-block: 1rem;
+    padding-inline: 1rem 2.5rem;
     border-radius: 0.5rem;
     box-shadow:
         0 10px 15px -3px rgb(0 0 0 / 0.1),
@@ -196,8 +197,8 @@ hyperion-list-toggle[active] button svg {
      * so a single one would lose to `text-sm`, `px-3`, `tracking-wider` and
      * `leading-tight` on the button. */
     [data-hyperion-tile-actions] [data-hyperion-tile-cart] {
-        padding-left: 0.5rem;
-        padding-right: 0.5rem;
+        padding-inline-start: 0.5rem;
+        padding-inline-end: 0.5rem;
         font-size: 0.75rem;
         line-height: 1rem;
         letter-spacing: 0.025em;
@@ -273,7 +274,7 @@ hyperion-list-toggle[active] button svg {
     padding: 0 0.125rem;
     border-radius: 9999px;
     background-color: rgb(var(--color-subtle));
-    transition: background-color 180ms ease-in-out;
+    transition: background-color var(--hyperion-motion-fast) var(--hyperion-ease-standard);
     flex-shrink: 0;
 }
 
@@ -285,7 +286,7 @@ hyperion-list-toggle[active] button svg {
     border-radius: 9999px;
     box-shadow: 0 1px 2px rgb(0 0 0 / 0.15);
     transform: translateX(0);
-    transition: transform 180ms ease-in-out;
+    transition: transform var(--hyperion-motion-fast) var(--hyperion-ease-standard);
 }
 
 /* Sibling-checkbox driven state -- whenever the input right before the
@@ -315,11 +316,14 @@ hyperion-list-toggle[active] button svg {
 .hyperion-order-table {
     width: 100%;
     font-size: 0.875rem;
-    text-align: left;
+    text-align: start;
     color: rgb(var(--color-secondary));
 }
 
+/* Header cells name their alignment: a `th` inherits only an alignment other
+   than the initial `start`, so the table's `start` would leave it centered. */
 .hyperion-order-table thead th {
+    text-align: start;
     padding: 0.75rem 0.5rem;
     font-size: 0.75rem;
     font-weight: 500;
@@ -337,7 +341,7 @@ hyperion-list-toggle[active] button svg {
 
 .hyperion-order-table th:first-child,
 .hyperion-order-table td:first-child {
-    padding-left: 0;
+    padding-inline-start: 0;
 }
 
 .hyperion-order-table .col.price,
@@ -345,7 +349,7 @@ hyperion-list-toggle[active] button svg {
 .hyperion-order-table .col.subtotal,
 .hyperion-order-table .col.discount,
 .hyperion-order-table .col.total {
-    text-align: right;
+    text-align: end;
     white-space: nowrap;
 }
 
@@ -370,7 +374,7 @@ hyperion-list-toggle[active] button svg {
 
 .hyperion-order-table .item-options dd {
     display: inline;
-    margin-right: 0.5rem;
+    margin-inline-end: 0.5rem;
 }
 
 .hyperion-order-table .items-qty .title::after {
@@ -461,7 +465,7 @@ hyperion-list-toggle[active] button svg {
 .htmx-request.htmx-indicator {
     opacity: 1;
     visibility: visible;
-    transition: opacity 200ms ease-in;
+    transition: opacity var(--hyperion-motion-base) var(--hyperion-ease-in);
 }
 
 /* --- Header drawers before their chunk upgrades them --------------
@@ -677,7 +681,7 @@ hyperion-recaptcha[type="v2-checkbox"][size="compact"] [data-hyperion-recaptcha-
 
 @media (prefers-reduced-motion: no-preference) {
     [data-hyperion-cart-lines] {
-        transition: opacity var(--hyperion-motion-fast) ease-out;
+        transition: opacity var(--hyperion-motion-fast) var(--hyperion-ease-out);
     }
 }
 

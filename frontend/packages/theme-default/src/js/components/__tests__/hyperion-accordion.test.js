@@ -15,7 +15,7 @@ import { dirname, resolve } from 'node:path';
 import '../hyperion-accordion.js';
 import { mount, spyFetch, FORBIDDEN_PALETTE_REGEX, HEX_COLOR_REGEX } from './helpers.js';
 
-const SOURCE_PATH = resolve(dirname(fileURLToPath(import.meta.url)), '..', 'hyperion-accordion.js');
+const SOURCE_PATH = resolve(dirname(fileURLToPath(import.meta.url)), '..', 'accordion.js');
 const SOURCE = readFileSync(SOURCE_PATH, 'utf8');
 
 async function createAccordion(labels, { allowMultiple = false } = {}) {
@@ -43,7 +43,7 @@ function clickHeader(item) {
     item._toggle();
 }
 
-describe('hyperion-accordion -- Property 11 (no network on initial render)', () => {
+describe('hyperion-accordion: no network on initial render', () => {
     afterEach(() => { vi.restoreAllMocks(); });
 
     test('mounts any number of items without any fetch', async () => {
@@ -66,7 +66,7 @@ describe('hyperion-accordion -- Property 11 (no network on initial render)', () 
     });
 });
 
-describe('hyperion-accordion -- Property 12 (degrades gracefully)', () => {
+describe('hyperion-accordion: degrades gracefully', () => {
     test('slotted items remain in the light DOM after upgrade', async () => {
         const host = await createAccordion(['A', 'B', 'C']);
         expect(host.querySelectorAll('hyperion-accordion-item').length).toBe(3);
@@ -74,7 +74,7 @@ describe('hyperion-accordion -- Property 12 (degrades gracefully)', () => {
     });
 });
 
-describe('hyperion-accordion -- Property 32 (single-open toggle behavior)', () => {
+describe('hyperion-accordion: single-open toggle behavior', () => {
     test('with allow-multiple=false, opening item i closes others', async () => {
         await fc.assert(
             fc.asyncProperty(

@@ -514,7 +514,7 @@ div.pagebuilder-button-link {
     padding: 0.75rem 1.5rem;
     text-align: center;
     text-decoration: none;
-    transition: background-color 150ms ease, color 150ms ease, border-color 150ms ease;
+    transition: background-color var(--hyperion-motion-fast) var(--hyperion-ease-standard), color var(--hyperion-motion-fast) var(--hyperion-ease-standard), border-color var(--hyperion-motion-fast) var(--hyperion-ease-standard);
 }
 
 a.pagebuilder-button-primary,
@@ -627,7 +627,7 @@ h6[data-content-type='heading'],
 [data-element='content'] ul {
     list-style: disc;
     margin-bottom: 1rem;
-    padding-left: 1.5rem;
+    padding-inline-start: 1.5rem;
 }
 
 [data-content-type='text'] ol,
@@ -635,15 +635,15 @@ h6[data-content-type='heading'],
 [data-element='content'] ol {
     list-style: decimal;
     margin-bottom: 1rem;
-    padding-left: 1.5rem;
+    padding-inline-start: 1.5rem;
 }
 
 [data-content-type='text'] blockquote,
 [data-content-type='html'] blockquote {
-    border-left: 3px solid rgb(var(--color-subtle));
+    border-inline-start: 3px solid rgb(var(--color-subtle));
     color: rgb(var(--color-muted));
     margin: 0 0 1rem;
-    padding-left: 1rem;
+    padding-inline-start: 1rem;
 }
 
 [data-content-type='text'] table,
@@ -659,7 +659,7 @@ h6[data-content-type='heading'],
 [data-content-type='html'] td {
     border: 1px solid rgb(var(--color-subtle));
     padding: 0.5rem 0.75rem;
-    text-align: left;
+    text-align: start;
 }
 
 [data-content-type='text'] a,

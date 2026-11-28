@@ -104,7 +104,7 @@ $linkPrices = $linksPurchasedSeparately ? (json_decode((string) $block->getJsonC
                         <?php endif; ?>
 
                         <?php if ($linksPurchasedSeparately): ?>
-                            <span class="ml-auto text-sm font-semibold text-secondary">
+                            <span class="ms-auto text-sm font-semibold text-secondary">
                                 <?= /* @noEscape */ $block->getLinkPrice($link) ?>
                             </span>
                         <?php endif; ?>

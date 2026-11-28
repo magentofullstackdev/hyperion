@@ -11,7 +11,7 @@ import { dirname, resolve } from 'node:path';
 import '../hyperion-slider.js';
 import { mount, spyFetch, FORBIDDEN_PALETTE_REGEX, HEX_COLOR_REGEX } from './helpers.js';
 
-const SOURCE_PATH = resolve(dirname(fileURLToPath(import.meta.url)), '..', 'hyperion-slider.js');
+const SOURCE_PATH = resolve(dirname(fileURLToPath(import.meta.url)), '..', 'slider.js');
 const SOURCE = readFileSync(SOURCE_PATH, 'utf8');
 const TWO_SLIDES = '<div class="slide-a"></div><div class="slide-b"></div>';
 
@@ -21,7 +21,7 @@ async function settle(el) {
     await el.updateComplete;
 }
 
-describe('hyperion-slider -- Property 11 (no network on initial render)', () => {
+describe('hyperion-slider: no network on initial render', () => {
     afterEach(() => { vi.restoreAllMocks(); });
 
     test('mounts with any attribute combo without any fetch', async () => {
@@ -52,7 +52,7 @@ describe('hyperion-slider -- Property 11 (no network on initial render)', () => 
     });
 });
 
-describe('hyperion-slider -- Property 12 (degrades gracefully)', () => {
+describe('hyperion-slider: degrades gracefully', () => {
     test('slotted slides remain accessible in light DOM after upgrade', async () => {
         const el = document.createElement('hyperion-slider');
         el.innerHTML = '<div class="slide-a"><img src="/a.jpg" alt="A"></div><div class="slide-b"><img src="/b.jpg" alt="B"></div>';
@@ -62,7 +62,7 @@ describe('hyperion-slider -- Property 12 (degrades gracefully)', () => {
     });
 });
 
-describe('hyperion-slider -- Property 22 (a11y labels from attributes)', () => {
+describe('hyperion-slider: a11y labels from attributes', () => {
     test('prev-label and next-label attributes appear as aria-label on buttons', async () => {
         await fc.assert(
             fc.asyncProperty(
@@ -94,7 +94,7 @@ describe('hyperion-slider -- PageBuilder settings', () => {
         return el;
     }
 
-    test('data-show-arrows="false" and data-show-dots="true" are honoured', async () => {
+    test('data-show-arrows="false" and data-show-dots="true" are honored', async () => {
         const el = await mountSlider({ 'show-arrows': 'false', 'show-dots': 'true' });
         expect(el.shadowRoot.querySelector('[part="prev-button"]')).toBeNull();
         expect(el.shadowRoot.querySelectorAll('[part="dot"]').length).toBe(2);

@@ -29,7 +29,7 @@ $payerEmail = (string) $block->getPayerEmail();
             <span class="font-semibold"><?= $escaper->escapeHtml($payerEmail) ?></span>
         </span>
     </td>
-    <td class="col actions text-right">
+    <td class="col actions text-end">
         <form action="<?= $escaper->escapeUrl($block->getUrl('vault/cards/deleteaction')) ?>"
               method="post"
               class="inline"

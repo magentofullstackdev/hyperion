@@ -65,7 +65,7 @@ $cartButton = 'inline-flex w-full items-center justify-center rounded-md bg-prim
                                 <a href="<?= $escaper->escapeUrl($term['url']) ?>" class="<?= /* @noEscape */ $sideLink ?>">
                                     <?= /* @noEscape -- escaped by highlight() */ $suggest->highlight($term['title']) ?>
                                     <?php if ($term['num_results'] > 0): ?>
-                                        <span class="ml-1 text-xs text-muted"
+                                        <span class="ms-1 text-xs text-muted"
                                               aria-label="<?= $escaper->escapeHtmlAttr(__('%1 results', $term['num_results'])) ?>">
                                             (<?= (int) $term['num_results'] ?>)
                                         </span>

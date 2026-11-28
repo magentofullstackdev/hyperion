@@ -1,0 +1,32 @@
+<?php
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 Sergiu Ro -- magentofullstackdev
+declare(strict_types=1);
+/**
+ * The icon sprite, printed once per page as the first child of <body>: one
+ * hidden zero-size <svg> holding a <symbol id="hi-<name>"> per file of the
+ * theme package's `src/icons/` directory. Templates draw an icon with
+ * HyperionCore\ViewModel\Icon::render(), which prints
+ * `<svg ...><use href="#hi-<name>"/></svg>`.
+ *
+ * The sprite is inline rather than an external file because a `<use>`
+ * reference to another document only works on the same origin (static files
+ * served from a CDN host would lose every icon) and would paint the icons
+ * after an extra request. Fragments swapped into the page (header state,
+ * listings, cart) reference the symbols of this document; markup rendered
+ * into a shadow root cannot, so components and the mini-cart drawer body keep
+ * their own inline paths.
+ *
+ * The content is the build artifact `assets/icons.<hash>.svg`, validated by
+ * the theme build (shapes only: no script, style, id or external reference),
+ * so it is printed as is. Without a build (no manifest entry) the template
+ * prints nothing and Icon::render() omits the icon markup: each missing name
+ * is logged once per request.
+ *
+ * @var \Magento\Framework\View\Element\Template $block
+ */
+
+/** @var \Magentofullstackdev\HyperionCore\Block\AssetManifest $assetManifest */
+$assetManifest = $block->getData('asset_manifest');
+?>
+<?= /* @noEscape -- validated build artifact */ $assetManifest->getInlineAsset('icons') ?>

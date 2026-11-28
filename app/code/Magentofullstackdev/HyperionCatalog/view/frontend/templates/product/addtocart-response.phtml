@@ -102,14 +102,14 @@ $tone = $isError ? 'error' : 'success';
 
     Classes MUST mirror Magento_Checkout/templates/minicart/count.phtml so
     the post-ATC swap is visually identical to the post-refresh render of
-    the same badge. The `absolute -top-1 -right-1` keeps it anchored to
+    the same badge. The `absolute -top-1 -end-1` keeps it anchored to
     the cart icon corner; `min-w-[1.125rem] px-1 py-0.5 text-[10px]`
     produces the snug round pill of the header badge.
     Without these the header re-renders as the bigger floating circle
     of the unstyled fallback -- same count, wrong chrome.
 */ ?>
 <?php
-$countBadgeClasses = 'absolute -top-1 -right-1 min-w-[1.125rem] px-1 py-0.5 text-[10px] '
+$countBadgeClasses = 'absolute -top-1 -end-1 min-w-[1.125rem] px-1 py-0.5 text-[10px] '
                    . 'leading-none font-bold text-center rounded-full '
                    . 'bg-primary text-on-primary';
 if ($itemCount <= 0) {

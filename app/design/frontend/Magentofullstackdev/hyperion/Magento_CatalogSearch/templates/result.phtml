@@ -58,7 +58,7 @@ $resultCount = (int) $block->getResultCount();
                 <section data-hyperion-zero-results-similar aria-labelledby="hyperion-similar-title">
                     <div class="mb-4 p-3 rounded-lg bg-accent/10 border border-accent/30 text-accent text-sm" role="status">
                         <?= $escaper->escapeHtml(__('Showing results for the similar term "%1" instead.', $similar['term'])) ?>
-                        <a href="<?= $escaper->escapeUrl($zeroResults->getSearchUrl($similar['term'])) ?>" class="underline ml-1">
+                        <a href="<?= $escaper->escapeUrl($zeroResults->getSearchUrl($similar['term'])) ?>" class="underline ms-1">
                             <?= $escaper->escapeHtml(__('See all')) ?>
                         </a>
                     </div>

@@ -79,7 +79,7 @@ export function renderProductCard(item, o) {
     </div>`;
     return html`<article class=${sidebar
             ? 'flex gap-3 py-3 border-b border-subtle last:border-b-0'
-            : 'group bg-surface rounded-xl border border-subtle overflow-hidden hover:shadow-lg hover:border-primary/30 transition-all duration-200 flex ' + (list ? 'flex-row gap-4 p-4' : 'flex-col')}
+            : 'group bg-surface rounded-xl border border-subtle overflow-hidden hover:shadow-lg hover:border-primary/30 transition-all duration-base flex ' + (list ? 'flex-row gap-4 p-4' : 'flex-col')}
                      data-hyperion-product-id=${item.id}>
         ${image}
         ${body}

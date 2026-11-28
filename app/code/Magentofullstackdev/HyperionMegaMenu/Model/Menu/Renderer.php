@@ -6,6 +6,7 @@ declare(strict_types=1);
 namespace Magentofullstackdev\HyperionMegaMenu\Model\Menu;
 
 use Magento\Framework\Escaper;
+use Magentofullstackdev\HyperionCore\ViewModel\Icon;
 use Magentofullstackdev\HyperionMegaMenu\Model\Group;
 use Magentofullstackdev\HyperionMegaMenu\Model\Item;
 use Magentofullstackdev\HyperionNavigation\Model\Menu\SourceInterface;
@@ -36,7 +37,8 @@ class Renderer
     ];
 
     public function __construct(
-        private readonly Escaper $escaper
+        private readonly Escaper $escaper,
+        private readonly Icon $icon
     ) {
     }
 
@@ -148,7 +150,7 @@ class Renderer
             $html .= '<li class="' . $this->classes('', $node['class']) . '">';
             $html .= $this->renderLink($node, 'inline-flex items-center gap-1.5 py-0.5 text-sm text-secondary hover:text-primary');
             if ($node['children'] !== []) {
-                $html .= $this->renderColumnList($node['children'], 'ml-3 mt-1 space-y-0.5');
+                $html .= $this->renderColumnList($node['children'], 'ms-3 mt-1 space-y-0.5');
             }
             $html .= '</li>';
         }
@@ -205,7 +207,7 @@ class Renderer
         }
         $html .= '</div>';
         if ($hasChildren) {
-            $html .= '<ul class="hidden pl-4" data-hyperion-submenu>';
+            $html .= '<ul class="hidden ps-4" data-hyperion-submenu>';
             foreach ($node['children'] as $child) {
                 $html .= $this->renderMobileItem($child, $depth + 1);
             }
@@ -258,8 +260,7 @@ class Renderer
         return '<button type="button" class="lg:hidden p-3 text-muted hover:text-primary focus:outline-none focus:ring-2 focus:ring-primary rounded"'
             . ' aria-label="' . $this->escaper->escapeHtmlAttr((string) __('Toggle submenu for %1', (string) $node['title'])) . '"'
             . ' aria-expanded="false" data-hyperion-submenu-toggle>'
-            . '<svg class="w-4 h-4 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">'
-            . '<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg></button>';
+            . $this->icon->render('chevron-down', 'w-4 h-4 transition-transform') . '</button>';
     }
 
     private function classes(string $base, string $custom): string

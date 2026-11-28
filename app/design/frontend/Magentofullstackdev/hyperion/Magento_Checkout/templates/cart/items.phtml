@@ -206,7 +206,7 @@ $moveToWishlistUrl = $cartData->getMoveToWishlistUrl();
                             <div class="shrink-0 flex flex-col items-end gap-2">
                                 <?php /* Unit price and row total as the cart tax display asks (including
                                          tax, excluding tax, or including with the excluding amount beside it). */ ?>
-                                <dl class="text-right" data-hyperion-cart-item-prices>
+                                <dl class="text-end" data-hyperion-cart-item-prices>
                                     <div class="flex flex-wrap items-baseline justify-end gap-1 text-xs text-muted">
                                         <dt><?= $escaper->escapeHtml(__('Price')) ?>:</dt>
                                         <dd data-hyperion-cart-item-price><?= $escaper->escapeHtml($item['price_display']) ?></dd>

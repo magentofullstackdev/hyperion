@@ -456,15 +456,34 @@ try {
         await page.goto(base + CATEGORY, { waitUntil: 'networkidle' });
         const motion = await page.evaluate(() => {
             const cfg = JSON.parse(document.querySelector('meta[name="htmx-config"]')?.getAttribute('content') || '{}');
-            const knob = getComputedStyle(document.documentElement).getPropertyValue('--hyperion-motion-fast').trim();
+            const root = getComputedStyle(document.documentElement);
+            const prop = (name) => root.getPropertyValue(name).trim();
+            const ms = (t) => (/ms$/.test(t) ? parseFloat(t) : parseFloat(t) * 1000); // the minifier writes 120ms as .12s
+            const curve = (t) => t.replace(/\s+/g, '').replace(/(^|[(,])0\./g, '$1.');
+            const durations = Object.fromEntries(['instant', 'fast', 'base', 'slow'].map((k) => [k, ms(prop(`--hyperion-motion-${k}`))]));
+            const easings = Object.fromEntries(['standard', 'out', 'in', 'drawer'].map((k) => [k, curve(prop(`--hyperion-ease-${k}`))]));
             let viewTransitionRule = false, navigationRule = false, addedRule = false;
             for (const sheet of document.styleSheets) {
                 try { for (const rule of sheet.cssRules) { const t = rule.cssText; if (/::view-transition-old\(root\)/.test(t)) viewTransitionRule = true; if (/@view-transition/.test(t) && /navigation:\s*auto/.test(t)) navigationRule = true; if (/\.htmx-added\s*\{\s*opacity:\s*0/.test(t)) addedRule = true; } } catch { /* cross origin */ }
             }
-            const knobMs = /ms$/.test(knob) ? parseFloat(knob) : parseFloat(knob) * 1000; // the minifier writes 120ms as .12s
-            return { swapsWithoutViewTransitions: cfg.globalViewTransitions !== true, knob, knobMs, viewTransitionRule, navigationRule, addedRule };
+            const drawerStops = easings.drawer.startsWith('linear(') ? easings.drawer.slice(7, -1).split(',').map((s) => parseFloat(s)) : [];
+            return { swapsWithoutViewTransitions: cfg.globalViewTransitions !== true, knob: prop('--hyperion-motion-fast'), knobMs: durations.fast, durations, easings, drawerMax: Math.max(...drawerStops), viewTransitionRule, navigationRule, addedRule };
         });
-        check('motion: the knob is 120ms, the page cross-fade rules and the swap fade-in rule are present, htmx swaps stay off the View Transitions API', motion.swapsWithoutViewTransitions && motion.knobMs === 120 && motion.viewTransitionRule && motion.navigationRule && motion.addedRule, JSON.stringify(motion));
+        const CURVES = { standard: 'cubic-bezier(.4,0,.2,1)', out: 'cubic-bezier(.2,0,0,1)', in: 'cubic-bezier(.4,0,1,1)' };
+        const tokensOk = motion.durations.instant === 80 && motion.durations.fast === 120 && motion.durations.base === 200 && motion.durations.slow === 320
+            && Object.entries(CURVES).every(([k, v]) => motion.easings[k] === v)
+            && motion.easings.drawer.startsWith('linear(') && motion.drawerMax > 1 && motion.drawerMax < 1.02;
+        check('motion: the four duration tokens are 80/120/200/320ms, the standard/out/in curves and the linear() drawer curve (overshoot under 2%) parse to their values, the page cross-fade rules and the swap fade-in rule are present, htmx swaps stay off the View Transitions API', motion.swapsWithoutViewTransitions && tokensOk && motion.viewTransitionRule && motion.navigationRule && motion.addedRule, JSON.stringify(motion));
+        const reduceCtx = await browser.newContext({ ignoreHTTPSErrors: true, reducedMotion: 'reduce', viewport: { width: 1366, height: 900 } });
+        const reducePage = await reduceCtx.newPage();
+        await reducePage.goto(base + CATEGORY, { waitUntil: 'networkidle' });
+        const reduced = await reducePage.evaluate(() => {
+            const root = getComputedStyle(document.documentElement);
+            return ['instant', 'fast', 'base', 'slow'].map((k) => root.getPropertyValue(`--hyperion-motion-${k}`).trim());
+        });
+        const reducedMs = reduced.map((t) => (/ms$/.test(t) ? parseFloat(t) : parseFloat(t) * 1000));
+        check('motion: under reduced motion every duration token computes to 0.01ms', reducedMs.every((v) => Math.abs(v - 0.01) < 1e-9), reduced.join(', '));
+        await reduceCtx.close();
         const gridId = '#hyperion-product-grid';
         const dimming = [];
         const poll = setInterval(async () => { try { dimming.push(await page.evaluate((id) => document.querySelector(id)?.classList.contains('htmx-request') ? getComputedStyle(document.querySelector(id)).opacity : null, gridId)); } catch { /* navigating */ } }, 40);

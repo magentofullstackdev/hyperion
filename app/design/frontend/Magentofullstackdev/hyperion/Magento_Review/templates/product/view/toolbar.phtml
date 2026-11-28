@@ -7,7 +7,9 @@
  *
  * @var \Magento\Theme\Block\Html\Pager $block
  * @var \Magento\Framework\Escaper $escaper
+ * @var \Magentofullstackdev\HyperionCore\Model\ViewModelRegistry $viewModels
  */
+$icons = $viewModels->require(\Magentofullstackdev\HyperionCore\ViewModel\Icon::class);
 if ($block->getCollection()->getLastPageNumber() <= 1) {
     return;
 }
@@ -39,9 +41,7 @@ $htmxAttrs = function (string $url): string {
                 class="p-2 text-muted hover:text-primary hover:bg-primary/10 rounded-lg transition-colors"
                 aria-label="<?= $escaper->escapeHtmlAttr(__('Previous page')) ?>"
                 <?= /* @noEscape */ $htmxAttrs($makeUrl((int) $block->getCurrentPage() - 1)) ?>>
-            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"/>
-            </svg>
+            <?= /* @noEscape */ $icons->render('chevron-left', 'w-5 h-5') ?>
         </button>
     <?php endif; ?>
 
@@ -64,9 +64,7 @@ $htmxAttrs = function (string $url): string {
                 class="p-2 text-muted hover:text-primary hover:bg-primary/10 rounded-lg transition-colors"
                 aria-label="<?= $escaper->escapeHtmlAttr(__('Next page')) ?>"
                 <?= /* @noEscape */ $htmxAttrs($makeUrl((int) $block->getCurrentPage() + 1)) ?>>
-            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/>
-            </svg>
+            <?= /* @noEscape */ $icons->render('chevron-right', 'w-5 h-5') ?>
         </button>
     <?php endif; ?>
 </nav>

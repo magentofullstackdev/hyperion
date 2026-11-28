@@ -26,7 +26,7 @@ const PARENT_THEME = 'Magentofullstackdev/hyperion';
 // of the Hyperion workspace (frontend/package.json, `pnpm.overrides`): the
 // first two are build-time dependencies of Tailwind / PostCSS, the other two
 // only matter when a test runner is added. Written as npm `overrides` and
-// as `pnpm.overrides` so both package managers honour them.
+// as `pnpm.overrides` so both package managers honor them.
 const DEPENDENCY_OVERRIDES = {
     'source-map-js': '>=1.2.2',
     'postcss-selector-parser': '^6.1.5',
@@ -266,7 +266,28 @@ export default defineConfig({
 //
 //   import { HyperionLightElement } from '@magentofullstackdev/hyperion-shared/lit';
 //
+// To replace a parent component, subclass its class module and register the
+// subclass under the parent's tag; the parent's chunk is then never loaded.
+// Two exceptions: the confirm dialog is part of the parent entry (it can be
+// replaced, its code is downloaded anyway, and it cannot be removed because
+// \`hx-confirm\` needs it), and a chunk that defines two elements (tabs and
+// tab, accordion and accordion item) is skipped only when both are claimed.
+// \`hyperionDefine(tag, null)\` removes a component. This works
+// because the script tag of this entry carries \`data-hyperion-claims\`
+// (Magento_Theme/templates/html/theme-assets.phtml).
+//
+//   import { HyperionGallery } from '@magentofullstackdev/hyperion-theme/components/gallery';
+//   class MyGallery extends HyperionGallery {}
+//   hyperionDefine('hyperion-gallery', MyGallery);
+//
 import '../css/entry.css';
+
+// Registers through the parent's \`hyperion.define()\`, or queues the definition
+// when this bundle runs before the parent's entry.
+function hyperionDefine(tag, cls) {
+    if (window.hyperion?.define) window.hyperion.define(tag, cls);
+    else (window.hyperionQueue = window.hyperionQueue || []).push([tag, cls]);
+}
 `,
 
         'src/css/entry.css': `/* ${path} -- theme stylesheet.
@@ -306,12 +327,18 @@ import '../css/entry.css';
  * current theme's static directory, so Magento's static signing and
  * setup:static-content:deploy handle cache busting and materialization.
  *
+ * \`data-hyperion-claims\` tells the parent's entry that this entry may
+ * replace parent components through \`hyperion.define()\`: the parent then
+ * registers its confirm dialog and requests its component chunks once this
+ * script has run. Remove the attribute when the theme replaces nothing, and
+ * the parent's components start without waiting for this script.
+ *
  * @var \\Magento\\Framework\\View\\Element\\Template $block
  * @var \\Magento\\Framework\\Escaper $escaper
  */
 ?>
 <link rel="stylesheet" href="<?= $escaper->escapeUrl($block->getViewFileUrl('assets/entry.css')) ?>" media="all">
-<script type="module" src="<?= $escaper->escapeUrl($block->getViewFileUrl('assets/entry.js')) ?>"></script>
+<script type="module" data-hyperion-claims src="<?= $escaper->escapeUrl($block->getViewFileUrl('assets/entry.js')) ?>"></script>
 `,
 
         'README.md': `# ${path}

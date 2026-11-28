@@ -15,10 +15,12 @@
 // Layout XML handle and is therefore NOT imported here.
 
 import '../css/source/entry.css';
+import { define, isClaimed } from './lib/registry.js';
+import { version } from '../../package.json';
 
-import { installMegaHover } from './lib/mega-hover.js';
-import { installLoadMoreFocus } from './lib/listing-load-more.js';
-import { installListingFilters } from './lib/listing-filters.js';
+// The public hook of child themes: `hyperion.define(tag, cls)` (lib/registry.js).
+window.hyperion = Object.assign(window.hyperion || {}, { define, version });
+
 import { installCollapsibleNav } from './lib/collapsible-nav.js';
 import { installCartQty } from './lib/cart-qty.js';
 import { installCheckoutLinkBusy } from './lib/checkout-link-busy.js';
@@ -26,51 +28,158 @@ import { installPrint } from './lib/print.js';
 import { forgetCheckoutDraftsAfterSignOut } from './lib/checkout-drafts.js';
 import { whenThemeStylesheetReady } from './lib/theme-stylesheet.js';
 // The confirmation dialog answers `hx-confirm` from the first htmx event on,
-// so it is the one component the entry carries itself.
-import { HyperionConfirm } from './components/hyperion-confirm.js';
+// so it is the one component the entry carries and registers itself.
+import { HyperionConfirm } from './components/confirm.js';
 
-// Lit components.
+const registerConfirm = () => {
+    if (!isClaimed('hyperion-confirm')) define('hyperion-confirm', HyperionConfirm);
+};
+
+// A child theme whose entry replaces components marks its script tag with
+// `data-hyperion-claims`. That script runs after this one, so the confirm
+// dialog and the chunk requests then wait until the deferred scripts ran
+// (DOMContentLoaded) and the child's `hyperion.define()` claims are in.
+// Without the mark both start at once, as they always did.
+const scriptsRan = document.querySelector('script[data-hyperion-claims]')
+    ? whenDeferredScriptsRan().then(registerConfirm)
+    : null;
+if (!scriptsRan) registerConfirm();
+const askConfirm = (message) => (scriptsRan ? scriptsRan.then(() => HyperionConfirm.ask(message)) : HyperionConfirm.ask(message));
+
+// Component and library chunks.
 //
 // Every component is a separate input in vite.config.ts, so Vite emits one
-// chunk per component and the entry fetches them here. Net result: ~40 KB of
-// compressed JS on any Hyperion page, every hyperion-* element upgrades once
-// its chunk is in. The fetch starts when the theme stylesheet applies
-// (lib/theme-stylesheet.js): on the page types that paint their fold from
-// an inline critical sheet the stylesheet loads without blocking, and
-// chunks requested at module time would share the connection with the
-// images of the fold and upgrade elements before their styles are in. A
-// page that links the stylesheet synchronously starts them at once, as a
-// static import would.
+// chunk per component; the entry requests a chunk only when the page needs
+// it. Custom elements upgrade whenever their definition arrives. Requests
+// start when the theme stylesheet applies (lib/theme-stylesheet.js): on the
+// page types that paint their fold from an inline critical sheet the
+// stylesheet loads without blocking, and chunks requested at module time
+// would share the connection with the images of the fold and upgrade
+// elements before their styles are in. A page that links the stylesheet
+// synchronously starts them at once.
 //
-// This is the canonical place to add or remove components from the runtime.
-const COMPONENTS = [
-    () => import('./components/hyperion-dropdown.js'),
-    () => import('./components/hyperion-mini-cart.js'),
-    () => import('./components/hyperion-slider.js'),
-    () => import('./components/hyperion-carousel.js'),
-    () => import('./components/hyperion-image-zoom.js'),
-    () => import('./components/hyperion-gallery.js'),
-    () => import('./components/hyperion-tabs.js'),
-    () => import('./components/hyperion-accordion.js'),
-    () => import('./components/hyperion-rating.js'),
-    () => import('./components/hyperion-swatches.js'),
-    () => import('./components/hyperion-checkout.js'),
-    () => import('./components/hyperion-filter-accordion.js'),
-    () => import('./components/hyperion-coupon-form.js'),
-    () => import('./components/hyperion-notification.js'),
-    () => import('./components/hyperion-account-nav.js'),
-    () => import('./components/hyperion-address-card.js'),
-    () => import('./components/hyperion-list-toggle.js'),
-    () => import('./components/hyperion-recaptcha.js'),
-    () => import('./components/hyperion-messages.js'),
-    () => import('./components/hyperion-order-cancel.js'),
-    () => import('./components/hyperion-bundle-options.js'),
-    () => import('./components/hyperion-custom-options.js'),
-    () => import('./components/hyperion-region-select.js'),
-    () => import('./components/hyperion-msrp-popup.js'),
-];
-const styled = whenThemeStylesheetReady();
-styled.then(() => COMPONENTS.forEach((load) => load()));
+// This is the canonical place to add or remove components from the runtime:
+//
+//   EAGER        loaded on every page (the header carries them).
+//   ON_PRESENCE  CSS selector -> loader, requested once when a matching
+//                element is in the document: at start, after every htmx
+//                settle (the swapped subtree included), inside a `<template>`
+//                a component moves into the page later, and in any root
+//                announced with a `hyperion:rendered` event: a component that
+//                renders markup into its own shadow root (which a document
+//                query does not reach) can dispatch it, bubbling and composed,
+//                with the root as `detail.root`, and the loader scans that
+//                root.
+//   ON_INTENT    CSS selector -> loader, requested on the first pointer
+//                enter, focus, touch or click inside a matching element.
+//
+// A loader may return nothing (a feature the browser lacks) and may run the
+// module's install function on the document. A key that is an element name a
+// child theme claimed through `hyperion.define()` is never requested; the key
+// of a chunk that defines several elements lists them all (a selector list),
+// and the chunk is skipped only when every one of them is claimed.
+const EAGER = {
+    'hyperion-dropdown': () => import('./components/hyperion-dropdown.js'),
+    'hyperion-mini-cart': () => import('./components/hyperion-mini-cart.js'),
+    'hyperion-notification': () => import('./components/hyperion-notification.js'),
+};
+
+const ON_PRESENCE = {
+    'hyperion-slider': () => import('./components/hyperion-slider.js'),
+    'hyperion-carousel': () => import('./components/hyperion-carousel.js'),
+    'hyperion-gallery': () => import('./components/hyperion-gallery.js'),
+    'hyperion-tabs, hyperion-tab': () => import('./components/hyperion-tabs.js'),
+    'hyperion-accordion, hyperion-accordion-item': () => import('./components/hyperion-accordion.js'),
+    'hyperion-swatches': () => import('./components/hyperion-swatches.js'),
+    'hyperion-filter-accordion': () => import('./components/hyperion-filter-accordion.js'),
+    'hyperion-coupon-form': () => import('./components/hyperion-coupon-form.js'),
+    'hyperion-account-nav': () => import('./components/hyperion-account-nav.js'),
+    'hyperion-address-card': () => import('./components/hyperion-address-card.js'),
+    'hyperion-list-toggle': () => import('./components/hyperion-list-toggle.js'),
+    'hyperion-recaptcha': () => import('./components/hyperion-recaptcha.js'),
+    'hyperion-messages': () => import('./components/hyperion-messages.js'),
+    'hyperion-order-cancel': () => import('./components/hyperion-order-cancel.js'),
+    'hyperion-bundle-options': () => import('./components/hyperion-bundle-options.js'),
+    'hyperion-custom-options': () => import('./components/hyperion-custom-options.js'),
+    'hyperion-region-select': () => import('./components/hyperion-region-select.js'),
+    'hyperion-msrp-popup': () => import('./components/hyperion-msrp-popup.js'),
+    // The express buttons themselves (the PayPal smart buttons among them)
+    // are loaded by <hyperion-express-slot>, each when its box nears the
+    // viewport.
+    'hyperion-express-slot': () => import('./components/hyperion-express-slot.js'),
+    'hyperion-paypal-message': () => import('./components/hyperion-paypal-message.js'),
+    'hyperion-paypal-review': () => import('./components/hyperion-paypal-review.js'),
+    'hyperion-wishlist-sidebar': () => import('./components/hyperion-wishlist-sidebar.js'),
+    'hyperion-compare-sidebar': () => import('./components/hyperion-compare-sidebar.js'),
+    'hyperion-recently-viewed': () => import('./components/hyperion-recently-viewed.js'),
+    'hyperion-gtag': () => import('./components/hyperion-gtag.js'),
+    'hyperion-captcha': () => import('./components/hyperion-captcha.js'),
+    '[data-hyperion-topmenu]': () => import('./lib/mega-hover.js').then((m) => m.installMegaHover(document)),
+    '#hyperion-layered-nav': () => import('./lib/listing-filters.js').then((m) => m.installListingFilters(document)),
+    '[data-hyperion-load-more]': () => import('./lib/listing-load-more.js').then((m) => m.installLoadMoreFocus(document)),
+    // PageBuilder behavior (tabs, hover overlays, video backgrounds, maps):
+    // booted on the page, then on every swapped subtree.
+    '[data-content-type]': () => import('./lib/pagebuilder.js').then((m) => {
+        m.bootPageBuilder(document);
+        document.body.addEventListener('htmx:afterSettle', (event) => {
+            const root = event?.detail?.elt;
+            m.bootPageBuilder(root?.isConnected ? root : document);
+        });
+    }),
+    // The Email a Friend form (recipient rows).
+    '[data-hyperion-sendfriend]': () => import('./lib/sendfriend.js').then((m) => m.installSendFriend(document)),
+};
+
+const ON_INTENT = {};
+
+const INTENT_EVENTS = ['pointerenter', 'focusin', 'touchstart', 'click'];
+const INTENT_OPTIONS = { capture: true, passive: true };
+
+/**
+ * Starts the three chunk maps on a document.
+ *
+ * @param {{eager?: Array<Function>|Object<string, Function>, presence?: Object<string, Function>, intent?: Object<string, Function>}} maps
+ * @param {{doc?: Document, ready?: Promise<unknown>, claimed?: (key: string) => boolean}} options
+ *     `ready` gates every request; `claimed` is asked once `ready` resolved
+ * @returns {{scan: (root?: ParentNode) => void}} `scan` runs the presence pass again
+ */
+export function installChunkLoader({ eager = [], presence = {}, intent = {} }, { doc = document, ready = Promise.resolve(), claimed = isClaimed } = {}) {
+    const run = (key, load) => ready
+        .then(() => (key.split(',').every((tag) => claimed(tag.trim())) ? undefined : load()))
+        .catch((error) => console.error('[hyperion] a script chunk failed to load', error));
+
+    const present = new Map(Object.entries(presence));
+    const scan = (root) => {
+        if (!present.size) return;
+        const templates = Array.from(doc.querySelectorAll('template'));
+        for (const [selector, load] of present) {
+            if (doc.querySelector(selector) || root?.matches?.(selector) || root?.querySelector?.(selector)
+                || templates.some((template) => template.content?.querySelector(selector))) {
+                present.delete(selector);
+                run(selector, load);
+            }
+        }
+    };
+
+    const wanted = new Map(Object.entries(intent));
+    const onIntent = (event) => {
+        const target = event.target;
+        if (!target || typeof target.closest !== 'function') return;
+        for (const [selector, load] of wanted) {
+            if (!target.closest(selector)) continue;
+            wanted.delete(selector);
+            run(selector, load);
+        }
+        if (!wanted.size) INTENT_EVENTS.forEach((type) => doc.removeEventListener(type, onIntent, INTENT_OPTIONS));
+    };
+    if (wanted.size) INTENT_EVENTS.forEach((type) => doc.addEventListener(type, onIntent, INTENT_OPTIONS));
+
+    Object.entries(eager).forEach(([key, load]) => run(key, load));
+    scan();
+    doc.body.addEventListener('htmx:afterSettle', (event) => scan(event?.detail?.elt));
+    doc.addEventListener('hyperion:rendered', (event) => scan(event?.detail?.root));
+    return { scan };
+}
 
 // Form-key provider, `data-post` controls and the cookie notice live in
 // `lib/`, so they can be unit tested; see the header of each file for
@@ -112,7 +221,7 @@ function onDataPostClick(event) {
     const params = parseDataPost(control.getAttribute('data-post') || control.getAttribute('data-post-remove'));
     if (!params) return;
     event.preventDefault();
-    submitDataPost(params, (message) => HyperionConfirm.ask(message));
+    submitDataPost(params, askConfirm);
 }
 
 // Pages whose only purpose is a POST (product alert unsubscribe from an
@@ -229,7 +338,7 @@ function onConfirmedFormSubmit(event) {
     const question = form.getAttribute('data-hyperion-confirm');
     if (!question || form.hasAttribute('data-hyperion-confirmed')) return;
     event.preventDefault();
-    HyperionConfirm.ask(question).then((ok) => {
+    askConfirm(question).then((ok) => {
         if (!ok) return;
         form.setAttribute('data-hyperion-confirmed', '');
         if (typeof form.requestSubmit === 'function') form.requestSubmit();
@@ -247,7 +356,7 @@ function onHtmxConfirm(event) {
     const detail = event?.detail;
     if (!detail || !detail.question || typeof detail.issueRequest !== 'function') return;
     event.preventDefault();
-    HyperionConfirm.ask(detail.question).then((ok) => {
+    askConfirm(detail.question).then((ok) => {
         if (ok) detail.issueRequest(true);
     });
 }
@@ -336,53 +445,14 @@ function onDocumentKeydown(event) {
     }
 }
 
-// PageBuilder behavior (tabs, hover overlays, video backgrounds, maps) is a
-// separate chunk, requested only by pages that hold PageBuilder content.
-function bootPageBuilder(event) {
-    const root = event?.detail?.elt ?? document;
-    if (!document.querySelector('[data-content-type]')) return;
-    styled.then(() => import('./lib/pagebuilder.js')).then((module) => module.bootPageBuilder(root.isConnected ? root : document));
-}
-
-// The Email a Friend form (recipient rows) is a chunk only that page requests.
-function bootSendFriend() {
-    if (!document.querySelector('[data-hyperion-sendfriend]')) return;
-    styled.then(() => import('./lib/sendfriend.js')).then((module) => module.installSendFriend(document));
-}
-
-// Components requested only by pages (or swapped fragments, the mini-cart
-// drawer) that contain one of their elements: a store without express
-// buttons or PayPal, a page without a sidebar or a history widget, a store
-// without GA4 never downloads them. Custom elements upgrade when defined
-// later. Like the components above they wait for the theme stylesheet. The
-// express buttons themselves (the PayPal smart buttons among them) are
-// loaded by <hyperion-express-slot>, each when its box nears the viewport.
-const LAZY_COMPONENTS = {
-    'hyperion-express-slot': () => import('./components/hyperion-express-slot.js'),
-    'hyperion-paypal-message': () => import('./components/hyperion-paypal-message.js'),
-    'hyperion-paypal-review': () => import('./components/hyperion-paypal-review.js'),
-    'hyperion-wishlist-sidebar': () => import('./components/hyperion-wishlist-sidebar.js'),
-    'hyperion-compare-sidebar': () => import('./components/hyperion-compare-sidebar.js'),
-    'hyperion-recently-viewed': () => import('./components/hyperion-recently-viewed.js'),
-    'hyperion-gtag': () => import('./components/hyperion-gtag.js'),
-    'hyperion-captcha': () => import('./components/hyperion-captcha.js'),
-};
-
-// A `<template>` keeps its content in a separate fragment a document query
-// does not reach; a component moves it into the page later (the children of
-// the cart coupon form), when no settle event runs the check again.
-function isInTemplate(tag) {
-    return Array.from(document.querySelectorAll('template')).some((template) => template.content?.querySelector(tag));
-}
-
-function bootLazyComponents(event) {
-    const swapped = event?.detail?.elt;
-    for (const [tag, load] of Object.entries(LAZY_COMPONENTS)) {
-        if (customElements.get(tag)) continue;
-        if (document.querySelector(tag) || swapped?.querySelector?.(tag) || swapped?.matches?.(tag) || isInTemplate(tag)) {
-            styled.then(load);
-        }
+// Resolves once every deferred and module script of the document ran
+// (DOMContentLoaded), at once when that moment has passed.
+function whenDeferredScriptsRan() {
+    const navigation = performance.getEntriesByType?.('navigation')?.[0];
+    if (document.readyState === 'complete' || !navigation || navigation.domContentLoadedEventStart > 0) {
+        return Promise.resolve();
     }
+    return new Promise((resolve) => document.addEventListener('DOMContentLoaded', resolve, { once: true }));
 }
 
 function init() {
@@ -391,9 +461,10 @@ function init() {
     forgetCheckoutDraftsAfterSignOut(document);
     initCookieNotice();
     autoSubmitForms();
-    bootPageBuilder();
-    bootSendFriend();
-    bootLazyComponents();
+    installChunkLoader(
+        { eager: EAGER, presence: ON_PRESENCE, intent: ON_INTENT },
+        { ready: scriptsRan ? Promise.all([whenThemeStylesheetReady(), scriptsRan]) : whenThemeStylesheetReady() },
+    );
     // The history write parses the product record and touches localStorage:
     // nothing the first paint or the first interaction needs, so it runs in an
     // idle slot instead of adding to the long task of the page's own scripts.
@@ -408,13 +479,8 @@ function init() {
     document.body.addEventListener('htmx:confirm', onHtmxConfirm);
     document.body.addEventListener('submit', onConfirmedFormSubmit);
     document.body.addEventListener('htmx:afterSwap', onHtmxAfterSwap);
-    document.body.addEventListener('htmx:afterSettle', bootPageBuilder);
-    document.body.addEventListener('htmx:afterSettle', bootLazyComponents);
     document.body.addEventListener('click', onDataPostClick);
     document.body.addEventListener('click', onSubmenuToggleClick);
-    installMegaHover(document);
-    installLoadMoreFocus(document);
-    installListingFilters(document);
     installCollapsibleNav(document);
     installCartQty(document);
     installCheckoutLinkBusy(document);

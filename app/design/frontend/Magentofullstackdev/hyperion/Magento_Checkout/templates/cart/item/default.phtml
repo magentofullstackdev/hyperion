@@ -61,7 +61,7 @@ $formKey = $viewModels->require(\Magentofullstackdev\HyperionCore\ViewModel\Form
             </div>
         </td>
 
-        <td class="px-6 py-6 text-right">
+        <td class="px-6 py-6 text-end">
             <span class="text-sm font-medium text-secondary">
                 <?= /* @noEscape */ $block->getUnitPriceHtml($_item) ?>
             </span>
@@ -76,7 +76,7 @@ $formKey = $viewModels->require(\Magentofullstackdev\HyperionCore\ViewModel\Form
                    aria-label="<?= $escaper->escapeHtmlAttr(__('Quantity for %1', $block->getProductName())) ?>"/>
         </td>
 
-        <td class="px-6 py-6 text-right">
+        <td class="px-6 py-6 text-end">
             <span class="text-sm font-bold text-secondary">
                 <?= /* @noEscape */ $block->getRowTotalHtml($_item) ?>
             </span>

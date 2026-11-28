@@ -6,7 +6,9 @@
  *
  * @var \Magento\Theme\Block\Html\Breadcrumbs $block
  * @var \Magento\Framework\Escaper $escaper
+ * @var \Magentofullstackdev\HyperionCore\Model\ViewModelRegistry $viewModels
  */
+$icons = $viewModels->require(\Magentofullstackdev\HyperionCore\ViewModel\Icon::class);
 // Magento's Breadcrumbs block calls $this->assign('crumbs', $this->_crumbs) in _toHtml(),
 // so the $crumbs variable is already provided by the block when it renders this template.
 // Fall back to decoding from cache key info for environments that pass the block
@@ -46,9 +48,7 @@ if (!is_array($crumbs) || empty($crumbs)) {
                 <?php endif; ?>
                 <meta itemprop="position" content="<?= (int) $position ?>" />
                 <?php if (!$isLast): ?>
-                    <svg class="w-3.5 h-3.5 text-muted" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/>
-                    </svg>
+                    <?= /* @noEscape */ $icons->render('chevron-right', 'w-3.5 h-3.5 text-muted') ?>
                 <?php endif; ?>
             </li>
             <?php $position++; ?>

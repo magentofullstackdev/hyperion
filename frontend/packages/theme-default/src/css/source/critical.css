@@ -32,7 +32,11 @@
  *      rest once entry.css resolves.
  *   3. Body baseline -- font, line-height, default text + background
  *      color so the page doesn't flash unstyled before entry.css.
+ *
+ * The motion tokens are imported from the shared package rather than
+ * mirrored: an import must come before every other rule.
  */
+@import "@magentofullstackdev/hyperion-shared/tokens/motion.css";
 
 /* --- 1. Semantic tokens (mirror of shared/tokens/colors.css) --- */
 :root {

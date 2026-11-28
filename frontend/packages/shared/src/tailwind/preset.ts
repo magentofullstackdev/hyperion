@@ -85,6 +85,24 @@ const preset: Partial<Config> = {
                 control: 'var(--radius-control)',
                 card: 'var(--radius-card)',
             },
+            // Motion tokens of `tokens/motion.css`. Extended, not replaced:
+            // Tailwind's numeric durations (`duration-300`) and `ease-linear`
+            // / `ease-in-out` keep resolving. `DEFAULT` is what the plain
+            // `transition-*` utilities set. `ease-in` keeps Tailwind's curve,
+            // `ease-out` becomes the entering curve of the tokens.
+            transitionDuration: {
+                DEFAULT: 'var(--hyperion-motion-fast)',
+                instant: 'var(--hyperion-motion-instant)',
+                fast: 'var(--hyperion-motion-fast)',
+                base: 'var(--hyperion-motion-base)',
+                slow: 'var(--hyperion-motion-slow)',
+            },
+            transitionTimingFunction: {
+                DEFAULT: 'var(--hyperion-ease-standard)',
+                standard: 'var(--hyperion-ease-standard)',
+                out: 'var(--hyperion-ease-out)',
+                in: 'var(--hyperion-ease-in)',
+            },
             typography: () => ({
                 DEFAULT: {
                     css: {

@@ -20,7 +20,7 @@ if (!$viewModels->require(\Magentofullstackdev\HyperionCore\ViewModel\Purchase::
     return;
 }
 $count = $block->getItemCount();
-$baseClasses = 'absolute -top-1 -right-1 min-w-[1.125rem] px-1 py-0.5 text-[10px] '
+$baseClasses = 'absolute -top-1 -end-1 min-w-[1.125rem] px-1 py-0.5 text-[10px] '
              . 'leading-none font-bold text-center rounded-full bg-primary text-on-primary';
 $classes = $count > 0 ? $baseClasses : $baseClasses . ' hidden';
 ?>

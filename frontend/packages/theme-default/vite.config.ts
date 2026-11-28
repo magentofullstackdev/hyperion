@@ -12,14 +12,18 @@
  * `setup:static-content:deploy` then mirrors `web/` into
  * `pub/static/frontend/Magentofullstackdev/hyperion/`.
  *
- *   • Auto-discovers every file in `src/js/components/` as an
- *     independent chunk (one chunk per Lit component).
+ *   • Auto-discovers every `hyperion-*` file in `src/js/components/`
+ *     (the registration module of a component) as an independent chunk;
+ *     the class modules next to them are bundled into the chunk that
+ *     imports them.
  *   • Writes a manifest.json consumed by Hyperion\Core\Block\AssetManifest.
  *   • Produces ES-module output for native <script type="module">
  *     loading.
  *   • Emits HTMX as a standalone, cache-busted, NON-module asset copied
  *     from the `htmx.org` npm package, never from a CDN, never bundled
  *     into the entry chunk.
+ *   • Emits the icon sprite built from `src/icons/*.svg` as one hashed
+ *     asset, listed in manifest.json under the key `icons`.
  *   • Writes web/THIRD_PARTY_LICENSES.txt (full license text of every
  *     bundled library, htmx included) through ../../build/third-party-licenses.ts.
  */
@@ -38,7 +42,7 @@ const themeSourceDir = resolve(repoRoot, 'app/design/frontend/Magentofullstackde
 const outDir = resolve(themeSourceDir, 'web');
 
 const componentInputs = Object.fromEntries(
-    globSync('src/js/components/*.{ts,js}', { cwd: packageDir }).map((file) => [
+    globSync('src/js/components/hyperion-*.{ts,js}', { cwd: packageDir }).map((file) => [
         basename(file, extname(file)),
         resolve(packageDir, file),
     ])
@@ -106,6 +110,180 @@ function hyperionHtmxAssetPlugin() {
     };
 }
 
+/** An icon name, also the file name under `src/icons/` and the `hi-<name>` symbol id. */
+export const ICON_NAME_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+
+/** Attributes of an icon's root `<svg>` that move to its `<symbol>`. */
+const ICON_ROOT_ATTRIBUTES = new Set([
+    'viewBox', 'fill', 'stroke', 'stroke-width', 'stroke-linecap', 'stroke-linejoin',
+    'stroke-miterlimit', 'fill-rule', 'clip-rule',
+]);
+
+/** Elements an icon may draw with: shapes and groups, nothing that loads, runs or styles. */
+const ICON_ELEMENTS = new Set(['path', 'circle', 'ellipse', 'line', 'polyline', 'polygon', 'rect', 'g']);
+
+export interface IconSource {
+    name: string;
+    source: string;
+}
+
+export interface IconSprite {
+    svg: string;
+    symbols: string[];
+}
+
+function parseAttributes(text: string, where: string): Array<[string, string]> {
+    const attributes: Array<[string, string]> = [];
+    const pattern = /([^\s=/]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g;
+    let rest = text;
+    let match: RegExpExecArray | null;
+    while ((match = pattern.exec(text)) !== null) {
+        attributes.push([match[1], match[2] ?? match[3] ?? '']);
+        rest = rest.replace(match[0], '');
+    }
+    if (rest.replace(/\//g, '').trim() !== '') {
+        throw new Error(`${where}: unparsable attributes "${rest.trim()}"`);
+    }
+    return attributes;
+}
+
+function checkAttribute(name: string, value: string, where: string): void {
+    const lower = name.toLowerCase();
+    // Values are written back between double quotes: a quote, an angle
+    // bracket or an ampersand could open further attributes or markup.
+    if (/["<>&]/.test(value)) {
+        throw new Error(`${where}: the value of ${name} may not hold a quote, an angle bracket or an ampersand`);
+    }
+    if (lower === 'id') throw new Error(`${where}: an id attribute is not allowed (symbol ids are generated)`);
+    if (lower === 'style' || lower === 'class') throw new Error(`${where}: a ${lower} attribute is not allowed`);
+    if (lower.startsWith('on')) throw new Error(`${where}: an event handler attribute (${name}) is not allowed`);
+    if (lower === 'href' || lower.endsWith(':href') || /url\s*\(/i.test(value)) {
+        throw new Error(`${where}: an external reference (${name}) is not allowed`);
+    }
+}
+
+/**
+ * Validate one icon file and turn it into a `<symbol id="hi-<name>">`.
+ *
+ * The file has ONE root `<svg>` with a `viewBox`; its paint attributes
+ * (`fill`, `stroke`, `stroke-width`, line caps and joins) move to the symbol,
+ * because the `<svg>` that references a symbol passes on only what it sets
+ * itself. Children are shapes and groups without ids, styles, classes, event
+ * handlers or references; anything else fails the build.
+ */
+export function iconToSymbol(icon: IconSource): string {
+    const where = `src/icons/${icon.name}.svg`;
+    if (!ICON_NAME_PATTERN.test(icon.name)) {
+        throw new Error(`${where}: the name must be lower-case letters, digits and hyphens`);
+    }
+    const text = icon.source
+        .replace(/^﻿/, '')
+        .replace(/<\?xml[\s\S]*?\?>/, '')
+        .replace(/<!--[\s\S]*?-->/g, '')
+        .trim();
+    if (/<!/.test(text)) throw new Error(`${where}: a DOCTYPE, entity or CDATA section is not allowed`);
+    if (/<script\b/i.test(text)) throw new Error(`${where}: a script element is not allowed`);
+    const root = /^<svg\b([^>]*)>([\s\S]*)<\/svg>$/.exec(text);
+    if (!root) throw new Error(`${where}: the file must hold a single root <svg> element`);
+
+    let viewBox = '';
+    const symbolAttributes: string[] = [];
+    for (const [name, value] of parseAttributes(root[1], where)) {
+        if (name === 'xmlns') continue;
+        checkAttribute(name, value, where);
+        if (!ICON_ROOT_ATTRIBUTES.has(name)) throw new Error(`${where}: the root attribute ${name} is not allowed`);
+        if (name === 'viewBox') viewBox = value;
+        else symbolAttributes.push(`${name}="${value}"`);
+    }
+    if (!/^-?[\d.]+(?:[\s,]+-?[\d.]+){3}$/.test(viewBox.trim())) {
+        throw new Error(`${where}: the root <svg> needs a viewBox (a symbol without one does not scale)`);
+    }
+
+    const body = root[2];
+    const tags = body.match(/<[^>]*>/g) ?? [];
+    for (const tag of tags) {
+        const element = /^<\/?\s*([A-Za-z][\w:-]*)/.exec(tag);
+        if (!element) throw new Error(`${where}: unexpected markup ${tag}`);
+        const name = element[1];
+        if (name.toLowerCase() === 'svg') throw new Error(`${where}: the file must hold a single root <svg> element`);
+        if (!ICON_ELEMENTS.has(name)) throw new Error(`${where}: the element <${name}> is not allowed`);
+        if (tag.startsWith('</')) continue;
+        const attributeText = tag.slice(1 + name.length, -1);
+        for (const [attribute, value] of parseAttributes(attributeText, where)) {
+            checkAttribute(attribute, value, where);
+        }
+    }
+    if (body.replace(/<[^>]*>/g, '').trim() !== '') throw new Error(`${where}: text content is not allowed`);
+
+    const markup = tags
+        .map((tag) => tag.replace(/\s+/g, ' ').replace(/\s*(\/?)>$/, '$1>'))
+        .join('');
+    const attributes = [`id="hi-${icon.name}"`, `viewBox="${viewBox.trim()}"`, ...symbolAttributes].join(' ');
+    return `<symbol ${attributes}>${markup}</symbol>`;
+}
+
+/**
+ * Build the sprite: one hidden `<svg>` with a symbol per icon, sorted by name
+ * so the content, and therefore the hashed file name, does not depend on the
+ * order the file system lists the directory in.
+ */
+export function buildIconSprite(icons: IconSource[]): IconSprite {
+    const sorted = [...icons].sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+    for (let i = 1; i < sorted.length; i++) {
+        if (sorted[i].name === sorted[i - 1].name) throw new Error(`src/icons/${sorted[i].name}.svg: duplicate icon name`);
+    }
+    const symbols = sorted.map((icon) => iconToSymbol(icon));
+    return {
+        // `hidden` plus a zero size: the sprite takes no room even where a
+        // reset gives every svg `display: block`.
+        svg: '<svg xmlns="http://www.w3.org/2000/svg" hidden aria-hidden="true" width="0" height="0">'
+            + symbols.join('') + '</svg>',
+        symbols: sorted.map((icon) => icon.name),
+    };
+}
+
+/** Read every `*.svg` of a directory (not recursive) as an icon source. */
+export function readIconSources(dir: string): IconSource[] {
+    return globSync('*.svg', { cwd: dir }).map((file) => ({
+        name: basename(file, '.svg'),
+        source: readFileSync(resolve(dir, file), 'utf8'),
+    }));
+}
+
+/**
+ * Emit the icon sprite built from `src/icons/*.svg` as `assets/icons.<hash>.svg`
+ * and patch it into manifest.json under the key `icons` (file, name and the
+ * symbol names). AssetManifest reads the file and the theme prints it once,
+ * as the first child of <body> (Magento_Theme::html/icons.phtml); templates
+ * reference a symbol with `<use href="#hi-<name>">` through
+ * HyperionCore\ViewModel\Icon. A file that breaks the rules of
+ * `iconToSymbol()` fails the build.
+ */
+function hyperionIconSpritePlugin(dir = resolve(packageDir, 'src/icons')) {
+    let emittedFileName = '';
+    let symbols: string[] = [];
+
+    return {
+        name: 'hyperion-icon-sprite',
+        apply: 'build' as const,
+        generateBundle() {
+            const sprite = buildIconSprite(readIconSources(dir));
+            symbols = sprite.symbols;
+            // @ts-expect-error - rollup plugin context typed at build time
+            const referenceId = this.emitFile({ type: 'asset', name: 'icons.svg', source: sprite.svg });
+            // @ts-expect-error - rollup plugin context typed at build time
+            emittedFileName = this.getFileName(referenceId);
+        },
+        writeBundle() {
+            const manifestPath = resolve(outDir, 'manifest.json');
+            if (!existsSync(manifestPath) || !emittedFileName) return;
+            const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'));
+            manifest.icons = { file: emittedFileName, name: 'icons', symbols };
+            writeFileSync(manifestPath, JSON.stringify(manifest, null, 2));
+        },
+    };
+}
+
 /**
  * Copy the transactional email stylesheets to `web/css/email.css` and
  * `web/css/email-inline.css`, WITHOUT a hash: Magento's email header asks
@@ -148,6 +326,7 @@ export default defineConfig({
     base: './',
     plugins: [
         hyperionHtmxAssetPlugin(),
+        hyperionIconSpritePlugin(),
         hyperionEmailCssPlugin(),
         // web/THIRD_PARTY_LICENSES.txt: the full license text of every bundled
         // library, for Composer consumers who never see the npm packages. The

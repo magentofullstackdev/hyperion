@@ -34,7 +34,9 @@
  *
  * @var \Magentofullstackdev\HyperionCatalog\Block\Product\ListProduct $block
  * @var \Magento\Framework\Escaper $escaper
+ * @var \Magentofullstackdev\HyperionCore\Model\ViewModelRegistry $viewModels
  */
+$icons = $viewModels->require(\Magentofullstackdev\HyperionCore\ViewModel\Icon::class);
 
 /** @var \Magentofullstackdev\HyperionCatalog\ViewModel\ProductList $vm */
 $vm = $block->getData('product_list_view_model');
@@ -215,7 +217,7 @@ $addTo = $addToBlock instanceof \Magento\Catalog\Block\Product\ProductList\Item\
             ?>
                 <li class="flex">
                     <article class="group relative flex w-full <?= $isListMode ? 'flex-row items-stretch' : 'flex-col' ?> overflow-hidden rounded-xl
-                                    border border-subtle bg-surface transition-all duration-200
+                                    border border-subtle bg-surface transition-all duration-base
                                     hover:shadow-lg hover:border-primary/30"
                              data-hyperion-tile
                              data-product-id="<?= (int) $productId ?>"
@@ -248,7 +250,7 @@ $addTo = $addToBlock instanceof \Magento\Catalog\Block\Product\ProductList\Item\
                                      data-tile-image
                                      data-default-src="<?= /* @noEscape -- escaped above */ $imageUrl ?>"
                                      class="h-full w-full object-cover transition-transform
-                                            duration-300 group-hover:scale-105">
+                                            duration-slow ease-out group-hover:scale-105">
                             </picture>
                         </a>
 
@@ -356,11 +358,7 @@ $addTo = $addToBlock instanceof \Magento\Catalog\Block\Product\ProductList\Item\
                                                        hover:bg-primary-hover hover:shadow-md
                                                        focus:outline-none focus:ring-2 focus:ring-primary
                                                        disabled:opacity-50 transition-all">
-                                            <svg class="h-4 w-4 shrink-0" data-hyperion-tile-cart-icon fill="none" stroke="currentColor"
-                                                 viewBox="0 0 24 24" stroke-width="2" aria-hidden="true">
-                                                <path stroke-linecap="round" stroke-linejoin="round"
-                                                      d="M3 3h2l.4 2M7 13h10l4-8H5.4M7 13L5.4 5M7 13l-2.293 2.293c-.63.63-.184 1.707.707 1.707H17m0 0a2 2 0 100 4 2 2 0 000-4zm-8 2a2 2 0 11-4 0 2 2 0 014 0z"/>
-                                            </svg>
+                                            <?= /* @noEscape */ $icons->render('cart', 'h-4 w-4 shrink-0', ['data-hyperion-tile-cart-icon' => '']) ?>
                                             <span data-hyperion-atc-label><?= $escaper->escapeHtml(__('Add to Cart')) ?></span><span data-hyperion-atc-busy aria-hidden="true"><?= $escaper->escapeHtml(__('Adding to cart...')) ?></span>
                                         </button>
                                     </form>
@@ -401,11 +399,7 @@ $addTo = $addToBlock instanceof \Magento\Catalog\Block\Product\ProductList\Item\
                                                                transition-colors"
                                                         aria-label="<?= $escaper->escapeHtmlAttr(__('Add %1 to Wish List', $_product->getName())) ?>"
                                                         title="<?= $escaper->escapeHtmlAttr(__('Add to Wish List')) ?>">
-                                                    <svg class="h-4 w-4" fill="none" stroke="currentColor"
-                                                         viewBox="0 0 24 24" stroke-width="2" aria-hidden="true">
-                                                        <path stroke-linecap="round" stroke-linejoin="round"
-                                                              d="M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-6.364-6.364L12 7.636l-1.318-1.318a4.5 4.5 0 00-6.364 0z"/>
-                                                    </svg>
+                                                    <?= /* @noEscape */ $icons->render('heart', 'h-4 w-4', ['fill' => 'none']) ?>
                                                     <span class="sr-only xl:not-sr-only xl:inline" data-hyperion-toggle-label>
                                                         <?= $escaper->escapeHtml(__('Wish List')) ?>
                                                     </span>
@@ -440,11 +434,7 @@ $addTo = $addToBlock instanceof \Magento\Catalog\Block\Product\ProductList\Item\
                                                                transition-colors"
                                                         aria-label="<?= $escaper->escapeHtmlAttr(__('Add %1 to Compare', $_product->getName())) ?>"
                                                         title="<?= $escaper->escapeHtmlAttr(__('Add to Compare')) ?>">
-                                                    <svg class="h-4 w-4" fill="none" stroke="currentColor"
-                                                         viewBox="0 0 24 24" stroke-width="2" aria-hidden="true">
-                                                        <path stroke-linecap="round" stroke-linejoin="round"
-                                                              d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4"/>
-                                                    </svg>
+                                                    <?= /* @noEscape */ $icons->render('arrows-right-left', 'h-4 w-4') ?>
                                                     <span class="sr-only xl:not-sr-only xl:inline" data-hyperion-toggle-label>
                                                         <?= $escaper->escapeHtml(__('Compare')) ?>
                                                     </span>

@@ -5,8 +5,11 @@
  * Hyperion motion: the small cross-fades that make page changes
  * and fragment swaps feel fluid.
  *
- * ONE knob: `--hyperion-motion-fast` on :root (_theme.css, 120ms). A child
- * theme overrides it there; 0ms turns every transition below off.
+ * The durations and curves are the motion tokens of the shared package
+ * (`@magentofullstackdev/hyperion-shared/tokens/motion.css`, imported by
+ * _theme.css). The fades below run on `--hyperion-motion-fast` (120ms) with
+ * `--hyperion-ease-out`: a child theme overrides the token on :root in its
+ * `_theme.css`, 0ms turns every transition below off.
  *
  *   * Page to page: cross-document view transitions (`@view-transition`),
  *     a cross-fade between two same-origin pages. Chrome, Edge and Safari
@@ -32,7 +35,7 @@
     ::view-transition-old(root),
     ::view-transition-new(root) {
         animation-duration: var(--hyperion-motion-fast);
-        animation-timing-function: ease-out;
+        animation-timing-function: var(--hyperion-ease-out);
     }
 
     /*
@@ -64,14 +67,14 @@
 
     hyperion-swatches:defined,
     hyperion-gallery:defined {
-        animation: hyperion-fade-in var(--hyperion-motion-fast) ease-out;
+        animation: hyperion-fade-in var(--hyperion-motion-fast) var(--hyperion-ease-out);
     }
 
     [data-hyperion-product-grid],
     [data-hyperion-product-grid] [data-hyperion-tiles] > li,
     [id^="hyperion-"][hx-swap-oob],
     .htmx-settling {
-        transition: opacity var(--hyperion-motion-fast) ease-out;
+        transition: opacity var(--hyperion-motion-fast) var(--hyperion-ease-out);
     }
 
     /* htmx keeps `htmx-added` on new content for the settle delay (20ms), then
@@ -95,7 +98,7 @@
  * chevron rotations. This file is imported before the Tailwind layers
  * (entry.css), so a rule of the same specificity would lose to a utility:
  * the universal rule carries `!important` (nothing else in the theme marks
- * these properties important) and the hover scales are neutralised through
+ * these properties important) and the hover scales are neutralized through
  * their `--tw-scale-*` variables under an `html` prefix, one specificity
  * step above the utility, which leaves the translate of the drawers alone
  * (`transform: none` would pull an off-canvas panel on screen). The

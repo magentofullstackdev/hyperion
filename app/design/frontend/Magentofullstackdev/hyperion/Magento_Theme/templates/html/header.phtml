@@ -34,7 +34,9 @@
  *   * Mini-cart:<hyperion-mini-cart> drawer (fixed right-edge) -- panel
  *               content fetched via fragment-url on first open.
  *   * Burger:   <hyperion-dropdown placement="drawer"> -- lg:hidden only.
+ * @var \Magentofullstackdev\HyperionCore\Model\ViewModelRegistry $viewModels
  */
+$icons = $viewModels->require(\Magentofullstackdev\HyperionCore\ViewModel\Icon::class);
 
 $logoUrl = $block->getLogoUrl();
 // The logo link's accessible name: the image's alt (configured alt text or
@@ -60,7 +62,7 @@ $logoSize = $block->getLogoDimensions();
 ?>
 <?php /* First focusable element of the page: keyboard and screen reader users jump past the header. */ ?>
 <a href="#contentarea"
-   class="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:px-4 focus:py-2
+   class="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:start-2 focus:z-50 focus:px-4 focus:py-2
           focus:rounded-lg focus:bg-primary focus:text-on-primary focus:font-semibold focus:shadow-lg">
     <?= $escaper->escapeHtml(__('Skip to Content')) ?>
 </a>
@@ -102,7 +104,7 @@ $logoSize = $block->getLogoDimensions();
 
         <?php /* -- Desktop topmenu (centered) ------------------- */ ?>
         <nav aria-label="<?= $escaper->escapeHtmlAttr(__('Main navigation')) ?>"
-             class="hidden lg:flex items-center justify-center flex-1 min-w-0 ml-4">
+             class="hidden lg:flex items-center justify-center flex-1 min-w-0 ms-4">
             <?= $block->getChildHtml('hyperion.topmenu') ?>
         </nav>
 
@@ -118,10 +120,7 @@ $logoSize = $block->getLogoDimensions();
                     aria-controls="search-panel"
                     class="p-2 rounded-md text-muted hover:text-primary hover:bg-surface-raised
                            focus:outline-none focus:ring-2 focus:ring-primary transition-colors">
-                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                          d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
-                </svg>
+                <?= /* @noEscape */ $icons->render('search', 'w-5 h-5') ?>
             </button>
 
             <?php /* Session state of the header (account menu, wish list and compare
@@ -145,10 +144,7 @@ $logoSize = $block->getLogoDimensions();
                class="relative hidden lg:inline-flex p-2 rounded-md text-muted hover:text-primary hover:bg-surface-raised
                       focus:outline-none focus:ring-2 focus:ring-primary transition-colors"
                aria-label="<?= $escaper->escapeHtmlAttr(__('Compare products')) ?>">
-                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                          d="M3 6l3 1m0 0l-3 9a5.002 5.002 0 006.001 0M6 7l3 9M6 7l6-2m6 2l3-1m-3 1l-3 9a5.002 5.002 0 006.001 0M18 7l3 9m-3-9l-6-2m0-2v2m0 16V5m0 16H9m3 0h3"/>
-                </svg>
+                <?= /* @noEscape */ $icons->render('scale', 'w-5 h-5') ?>
             </a>
 
             <?php /* No wish list icon while the wish list is switched off for the store: the header
@@ -161,10 +157,7 @@ $logoSize = $block->getLogoDimensions();
                class="relative hidden lg:inline-flex p-2 rounded-md text-muted hover:text-primary hover:bg-surface-raised
                       focus:outline-none focus:ring-2 focus:ring-primary transition-colors"
                aria-label="<?= $escaper->escapeHtmlAttr(__('My Wish List')) ?>">
-                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                          d="M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-6.364-6.364L12 7.636l-1.318-1.318a4.5 4.5 0 00-6.364 0z"/>
-                </svg>
+                <?= /* @noEscape */ $icons->render('heart', 'w-5 h-5', ['fill' => 'none']) ?>
             </a>
             <?php endif; ?>
 
@@ -179,10 +172,7 @@ $logoSize = $block->getLogoDimensions();
                                focus:outline-none focus:ring-2 focus:ring-primary transition-colors"
                         aria-label="<?= $escaper->escapeHtmlAttr(__('Account')) ?>"
                         aria-haspopup="menu">
-                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                              d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"/>
-                    </svg>
+                    <?= /* @noEscape */ $icons->render('user', 'w-5 h-5') ?>
                 </button>
 
                 <?php /* Welcome fragment doubles as the account menu body --
@@ -221,17 +211,14 @@ $logoSize = $block->getLogoDimensions();
                           bg-primary/10 text-primary hover:bg-primary/20
                           focus:outline-none focus:ring-2 focus:ring-primary transition-colors"
                    aria-label="<?= $escaper->escapeHtmlAttr(__('Shopping cart')) ?>">
-                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                              d="M3 3h2l.4 2M7 13h10l4-8H5.4M7 13L5.4 5M7 13l-2.293 2.293c-.63.63-.184 1.707.707 1.707H17m0 0a2 2 0 100 4 2 2 0 000-4zm-8 2a2 2 0 11-4 0 2 2 0 014 0z"/>
-                    </svg>
+                    <?= /* @noEscape */ $icons->render('cart', 'w-5 h-5') ?>
                     <span class="sr-only"><?= $escaper->escapeHtml(__('Cart')) ?></span>
                     <?php /* Count badge: empty on the cached page, filled by the header state
                             request, then kept in sync by the out-of-band span that every cart
                             mutation response carries. */ ?>
                     <span id="hyperion-mini-cart-count"
                           aria-live="polite"
-                          class="hidden absolute -top-1 -right-1 min-w-[1.125rem] px-1 py-0.5 text-[10px] leading-none
+                          class="hidden absolute -top-1 -end-1 min-w-[1.125rem] px-1 py-0.5 text-[10px] leading-none
                                  font-bold text-center rounded-full bg-primary text-on-primary"></span>
                 </a>
 
@@ -251,10 +238,7 @@ $logoSize = $block->getLogoDimensions();
                                focus:outline-none focus:ring-2 focus:ring-primary transition-colors"
                         aria-label="<?= $escaper->escapeHtmlAttr(__('Open navigation menu')) ?>"
                         aria-haspopup="dialog">
-                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                              d="M4 6h16M4 12h16M4 18h16"/>
-                    </svg>
+                    <?= /* @noEscape */ $icons->render('menu', 'w-6 h-6') ?>
                 </button>
 
                 <nav aria-label="<?= $escaper->escapeHtmlAttr(__('Mobile navigation')) ?>"
@@ -268,11 +252,8 @@ $logoSize = $block->getLogoDimensions();
                         <label for="mobile-search-input" class="sr-only">
                             <?= $escaper->escapeHtml(__('Search')) ?>
                         </label>
-                        <span class="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted" aria-hidden="true">
-                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                                      d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
-                            </svg>
+                        <span class="pointer-events-none absolute start-3 top-1/2 -translate-y-1/2 text-muted" aria-hidden="true">
+                            <?= /* @noEscape */ $icons->render('search', 'w-4 h-4') ?>
                         </span>
                         <input id="mobile-search-input"
                                type="search"
@@ -280,7 +261,7 @@ $logoSize = $block->getLogoDimensions();
                                placeholder="<?= $escaper->escapeHtmlAttr(__('Search')) ?>"
                                autocomplete="off"
                                <?= /* @noEscape -- integers */ $searchLengthAttributes ?>
-                               class="w-full pl-9 pr-3 py-2 text-sm border border-subtle rounded-lg bg-surface
+                               class="w-full ps-9 pe-3 py-2 text-sm border border-subtle rounded-lg bg-surface
                                       focus:outline-none focus:ring-2 focus:ring-primary focus:border-primary
                                       placeholder:text-muted">
                     </form>
@@ -349,7 +330,7 @@ $logoSize = $block->getLogoDimensions();
     <div id="search-panel"
          hidden
          data-hyperion-search-panel
-         class="absolute left-0 right-0 top-full z-30 bg-surface border-b border-subtle shadow-md">
+         class="absolute start-0 end-0 top-full z-30 bg-surface border-b border-subtle shadow-md">
         <div class="container mx-auto px-4 py-4">
             <?php /*
                 ~60% of the page width on lg+ so the search input feels
@@ -364,11 +345,8 @@ $logoSize = $block->getLogoDimensions();
                 <label for="header-search-input" class="sr-only">
                     <?= $escaper->escapeHtml(__('Search')) ?>
                 </label>
-                <span class="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-muted" aria-hidden="true">
-                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                              d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
-                    </svg>
+                <span class="pointer-events-none absolute start-4 top-1/2 -translate-y-1/2 text-muted" aria-hidden="true">
+                    <?= /* @noEscape */ $icons->render('search', 'w-5 h-5') ?>
                 </span>
                 <input id="header-search-input"
                        type="search"
@@ -376,7 +354,7 @@ $logoSize = $block->getLogoDimensions();
                        placeholder="<?= $escaper->escapeHtmlAttr(__('Search products...')) ?>"
                        autocomplete="off"
                        <?= /* @noEscape -- integers */ $searchLengthAttributes ?>
-                       class="w-full pl-12 pr-4 py-3 text-base border border-subtle rounded-lg bg-surface
+                       class="w-full ps-12 pe-4 py-3 text-base border border-subtle rounded-lg bg-surface
                               focus:outline-none focus:ring-2 focus:ring-primary focus:border-primary
                               placeholder:text-muted"
                        hx-get="<?= $escaper->escapeUrl($block->getUrl('hyperion/search/suggest')) ?>"

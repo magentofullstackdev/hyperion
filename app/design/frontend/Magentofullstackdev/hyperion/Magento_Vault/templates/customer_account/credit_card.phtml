@@ -28,7 +28,7 @@ $last4 = (string) $block->getNumberLast4Digits();
                  class="inline-block h-6 w-auto">
         <?php endif; ?>
     </td>
-    <td class="col actions text-right">
+    <td class="col actions text-end">
         <form action="<?= $escaper->escapeUrl($block->getUrl('vault/cards/deleteaction')) ?>"
               method="post"
               class="inline"

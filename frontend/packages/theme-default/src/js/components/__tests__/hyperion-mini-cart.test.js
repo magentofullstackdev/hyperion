@@ -14,10 +14,10 @@ import { dirname, resolve } from 'node:path';
 import '../hyperion-mini-cart.js';
 import { mount, spyFetch, FORBIDDEN_PALETTE_REGEX, HEX_COLOR_REGEX } from './helpers.js';
 
-const SOURCE_PATH = resolve(dirname(fileURLToPath(import.meta.url)), '..', 'hyperion-mini-cart.js');
+const SOURCE_PATH = resolve(dirname(fileURLToPath(import.meta.url)), '..', 'mini-cart.js');
 const SOURCE = readFileSync(SOURCE_PATH, 'utf8');
 
-describe('hyperion-mini-cart -- Property 11 (no network on initial render)', () => {
+describe('hyperion-mini-cart: no network on initial render', () => {
     afterEach(() => { vi.restoreAllMocks(); });
 
     test('mounts with any attribute combo without any fetch', async () => {
@@ -52,7 +52,7 @@ describe('hyperion-mini-cart -- Property 11 (no network on initial render)', () 
     });
 });
 
-describe('hyperion-mini-cart -- Property 12 (degrades gracefully)', () => {
+describe('hyperion-mini-cart: degrades gracefully', () => {
     test('slotted trigger <a> remains in light DOM after upgrade, its href parked in a data attribute', async () => {
         const el = document.createElement('hyperion-mini-cart');
         el.setAttribute('trigger-url', '/checkout/cart');
@@ -68,7 +68,7 @@ describe('hyperion-mini-cart -- Property 12 (degrades gracefully)', () => {
     });
 });
 
-describe('hyperion-mini-cart -- Property 22 (labels from attributes)', () => {
+describe('hyperion-mini-cart: labels from attributes', () => {
     test('trigger-label propagates to trigger button aria-label', async () => {
         await fc.assert(
             fc.asyncProperty(

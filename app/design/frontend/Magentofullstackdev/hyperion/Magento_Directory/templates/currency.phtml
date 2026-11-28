@@ -8,7 +8,9 @@
  *
  * @var \Magento\Directory\Block\Currency $block
  * @var \Magento\Framework\Escaper $escaper
+ * @var \Magentofullstackdev\HyperionCore\Model\ViewModelRegistry $viewModels
  */
+$icons = $viewModels->require(\Magentofullstackdev\HyperionCore\ViewModel\Icon::class);
 
 if ($block->getCurrencyCount() <= 1) {
     return;
@@ -25,16 +27,13 @@ $id = $block->getIdModifier() ? '-' . $block->getIdModifier() : '';
                     text-on-inverted-muted hover:text-primary rounded-md transition-colors select-none
                     focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
         <span><?= $escaper->escapeHtml($currentCurrencyCode) ?></span>
-        <svg class="w-3.5 h-3.5 transition-transform group-open:rotate-180"
-             fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/>
-        </svg>
+        <?= /* @noEscape */ $icons->render('chevron-down', 'w-3.5 h-3.5 transition-transform group-open:rotate-180') ?>
     </summary>
     <?php /* An absolutely positioned box shrinks to its containing block (the narrow
             <details>): w-max lets the menu grow with the longest name so a label
             stays on one line, max-w-xs bounds it on a phone and truncate covers
             a name longer than that. */ ?>
-    <div class="absolute right-0 bottom-full mb-1 z-50 w-max min-w-[200px] max-w-xs bg-surface border border-subtle
+    <div class="absolute end-0 bottom-full mb-1 z-50 w-max min-w-[200px] max-w-xs bg-surface border border-subtle
                 rounded-lg shadow-lg py-1 text-secondary"
          role="group"
          aria-label="<?= $escaper->escapeHtmlAttr(__('Select currency')) ?>">
@@ -47,7 +46,7 @@ $id = $block->getIdModifier() ? '-' . $block->getIdModifier() : '';
                 <input type="hidden" name="currency" value="<?= $escaper->escapeHtmlAttr($_code) ?>"/>
                 <input type="hidden" name="uenc" value="<?= $escaper->escapeHtmlAttr($block->getUenc()) ?>"/>
                 <button type="submit"
-                        class="block w-full text-left truncate px-4 py-2 text-sm transition-colors
+                        class="block w-full text-start truncate px-4 py-2 text-sm transition-colors
                                <?= $isActive
                                    ? 'text-primary bg-primary/10 font-semibold'
                                    : 'text-secondary hover:bg-primary/10 hover:text-primary' ?>"

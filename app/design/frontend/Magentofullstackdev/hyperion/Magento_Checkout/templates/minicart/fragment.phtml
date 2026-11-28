@@ -130,7 +130,7 @@ $qtyBlock->setTemplate('Magento_Checkout::cart/item/qty.phtml');
                                     Shadow root: no hx-* attributes. The markup is the partial the cart
                                     page shares (cart/item/qty.phtml). */ ?>
                             <?= $qtyBlock->setData(['item' => $item, 'variant' => 'minicart'])->toHtml() ?>
-                            <p class="text-sm font-medium text-secondary text-right" data-hyperion-minicart-row-total>
+                            <p class="text-sm font-medium text-secondary text-end" data-hyperion-minicart-row-total>
                                 <?= $escaper->escapeHtml($item['row_total_display']) ?>
                                 <?php if ($item['row_total_display_excl'] !== null): ?>
                                     <span class="block text-xs font-normal text-muted">
@@ -162,7 +162,7 @@ $qtyBlock->setTemplate('Magento_Checkout::cart/item/qty.phtml');
                             data-remove-url="<?= $escaper->escapeUrl($item['remove_url']) ?>"
                             aria-label="<?= $escaper->escapeHtmlAttr(__('Remove %1 from cart', $item['name'])) ?>"
                             title="<?= $escaper->escapeHtmlAttr(__('Remove')) ?>"
-                            class="shrink-0 self-start -mr-1 p-1 rounded text-muted hover:text-error
+                            class="shrink-0 self-start -me-1 p-1 rounded text-muted hover:text-error
                                    focus:outline-none focus:ring-2 focus:ring-error transition-colors">
                         <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2"
                              viewBox="0 0 24 24" aria-hidden="true">

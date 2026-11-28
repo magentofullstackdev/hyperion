@@ -11,7 +11,8 @@
 // the gutter), is added as right padding on the body so the content keeps
 // its position whatever the scrollbar width of the browser is. Overlay
 // scrollbars (macOS, mobile) measure 0 and add nothing. Locks are counted,
-// so two open drawers release once.
+// so two open drawers release once. The drawers also dismiss the toasts they
+// open over (`dismissAllNotifications`).
 
 let locks = 0;
 let previous = null;
@@ -48,4 +49,17 @@ export function unlockBodyScroll() {
 export function resetScrollLock() {
     locks = 0;
     previous = null;
+}
+
+/**
+ * Dismiss every visible toast: a modal drawer that opens over a toast
+ * dismisses it, so the toast neither covers the panel nor stays behind it.
+ *
+ * @param {ParentNode} [root]
+ */
+export function dismissAllNotifications(root = document) {
+    for (const toast of root.querySelectorAll('hyperion-notification:not([hidden])')) {
+        if (typeof toast.dismiss === 'function') toast.dismiss();
+        else toast.setAttribute('hidden', '');
+    }
 }

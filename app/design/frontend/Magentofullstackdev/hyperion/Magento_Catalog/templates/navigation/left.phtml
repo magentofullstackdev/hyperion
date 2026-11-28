@@ -11,7 +11,9 @@ declare(strict_types=1);
  * @var \Magento\Catalog\Block\Navigation $block
  * @var \Magento\Framework\Escaper $escaper
  * @var \Magento\Framework\Locale\LocaleFormatter $localeFormatter
+ * @var \Magentofullstackdev\HyperionCore\Model\ViewModelRegistry $viewModels
  */
+$icons = $viewModels->require(\Magentofullstackdev\HyperionCore\ViewModel\Icon::class);
 if (!$block->getCategory()) {
     return;
 }
@@ -28,10 +30,7 @@ if (!$count) {
     <details class="group bg-surface border border-subtle rounded-lg" open>
         <summary class="flex cursor-pointer items-center justify-between px-4 py-3 text-sm font-semibold uppercase tracking-wide text-secondary select-none">
             <span><?= $escaper->escapeHtml(__('Category')) ?></span>
-            <svg class="w-4 h-4 text-muted transition-transform group-open:rotate-180"
-                 fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/>
-            </svg>
+            <?= /* @noEscape */ $icons->render('chevron-down', 'w-4 h-4 text-muted transition-transform group-open:rotate-180') ?>
         </summary>
         <ol class="border-t border-subtle px-1 py-1">
             <?php /** @var \Magento\Catalog\Model\Category $category */ ?>

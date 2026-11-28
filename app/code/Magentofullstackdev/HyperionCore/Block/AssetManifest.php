@@ -47,12 +47,22 @@ class AssetManifest extends Template implements ArgumentInterface
     private const THEME_FULL_PATH = 'frontend/Magentofullstackdev/hyperion';
     private const MANIFEST_FILENAME = 'manifest.json';
     private const ASSETS_SUBDIR = 'assets';
+    private const ICONS_KEY = 'icons';
 
     /** @var array<string, mixed>|null decoded manifest; values are entry arrays unless the file is malformed */
     private ?array $manifestCache = null;
 
-    /** @var array<string, string> critical CSS content per manifest entry name, cached for the request */
-    private array $criticalCssCache = [];
+    /** Whether getManifest() found no readable manifest (and logged it). */
+    private bool $manifestFailed = false;
+
+    /** @var array<string, string> inlined file content per manifest entry name, cached for the request */
+    private array $fileContentCache = [];
+
+    /** @var string[]|null icon names of the sprite, cached for the request */
+    private ?array $iconSymbolsCache = null;
+
+    /** @var array<string, string[]> modulepreload URLs per entry name, cached for the request */
+    private array $staticImportCache = [];
 
     public function __construct(
         Context $context,
@@ -111,38 +121,101 @@ class AssetManifest extends Template implements ArgumentInterface
     public function getCriticalCss(string $type = ''): string
     {
         $entryName = $type === '' ? 'critical' : 'critical-' . $type;
-        if (isset($this->criticalCssCache[$entryName])) {
-            return $this->criticalCssCache[$entryName];
+
+        return $this->readEntryFile($entryName, 'critical CSS', $type !== '');
+    }
+
+    /**
+     * Read the file of a manifest entry off disk so a template can print it
+     * inline, e.g. `icons`, the SVG sprite the build emits and validates.
+     * Same read path and per request cache as the critical sheets.
+     *
+     * Returns an empty string, with one log line, when the manifest, the
+     * entry or the file is missing.
+     *
+     * @api
+     * @since 0.9.0
+     */
+    public function getInlineAsset(string $entryName): string
+    {
+        return $this->readEntryFile($entryName, 'inline asset', true);
+    }
+
+    /**
+     * The icon names the sprite holds (`icons.symbols` of the manifest);
+     * the element id of each symbol in the sprite is `hi-<name>`.
+     *
+     * @return string[] names in manifest order, empty when absent or malformed
+     *
+     * @api
+     * @since 0.9.0
+     */
+    public function getIconSymbols(): array
+    {
+        if ($this->iconSymbolsCache !== null) {
+            return $this->iconSymbolsCache;
+        }
+
+        $icons = $this->getManifest()[self::ICONS_KEY] ?? null;
+        $symbols = is_array($icons) ? ($icons['symbols'] ?? null) : null;
+        if (!is_array($symbols)) {
+            return $this->iconSymbolsCache = [];
+        }
+
+        return $this->iconSymbolsCache = array_values(array_unique(array_filter(
+            $symbols,
+            static fn ($symbol): bool => is_string($symbol) && $symbol !== ''
+        )));
+    }
+
+    /**
+     * Public URLs of the chunks an entry imports statically (the entry's
+     * `imports` list, each item a manifest key whose `file` is the chunk),
+     * for one `<link rel="modulepreload">` each next to the entry's own.
+     * Direct imports only, in manifest order, without duplicates and
+     * without the entry itself; a key the manifest does not hold is skipped
+     * and logged.
+     *
+     * @return string[] public URLs, empty array when none or manifest missing
+     *
+     * @api
+     * @since 0.9.0
+     */
+    public function getStaticImportUrls(string $entryName): array
+    {
+        if (isset($this->staticImportCache[$entryName])) {
+            return $this->staticImportCache[$entryName];
         }
 
         $manifest = $this->getManifest();
         $entry = $this->lookupEntry($manifest, $entryName);
-        if ($entry === null || empty($entry['file'])) {
-            if ($type !== '') {
-                $this->logger->warning('Hyperion critical CSS entry missing from the manifest.', ['entry' => $entryName]);
-            }
-            return $this->criticalCssCache[$entryName] = '';
+        if ($entry === null || empty($entry['imports']) || !is_array($entry['imports'])) {
+            return $this->staticImportCache[$entryName] = [];
         }
 
-        $themePath = $this->componentRegistrar->getPath(
-            ComponentRegistrar::THEME,
-            self::THEME_FULL_PATH
+        $ownFile = (string) ($entry['file'] ?? '');
+        $files = [];
+        foreach ($entry['imports'] as $key) {
+            if (!is_string($key)) {
+                continue;
+            }
+            $chunk = $manifest[$key] ?? null;
+            if (!is_array($chunk) || empty($chunk['file']) || !is_string($chunk['file'])) {
+                $this->logger->warning(
+                    'Hyperion asset manifest import missing; no preload for it.',
+                    ['entry' => $entryName, 'import' => $key]
+                );
+                continue;
+            }
+            if ($chunk['file'] !== $ownFile) {
+                $files[$chunk['file']] = true;
+            }
+        }
+
+        return $this->staticImportCache[$entryName] = array_map(
+            fn (string $relative): string => $this->toPublicUrl($relative),
+            array_keys($files)
         );
-        if ($themePath === null) {
-            return $this->criticalCssCache[$entryName] = '';
-        }
-
-        $absolute = $themePath . '/web/' . ltrim((string) $entry['file'], '/');
-        try {
-            if (!$this->fileDriver->isExists($absolute)) {
-                $this->logger->warning('Hyperion critical CSS missing on disk.', ['path' => $absolute]);
-                return $this->criticalCssCache[$entryName] = '';
-            }
-            return $this->criticalCssCache[$entryName] = (string) $this->fileDriver->fileGetContents($absolute);
-        } catch (FileSystemException $e) {
-            $this->logger->warning('Hyperion critical CSS read failed.', ['error' => $e->getMessage()]);
-            return $this->criticalCssCache[$entryName] = '';
-        }
     }
 
     /**
@@ -191,26 +264,83 @@ class AssetManifest extends Template implements ArgumentInterface
             );
             if ($themePath === null) {
                 $this->logger->warning('Hyperion theme is not registered.', ['theme' => self::THEME_FULL_PATH]);
+                $this->manifestFailed = true;
                 return $this->manifestCache = [];
             }
             $absoluteManifest = $themePath . '/web/' . self::MANIFEST_FILENAME;
             if (!$this->fileDriver->isExists($absoluteManifest)) {
                 $this->logger->warning('Hyperion Vite manifest not found.', ['path' => $absoluteManifest]);
+                $this->manifestFailed = true;
                 return $this->manifestCache = [];
             }
             $contents = $this->fileDriver->fileGetContents($absoluteManifest);
             $decoded = json_decode($contents, true);
             if (!is_array($decoded)) {
                 $this->logger->error('Hyperion Vite manifest is malformed (non-JSON-object).');
+                $this->manifestFailed = true;
                 return $this->manifestCache = [];
             }
             return $this->manifestCache = $decoded;
         } catch (FileSystemException $e) {
             $this->logger->error('Hyperion Vite manifest read failed: ' . $e->getMessage());
+            $this->manifestFailed = true;
             return $this->manifestCache = [];
         } catch (\Throwable $e) {
             $this->logger->error('Hyperion Vite manifest parse failed: ' . $e->getMessage());
+            $this->manifestFailed = true;
             return $this->manifestCache = [];
+        }
+    }
+
+    /**
+     * The content of a manifest entry's file under the theme `web/`
+     * directory, cached per request and entry (a miss is cached too).
+     *
+     * @param string $entryName manifest key or short name
+     * @param string $label what the entry is, for the log line
+     * @param bool $warnOnMissingEntry whether an entry the manifest lacks is logged
+     */
+    private function readEntryFile(string $entryName, string $label, bool $warnOnMissingEntry): string
+    {
+        if (isset($this->fileContentCache[$entryName])) {
+            return $this->fileContentCache[$entryName];
+        }
+
+        $manifest = $this->getManifest();
+        $entry = $this->lookupEntry($manifest, $entryName);
+        if ($entry === null || empty($entry['file'])) {
+            // An unreadable manifest has already been logged by getManifest().
+            if ($warnOnMissingEntry && !$this->manifestFailed) {
+                $this->logger->warning(
+                    sprintf('Hyperion %s entry missing from the manifest.', $label),
+                    ['entry' => $entryName]
+                );
+            }
+            return $this->fileContentCache[$entryName] = '';
+        }
+
+        $themePath = $this->componentRegistrar->getPath(
+            ComponentRegistrar::THEME,
+            self::THEME_FULL_PATH
+        );
+        if ($themePath === null) {
+            $this->logger->warning('Hyperion theme is not registered.', ['theme' => self::THEME_FULL_PATH]);
+            return $this->fileContentCache[$entryName] = '';
+        }
+
+        $absolute = $themePath . '/web/' . ltrim((string) $entry['file'], '/');
+        try {
+            if (!$this->fileDriver->isExists($absolute)) {
+                $this->logger->warning(sprintf('Hyperion %s missing on disk.', $label), ['path' => $absolute]);
+                return $this->fileContentCache[$entryName] = '';
+            }
+            return $this->fileContentCache[$entryName] = (string) $this->fileDriver->fileGetContents($absolute);
+        } catch (FileSystemException $e) {
+            $this->logger->warning(
+                sprintf('Hyperion %s read failed.', $label),
+                ['path' => $absolute, 'error' => $e->getMessage()]
+            );
+            return $this->fileContentCache[$entryName] = '';
         }
     }
 

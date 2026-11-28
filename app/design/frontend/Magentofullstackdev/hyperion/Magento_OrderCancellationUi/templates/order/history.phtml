@@ -22,6 +22,7 @@ declare(strict_types=1);
  * @var \Magento\Framework\Escaper $escaper
  * @var \Magentofullstackdev\HyperionCore\Model\ViewModelRegistry $viewModels
  */
+$icons = $viewModels->require(\Magentofullstackdev\HyperionCore\ViewModel\Icon::class);
 use Magentofullstackdev\HyperionCustomer\ViewModel\Sales\OrderActions;
 
 $orders = $block->getOrders();
@@ -70,7 +71,7 @@ $gridClass = $hasExtra
                 <?php if ($hasExtra): ?>
                     <div><?= /* @noEscape -- rendered blocks */ $extraHeader ?></div>
                 <?php endif; ?>
-                <div class="text-right"><?= $escaper->escapeHtml(__('Actions')) ?></div>
+                <div class="text-end"><?= $escaper->escapeHtml(__('Actions')) ?></div>
             </div>
 
             <?php foreach ($orders as $order): ?>
@@ -153,13 +154,7 @@ $gridClass = $hasExtra
                            class="p-1.5 text-muted hover:text-primary transition-colors
                                   focus:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded"
                            aria-label="<?= $escaper->escapeHtmlAttr(__('View order %1', $order->getRealOrderId())) ?>">
-                            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2"
-                                 viewBox="0 0 24 24" aria-hidden="true">
-                                <path stroke-linecap="round" stroke-linejoin="round"
-                                      d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/>
-                                <path stroke-linecap="round" stroke-linejoin="round"
-                                      d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/>
-                            </svg>
+                            <?= /* @noEscape */ $icons->render('eye', 'w-5 h-5') ?>
                         </a>
 
                         <?php if ($canReorder && $reorderUrl): ?>
@@ -168,13 +163,7 @@ $gridClass = $hasExtra
                                class="p-1.5 text-muted hover:text-primary transition-colors
                                       focus:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded"
                                aria-label="<?= $escaper->escapeHtmlAttr(__('Reorder %1', $order->getRealOrderId())) ?>">
-                                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2"
-                                     viewBox="0 0 24 24" aria-hidden="true">
-                                    <path stroke-linecap="round" stroke-linejoin="round"
-                                          d="M4 4v5h5M20 20v-5h-5"/>
-                                    <path stroke-linecap="round" stroke-linejoin="round"
-                                          d="M20 9A8 8 0 006.06 5.64L4 8M4 15a8 8 0 0013.94 3.36L20 16"/>
-                                </svg>
+                                <?= /* @noEscape */ $icons->render('refresh', 'w-5 h-5') ?>
                             </a>
                         <?php endif; ?>
 

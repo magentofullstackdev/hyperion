@@ -10,7 +10,9 @@
  *
  * @var \Magento\Catalog\Block\Category\Rss\Link $block
  * @var \Magento\Framework\Escaper $escaper
+ * @var \Magentofullstackdev\HyperionCore\Model\ViewModelRegistry $viewModels
  */
+$icons = $viewModels->require(\Magentofullstackdev\HyperionCore\ViewModel\Icon::class);
 $link = $block->isRssAllowed() && $block->isTopCategory() ? (string) $block->getLink() : '';
 ?>
 <?php if ($link !== ''): ?>
@@ -18,10 +20,7 @@ $link = $block->isRssAllowed() && $block->isTopCategory() ? (string) $block->get
        data-hyperion-category-rss
        class="inline-flex items-center gap-1.5 text-sm text-muted hover:text-primary transition-colors
               focus:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded">
-        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
-            <path stroke-linecap="round" stroke-linejoin="round"
-                  d="M6 5c7.18 0 13 5.82 13 13M6 11a7 7 0 017 7m-6 0a1 1 0 11-2 0 1 1 0 012 0z"/>
-        </svg>
+        <?= /* @noEscape */ $icons->render('rss', 'w-4 h-4') ?>
         <span><?= $escaper->escapeHtml($block->getLabel()) ?></span>
     </a>
 <?php endif; ?>

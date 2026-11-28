@@ -9,6 +9,9 @@ vendor/
 *.log
 .DS_Store
 
+# Declarations of the theme package, written by `build:types` when it is packed
+frontend/packages/theme-default/types/
+
 # IDE
 .idea/
 .vscode/

@@ -61,12 +61,12 @@ if ($showSubcategoryFallback && $category) {
             <?php foreach ($children as $child): ?>
                 <?php $childImage = $child->getImageUrl(); ?>
                 <a href="<?= $escaper->escapeUrl($child->getUrl()) ?>"
-                   class="group block bg-surface rounded-xl border border-subtle overflow-hidden hover:shadow-lg hover:border-primary/30 transition-all duration-200">
+                   class="group block bg-surface rounded-xl border border-subtle overflow-hidden hover:shadow-lg hover:border-primary/30 transition-all duration-base">
                     <div class="aspect-square bg-surface-raised overflow-hidden">
                         <?php if ($childImage): ?>
                             <img src="<?= $escaper->escapeUrl($childImage) ?>"
                                  alt="<?= $escaper->escapeHtmlAttr($child->getName()) ?>"
-                                 class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                                 class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-slow ease-out"
                                  loading="lazy"/>
                         <?php else: ?>
                             <div class="w-full h-full flex items-center justify-center text-muted">

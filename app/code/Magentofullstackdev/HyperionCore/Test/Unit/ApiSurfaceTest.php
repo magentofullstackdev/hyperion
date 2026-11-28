@@ -38,6 +38,7 @@ class ApiSurfaceTest extends TestCase
         \Magentofullstackdev\HyperionCore\Model\ViewModelRegistry::class,
         \Magentofullstackdev\HyperionCore\ViewModel\Purchase::class,
         \Magentofullstackdev\HyperionCore\ViewModel\TemplateLogger::class,
+        \Magentofullstackdev\HyperionCore\ViewModel\Icon::class,
         \Magentofullstackdev\HyperionCore\Block\EsiFragment::class,
         \Magentofullstackdev\HyperionNavigation\Model\Menu\SourceInterface::class,
         \Magentofullstackdev\HyperionNavigation\Model\Menu\SourcePool::class,
@@ -49,6 +50,11 @@ class ApiSurfaceTest extends TestCase
         [\Magentofullstackdev\HyperionCore\Block\AssetManifest::class, 'getAssetUrl'],
         [\Magentofullstackdev\HyperionCore\Block\AssetManifest::class, 'getEntryCssUrls'],
         [\Magentofullstackdev\HyperionCore\Block\AssetManifest::class, 'getCriticalCss'],
+        [\Magentofullstackdev\HyperionCore\Block\AssetManifest::class, 'getInlineAsset'],
+        [\Magentofullstackdev\HyperionCore\Block\AssetManifest::class, 'getIconSymbols'],
+        [\Magentofullstackdev\HyperionCore\Block\AssetManifest::class, 'getStaticImportUrls'],
+        [\Magentofullstackdev\HyperionCore\ViewModel\Icon::class, 'render'],
+        [\Magentofullstackdev\HyperionCore\ViewModel\Icon::class, 'has'],
         [\Magentofullstackdev\HyperionCore\Plugin\Framework\App\Action\RateLimitPlugin::class, '__construct'],
     ];
 

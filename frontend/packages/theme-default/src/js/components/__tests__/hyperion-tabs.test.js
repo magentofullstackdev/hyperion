@@ -15,7 +15,7 @@ import { dirname, resolve } from 'node:path';
 import '../hyperion-tabs.js';
 import { mount, spyFetch, FORBIDDEN_PALETTE_REGEX, HEX_COLOR_REGEX } from './helpers.js';
 
-const SOURCE_PATH = resolve(dirname(fileURLToPath(import.meta.url)), '..', 'hyperion-tabs.js');
+const SOURCE_PATH = resolve(dirname(fileURLToPath(import.meta.url)), '..', 'tabs.js');
 const SOURCE = readFileSync(SOURCE_PATH, 'utf8');
 
 async function createTabs(tabLabels) {
@@ -34,7 +34,7 @@ async function createTabs(tabLabels) {
     return host;
 }
 
-describe('hyperion-tabs -- Property 11 (no network on initial render)', () => {
+describe('hyperion-tabs: no network on initial render', () => {
     afterEach(() => { vi.restoreAllMocks(); });
 
     test('mounts N tabs without any fetch', async () => {
@@ -57,7 +57,7 @@ describe('hyperion-tabs -- Property 11 (no network on initial render)', () => {
     });
 });
 
-describe('hyperion-tabs -- Property 12 (degrades gracefully)', () => {
+describe('hyperion-tabs: degrades gracefully', () => {
     test('slotted <hyperion-tab> children remain in light DOM', async () => {
         const host = await createTabs(['One', 'Two', 'Three']);
         expect(host.querySelectorAll('hyperion-tab').length).toBe(3);
@@ -65,7 +65,7 @@ describe('hyperion-tabs -- Property 12 (degrades gracefully)', () => {
     });
 });
 
-describe('hyperion-tabs -- Property 31 (active-index semantics)', () => {
+describe('hyperion-tabs: active-index semantics', () => {
     test('clicking tab i sets aria-selected correctly for all tabs', async () => {
         await fc.assert(
             fc.asyncProperty(

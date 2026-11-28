@@ -4,7 +4,7 @@
 /**
  * Tailwind CSS JIT configuration for the Hyperion default theme.
  *
- * Extends the shared semantic-colour preset from
+ * Extends the shared semantic color preset from
  * @magentofullstackdev/hyperion-shared and declares the theme-local
  * content globs. Paths are relative to this file's directory
  * (frontend/packages/theme-default/); `../../..` is the hyperion-repo
@@ -36,6 +36,12 @@ const config: Config = {
         '../../../app/code/Magentofullstackdev/**/ViewModel/**/*.php',
         // ... and from the HTMX response builders (NotificationRenderer).
         '../../../app/code/Magentofullstackdev/**/Model/Htmx/*.php',
+        // Tests are not shipped markup: a class literal in a fixture must not
+        // reach the stylesheet. Negated patterns apply to every pattern above
+        // (Tailwind hands the whole list to one fast-glob call).
+        '!../../../app/code/Magentofullstackdev/**/Test/**',
+        '!./src/**/__tests__/**',
+        '!./src/**/*.{test,spec}.{ts,js}',
     ],
 };
 

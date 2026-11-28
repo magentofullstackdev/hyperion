@@ -110,6 +110,10 @@ $preconnectOrigins = (array) $block->getData('preconnect_origins');
     <?php endif; ?>
 <?php endforeach; ?>
 <link rel="modulepreload" href="<?= $escaper->escapeUrl($entryJsUrl) ?>">
+<?php /* The chunks the entry imports statically: fetched in parallel with it instead of after it. */ ?>
+<?php foreach ($assetManifest->getStaticImportUrls('entry') as $importUrl): ?>
+<link rel="modulepreload" href="<?= $escaper->escapeUrl($importUrl) ?>">
+<?php endforeach; ?>
 <?php if ($criticalCss !== ''): ?>
 <?= /* @noEscape */ $secureRenderer->renderTag('style', ['data-hyperion-critical' => $deferTheme ? $criticalType : ''], $criticalCss, false) ?>
 <?php endif; ?>

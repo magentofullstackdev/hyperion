@@ -75,7 +75,7 @@ try {
     // ---- header: icons in the cached markup, no shift when the state arrives
     const ssr = await (await ctx.request.get(base + u('/joust-duffle-bag.html'))).text();
     const ssrWishlist = ssr.match(/<a id="hyperion-wishlist-count"[\s\S]*?<\/a>/)?.[0] || '';
-    check('header: wishlist and compare icons are in the server markup', /<svg/.test(ssrWishlist) && /<a id="hyperion-compare-count"[\s\S]*?<svg/.test(ssr), ssrWishlist.length + ' chars');
+    check('header: wishlist and compare icons are in the server markup', /<use href="#hi-heart"/.test(ssrWishlist) && /<a id="hyperion-compare-count"[\s\S]*?<use href="#hi-scale"/.test(ssr) && /<symbol id="hi-heart"/.test(ssr), ssrWishlist.length + ' chars');
     const stateResponse = page.waitForResponse((r) => r.url().includes('/hyperion/header/state'), { timeout: 20000 });
     await page.goto(base + u('/joust-duffle-bag.html'), { waitUntil: 'domcontentloaded' });
     const before = await page.evaluate(() => {

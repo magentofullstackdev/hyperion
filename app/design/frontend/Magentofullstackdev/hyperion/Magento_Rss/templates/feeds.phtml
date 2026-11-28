@@ -9,6 +9,7 @@ declare(strict_types=1);
  *
  * @var \Magento\Rss\Block\Feeds $block
  * @var \Magento\Framework\Escaper $escaper
+ * @var \Magentofullstackdev\HyperionCore\Model\ViewModelRegistry $viewModels
  */
 $misc = [];
 $groups = [];
@@ -22,9 +23,8 @@ foreach ($block->getFeeds() as $feed) {
 if ($misc) {
     array_unshift($groups, ['label' => (string) __('Miscellaneous Feeds'), 'feeds' => $misc]);
 }
-$rssIcon = '<svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"'
-    . ' aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round"'
-    . ' d="M6 5c7.18 0 13 5.82 13 13M6 11a7 7 0 017 7m-6 0a1 1 0 11-2 0 1 1 0 012 0z"/></svg>';
+$rssIcon = $viewModels->require(\Magentofullstackdev\HyperionCore\ViewModel\Icon::class)
+    ->render('rss', 'w-4 h-4 shrink-0');
 ?>
 <div class="space-y-6" data-hyperion-rss-feeds>
     <?php if (!$groups): ?>

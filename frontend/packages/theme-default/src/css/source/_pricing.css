@@ -74,7 +74,8 @@
     position: static;
     width: auto;
     height: auto;
-    margin: 0 0.25rem 0 0;
+    margin-block: 0;
+    margin-inline: 0 0.25rem;
     clip: auto;
     overflow: visible;
     font-size: 0.75rem;
@@ -88,7 +89,7 @@
         width: auto;
         height: auto;
         clip: auto;
-        margin-right: 0.25rem;
+        margin-inline-end: 0.25rem;
     }
 }
 
@@ -135,7 +136,7 @@
     width: auto;
     height: auto;
     clip: auto;
-    margin-right: 0.25rem;
+    margin-inline-end: 0.25rem;
 }
 
 /* --- Fixed Product Tax (Magento_Weee price adjustment) -------------
@@ -204,7 +205,7 @@
     display: inline-flex;
     align-items: center;
     padding: 0.125rem 0.5rem;
-    margin-right: 0.25rem;
+    margin-inline-end: 0.25rem;
     font-size: 0.625rem;
     font-weight: 700;
     letter-spacing: 0.05em;

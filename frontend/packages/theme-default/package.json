@@ -26,12 +26,31 @@
     ],
     "type": "module",
     "main": "./src/js/entry.js",
+    "types": "./types/theme-default/src/js/entry.d.ts",
+    "exports": {
+        ".": {
+            "types": "./types/theme-default/src/js/entry.d.ts",
+            "default": "./src/js/entry.js"
+        },
+        "./components/*": {
+            "types": "./types/theme-default/src/js/components/*.d.ts",
+            "default": "./src/js/components/*.js"
+        },
+        "./lib/*": {
+            "types": "./types/theme-default/src/js/lib/*.d.ts",
+            "default": "./src/js/lib/*.js"
+        },
+        "./css/*": "./src/css/*",
+        "./tailwind": "./tailwind.config.ts",
+        "./package.json": "./package.json"
+    },
     "bin": {
         "hyperion": "bin/hyperion.js"
     },
     "files": [
         "bin",
         "src",
+        "types",
         "tailwind.config.ts",
         "README.md",
         "LICENSE",
@@ -49,9 +68,11 @@
         "test": "vitest run",
         "test:watch": "vitest",
         "typecheck": "tsc --noEmit",
+        "build:types": "rm -rf types && tsc -p tsconfig.types.json && rm -rf types/shared",
         "clean": "rm -rf ../../../app/design/frontend/Magentofullstackdev/hyperion/web/assets ../../../app/design/frontend/Magentofullstackdev/hyperion/web/manifest.json",
         "lint": "eslint 'src/**/*.{js,ts}' bin/hyperion.js '../../build/**/*.ts'",
-        "prepublishOnly": "npm run typecheck && npm run lint && npm run test"
+        "prepublishOnly": "npm run typecheck && npm run lint && npm run test",
+        "prepack": "npm run build:types"
     },
     "dependencies": {
         "@magentofullstackdev/hyperion-shared": "workspace:^",

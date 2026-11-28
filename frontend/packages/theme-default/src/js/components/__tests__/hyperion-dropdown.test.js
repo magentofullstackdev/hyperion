@@ -15,10 +15,10 @@ import { dirname, resolve } from 'node:path';
 import '../hyperion-dropdown.js';
 import { mount, spyFetch, FORBIDDEN_PALETTE_REGEX, HEX_COLOR_REGEX } from './helpers.js';
 
-const SOURCE_PATH = resolve(dirname(fileURLToPath(import.meta.url)), '..', 'hyperion-dropdown.js');
+const SOURCE_PATH = resolve(dirname(fileURLToPath(import.meta.url)), '..', 'dropdown.js');
 const SOURCE = readFileSync(SOURCE_PATH, 'utf8');
 
-describe('hyperion-dropdown -- Property 11 (no network on initial render)', () => {
+describe('hyperion-dropdown: no network on initial render', () => {
     afterEach(() => { vi.restoreAllMocks(); });
 
     test('mounts with any valid attribute combination without any fetch', async () => {
@@ -44,7 +44,7 @@ describe('hyperion-dropdown -- Property 11 (no network on initial render)', () =
     });
 });
 
-describe('hyperion-dropdown -- Property 12 (degrades gracefully)', () => {
+describe('hyperion-dropdown: degrades gracefully', () => {
     test('slotted server HTML remains in the light DOM after upgrade', async () => {
         const el = document.createElement('hyperion-dropdown');
         el.setAttribute('label', 'Account');
@@ -59,7 +59,7 @@ describe('hyperion-dropdown -- Property 12 (degrades gracefully)', () => {
     });
 });
 
-describe('hyperion-dropdown -- Property 22 (text from HTML attributes)', () => {
+describe('hyperion-dropdown: text from HTML attributes', () => {
     test('label attribute appears in the rendered shadow DOM', async () => {
         await fc.assert(
             fc.asyncProperty(

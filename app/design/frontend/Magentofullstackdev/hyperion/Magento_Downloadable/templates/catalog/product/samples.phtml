@@ -15,7 +15,9 @@
  *
  * @var \Magento\Downloadable\Block\Catalog\Product\Samples $block
  * @var \Magento\Framework\Escaper $escaper
+ * @var \Magentofullstackdev\HyperionCore\Model\ViewModelRegistry $viewModels
  */
+$icons = $viewModels->require(\Magentofullstackdev\HyperionCore\ViewModel\Icon::class);
 ?>
 <?php if ($block->hasSamples()): ?>
     <section class="space-y-2" aria-labelledby="hyperion-downloadable-samples-title">
@@ -34,12 +36,7 @@
                        class="group flex flex-1 items-center gap-3 px-4 py-3 text-sm text-secondary
                               hover:bg-primary/5 hover:text-primary transition-colors
                               focus:outline-none focus:ring-2 focus:ring-primary focus:ring-inset">
-                        <svg class="w-4 h-4 shrink-0 text-muted group-hover:text-primary"
-                             fill="none" stroke="currentColor" stroke-width="2"
-                             viewBox="0 0 24 24" aria-hidden="true">
-                            <path stroke-linecap="round" stroke-linejoin="round"
-                                  d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M7 10l5 5 5-5M12 15V3"/>
-                        </svg>
+                        <?= /* @noEscape */ $icons->render('download', 'w-4 h-4 shrink-0 text-muted group-hover:text-primary') ?>
                         <span class="flex-1 truncate">
                             <?= $escaper->escapeHtml($sample->getTitle()) ?>
                         </span>

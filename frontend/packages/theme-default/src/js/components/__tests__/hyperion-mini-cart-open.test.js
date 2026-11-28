@@ -32,7 +32,7 @@ describe('<hyperion-mini-cart> opening', () => {
         el.close();
         await el.updateComplete;
         expect(document.body.style.overflow).toBe('');
-        const source = readFileSync(path.join(process.cwd(), 'src/js/components/hyperion-mini-cart.js'), 'utf8');
+        const source = readFileSync(path.join(process.cwd(), 'src/js/components/mini-cart.js'), 'utf8');
         expect(source).toMatch(/--panel-width:\s*32rem/);
         expect(source).not.toMatch(/--panel-width:\s*24rem/);
     });

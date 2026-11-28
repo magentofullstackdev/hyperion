@@ -14,6 +14,7 @@ use Magento\Framework\Data\Tree\NodeFactory;
 use Magento\Framework\Data\TreeFactory;
 use Magento\Theme\Block\Html\Topmenu as BaseTopmenu;
 use Magento\Framework\View\Element\Template\Context;
+use Magentofullstackdev\HyperionCore\ViewModel\Icon;
 use Magentofullstackdev\HyperionNavigation\Model\Menu\SourceInterface;
 use Magentofullstackdev\HyperionNavigation\Model\Menu\SourcePool;
 use Psr\Log\LoggerInterface;
@@ -38,6 +39,7 @@ class Topmenu extends BaseTopmenu
      * @param HttpContext $httpContext
      * @param LoggerInterface $logger
      * @param SourcePool $sourcePool
+     * @param Icon $icon
      * @param array $data
      */
     public function __construct(
@@ -47,6 +49,7 @@ class Topmenu extends BaseTopmenu
         private readonly HttpContext $httpContext,
         private readonly LoggerInterface $logger,
         private readonly SourcePool $sourcePool,
+        private readonly Icon $icon,
         array $data = []
     ) {
         parent::__construct($context, $nodeFactory, $treeFactory, $data);
@@ -332,12 +335,9 @@ class Topmenu extends BaseTopmenu
 
         return sprintf(
             '<button type="button" class="lg:hidden p-3 text-muted hover:text-primary focus:outline-none focus:ring-2 focus:ring-primary rounded"'
-            . ' aria-label="%s" aria-expanded="false" data-hyperion-submenu-toggle>'
-            . '<svg class="w-4 h-4 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">'
-            . '<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/>'
-            . '</svg>'
-            . '</button>',
-            $ariaLabel
+            . ' aria-label="%s" aria-expanded="false" data-hyperion-submenu-toggle>%s</button>',
+            $ariaLabel,
+            $this->icon->render('chevron-down', 'w-4 h-4 transition-transform')
         );
     }
 }

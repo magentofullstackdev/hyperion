@@ -22,6 +22,7 @@
 @import '../source/_pagebuilder.css';
 @import '../source/_widgets.css';
 @import '../source/_components.css';
+@import '../source/_stars.css';
 
 /* After the imports: postcss-import drops an @import that follows another at-rule. */
 @config "./tailwind.category.ts";

@@ -14,7 +14,7 @@ import { dirname, resolve } from 'node:path';
 import '../hyperion-order-cancel.js';
 import { mount, spyFetch, FORBIDDEN_PALETTE_REGEX, HEX_COLOR_REGEX } from './helpers.js';
 
-const SOURCE_PATH = resolve(dirname(fileURLToPath(import.meta.url)), '..', 'hyperion-order-cancel.js');
+const SOURCE_PATH = resolve(dirname(fileURLToPath(import.meta.url)), '..', 'order-cancel.js');
 const SOURCE = readFileSync(SOURCE_PATH, 'utf8');
 
 const REASONS = ['The item(s) are no longer needed', 'Found a better price elsewhere', 'Other'];
@@ -112,7 +112,7 @@ describe('hyperion-order-cancel -- dialog lifecycle', () => {
 });
 
 describe('hyperion-order-cancel -- theming protocol', () => {
-    test('uses semantic colour tokens only', () => {
+    test('uses semantic color tokens only', () => {
         expect(SOURCE).not.toMatch(FORBIDDEN_PALETTE_REGEX);
         expect(SOURCE).not.toMatch(HEX_COLOR_REGEX);
     });

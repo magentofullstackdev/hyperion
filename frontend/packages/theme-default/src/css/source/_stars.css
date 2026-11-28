@@ -1,0 +1,79 @@
+/* SPDX-License-Identifier: MIT */
+/* Copyright (c) 2026 Sergiu Ro -- magentofullstackdev */
+
+/*
+ * Star rating.
+ *
+ * Magento_Review templates print a rating as ONE element:
+ * <span class="hyperion-stars" role="img" aria-label="..." data-rating="0..10">.
+ * The five stars are a mask of one star tile over a two-stop gradient.
+ * data-rating counts half stars; the fixed map below puts the stop in the gap
+ * after a whole star or in the middle of a half one, so the markup needs no
+ * inline style. `hyperion-stars-lg` is the 1rem size of the product page
+ * summary and the review lists.
+ *
+ * Imported by entry.css and by every typed critical sheet: a rating can be in
+ * the first paint of a listing, a product page and a home page with product
+ * widgets.
+ */
+.hyperion-stars {
+    --stars-size: 0.875rem;
+    --stars-gap: 0.125rem;
+    --stars-fill: 0px;
+    --stars-on: rgb(var(--color-accent));
+    --stars-off: rgb(var(--color-muted));
+    display: block;
+    flex: none;
+    width: calc(var(--stars-size) * 5 + var(--stars-gap) * 4);
+    height: var(--stars-size);
+    background-image: linear-gradient(to right, var(--stars-on) var(--stars-fill), var(--stars-off) var(--stars-fill));
+    mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M9.049 2.927c.3-.921 1.603-.921 1.902 0l1.07 3.292a1 1 0 00.95.69h3.462c.969 0 1.371 1.24.588 1.81l-2.8 2.034a1 1 0 00-.364 1.118l1.07 3.292c.3.921-.755 1.688-1.54 1.118l-2.8-2.034a1 1 0 00-1.175 0l-2.8 2.034c-.784.57-1.838-.197-1.539-1.118l1.07-3.292a1 1 0 00-.364-1.118L2.98 8.72c-.783-.57-.38-1.81.588-1.81h3.461a1 1 0 00.951-.69l1.07-3.292z'/%3E%3C/svg%3E");
+    mask-position: 0 0;
+    /* Without `space`: five equal tiles of a fifth of the width each, the
+       star centered in its tile, so the stars sit up to half a gap off
+       their exact place but there are always five whole ones. */
+    mask-size: 20% 100%;
+    mask-repeat: repeat-x;
+    /* Browsers leave backgrounds out of print by default, and the stars are
+       a background: keep them on paper (the build adds the -webkit- form). */
+    print-color-adjust: exact;
+}
+
+/* The exact layout: the first and last tiles touch the edges and the
+   leftover width becomes the gaps (0.125rem, the gap of a row of five star
+   icons). The build adds the prefixed forms, in the condition too. */
+@supports (mask-repeat: space) {
+    .hyperion-stars {
+        mask-size: var(--stars-size) var(--stars-size);
+        mask-repeat: space no-repeat;
+    }
+}
+
+.hyperion-stars-lg {
+    --stars-size: 1rem;
+}
+
+[dir="rtl"] .hyperion-stars {
+    background-image: linear-gradient(to left, var(--stars-on) var(--stars-fill), var(--stars-off) var(--stars-fill));
+}
+
+.hyperion-stars[data-rating="1"] { --stars-fill: calc(var(--stars-size) * 0.5); }
+.hyperion-stars[data-rating="2"] { --stars-fill: calc(var(--stars-size) + var(--stars-gap) * 0.5); }
+.hyperion-stars[data-rating="3"] { --stars-fill: calc(var(--stars-size) * 1.5 + var(--stars-gap)); }
+.hyperion-stars[data-rating="4"] { --stars-fill: calc(var(--stars-size) * 2 + var(--stars-gap) * 1.5); }
+.hyperion-stars[data-rating="5"] { --stars-fill: calc(var(--stars-size) * 2.5 + var(--stars-gap) * 2); }
+.hyperion-stars[data-rating="6"] { --stars-fill: calc(var(--stars-size) * 3 + var(--stars-gap) * 2.5); }
+.hyperion-stars[data-rating="7"] { --stars-fill: calc(var(--stars-size) * 3.5 + var(--stars-gap) * 3); }
+.hyperion-stars[data-rating="8"] { --stars-fill: calc(var(--stars-size) * 4 + var(--stars-gap) * 3.5); }
+.hyperion-stars[data-rating="9"] { --stars-fill: calc(var(--stars-size) * 4.5 + var(--stars-gap) * 4); }
+.hyperion-stars[data-rating="10"] { --stars-fill: 100%; }
+
+/* Forced colors drop a gradient background: keep the stars with the system
+   colors, the rating then stays visible. */
+@media (forced-colors: active) {
+    .hyperion-stars {
+        forced-color-adjust: none;
+        --stars-on: CanvasText;
+        --stars-off: GrayText;
+    }
+}

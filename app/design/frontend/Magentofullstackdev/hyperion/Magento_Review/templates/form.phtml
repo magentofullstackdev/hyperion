@@ -57,7 +57,7 @@ $postAction = $escaper->escapeUrl($block->getAction());
                             <div class="flex items-center gap-1 mb-3" role="radiogroup"
                                  aria-label="<?= $escaper->escapeHtmlAttr($rating->getRatingCode()) ?>">
                                 <?php if ($ratings->getSize() > 1): ?>
-                                    <span class="text-sm text-secondary mr-2 w-20">
+                                    <span class="text-sm text-secondary me-2 w-20">
                                         <?= $escaper->escapeHtml($rating->getRatingCode()) ?>
                                     </span>
                                 <?php endif; ?>

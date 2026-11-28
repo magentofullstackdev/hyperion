@@ -24,7 +24,9 @@ declare(strict_types=1);
  *
  * @var \Magento\Framework\View\Element\Template $block
  * @var \Magento\Framework\Escaper $escaper
+ * @var \Magentofullstackdev\HyperionCore\Model\ViewModelRegistry $viewModels
  */
+$icons = $viewModels->require(\Magentofullstackdev\HyperionCore\ViewModel\Icon::class);
 $formId = $escaper->escapeHtmlAttr((string) $block->getData('form_id'));
 $itemId = (int) $block->getData('item_id');
 $values = (array) $block->getData('values');
@@ -57,10 +59,7 @@ $inputClasses = 'w-full rounded-lg border border-subtle bg-surface px-3 py-2 tex
                     <?= $escaper->escapeHtml(__('Added')) ?>
                 </span>
             <?php endif; ?>
-            <svg class="h-4 w-4 transition-transform group-open:rotate-180" fill="none" stroke="currentColor"
-                 viewBox="0 0 24 24" stroke-width="2" aria-hidden="true">
-                <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/>
-            </svg>
+            <?= /* @noEscape */ $icons->render('chevron-down', 'h-4 w-4 transition-transform group-open:rotate-180') ?>
         </span>
     </summary>
     <div class="grid gap-3 px-4 pb-4 sm:grid-cols-2">

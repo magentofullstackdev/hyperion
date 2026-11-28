@@ -15,7 +15,7 @@ import '../hyperion-mini-cart.js';
 import { mount, spyFetch } from './helpers.js';
 import { resetScrollLock } from '../../lib/scroll-lock.js';
 
-const SOURCE = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), '..', 'hyperion-mini-cart.js'), 'utf8');
+const SOURCE = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), '..', 'mini-cart.js'), 'utf8');
 
 describe('<hyperion-mini-cart> panel sizing', () => {
     // 100vw includes the vertical scrollbar: with the root's stable

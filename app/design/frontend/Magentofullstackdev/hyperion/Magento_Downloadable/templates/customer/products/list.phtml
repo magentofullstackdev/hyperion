@@ -9,7 +9,9 @@ declare(strict_types=1);
  *
  * @var \Magento\Downloadable\Block\Customer\Products\ListProducts $block
  * @var \Magento\Framework\Escaper $escaper
+ * @var \Magentofullstackdev\HyperionCore\Model\ViewModelRegistry $viewModels
  */
+$icons = $viewModels->require(\Magentofullstackdev\HyperionCore\ViewModel\Icon::class);
 
 use Magento\Downloadable\Model\Link\Purchased\Item;
 
@@ -78,11 +80,7 @@ $pagerHtml = (string) $block->getChildHtml('pager');
                                <?php if ($openInNewWindow): ?>target="_blank" rel="noopener"<?php endif; ?>
                                class="inline-flex items-center gap-1 text-sm font-medium
                                       text-primary hover:text-primary-hover">
-                                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2"
-                                     viewBox="0 0 24 24" aria-hidden="true">
-                                    <path stroke-linecap="round" stroke-linejoin="round"
-                                          d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M7 10l5 5 5-5M12 15V3"/>
-                                </svg>
+                                <?= /* @noEscape */ $icons->render('download', 'w-4 h-4') ?>
                                 <?= $escaper->escapeHtml($item->getLinkTitle()) ?>
                             </a>
                         <?php else: ?>
