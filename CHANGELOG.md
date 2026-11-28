@@ -4,6 +4,12 @@ All notable changes to Hyperion are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Fixed
+
+- Varnish VCL: the marker of an uncacheable answer (an error, a redirect, a `private` response, the HTTP 400 of the listing filter limit) now lives 120 seconds, with no grace and no keep. It lived one day plus the 3 days of grace, as in Magento's own VCL, and each marker holds the response headers in the transient storage: a crawler walking filter combinations filled that storage with several gigabytes. Cached pages and their grace are unchanged. Install the new `default.vcl` (`HyperionCore/etc/varnish/default.vcl`, with your own backend and purge ACL) and reload Varnish.
+
 ## [0.9.0-beta.7] - 2026-11-27
 
 An extension release: payment methods, express buttons, shipping options, checkout fields, gates and request filters of other modules plug into the Lit checkout through DI pools and plain custom elements, without a rebuild of the checkout bundle; the storefront gains named layout containers and two events; a visitor whom a persistent cart remembers, but who is not signed in, no longer receives the customer's personal data from the checkout page, the cart page, the guest cart web API or GraphQL. The browser contract is API version `1.0-beta` and may change before 1.0. Read the upgrade notes at the end of this section before you update.

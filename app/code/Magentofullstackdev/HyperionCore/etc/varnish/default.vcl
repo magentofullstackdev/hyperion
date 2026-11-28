@@ -26,6 +26,9 @@ vcl 4.1;
 #   * Stale objects are served for at most 300 s past their TTL while the
 #     origin is healthy (vcl_hit, same shape as Magento's VCL); the whole
 #     grace of 3 days is used only while the health probe marks it sick.
+#   * The marker of an uncacheable answer (an error, a redirect, a private
+#     response) lives 120 s with no grace and no keep, so crawled URLs that
+#     are refused or redirected do not pile up in the transient storage.
 #   * The cache verdict (X-Magento-Cache-Debug, Grace) and Hyperion's
 #     internal markers (X-Hyperion-Fragment, X-Hyperion-Edge-Cache,
 #     X-Hyperion-Suggest-Cache, X-Magento-Cache-Control) reach the client
@@ -211,9 +214,17 @@ sub vcl_backend_response {
         set beresp.http.X-Magento-Cache-Control = beresp.http.Cache-Control;
     }
 
+    # An uncacheable answer leaves a marker (hit-for-miss) that is never
+    # served: it only tells the next request for the same URL not to wait
+    # for the one in flight. The marker keeps the response headers in the
+    # transient storage for ttl + grace + keep, so it lives 120 s with no
+    # grace and no keep. With the 3 days of grace above, a crawler walking
+    # refused or redirecting URLs leaves one object per URL for days.
     if ((beresp.status != 200 && beresp.status != 404) || beresp.http.Cache-Control ~ "private") {
         set beresp.uncacheable = true;
-        set beresp.ttl = 86400s;
+        set beresp.ttl = 120s;
+        set beresp.grace = 0s;
+        set beresp.keep = 0s;
         return (deliver);
     }
 
@@ -233,11 +244,15 @@ sub vcl_backend_response {
         (!beresp.http.Surrogate-Control && beresp.http.Cache-Control ~ "no-cache|no-store") ||
         beresp.http.Vary == "*") {
         set beresp.ttl = 120s;
+        set beresp.grace = 0s;
+        set beresp.keep = 0s;
         set beresp.uncacheable = true;
     }
 
     if (bereq.url ~ "/graphql" && bereq.http.X-Magento-Cache-Id && bereq.http.X-Magento-Cache-Id != beresp.http.X-Magento-Cache-Id) {
         set beresp.ttl = 0s;
+        set beresp.grace = 0s;
+        set beresp.keep = 0s;
         set beresp.uncacheable = true;
     }
     return (deliver);

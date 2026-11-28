@@ -121,7 +121,12 @@ Other behavior worth knowing: objects have a grace of 3 days (`beresp.grace`),
 but `vcl_hit` serves an expired object for at most 300 s past its TTL while
 the backend is healthy (the next request fetches a fresh copy); the whole
 grace is used only while the health probe marks the backend sick, the same
-shape as Magento's own VCL. Marketing query parameters are stripped from the
+shape as Magento's own VCL. An uncacheable answer (an error, a redirect, a
+`private` response, the HTTP 400 of the listing filter limit) leaves only a
+marker that lives 120 s, with no grace and no keep: Magento's VCL keeps such
+a marker for a day plus the grace, and each one holds the response headers in memory,
+so a crawler that walks filter combinations can fill Varnish's transient
+storage with several gigabytes. Marketing query parameters are stripped from the
 URL before hashing, so a campaign link shares the cache object of the plain
 URL: `gad_source`, `gad_campaignid`, `gbraid`, `wbraid`, `_gl`, `dclid`,
 `gclsrc`, `srsltid`, `msclkid`, `gclid`, `ttclid`, `twclid`, `li_fat_id`,
