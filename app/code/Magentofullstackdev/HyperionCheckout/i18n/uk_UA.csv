@@ -268,3 +268,4 @@ Qty,К-сть
 "and %1 more","і ще %1"
 "Hyperion Checkout: %1 active payment method(s) have no checkout renderer and are hidden from shoppers: %2. Details: Stores > Configuration > Hyperion Theme > Checkout.","Hyperion Checkout: активні способи оплати без рендерера оформлення замовлення приховано від покупців (%1): %2. Докладніше: Магазини > Конфігурація > Hyperion Theme > Оформлення замовлення."
 "Order summary updated. {total}","Підсумок замовлення оновлено. {total}"
+"Express checkout","Експрес-оплата"

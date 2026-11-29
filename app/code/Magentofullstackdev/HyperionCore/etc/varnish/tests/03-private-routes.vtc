@@ -1,0 +1,132 @@
+varnishtest "Session routes are passed, public fragments are cached"
+
+# The backend answers every URL as cacheable on purpose: a passed URL
+# reaches it twice, a cached one once. The order of the expected URLs is
+# the assertion.
+server s1 {
+    rxreq
+    expect req.url == "/hyperion/minicart/fragment"
+    txresp -hdr "Cache-Control: public, max-age=3600" -body "m1"
+    rxreq
+    expect req.url == "/hyperion/minicart/fragment"
+    txresp -hdr "Cache-Control: public, max-age=3600" -body "m2"
+
+    rxreq
+    expect req.url == "/pub/hyperion/header/state"
+    txresp -hdr "Cache-Control: public, max-age=3600" -body "h1"
+    rxreq
+    expect req.url == "/pub/hyperion/header/state"
+    txresp -hdr "Cache-Control: public, max-age=3600" -body "h2"
+
+    rxreq
+    expect req.url == "/default/hyperion/header/state"
+    txresp -hdr "Cache-Control: public, max-age=3600" -body "sh1"
+    rxreq
+    expect req.url == "/default/hyperion/header/state"
+    txresp -hdr "Cache-Control: public, max-age=3600" -body "sh2"
+
+    rxreq
+    expect req.url == "/fr_ca/hyperion/minicart/fragment"
+    txresp -hdr "Cache-Control: public, max-age=3600" -body "sm1"
+    rxreq
+    expect req.url == "/fr_ca/hyperion/minicart/fragment"
+    txresp -hdr "Cache-Control: public, max-age=3600" -body "sm2"
+
+    rxreq
+    expect req.url == "/hyperion/review_product/listajax?id=1"
+    txresp -hdr "Cache-Control: public, max-age=3600" -body "r1"
+    rxreq
+    expect req.url == "/hyperion/review_product/listajax?id=1"
+    txresp -hdr "Cache-Control: public, max-age=3600" -body "r2"
+
+    rxreq
+    expect req.url == "/customer/account/"
+    txresp -hdr "Cache-Control: public, max-age=3600" -body "c1"
+    rxreq
+    expect req.url == "/customer/account/"
+    txresp -hdr "Cache-Control: public, max-age=3600" -body "c2"
+
+    rxreq
+    expect req.url == "/checkout/cart/"
+    txresp -hdr "Cache-Control: public, max-age=3600" -body "k1"
+    rxreq
+    expect req.url == "/checkout/cart/"
+    txresp -hdr "Cache-Control: public, max-age=3600" -body "k2"
+
+    rxreq
+    expect req.url == "/hyperion/navigation/menu/"
+    txresp -hdr "Cache-Control: public, max-age=3600, s-maxage=3600" -body "menu"
+    rxreq
+    expect req.url == "/default/hyperion/navigation/menu/"
+    txresp -hdr "Cache-Control: public, max-age=3600, s-maxage=3600" -body "store-menu"
+} -start
+
+varnish v1 -vcl+backend {
+    include "${hyperion_vcl}";
+} -start
+
+client c1 {
+    txreq -url "/hyperion/minicart/fragment"
+    rxresp
+    expect resp.body == "m1"
+    txreq -url "/hyperion/minicart/fragment"
+    rxresp
+    expect resp.body == "m2"
+
+    txreq -url "/pub/hyperion/header/state"
+    rxresp
+    expect resp.body == "h1"
+    txreq -url "/pub/hyperion/header/state"
+    rxresp
+    expect resp.body == "h2"
+
+    # Store code in the URL.
+    txreq -url "/default/hyperion/header/state"
+    rxresp
+    expect resp.body == "sh1"
+    txreq -url "/default/hyperion/header/state"
+    rxresp
+    expect resp.body == "sh2"
+    txreq -url "/fr_ca/hyperion/minicart/fragment"
+    rxresp
+    expect resp.body == "sm1"
+    txreq -url "/fr_ca/hyperion/minicart/fragment"
+    rxresp
+    expect resp.body == "sm2"
+
+    txreq -url "/hyperion/review_product/listajax?id=1"
+    rxresp
+    expect resp.body == "r1"
+    txreq -url "/hyperion/review_product/listajax?id=1"
+    rxresp
+    expect resp.body == "r2"
+
+    txreq -url "/customer/account/"
+    rxresp
+    expect resp.body == "c1"
+    txreq -url "/customer/account/"
+    rxresp
+    expect resp.body == "c2"
+
+    txreq -url "/checkout/cart/"
+    rxresp
+    expect resp.body == "k1"
+    txreq -url "/checkout/cart/"
+    rxresp
+    expect resp.body == "k2"
+
+    txreq -url "/hyperion/navigation/menu/"
+    rxresp
+    expect resp.body == "menu"
+    txreq -url "/hyperion/navigation/menu/"
+    rxresp
+    expect resp.body == "menu"
+    txreq -url "/default/hyperion/navigation/menu/"
+    rxresp
+    expect resp.body == "store-menu"
+    txreq -url "/default/hyperion/navigation/menu/"
+    rxresp
+    expect resp.body == "store-menu"
+} -run
+
+server s1 -wait

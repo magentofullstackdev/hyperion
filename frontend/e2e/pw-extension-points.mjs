@@ -289,17 +289,24 @@ scenarios.markers = async () => {
                 checkFacts(`product (${view}) with an express slot`, express, []);
             }
 
-            // The extra tab: in the server rendered strip and in the upgraded component.
-            const tab = await page.evaluate(([attr, name]) => {
+            // The extra tab: in the server rendered skeleton and in the upgraded component. From md the
+            // component is a tab strip; below md it is an accordion whose headers carry the labels.
+            await page.waitForFunction(() => document.querySelector('hyperion-tabs')?.shadowRoot?.querySelector('[role="tab"], [part="accordion-header"]'), null, { timeout: 15000 }).catch(() => {});
+            const tab = await page.evaluate(([attr, name, accordion]) => {
                 const marker = document.querySelector(`[${attr}="${name}"]`);
                 const host = marker?.closest('hyperion-tab');
                 const tabs = document.querySelector('hyperion-tabs');
-                const skeleton = [...(tabs?.querySelectorAll('[data-hyperion-tabs-skeleton] span') ?? [])].map((s) => s.textContent.trim());
-                const upgraded = [...(tabs?.shadowRoot?.querySelectorAll('[role="tab"]') ?? [])].map((b) => b.textContent.trim());
-                return { label: host?.getAttribute('label') ?? null, skeleton, upgraded, panels: tabs?.querySelectorAll('hyperion-tab').length ?? 0 };
-            }, [MARKER_ATTR, MARKER.tabs]);
-            check(`product (${view}): the extra tab is in the server rendered tab strip`, tab.label !== null && tab.skeleton.includes(tab.label) && tab.skeleton.length === tab.panels, JSON.stringify(tab));
-            check(`product (${view}): the extra tab is a tab of the upgraded component`, tab.label !== null && tab.upgraded.includes(tab.label) && tab.upgraded.length === tab.skeleton.length, JSON.stringify(tab));
+                const skeletonSelector = accordion ? '[data-hyperion-accordion-skeleton] span' : '[data-hyperion-tabs-skeleton] span';
+                const upgradedSelector = accordion ? '[part="accordion-header"]' : '[role="tab"]';
+                const skeleton = [...(tabs?.querySelectorAll(skeletonSelector) ?? [])].map((s) => s.textContent.trim());
+                const upgraded = [...(tabs?.shadowRoot?.querySelectorAll(upgradedSelector) ?? [])].map((b) => b.textContent.trim());
+                const strip = tabs?.shadowRoot?.querySelectorAll('[role="tab"]').length ?? 0;
+                return { label: host?.getAttribute('label') ?? null, skeleton, upgraded, strip, panels: tabs?.querySelectorAll('hyperion-tab').length ?? 0 };
+            }, [MARKER_ATTR, MARKER.tabs, phone]);
+            const shape = phone ? 'accordion' : 'tab strip';
+            check(`product (${view}): the extra tab is in the server rendered ${shape}`, tab.label !== null && tab.skeleton.includes(tab.label) && tab.skeleton.length === tab.panels, JSON.stringify(tab));
+            check(`product (${view}): the extra tab is ${phone ? 'an accordion header' : 'a tab'} of the upgraded component`,
+                tab.label !== null && tab.upgraded.includes(tab.label) && tab.upgraded.length === tab.skeleton.length && (!phone || tab.strip === 0), JSON.stringify(tab));
 
             // Category tile hooks.
             await page.goto(base + u(CATEGORY), { waitUntil: 'load' });

@@ -1,0 +1,28 @@
+<?php
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 Sergiu Ro -- magentofullstackdev
+/**
+ * The schema.org Organization of the store view as JSON-LD (ViewModel\OrganizationData), once per page.
+ *
+ * The JSON escapes every HTML special character, so it can never close the
+ * element; it is passed as-is ($textContent false): an HTML escape would
+ * corrupt it.
+ *
+ * @var \Magento\Framework\View\Element\Template $block
+ * @var \Magento\Framework\Escaper $escaper
+ * @var \Magento\Framework\View\Helper\SecureHtmlRenderer $secureRenderer
+ * @var \Magentofullstackdev\HyperionCore\Model\ViewModelRegistry $viewModels
+ */
+declare(strict_types=1);
+
+$json = $viewModels->require(\Magentofullstackdev\HyperionCatalog\ViewModel\OrganizationData::class)->getJson();
+if ($json === '') {
+    return;
+}
+?>
+<?= /* @noEscape -- JSON with HTML special characters escaped by the view model */ $secureRenderer->renderTag(
+    'script',
+    ['type' => 'application/ld+json'],
+    $json,
+    false
+) ?>

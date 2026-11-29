@@ -5,10 +5,12 @@ declare(strict_types=1);
 
 namespace Magentofullstackdev\HyperionCore\Block;
 
+use Magento\Framework\App\CacheInterface;
 use Magento\Framework\Component\ComponentRegistrar;
 use Magento\Framework\Component\ComponentRegistrarInterface;
 use Magento\Framework\Exception\FileSystemException;
 use Magento\Framework\Filesystem\Driver\File as FileDriver;
+use Magento\Framework\ObjectManager\ResetAfterRequestInterface;
 use Magento\Framework\UrlInterface;
 use Magento\Framework\View\Element\Block\ArgumentInterface;
 use Magento\Framework\View\Element\Template;
@@ -39,18 +41,30 @@ use Psr\Log\LoggerInterface;
  * been run yet) the block logs the error and returns an un-hashed
  * fallback URL so the page still loads -- at the cost of cache-busting.
  *
- * The manifest maps entry names to hashed filenames.
+ * The manifest maps entry names to hashed filenames. The decoded manifest
+ * and its lookup index (every name an entry answers to) are kept in the
+ * application cache under a key made of the manifest path, modification time
+ * and size: a new build writes a new manifest and so a new key, and a request
+ * on a warm cache reads no file to resolve an entry. The entry carries no
+ * cache tag; stale keys are dropped by a cache flush.
  */
-class AssetManifest extends Template implements ArgumentInterface
+class AssetManifest extends Template implements ArgumentInterface, ResetAfterRequestInterface
 {
     private const THEME_STATIC_PATH = 'frontend/Magentofullstackdev/hyperion';
     private const THEME_FULL_PATH = 'frontend/Magentofullstackdev/hyperion';
     private const MANIFEST_FILENAME = 'manifest.json';
     private const ASSETS_SUBDIR = 'assets';
     private const ICONS_KEY = 'icons';
+    private const MANIFEST_CACHE_PREFIX = 'hyperion_asset_manifest_';
 
     /** @var array<string, mixed>|null decoded manifest; values are entry arrays unless the file is malformed */
     private ?array $manifestCache = null;
+
+    /**
+     * @var array<string, array<string, string>> lookup index of the manifest: per kind of
+     *      name (`name`, `suffix`, `stem`, `output`), the name => the manifest key it resolves to
+     */
+    private array $index = [];
 
     /** Whether getManifest() found no readable manifest (and logged it). */
     private bool $manifestFailed = false;
@@ -64,14 +78,38 @@ class AssetManifest extends Template implements ArgumentInterface
     /** @var array<string, string[]> modulepreload URLs per entry name, cached for the request */
     private array $staticImportCache = [];
 
+    /**
+     * @param Context $context
+     * @param ComponentRegistrarInterface $componentRegistrar
+     * @param FileDriver $fileDriver
+     * @param LoggerInterface $logger
+     * @param CacheInterface $cache
+     * @param array<string, mixed> $data
+     */
     public function __construct(
         Context $context,
         private readonly ComponentRegistrarInterface $componentRegistrar,
         private readonly FileDriver $fileDriver,
         private readonly LoggerInterface $logger,
+        private readonly CacheInterface $cache,
         array $data = []
     ) {
         parent::__construct($context, $data);
+    }
+
+    /**
+     * Forget the manifest and every per request lookup.
+     *
+     * @return void
+     */
+    public function _resetState(): void
+    {
+        $this->manifestCache = null;
+        $this->index = [];
+        $this->manifestFailed = false;
+        $this->fileContentCache = [];
+        $this->iconSymbolsCache = null;
+        $this->staticImportCache = [];
     }
 
     /**
@@ -242,7 +280,7 @@ class AssetManifest extends Template implements ArgumentInterface
     }
 
     /**
-     * Parse and cache the Vite manifest.
+     * Parse and cache the Vite manifest (per request, and in the application cache per build).
      *
      * @return array<string, mixed>
      */
@@ -273,12 +311,20 @@ class AssetManifest extends Template implements ArgumentInterface
                 $this->manifestFailed = true;
                 return $this->manifestCache = [];
             }
+            $cacheKey = $this->cacheKey($absoluteManifest);
+            if ($cacheKey !== null && $this->loadCached($cacheKey)) {
+                return $this->manifestCache ?? [];
+            }
             $contents = $this->fileDriver->fileGetContents($absoluteManifest);
             $decoded = json_decode($contents, true);
             if (!is_array($decoded)) {
                 $this->logger->error('Hyperion Vite manifest is malformed (non-JSON-object).');
                 $this->manifestFailed = true;
                 return $this->manifestCache = [];
+            }
+            $this->index = $this->buildIndex($decoded);
+            if ($cacheKey !== null) {
+                $this->saveCached($cacheKey, $decoded, $this->index);
             }
             return $this->manifestCache = $decoded;
         } catch (FileSystemException $e) {
@@ -345,45 +391,133 @@ class AssetManifest extends Template implements ArgumentInterface
     }
 
     /**
+     * The entry a name resolves to, in this order of precedence:
+     *   1. the manifest key itself (e.g. "src/js/entry.js");
+     *   2. Vite's `name` property, e.g. "entry" or "hyperion-slider";
+     *   3. a trailing part of the source path, "hyperion-slider.js" for
+     *      ".../hyperion-slider.js" (a leading slash of the name is ignored);
+     *   4. the file stem of the source path, "critical" for
+     *      "src/css/source/critical.css" (Vite gives CSS-only entries no `name`);
+     *   5. the emitted file name up to a dot, "critical-category" for
+     *      "assets/critical-category.<hash>.css" (a CSS-only input is keyed by its
+     *      source path and named after the input only in the emitted file).
+     * Within one kind the first entry in manifest order wins.
+     *
      * @param array<string, mixed> $manifest
+     * @param string $entryName
      * @return array<string, mixed>|null
      */
     private function lookupEntry(array $manifest, string $entryName): ?array
     {
-        // Direct key match (e.g. "web/js/entry.js").
         if (isset($manifest[$entryName]) && is_array($manifest[$entryName])) {
             return $manifest[$entryName];
         }
-        // Short name match -- Vite's `name` property, e.g. "entry" or "hyperion-slider".
-        foreach ($manifest as $candidate) {
-            if (is_array($candidate) && ($candidate['name'] ?? null) === $entryName) {
-                return $candidate;
-            }
+        $key = $this->index['name'][$entryName]
+            ?? $this->index['suffix'][ltrim($entryName, '/')]
+            ?? $this->index['stem'][$entryName]
+            ?? $this->index['output'][$entryName]
+            ?? null;
+        if ($key === null) {
+            return null;
         }
-        // Normalized filename match -- "hyperion-slider.js" maps to source ".../hyperion-slider.js".
-        $needle = '/' . ltrim($entryName, '/');
+        $entry = $manifest[$key] ?? null;
+
+        return is_array($entry) ? $entry : null;
+    }
+
+    /**
+     * Every name each entry answers to, per kind (see lookupEntry()), first entry first.
+     *
+     * @param array<string|int, mixed> $manifest
+     * @return array<string, array<string, string>>
+     */
+    private function buildIndex(array $manifest): array
+    {
+        $index = ['name' => [], 'suffix' => [], 'stem' => [], 'output' => []];
         foreach ($manifest as $sourcePath => $candidate) {
-            if (is_array($candidate) && str_ends_with('/' . $sourcePath, $needle)) {
-                return $candidate;
+            if (!is_array($candidate)) {
+                continue;
+            }
+            $key = (string) $sourcePath;
+            if (is_string($candidate['name'] ?? null)) {
+                $index['name'][$candidate['name']] ??= $key;
+            }
+            $segments = explode('/', $key);
+            for ($i = count($segments) - 1; $i >= 0; $i--) {
+                $index['suffix'][implode('/', array_slice($segments, $i))] ??= $key;
+            }
+            $index['stem'][pathinfo($key, PATHINFO_FILENAME)] ??= $key;
+            $file = basename((string) ($candidate['file'] ?? ''));
+            $offset = 0;
+            while (($dot = strpos($file, '.', $offset)) !== false) {
+                $index['output'][substr($file, 0, $dot)] ??= $key;
+                $offset = $dot + 1;
             }
         }
-        // Filename-stem match -- "critical" matches source "src/css/source/critical.css".
-        // Vite doesn't add a `name` field to CSS-only entries, so the short-name lookup
-        // above misses them; this fallback makes them addressable by their file stem.
-        foreach ($manifest as $sourcePath => $candidate) {
-            if (is_array($candidate) && pathinfo((string) $sourcePath, PATHINFO_FILENAME) === $entryName) {
-                return $candidate;
-            }
+
+        return $index;
+    }
+
+    /**
+     * Application cache key of the manifest at its current modification time and size,
+     * or null when the file cannot be stat'ed (the manifest is then read uncached).
+     *
+     * @param string $path
+     * @return string|null
+     */
+    private function cacheKey(string $path): ?string
+    {
+        try {
+            $stat = $this->fileDriver->stat($path);
+        } catch (FileSystemException $e) {
+            $this->logger->warning(
+                'Hyperion Vite manifest could not be stat\'ed; read without the application cache.',
+                ['path' => $path, 'error' => $e->getMessage()]
+            );
+            return null;
         }
-        // Output-stem match -- "critical-category" matches the file "assets/critical-category.<hash>.css"
-        // of the input `critical-category` (src/css/critical/category.css): a CSS-only input is
-        // keyed by its source path and named after the input only in the emitted file.
-        foreach ($manifest as $candidate) {
-            if (is_array($candidate) && str_starts_with(basename((string) ($candidate['file'] ?? '')), $entryName . '.')) {
-                return $candidate;
-            }
+
+        return self::MANIFEST_CACHE_PREFIX . sha1($path . '|' . ($stat['mtime'] ?? '') . '|' . ($stat['size'] ?? ''));
+    }
+
+    /**
+     * Load the manifest and its index from the application cache.
+     *
+     * @param string $cacheKey
+     * @return bool whether a usable copy was found
+     */
+    private function loadCached(string $cacheKey): bool
+    {
+        $cached = $this->cache->load($cacheKey);
+        if (!is_string($cached) || $cached === '') {
+            return false;
         }
-        return null;
+        $data = json_decode($cached, true);
+        if (!is_array($data) || !is_array($data['manifest'] ?? null) || !is_array($data['index'] ?? null)) {
+            return false;
+        }
+        $this->manifestCache = $data['manifest'];
+        $this->index = $data['index'];
+
+        return true;
+    }
+
+    /**
+     * Store the manifest and its index in the application cache, without tags.
+     *
+     * @param string $cacheKey
+     * @param array<string, mixed> $manifest
+     * @param array<string, array<string, string>> $index
+     * @return void
+     */
+    private function saveCached(string $cacheKey, array $manifest, array $index): void
+    {
+        $encoded = json_encode(['manifest' => $manifest, 'index' => $index]);
+        if ($encoded === false) {
+            $this->logger->warning('Hyperion Vite manifest could not be encoded for the application cache.');
+            return;
+        }
+        $this->cache->save($encoded, $cacheKey);
     }
 
     private function toPublicUrl(string $relative): string

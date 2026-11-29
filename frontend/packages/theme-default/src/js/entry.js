@@ -4,15 +4,16 @@
 // Hyperion theme entry bundle.
 //
 // Responsibilities:
-//   1. Attach a global HTMX response-error listener so that network or 4xx/5xx
-//      responses surface a user-visible notification instead of leaving the
-//      page in a broken state.
-//   2. Provide a single initialization hook -- Lit components are loaded on
-//      demand as separate chunks, not from this entry bundle, so pages that
-//      do not use a component pay no cost for it.
+//   1. The chunk loader: components and page libraries are separate chunks,
+//      requested when the page needs them (the maps below).
+//   2. The form key and the htmx hooks every request needs: error toasts,
+//      the full-page swap guard, `hx-confirm` through <hyperion-confirm>.
+//   3. The header state gate and the back / forward cache restore
+//      (lib/page-lifecycle.js), and the reload after a deploy replaced the
+//      chunks.
 //
-// HTMX itself is loaded from a versioned CDN <script> tag in the default
-// Layout XML handle and is therefore NOT imported here.
+// HTMX is a standalone deferred script of the head
+// (HyperionCore::head/scripts.phtml) and is therefore NOT imported here.
 
 import '../css/source/entry.css';
 import { define, isClaimed } from './lib/registry.js';
@@ -21,10 +22,7 @@ import { version } from '../../package.json';
 // The public hook of child themes: `hyperion.define(tag, cls)` (lib/registry.js).
 window.hyperion = Object.assign(window.hyperion || {}, { define, version });
 
-import { installCollapsibleNav } from './lib/collapsible-nav.js';
-import { installCartQty } from './lib/cart-qty.js';
 import { installCheckoutLinkBusy } from './lib/checkout-link-busy.js';
-import { installPrint } from './lib/print.js';
 import { forgetCheckoutDraftsAfterSignOut } from './lib/checkout-drafts.js';
 import { whenThemeStylesheetReady } from './lib/theme-stylesheet.js';
 // The confirmation dialog answers `hx-confirm` from the first htmx event on,
@@ -45,6 +43,11 @@ const scriptsRan = document.querySelector('script[data-hyperion-claims]')
     : null;
 if (!scriptsRan) registerConfirm();
 const askConfirm = (message) => (scriptsRan ? scriptsRan.then(() => HyperionConfirm.ask(message)) : HyperionConfirm.ask(message));
+
+// The history write parses the product record and touches localStorage:
+// nothing the first paint or the first interaction needs, so it runs in an
+// idle slot.
+const whenIdle = (fn) => (window.requestIdleCallback || ((callback) => setTimeout(callback, 1)))(fn);
 
 // Component and library chunks.
 //
@@ -71,7 +74,11 @@ const askConfirm = (message) => (scriptsRan ? scriptsRan.then(() => HyperionConf
 //                with the root as `detail.root`, and the loader scans that
 //                root.
 //   ON_INTENT    CSS selector -> loader, requested on the first pointer
-//                enter, focus, touch or click inside a matching element.
+//                enter, focus, touch or click inside a matching element;
+//                the loader is called with that event (or with the last
+//                click inside the element when one came before the request
+//                started), and again with the last click that came while
+//                the chunk was loading.
 //
 // A loader may return nothing (a feature the browser lacks) and may run the
 // module's install function on the document. A key that is an element name a
@@ -115,8 +122,15 @@ const ON_PRESENCE = {
     'hyperion-gtag': () => import('./components/hyperion-gtag.js'),
     'hyperion-captcha': () => import('./components/hyperion-captcha.js'),
     '[data-hyperion-topmenu]': () => import('./lib/mega-hover.js').then((m) => m.installMegaHover(document)),
-    '#hyperion-layered-nav': () => import('./lib/listing-filters.js').then((m) => m.installListingFilters(document)),
-    '[data-hyperion-load-more]': () => import('./lib/listing-load-more.js').then((m) => m.installLoadMoreFocus(document)),
+    // The phone header that hides while the page scrolls down.
+    '[data-hyperion-header-autohide]': () => import('./lib/header-scroll.js').then((m) => m.installHeaderScroll(document)),
+    // Category and search listings: filters, Load more, focus and status.
+    '[data-hyperion-product-grid], [data-hyperion-tile]': () => import('./lib/listing.js').then((m) => m.installListing(document)),
+    // The add bar of the product page and the checkout bar of the cart: the
+    // script shows and hides them, so a hidden bar is never focusable.
+    '[data-hyperion-sticky-atc], [data-hyperion-sticky-for]': () => import('./lib/sticky-atc.js').then((m) => m.installStickyAtc(document)),
+    // Quantity steppers outside the cart form.
+    '[data-hyperion-qty-step]': () => import('./lib/qty-stepper.js').then((m) => m.installQtyStepper(document)),
     // PageBuilder behavior (tabs, hover overlays, video backgrounds, maps):
     // booted on the page, then on every swapped subtree.
     '[data-content-type]': () => import('./lib/pagebuilder.js').then((m) => {
@@ -128,9 +142,38 @@ const ON_PRESENCE = {
     }),
     // The Email a Friend form (recipient rows).
     '[data-hyperion-sendfriend]': () => import('./lib/sendfriend.js').then((m) => m.installSendFriend(document)),
+    // The cart page: quantity steppers, busy state and focus of its form.
+    '#hyperion-cart-form': () => import('./lib/cart-qty.js').then((m) => m.installCartQty(document)),
+    // Section menus of CMS content (the sample Privacy Policy page).
+    '.block-collapsible-nav': () => import('./lib/collapsible-nav.js').then((m) => m.installCollapsibleNav(document)),
+    // Print This Page controls (the print pages' wrappers carry the attribute too, without a control).
+    'button[data-hyperion-print], a[data-hyperion-print]': () => import('./lib/print.js').then((m) => m.installPrint(document)),
+    // The cookie restriction notice, printed only while that mode is on.
+    '[data-hyperion-cookie-notice]': () => import('./lib/cookie-notice.js').then((m) => m.initCookieNotice(document)),
+    // The product page records itself in the recently viewed history.
+    '[data-hyperion-product-view]': () => import('./lib/product-history.js')
+        .then((m) => whenIdle(() => m.recordCurrentProductView(document))),
+    // The results page records the query of its landing.
+    'body.catalogsearch-result-index': () => import('./lib/search-history.js').then((m) => m.initSearchHistory(document)),
 };
 
-const ON_INTENT = {};
+// An intent loader receives the event that requested it, or the last click
+// on its element when one came before the request started; a click that
+// comes while the chunk is on its way is handed over in a second call. The
+// library performs the action of a click it receives.
+const ON_INTENT = {
+    // The header search: its toggle, the panel (Ctrl+K moves the focus
+    // into it) and the search form of the mobile drawer.
+    '[data-hyperion-search-toggle], [data-hyperion-search-panel], form[role="search"]': (event) => import('./lib/search-combobox.js').then((m) => m.installSearchCombobox(document, event)),
+    // The size guide of the product page: dialog, fetch and close.
+    '[data-hyperion-size-guide]': (event) => import('./lib/size-guide.js').then((m) => m.installSizeGuide(document, event)),
+    // The quick add dialog of the product tiles: the registration module
+    // defines the tag, the static `install()` of the defined class performs
+    // the click that requested the chunk (or came while it was loading).
+    '[data-hyperion-quick-add]': (event) => import('./components/hyperion-quick-add.js')
+        .then(() => customElements.whenDefined('hyperion-quick-add'))
+        .then(() => customElements.get('hyperion-quick-add')?.install?.(document, event)),
+};
 
 const INTENT_EVENTS = ['pointerenter', 'focusin', 'touchstart', 'click'];
 const INTENT_OPTIONS = { capture: true, passive: true };
@@ -162,15 +205,36 @@ export function installChunkLoader({ eager = [], presence = {}, intent = {} }, {
     };
 
     const wanted = new Map(Object.entries(intent));
+    // Selector -> the last click that came while its chunk was loading.
+    const loading = new Map();
+    const detach = () => {
+        if (!wanted.size && !loading.size) INTENT_EVENTS.forEach((type) => doc.removeEventListener(type, onIntent, INTENT_OPTIONS));
+    };
     const onIntent = (event) => {
         const target = event.target;
         if (!target || typeof target.closest !== 'function') return;
+        if (event.type === 'click') {
+            loading.forEach((_, selector) => {
+                if (target.closest(selector)) loading.set(selector, event);
+            });
+        }
         for (const [selector, load] of wanted) {
             if (!target.closest(selector)) continue;
             wanted.delete(selector);
-            run(selector, load);
+            loading.set(selector, null);
+            const take = () => {
+                const click = loading.get(selector);
+                loading.set(selector, null);
+                return click;
+            };
+            run(selector, () => load(take() || event)).then(() => {
+                const click = take();
+                loading.delete(selector);
+                detach();
+                return click && run(selector, () => load(click));
+            });
         }
-        if (!wanted.size) INTENT_EVENTS.forEach((type) => doc.removeEventListener(type, onIntent, INTENT_OPTIONS));
+        detach();
     };
     if (wanted.size) INTENT_EVENTS.forEach((type) => doc.addEventListener(type, onIntent, INTENT_OPTIONS));
 
@@ -181,35 +245,41 @@ export function installChunkLoader({ eager = [], presence = {}, intent = {} }, {
     return { scan };
 }
 
-// Form-key provider, `data-post` controls and the cookie notice live in
-// `lib/`, so they can be unit tested; see the header of each file for
-// the background (Varnish strips Set-Cookie, Luma's form-key-provider
-// and mage/dataPost widgets, Magento_Cookie/js/notices.js).
-import { ensureFormKey, getCachedFormKey, parseDataPost, submitDataPost } from './lib/form-key.js';
-import { initCookieNotice } from './lib/cookie-notice.js';
-import { recordCurrentProductView } from './lib/product-history.js';
-import { initSearchHistory } from './lib/search-history.js';
+// Form-key provider and `data-post` controls live in `lib/`, so they can
+// be unit tested; see the header of the file for the background (Varnish
+// strips Set-Cookie, Luma's form-key-provider and mage/dataPost widgets).
+import { ensureFormKey, parseDataPost, readFormKeyCookie, submitDataPost } from './lib/form-key.js';
 
 const NOTIFICATION_SELECTOR = '[data-hyperion-notification]';
 
-function onHtmxBeforeRequest() {
-    // A fresh swap may have inserted markup carrying a stale form_key
-    // (e.g. the mini-cart fragment). Re-sync before every outgoing
-    // request so the serialized form always reflects the current cookie.
-    ensureFormKey();
+// The texts of the error toasts, printed by the template as `data-error-*`
+// attributes of the toast placeholder (`%1`: the HTTP status, or the
+// seconds to wait). Read at start: an answer may swap the placeholder for
+// a toast without them before the component is defined.
+let phrases = {};
+const phrase = (name, value) => (phrases[name] || '').replace('%1', value);
+
+function onHtmxBeforeRequest(event) {
+    // The form of the request is synced with the cookie before htmx
+    // serializes it.
+    const form = event?.detail?.elt?.closest?.('form');
+    if (form) ensureFormKey(form);
 }
 
 function onHtmxConfigRequest(event) {
     const params = event?.detail?.parameters;
     if (!params || !Object.prototype.hasOwnProperty.call(params, 'form_key')) return;
-    // Belt-and-braces: even if the DOM input still holds a stale value
-    // for any reason, replace the outgoing parameter with the live cookie.
-    params.form_key = getCachedFormKey() || ensureFormKey();
+    // The guarantee: whatever an input holds, the outgoing parameter is
+    // the live cookie.
+    params.form_key = readFormKeyCookie() || ensureFormKey();
 }
 
+// After a swap (and each out-of-band swap): the forms of the new subtree
+// get the current key, the missing inputs included.
 function onHtmxAfterSwap(event) {
-    ensureFormKey();
-    autoSubmitForms(event?.detail?.elt);
+    const root = event.target?.isConnected ? event.target : undefined;
+    ensureFormKey(root);
+    autoSubmitForms(root);
 }
 
 // Core `data-post` controls (order history reorder, wishlist
@@ -236,33 +306,83 @@ function autoSubmitForms(root) {
     });
 }
 
-function showErrorNotification(message) {
-    const target = document.querySelector(NOTIFICATION_SELECTOR);
-    if (!target) {
-        // No notification region rendered on this page -- fail silently rather
-        // than throwing, since shell pages may legitimately lack one.
+function showErrorNotification(text) {
+    if (!text) return;
+    if (customElements.get('hyperion-notification')) {
+        document.dispatchEvent(new CustomEvent('hyperion:notify', { detail: { tone: 'error', text } }));
         return;
     }
+    // Until the component is defined the placeholder is written directly;
+    // the component shows it on upgrade, with the timer of an error.
+    const target = document.querySelector(NOTIFICATION_SELECTOR);
+    if (!target) return;
     target.setAttribute('role', 'alert');
-    // Paint with the error tone so _components.css applies the red
-    // fill + on-error text. Also give the host its positioning
-    // classes since the persistent placeholder renders without them.
     target.setAttribute('data-tone', 'error');
-    target.textContent = message;
+    target.setAttribute('auto-close', '8000');
+    target.textContent = text;
     target.hidden = false;
 }
 
+// The header state gate and the back / forward cache restore: loaded at
+// start, outside the chunk maps (the mini-cart imports the same chunk).
+let lifecycle = null;
+
+// A failed header state request shows nothing: it is asked once more and
+// the page keeps the guest state otherwise.
 function onHtmxResponseError(event) {
-    const xhr = event?.detail?.xhr;
-    const status = xhr ? xhr.status : 0;
-    const message = status
-        ? `Request failed (${status}). Please try again.`
-        : 'Network error. Please check your connection and try again.';
-    showErrorNotification(message);
+    const detail = event?.detail;
+    if (lifecycle?.isHeaderStateRequest(detail)) {
+        lifecycle.retryHeaderState();
+        return;
+    }
+    const status = detail?.xhr?.status || 0;
+    const wait = status === 429 ? parseInt(detail.xhr.getResponseHeader?.('Retry-After'), 10) : 0;
+    showErrorNotification(wait > 0 ? phrase('errorRateLimit', wait) : status ? phrase('errorStatus', status) : phrase('errorNetwork'));
 }
 
-function onHtmxSendError() {
-    showErrorNotification('Network error. Please check your connection and try again.');
+function onHtmxSendError(event) {
+    if (lifecycle?.isHeaderStateRequest(event?.detail)) lifecycle.retryHeaderState();
+    else showErrorNotification(phrase('errorNetwork'));
+}
+
+// A dynamic import failed: after a deploy the hashed chunk names of this
+// page are gone. One reload per pathname fetches the page that points at
+// the new ones (the guard survives the reload, so a page whose cache was
+// not flushed stays as it is instead of reloading in a loop). Never while
+// offline, and never over a field the shopper edited (typed text, a changed
+// check or selection): a toast says that something failed instead.
+const RELOAD_KEY = 'hyperion_reloaded';
+// A select is edited when its selection differs from the one the page
+// printed: the options with a `selected` attribute (the last one for a
+// single select), or the first option when none has it.
+const printed = (option) => option.hasAttribute('selected');
+const printedIndex = (select) => {
+    const marked = [...select.options].map(printed).lastIndexOf(true);
+    return marked === -1 && select.options.length ? 0 : marked;
+};
+const edited = (field) => {
+    if (field.tagName === 'SELECT') {
+        return [...field.options].some((option, index) => option.selected !== (field.multiple ? printed(option) : index === printedIndex(field)));
+    }
+    return /^(checkbox|radio)$/.test(field.type) ? field.checked !== field.defaultChecked : field.value !== field.defaultValue;
+};
+
+export function reloadAfterStaleChunk(event, win = window) {
+    const doc = win.document;
+    if (win.navigator.onLine === false) return false;
+    try {
+        if (win.sessionStorage.getItem(RELOAD_KEY) === win.location.pathname) return false;
+        if (Array.from(doc.querySelectorAll('input, textarea, select')).some(edited)) {
+            showErrorNotification(phrase('errorGeneric'));
+            return false;
+        }
+        win.sessionStorage.setItem(RELOAD_KEY, win.location.pathname);
+    } catch {
+        return false;
+    }
+    event.preventDefault();
+    win.location.reload();
+    return true;
 }
 
 // Full-page response guard.
@@ -325,13 +445,14 @@ function onHtmxBeforeSwap(event) {
         'The server returned an HTML document instead of a fragment -- check that ' +
         'the intercepting plugin fired (HX-Request header) and cache tags are fresh.'
     );
-    showErrorNotification('Something went wrong. Please try again.');
+    showErrorNotification(phrase('errorGeneric'));
 }
 
 // Site-styled confirmation for plain POST forms (`data-hyperion-confirm`):
 // the stored card delete, the compare "Clear All". The form submits only
 // after the <hyperion-confirm> dialog answered yes; the attribute set on
-// the way through lets the re-submission pass.
+// the way through lets the re-submission pass, and goes once it ran (a form
+// that stays on the page asks again next time).
 function onConfirmedFormSubmit(event) {
     const form = event.target;
     if (!(form instanceof HTMLFormElement)) return;
@@ -343,6 +464,7 @@ function onConfirmedFormSubmit(event) {
         form.setAttribute('data-hyperion-confirmed', '');
         if (typeof form.requestSubmit === 'function') form.requestSubmit();
         else form.submit();
+        form.removeAttribute('data-hyperion-confirmed');
     });
 }
 
@@ -382,67 +504,33 @@ function onSubmenuToggleClick(event) {
     if (icon) icon.classList.toggle('rotate-180', !wasOpen);
 }
 
-// Header search toggle.
-//
-// The header template renders a magnifier button with
-// [data-hyperion-search-toggle] and a hidden full-width panel with
-// [data-hyperion-search-panel]. Clicking the button flips the panel's
-// `hidden` attribute, focuses the input, and flips the button's
-// aria-expanded. The panel closes on ESC, on a click outside, and when
-// another search-toggle fires.
-function toggleSearchPanel(forceOpen) {
-    const btn = document.querySelector('[data-hyperion-search-toggle]');
+// Header search opener: the toggle and Ctrl / Cmd+K show the panel and
+// focus its field. Closing (the toggle again, Escape, an outside click, the
+// sheet's close button) and the state attributes are lib/search-combobox.js,
+// loaded on the first intent towards the search.
+function openSearchPanel() {
     const panel = document.querySelector('[data-hyperion-search-panel]');
-    if (!btn || !panel) return;
-
-    const isOpen = !panel.hasAttribute('hidden');
-    const shouldOpen = typeof forceOpen === 'boolean' ? forceOpen : !isOpen;
-
-    if (shouldOpen) {
-        panel.removeAttribute('hidden');
-        btn.setAttribute('aria-expanded', 'true');
-        // The panel hangs off the sticky header: preventScroll, or Chrome
-        // scrolls the page towards the header's in-flow position.
-        requestAnimationFrame(() => {
-            panel.querySelector('input[type=search]')?.focus({ preventScroll: true });
-        });
-    } else {
-        panel.setAttribute('hidden', '');
-        btn.setAttribute('aria-expanded', 'false');
-    }
+    if (!panel) return;
+    panel.hidden = false;
+    // The panel hangs off the sticky header: preventScroll, or Chrome
+    // scrolls the page towards the header's in-flow position.
+    requestAnimationFrame(() => panel.querySelector('input[type=search]')?.focus({ preventScroll: true }));
 }
 
 function onSearchToggleClick(event) {
-    const btn = event.target.closest('[data-hyperion-search-toggle]');
-    if (!btn) return;
+    if (!event.target.closest('[data-hyperion-search-toggle]')) return;
     event.preventDefault();
-    toggleSearchPanel();
+    openSearchPanel();
 }
 
-function onSearchPanelOutsideClick(event) {
-    const panel = document.querySelector('[data-hyperion-search-panel]');
-    if (!panel || panel.hasAttribute('hidden')) return;
-    if (panel.contains(event.target)) return;
-    if (event.target.closest('[data-hyperion-search-toggle]')) return;
-    toggleSearchPanel(false);
-}
-
+// The shortcut leaves a field, an editor or a select alone: Ctrl+K is
+// theirs there (a link dialog, the browser's own binding).
 function onDocumentKeydown(event) {
-    // Ctrl+K / Cmd+K opens search.
-    const isModifier = event.metaKey || event.ctrlKey;
-    if (isModifier && event.key.toLowerCase() === 'k') {
-        event.preventDefault();
-        toggleSearchPanel(true);
-        return;
-    }
-    if (event.key === 'Escape') {
-        // Escape inside the panel gives the focus back to the control that
-        // opened it; a keyboard user would otherwise restart from the body.
-        const panel = document.querySelector('[data-hyperion-search-panel]');
-        const wasInside = !!panel && !panel.hasAttribute('hidden') && panel.contains(document.activeElement);
-        toggleSearchPanel(false);
-        if (wasInside) document.querySelector('[data-hyperion-search-toggle]')?.focus({ preventScroll: true });
-    }
+    if (!(event.metaKey || event.ctrlKey) || event.key?.toLowerCase() !== 'k') return;
+    const target = event.composedPath?.()[0] || event.target;
+    if (target?.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target?.tagName)) return;
+    event.preventDefault();
+    openSearchPanel();
 }
 
 // Resolves once every deferred and module script of the document ran
@@ -456,20 +544,21 @@ function whenDeferredScriptsRan() {
 }
 
 function init() {
+    phrases = { ...document.querySelector(NOTIFICATION_SELECTOR)?.dataset };
     ensureFormKey();
+    window.addEventListener('vite:preloadError', reloadAfterStaleChunk);
+    // htmx processed the header once the deferred scripts ran.
+    import('./lib/page-lifecycle.js').then((m) => {
+        lifecycle = m;
+        m.installPageLifecycle(document, whenDeferredScriptsRan());
+    }).catch((error) => console.error('[hyperion] a script chunk failed to load', error));
     // The sign-out page: the checkout's typed data of the tab goes with the session.
     forgetCheckoutDraftsAfterSignOut(document);
-    initCookieNotice();
     autoSubmitForms();
     installChunkLoader(
         { eager: EAGER, presence: ON_PRESENCE, intent: ON_INTENT },
         { ready: scriptsRan ? Promise.all([whenThemeStylesheetReady(), scriptsRan]) : whenThemeStylesheetReady() },
     );
-    // The history write parses the product record and touches localStorage:
-    // nothing the first paint or the first interaction needs, so it runs in an
-    // idle slot instead of adding to the long task of the page's own scripts.
-    (window.requestIdleCallback || ((fn) => setTimeout(fn, 1)))(() => recordCurrentProductView());
-    initSearchHistory();
     document.body.addEventListener('htmx:responseError', onHtmxResponseError);
     document.body.addEventListener('htmx:sendError', onHtmxSendError);
     document.body.addEventListener('htmx:timeout', onHtmxSendError);
@@ -479,14 +568,11 @@ function init() {
     document.body.addEventListener('htmx:confirm', onHtmxConfirm);
     document.body.addEventListener('submit', onConfirmedFormSubmit);
     document.body.addEventListener('htmx:afterSwap', onHtmxAfterSwap);
+    document.body.addEventListener('htmx:oobAfterSwap', onHtmxAfterSwap);
     document.body.addEventListener('click', onDataPostClick);
     document.body.addEventListener('click', onSubmenuToggleClick);
-    installCollapsibleNav(document);
-    installCartQty(document);
     installCheckoutLinkBusy(document);
-    installPrint(document);
     document.body.addEventListener('click', onSearchToggleClick);
-    document.addEventListener('click', onSearchPanelOutsideClick);
     document.addEventListener('keydown', onDocumentKeydown);
 }
 

@@ -103,11 +103,6 @@ const KEPT = [
         reason: 'The busy spinner is centered with `left: 50%` and a negative margin of half its width: both halves of the centering stay physical.',
     },
     {
-        file: 'frontend/packages/theme-default/src/css/source/_widgets.css',
-        found: { 'border-right': 2, left: 1, right: 1 },
-        reason: 'Two rules undo physical declarations of the Luma sample data stylesheet (they must name the same sides); the collapsible navigation chevron is drawn with a right and a bottom border rotated by 45 degrees.',
-    },
-    {
         file: 'frontend/packages/theme-default/src/css/source/_pagebuilder.css',
         found: {
             'float: left': 1,

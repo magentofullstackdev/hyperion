@@ -1,0 +1,48 @@
+/* SPDX-License-Identifier: MIT */
+/* Copyright (c) 2026 Sergiu Ro -- magentofullstackdev */
+
+/*
+ * Tables of admin content in the first paint of the CMS pages: the critical
+ * CMS sheet imports this file after _prose-core.css (the CMS pass keeps the
+ * table rules of the `prose` scale, critical/tailwind.ts). A copy of the
+ * table rules of _prose.css, which the theme stylesheet carries: keep the
+ * two in step.
+ */
+
+/* Tables: a tinted header row, cells padded on both ends, a caption above. */
+:where(
+    :is(.cms-page-view, .cms-no-route) .column.main:not(:has([data-content-type])),
+    .cms-content,
+    [data-content-type='text'],
+    [data-content-type='html'],
+    .pagebuilder-overlay [data-element='content']
+):not(.not-prose) :where(thead th):not(:where(.not-prose, .not-prose *)) {
+    background-color: rgb(var(--color-surface-raised));
+    padding-block-start: 0.5714286em;
+    padding-inline: 0.5714286em;
+    text-align: start;
+}
+
+:where(
+    :is(.cms-page-view, .cms-no-route) .column.main:not(:has([data-content-type])),
+    .cms-content,
+    [data-content-type='text'],
+    [data-content-type='html'],
+    .pagebuilder-overlay [data-element='content']
+):not(.not-prose) :where(tbody td, tfoot td):not(:where(.not-prose, .not-prose *)) {
+    padding-inline: 0.5714286em;
+}
+
+:where(
+    :is(.cms-page-view, .cms-no-route) .column.main:not(:has([data-content-type])),
+    .cms-content,
+    [data-content-type='text'],
+    [data-content-type='html'],
+    .pagebuilder-overlay [data-element='content']
+):not(.not-prose) :where(caption):not(:where(.not-prose, .not-prose *)) {
+    caption-side: top;
+    padding-block-end: 0.5em;
+    color: var(--tw-prose-captions);
+    font-size: 0.875em;
+    text-align: start;
+}

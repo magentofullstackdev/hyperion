@@ -26,6 +26,21 @@
                         <field id="infinite_scroll">scroll</field>
                     </depends>
                 </field>
+                <field id="quick_add" translate="label comment" type="select" sortOrder="50" showInDefault="1" showInWebsite="1" showInStore="1" canRestore="1">
+                    <label>Quick add on product tiles</label>
+                    <source_model>Magento\Config\Model\Config\Source\Yesno</source_model>
+                    <comment>Tiles show color dots and open a dialog for products that need a choice. No restores the option pickers on each tile. Applies only while Add to Cart from listings is on. Flush the page cache after changing it.</comment>
+                </field>
+                <field id="tile_badges" translate="label comment" type="multiselect" sortOrder="60" showInDefault="1" showInWebsite="1" showInStore="1" canRestore="1">
+                    <label>Product tile badges</label>
+                    <source_model>Magentofullstackdev\HyperionCatalog\Model\Config\Source\TileBadges</source_model>
+                    <can_be_empty>1</can_be_empty>
+                    <comment>Badges a product tile may show, at most two per tile: New (inside the product's Set Product as New dates), On sale (the discount in percent) and Low stock (only a few left, under the Only X Left threshold; it reads the stock of every simple tile). Nothing selected shows no badge. Flush the page cache after changing it.</comment>
+                </field>
+                <field id="size_guide_block" translate="label comment" type="text" sortOrder="70" showInDefault="1" showInWebsite="1" showInStore="1" canRestore="1">
+                    <label>Size guide CMS block</label>
+                    <comment>Identifier of the CMS block the product page opens from its Size guide button. The button shows only when an enabled block with this identifier exists for the store view. Leave empty to hide it.</comment>
+                </field>
             </group>
         </section>
     </system>

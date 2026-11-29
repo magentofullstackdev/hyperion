@@ -143,6 +143,19 @@ class ListingTest extends TestCase
         self::assertSame(self::CATEGORY_FRAGMENT . '&size=168&p=2&append=1', $this->listing()->getAppendFragmentUrl($block, 2));
     }
 
+    public function testThePrependUrlCarriesThePageTheFiltersAndThePreviousMarker(): void
+    {
+        $block = $this->listBlock($this->categoryLayer([$this->item('size', '168')]));
+        $listing = $this->listing();
+
+        self::assertSame(self::CATEGORY_FRAGMENT . '&size=168&p=2&append=prev', $listing->getPrependFragmentUrl($block, 2));
+        self::assertSame(
+            self::CATEGORY_FRAGMENT . '&size=168&p=1&append=prev',
+            $listing->getPrependFragmentUrl($block, 0),
+            'a page below 1 asks for the first page'
+        );
+    }
+
     public function testWithoutALayerThereIsNoFragmentUrl(): void
     {
         $listing = $this->listing();
@@ -150,6 +163,58 @@ class ListingTest extends TestCase
         self::assertSame('', $listing->getStateFragmentUrl(null));
         self::assertSame('', $listing->getStateFragmentUrl($this->createStub(AbstractBlock::class)));
         self::assertSame('', $listing->getAppendFragmentUrl(null, 2));
+        self::assertSame('', $listing->getPrependFragmentUrl(null, 2));
+    }
+
+    /**
+     * @return array<string, array{mixed, bool, bool}>
+     */
+    public static function appendValues(): array
+    {
+        return [
+            'load more' => ['1', true, false],
+            'load previous' => ['prev', true, true],
+            'none' => [null, false, false],
+            'empty' => ['', false, false],
+            'another value' => ['2', false, false],
+            'an array' => [['prev'], false, false],
+        ];
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('appendValues')]
+    public function testTheAppendParameterTellsAppendAndPrependApart(mixed $value, bool $append, bool $prepend): void
+    {
+        $listing = $this->listing($value === null ? [] : ['append' => $value]);
+
+        self::assertSame($append, $listing->isAppend());
+        self::assertSame($prepend, $listing->isPrepend());
+    }
+
+    /**
+     * @return array<string, array{int, int, int, int, string}>
+     */
+    public static function statusLines(): array
+    {
+        return [
+            'first page with more to come' => [1, 1, 12, 50, 'Showing 12 of 50 products'],
+            'three pages from the first' => [1, 3, 12, 50, 'Showing 36 of 50 products'],
+            'every product from the first page' => [1, 5, 12, 50, 'You have seen all 50 products'],
+            'landing on page three' => [3, 3, 12, 50, 'Showing 25 to 36 of 50 products'],
+            'pages three to five, the last one short' => [3, 5, 12, 50, 'Showing 25 to 50 of 50 products'],
+            'a current page before the first is the first' => [4, 2, 12, 50, 'Showing 37 to 48 of 50 products'],
+            'a single short page' => [1, 1, 12, 7, 'You have seen all 7 products'],
+        ];
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('statusLines')]
+    public function testTheStatusLineNamesTheRangeOnlyWhenEarlierPagesAreMissing(
+        int $firstPage,
+        int $currentPage,
+        int $pageSize,
+        int $total,
+        string $expected
+    ): void {
+        self::assertSame($expected, $this->listing()->getStatusText($firstPage, $currentPage, $pageSize, $total));
     }
 
     public function testAListBlockThatCouldNotLoadMarksTheRequestAsDegraded(): void

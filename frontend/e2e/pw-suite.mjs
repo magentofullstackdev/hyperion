@@ -6,10 +6,13 @@
 //   node e2e/pw-suite.mjs https://shop.example --shots /tmp/shots
 // Runs the guest and the logged-in customer journeys (the Luma sample data
 // customer) and prints one PASS / FAIL line per check plus a JSON
-// summary. Exit code 1 when a check fails. Page errors and HTTP >= 500
+// summary. The header state request is counted per page view: none for a
+// visitor without cookies (and no session cookie), one once the visitor has
+// a cart, one for a signed in customer. Exit code 1 when a check fails. Page errors and HTTP >= 500
 // responses are collected per journey and count as failures.
 import { createRequire } from 'node:module';
 import { makeUrl, resolveUrlSuffix } from './lib/url-suffix.mjs';
+import { HEADER_STATE, componentState } from './lib/page-probes.mjs';
 const require = createRequire(import.meta.url);
 const { chromium } = require('@playwright/test');
 // PW_HOST_RESOLVER="MAP shop.example 10.0.0.4" resolves an install's host
@@ -48,7 +51,40 @@ async function newJourney(label) {
         if (expected >= 0) { injected5xx.splice(expected, 1); return; }
         problems.push(`HTTP ${r.status()} ${r.url().replace(base, '').slice(0, 100)}`);
     });
-    return { ctx, page, problems, injected5xx, label };
+    // The header state requests of the journey with the page that issued them (htmx sends `HX-Current-URL`),
+    // and the session cookies the documents set (read asynchronously, awaited by `visitCounted`).
+    const viewOf = (request) => request.headers()['hx-current-url'] || request.headers().referer || '';
+    const headerState = { list: [] };
+    page.on('request', (r) => { if (HEADER_STATE.test(r.url())) headerState.list.push(viewOf(r)); });
+    const sessionCookies = [];
+    const cookieReads = [];
+    page.on('response', (r) => {
+        if (r.request().resourceType() !== 'document') return;
+        cookieReads.push(r.headersArray().then((headers) => {
+            if (headers.some((h) => h.name.toLowerCase() === 'set-cookie' && /(^|\n)\s*PHPSESSID=/.test(h.value))) sessionCookies.push(r.url().replace(base, ''));
+        }).catch(() => {}));
+    });
+    return { ctx, page, problems, injected5xx, label, headerState, sessionCookies, cookieReads };
+}
+
+// The header state requests and session cookies a navigation caused (the requests of the page view, counted
+// once the network is idle).
+// A request still in flight from the previous page (its own header state request) is not counted: only the
+// requests whose `HX-Current-URL` is the visited page.
+async function visitCounted(j, path) {
+    await j.page.waitForLoadState('networkidle').catch(() => {});
+    await Promise.all(j.cookieReads.splice(0));
+    const stateBefore = j.headerState.list.length;
+    const cookiesBefore = j.sessionCookies.length;
+    const resp = await j.page.goto(base + path, { waitUntil: 'networkidle', timeout: 60000 });
+    await j.page.waitForTimeout(500);
+    await Promise.all(j.cookieReads.splice(0));
+    const visited = new URL(base + path);
+    const sameView = (view) => {
+        try { const v = new URL(view); return v.pathname === visited.pathname && v.search === visited.search; } catch { return false; }
+    };
+    const issued = j.headerState.list.slice(stateBefore);
+    return { status: resp?.status() ?? 0, requests: issued.filter(sameView).length, fromOtherViews: issued.filter((v) => !sameView(v)).length, sessionCookies: j.sessionCookies.slice(cookiesBefore) };
 }
 
 async function shot(page, name) {
@@ -97,16 +133,17 @@ const doubleEscapedTileLabels = (page) => page.evaluate(() => {
 async function pageBasics(page, path, name) {
     const resp = await page.goto(base + path, { waitUntil: 'networkidle', timeout: 60000 });
     if (await headInitCount(page) > 0) headInitPages.push(path);
+    const components = await componentState(page);
     const info = await page.evaluate(() => ({
-        undefinedEls: [...new Set([...document.querySelectorAll('*')].map((e) => e.localName)
-            .filter((n) => n.startsWith('hyperion-') && !customElements.get(n)))],
         deadInit: document.querySelectorAll('script[type="text/x-magento-init"]').length,
         h1: document.querySelectorAll('h1').length,
         exception: (document.body.innerText.match(/Exception #0[^\n]{0,160}/) || [''])[0],
     }));
     check(`${name}: HTTP 200`, resp && resp.status() === 200, `${resp?.status()} ${info.exception}`);
-    check(`${name}: all <hyperion-*> elements defined`, info.undefinedEls.length === 0, info.undefinedEls.join(','));
-    return info;
+    // The elements that load on intent (lib/page-probes.mjs) are undefined until their trigger is used.
+    check(`${name}: all <hyperion-*> elements defined, the ones that load on intent not yet`, components.undefined.length === 0 && components.intentDefined.length === 0,
+        JSON.stringify(components));
+    return { ...info, undefinedEls: components.undefined };
 }
 
 async function addToCartFromPdp(page, path, name, prepare) {
@@ -139,6 +176,16 @@ async function selectSwatches(page) {
 {
     const j = await newJourney('guest');
     const { page } = j;
+
+    // A visitor without cookies is answered by the cached pages alone: no header state request, no session cookie.
+    {
+        const views = [];
+        for (const [name, path] of [['home', '/'], ['category', u('/women/tops-women.html')], ['product', u('/joust-duffle-bag.html')]]) {
+            views.push({ name, ...(await visitCounted(j, path)) });
+        }
+        check('guest without cookies: home, category and product pages make no header state request and set no session cookie',
+            views.every((v) => v.status === 200 && v.requests === 0 && v.sessionCookies.length === 0), JSON.stringify(views));
+    }
 
     await pageBasics(page, '/', 'home');
     await shot(page, 'home');
@@ -175,6 +222,11 @@ async function selectSwatches(page) {
     void plp;
 
     await addToCartFromPdp(page, u('/fusion-backpack.html'), 'simple product');
+    // With a quote the visitor has session state: the next page view asks for it once.
+    {
+        const next = await visitCounted(j, u('/joust-duffle-bag.html'));
+        check('guest with a cart: the next page view makes exactly one header state request', next.status === 200 && next.requests === 1, JSON.stringify(next));
+    }
     await addToCartFromPdp(page, u('/juno-jacket.html'), 'configurable product', selectSwatches);
     await addToCartFromPdp(page, u('/set-of-sprite-yoga-straps.html'), 'grouped product', async (p) => {
         const inputs = await p.$$('input[name^="super_group"]');
@@ -378,6 +430,20 @@ async function selectSwatches(page) {
     check('customer: login', loggedIn, page.url().replace(base, ''));
 
     if (loggedIn) {
+        // Cached pages of a signed in customer: one header state request per page view, the customer menu replaces the guest one.
+        {
+            const views = [];
+            for (const [name, path] of [['home', '/'], ['category', u('/women/tops-women.html')], ['product', u('/joust-duffle-bag.html')]]) {
+                const view = await visitCounted(j, path);
+                const menu = await page.evaluate(() => {
+                    const m = document.querySelector('#hyperion-account-menu');
+                    return { signOut: !!m?.querySelector('a[href*="customer/account/logout"]'), signIn: !!m?.querySelector('a[href*="customer/account/login"]') };
+                });
+                views.push({ name, ...view, ...menu });
+            }
+            check('customer: home, category and product pages make one header state request each and show the customer menu',
+                views.every((v) => v.status === 200 && v.requests === 1 && v.signOut && !v.signIn), JSON.stringify(views));
+        }
         for (const [path, name] of [
             ['/customer/account/', 'dashboard'], ['/customer/account/edit/', 'account edit'], ['/customer/address/', 'address book'],
             ['/sales/order/history/', 'order history'], ['/wishlist/', 'wishlist'], ['/review/customer/', 'my reviews'],

@@ -15,12 +15,15 @@ use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
 use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
+use Magentofullstackdev\HyperionImage\Test\Unit\LocalMediaStorageTrait;
 
 /**
  * @covers \Magentofullstackdev\HyperionImage\Plugin\Catalog\Model\Product\Image\ClearCachePlugin
  */
 class ClearCachePluginTest extends TestCase
 {
+    use LocalMediaStorageTrait;
+
     private const CACHE = 'catalog/product/cache';
 
     private string $mediaRoot;
@@ -55,6 +58,17 @@ class ClearCachePluginTest extends TestCase
 
         self::assertFileDoesNotExist($webp);
         self::assertFileDoesNotExist($avif);
+    }
+
+    public function testSkipMarkersGoWithTheCompanions(): void
+    {
+        $marker = $this->createFile(self::CACHE . '/aaa111/m/b/mb01-blue-0.jpg.webp.skip');
+        $other = $this->createFile(self::CACHE . '/aaa111/m/b/notes.skip');
+
+        $this->createPlugin()->afterClearCache($this->createStub(ProductImage::class), null);
+
+        self::assertFileDoesNotExist($marker);
+        self::assertFileExists($other);
     }
 
     public function testFilesThatAreNotCompanionsStayInTheProductCache(): void
@@ -107,7 +121,11 @@ class ClearCachePluginTest extends TestCase
     {
         $filesystem = $this->createStub(Filesystem::class);
         $filesystem->method('getDirectoryWrite')->willThrowException(new \RuntimeException('not writable'));
-        $plugin = new ClearCachePlugin($filesystem, $this->createStub(LoggerInterface::class));
+        $plugin = new ClearCachePlugin(
+            $filesystem,
+            $this->createStub(LoggerInterface::class),
+            $this->localMediaStorage($this->mediaRoot)
+        );
 
         self::assertNull($plugin->afterClearCache($this->createStub(ProductImage::class), null));
     }
@@ -130,7 +148,11 @@ class ClearCachePluginTest extends TestCase
             static fn (string $code): ?WriteInterface => $code === DirectoryList::MEDIA ? $mediaDirectory : null
         );
 
-        return new ClearCachePlugin($filesystem, $this->createStub(LoggerInterface::class));
+        return new ClearCachePlugin(
+            $filesystem,
+            $this->createStub(LoggerInterface::class),
+            $this->localMediaStorage($root)
+        );
     }
 
     /**

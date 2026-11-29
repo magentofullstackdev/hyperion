@@ -1,0 +1,88 @@
+/* SPDX-License-Identifier: MIT */
+/* Copyright (c) 2026 Sergiu Ro -- magentofullstackdev */
+
+/*
+ * Desktop top menu once the shopper reaches it (>= 1024px): the open state
+ * of a flyout or mega panel with its entering motion, and the transparent
+ * hover bridges that keep an item hovered on the way into its flyout.
+ *
+ * Imported by entry.css right after _topmenu.css (the closed state, the
+ * geometry and the exit transition live there), so the cascade is the one
+ * of a single file. The critical sheets leave this file out: every rule
+ * keys on a hover, a focus or the `is-open` class of lib/mega-hover.js, or
+ * draws an invisible bridge only a hover uses.
+ */
+@media (min-width: 1024px) {
+    /* Open: visible, at its place, entering on the base token. */
+    [data-hyperion-topmenu]:not([data-hyperion-hover-intent]) > li:hover > [data-hyperion-submenu],
+    [data-hyperion-topmenu] > li.is-open > [data-hyperion-submenu],
+    [data-hyperion-topmenu] > li:focus-within:not(.is-closed) > [data-hyperion-submenu],
+    [data-hyperion-submenu] li:hover > [data-hyperion-submenu],
+    [data-hyperion-submenu] li:focus-within:not(.is-closed) > [data-hyperion-submenu] {
+        display: block;
+        opacity: 1;
+        translate: 0 0;
+        transition:
+            opacity var(--hyperion-motion-base) var(--hyperion-ease-out),
+            translate var(--hyperion-motion-base) var(--hyperion-ease-out),
+            display var(--hyperion-motion-base) allow-discrete;
+    }
+
+    @starting-style {
+        [data-hyperion-topmenu]:not([data-hyperion-hover-intent]) > li:hover > [data-hyperion-submenu],
+        [data-hyperion-topmenu] > li.is-open > [data-hyperion-submenu],
+        [data-hyperion-topmenu] > li:focus-within:not(.is-closed) > [data-hyperion-submenu],
+        [data-hyperion-submenu] li:hover > [data-hyperion-submenu],
+        [data-hyperion-submenu] li:focus-within:not(.is-closed) > [data-hyperion-submenu] {
+            opacity: 0;
+            translate: 0 var(--hyperion-motion-distance-sm);
+        }
+    }
+
+    /* Hover bridge below the root item -- extends the parent <li>'s
+       hover region 6 px down so the cursor never falls through the gap
+       on its way to the depth-2 flyout (a mega item has its own bridge
+       below). */
+    [data-hyperion-topmenu] > li:not([data-hyperion-mega-item]) > a::after,
+    [data-hyperion-topmenu] > li:not([data-hyperion-mega-item]) > div > a::after {
+        content: "";
+        position: absolute;
+        inset-inline-start: 0;
+        inset-inline-end: 0;
+        top: 100%;
+        height: 6px;
+    }
+
+    /* Hover bridge at the inline end of a depth-2+ row -- extends the
+       parent <li>'s hover region 8 px so the cursor crosses into the
+       flyout without losing :hover state. */
+    [data-hyperion-submenu] li > a::after,
+    [data-hyperion-submenu] li > div > a::after {
+        content: "";
+        position: absolute;
+        top: 0;
+        bottom: 0;
+        inset-inline-start: 100%;
+        width: 8px;
+    }
+
+    [data-hyperion-topmenu] > li:nth-last-child(-n+2) [data-hyperion-submenu] li > a::after,
+    [data-hyperion-topmenu] > li:nth-last-child(-n+2) [data-hyperion-submenu] li > div > a::after {
+        inset-inline-start: auto;
+        inset-inline-end: 100%;
+    }
+
+    /* Hover bridge under the root link of a mega item: the ::after of its
+       positioned wrapper covers the strip of header between the link and
+       the panel (and a little of the panel, harmless) while the item is
+       hovered or open, so the pointer never leaves the item on its way down. */
+    [data-hyperion-topmenu] > li[data-hyperion-mega-item]:hover   > div:not([data-hyperion-mega-panel])::after,
+    [data-hyperion-topmenu] > li[data-hyperion-mega-item].is-open > div:not([data-hyperion-mega-panel])::after {
+        content: "";
+        position: absolute;
+        inset-inline-start: 0;
+        inset-inline-end: 0;
+        top: 100%;
+        height: var(--hyperion-mega-gap, 1.5rem);
+    }
+}

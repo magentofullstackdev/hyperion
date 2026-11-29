@@ -8,7 +8,8 @@
 //
 // Capture: a fixed list of pages and states (home, listings, product types,
 // cart with one item, customer pages, the 404, the open mini-cart, the open
-// navigation drawer and the open mega menu panel, plus the account dashboard
+// navigation drawer, the open filter drawer of a listing on a phone and the
+// open mega menu panel, plus the account dashboard
 // and an order view of the Luma sample customer) on four viewports, one full
 // page and one fold (viewport) screenshot each, named
 // `<page>-<viewport>.png` and `<page>-<viewport>-fold.png`. Every page opens
@@ -45,6 +46,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSy
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { makeUrl, resolveUrlSuffix } from './lib/url-suffix.mjs';
+import { componentState, waitForEagerComponents } from './lib/page-probes.mjs';
 
 const require = createRequire(import.meta.url);
 const { chromium } = require('@playwright/test');
@@ -78,6 +80,7 @@ const unknownFlag = args.find((a) => a.startsWith('--') && !known.includes(a.spl
 if (unknownFlag) badArguments(`unknown option ${unknownFlag}`);
 
 const LG = 1024;
+const MD = 768;
 const VIEWPORTS = [
     { name: '1440x900', width: 1440, height: 900 },
     { name: '820x1180', width: 820, height: 1180 },
@@ -154,6 +157,7 @@ async function runCapture() {
         { id: 'not-found', path: '/no-such-page-for-snapshots', status: 404 },
         { id: 'minicart-open', path: '/', cart: true, state: 'minicart' },
         { id: 'drawer-open', path: '/', state: 'drawer', when: (vp) => vp.width < LG, reason: 'the navigation drawer exists below 1024px only' },
+        { id: 'filter-drawer-open', path: u('/women/tops-women.html'), state: 'filters', when: (vp) => vp.width < MD, reason: 'the filter drawer exists below 768px only' },
         { id: 'mega-open', path: '/', state: 'mega', when: (vp) => vp.width >= LG, reason: 'the desktop menu panels exist from 1024px only' },
         { id: 'account-dashboard', path: '/customer/account/', signedIn: true },
         { id: 'order-view', path: (run) => `/sales/order/view/order_id/${run.orderId}/`, signedIn: true, needsOrder: true },
@@ -256,12 +260,10 @@ async function runCapture() {
     const settle = async (page, quiet) => {
         const issues = [];
         if (!(await quiet(1000))) issues.push('the network never went quiet');
-        const upgraded = await page.waitForFunction(() => [...document.querySelectorAll('*')]
-            .filter((el) => el.localName.startsWith('hyperion-'))
-            .every((el) => customElements.get(el.localName)), null, { timeout: 20000 }).then(() => true).catch(() => false);
+        // The elements that load on intent (lib/page-probes.mjs) stay undefined until their trigger is used.
+        const upgraded = await waitForEagerComponents(page, 20000);
         if (!upgraded) {
-            const missing = await page.evaluate(() => [...new Set([...document.querySelectorAll('*')].map((el) => el.localName)
-                .filter((n) => n.startsWith('hyperion-') && !customElements.get(n)))]);
+            const { undefined: missing } = await componentState(page);
             issues.push(`elements never defined: ${missing.join(', ')}`);
         }
         const images = await page.evaluate(async () => {
@@ -318,6 +320,12 @@ async function runCapture() {
             const open = await page.waitForFunction(() => document.querySelector('hyperion-dropdown[placement="drawer"]')?.hasAttribute('open'), null, { timeout: 10000 }).then(() => true).catch(() => false);
             await quiet(500);
             return open ? null : 'the navigation drawer did not open';
+        }
+        if (entry.state === 'filters') {
+            await page.click('[data-hyperion-filter-open]');
+            const open = await page.waitForFunction(() => document.querySelector('#hyperion-filter-drawer')?.hasAttribute('open'), null, { timeout: 10000 }).then(() => true).catch(() => false);
+            await quiet(500);
+            return open ? null : 'the filter drawer did not open';
         }
         if (entry.state === 'mega') {
             // A mega menu panel when the store has a menu group, the first flyout of the category menu otherwise.

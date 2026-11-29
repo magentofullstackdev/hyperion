@@ -13,6 +13,13 @@
  * navigation, the prices, and the landing block or description a category
  * shows above its grid (CMS content: the PageBuilder and widget rules).
  * Utilities come from the templates listed in tailwind.ts.
+ *
+ * Left to the theme stylesheet (states that follow an interaction, pages
+ * without a critical sheet): _topmenu-open.css, _component-states.css,
+ * _cart-account.css, _header.css, _motion-patterns.css. Where admin content
+ * is in the fold, _prose-core.css stands in for _prose.css. The Tailwind
+ * pass reads the fold templates without their interaction variants and
+ * keeps the part of the typography scale a fold uses (tailwind.ts).
  */
 @import '../source/_theme.css';
 @import '../source/_motion.css';
@@ -23,6 +30,9 @@
 @import '../source/_widgets.css';
 @import '../source/_components.css';
 @import '../source/_stars.css';
+@import '../source/_listing.css';
+@import '../source/_prose-core.css';
+@import '../source/_announcement.css';
 
 /* After the imports: postcss-import drops an @import that follows another at-rule. */
 @config "./tailwind.category.ts";

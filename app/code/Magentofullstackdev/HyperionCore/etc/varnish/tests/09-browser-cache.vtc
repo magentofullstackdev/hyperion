@@ -1,0 +1,55 @@
+varnishtest "Cacheable HTML and fragments leave Varnish as no-store"
+
+server s1 {
+    rxreq
+    expect req.url == "/page"
+    txresp -hdr "Content-Type: text/html; charset=UTF-8" \
+        -hdr "Cache-Control: public, max-age=86400, s-maxage=86400" \
+        -hdr "Expires: Thu, 01 Jan 2099 00:00:00 GMT" -body "page"
+
+    rxreq
+    expect req.url == "/hyperion/category/filter?id=4"
+    txresp -hdr "Content-Type: text/html; charset=UTF-8" \
+        -hdr "Cache-Control: public, max-age=3600, s-maxage=3600" -body "grid"
+
+    rxreq
+    expect req.url == "/account"
+    txresp -hdr "Content-Type: text/html; charset=UTF-8" \
+        -hdr "Cache-Control: private, no-store, no-cache, must-revalidate, max-age=0" -body "private"
+
+    rxreq
+    expect req.url == "/static/version1/frontend/a.css"
+    txresp -hdr "Content-Type: text/css" \
+        -hdr "Cache-Control: public, max-age=31536000" -body "css"
+} -start
+
+varnish v1 -vcl+backend {
+    include "${hyperion_vcl}";
+} -start
+
+client c1 {
+    # Documents. A browser that may keep the page (back / forward cache,
+    # HTTP cache) would need another value here.
+    txreq -url "/page"
+    rxresp
+    expect resp.http.Cache-Control == "no-store, no-cache, must-revalidate, max-age=0"
+    expect resp.http.Pragma == "no-cache"
+    expect resp.http.Expires == "-1"
+
+    txreq -url "/hyperion/category/filter?id=4"
+    rxresp
+    expect resp.http.Cache-Control == "no-store, no-cache, must-revalidate, max-age=0"
+
+    # A private answer keeps the origin's header.
+    txreq -url "/account"
+    rxresp
+    expect resp.http.Cache-Control == "private, no-store, no-cache, must-revalidate, max-age=0"
+    expect resp.http.Pragma == <undef>
+
+    # Assets keep theirs.
+    txreq -url "/static/version1/frontend/a.css"
+    rxresp
+    expect resp.http.Cache-Control == "public, max-age=31536000"
+} -run
+
+server s1 -wait

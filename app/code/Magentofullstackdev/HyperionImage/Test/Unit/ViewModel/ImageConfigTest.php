@@ -15,18 +15,22 @@ use Magentofullstackdev\HyperionImage\Model\Format\AvifFormat;
 use Magentofullstackdev\HyperionImage\Model\Format\WebpFormat;
 use Magentofullstackdev\HyperionImage\Model\PathResolver;
 use Magentofullstackdev\HyperionImage\Model\Variants;
+use Magentofullstackdev\HyperionImage\Model\Storage\MediaStorage;
 use Magentofullstackdev\HyperionImage\Service\CompanionScheduler;
 use Magentofullstackdev\HyperionImage\ViewModel\ImageConfig;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\MockObject\Stub;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
+use Magentofullstackdev\HyperionImage\Test\Unit\LocalMediaStorageTrait;
 
 /**
  * @covers \Magentofullstackdev\HyperionImage\ViewModel\ImageConfig
  */
 class ImageConfigTest extends TestCase
 {
+    use LocalMediaStorageTrait;
+
     private const MEDIA_URL = 'https://shop.test/media/';
     private const RELATIVE = 'catalog/product/cache/0a1b2c/m/b/mb01-blue-0.jpg';
 
@@ -34,6 +38,7 @@ class ImageConfigTest extends TestCase
     private string $source;
     /** @var Config&Stub */
     private Config $config;
+    private bool $avif = false;
 
     protected function setUp(): void
     {
@@ -45,30 +50,29 @@ class ImageConfigTest extends TestCase
         $this->config = $this->createStub(Config::class);
         $this->config->method('isEnabled')->willReturn(true);
         $this->config->method('isWebpEnabled')->willReturn(true);
-        $this->config->method('isAvifEnabled')->willReturn(false);
+        $this->avif = false;
+        $this->config->method('isAvifEnabled')->willReturnCallback(fn (): bool => $this->avif);
+        $this->config->method('isMarkupEnabled')->willReturn(true);
+        $this->config->method('isWebpMarkupEnabled')->willReturn(true);
+        $this->config->method('isAvifMarkupEnabled')->willReturnCallback(fn (): bool => $this->avif);
     }
 
     protected function tearDown(): void
     {
-        foreach (array_merge([$this->source . '.webp', $this->source], glob($this->root . '/wysiwyg/*') ?: []) as $file) {
-            if (is_file($file)) {
-                unlink($file);
-            }
+        if (!is_dir($this->root)) {
+            return;
         }
-        if (is_dir($this->root . '/wysiwyg')) {
-            rmdir($this->root . '/wysiwyg');
+        $entries = new \RecursiveIteratorIterator(
+            new \RecursiveDirectoryIterator($this->root, \FilesystemIterator::SKIP_DOTS),
+            \RecursiveIteratorIterator::CHILD_FIRST
+        );
+        foreach ($entries as $entry) {
+            $entry->isDir() ? rmdir($entry->getPathname()) : unlink($entry->getPathname());
         }
-        $dir = dirname($this->source);
-        while ($dir !== $this->root && is_dir($dir)) {
-            rmdir($dir);
-            $dir = dirname($dir);
-        }
-        if (is_dir($this->root)) {
-            rmdir($this->root);
-        }
+        rmdir($this->root);
     }
 
-    private function makeViewModel(CompanionScheduler $scheduler): ImageConfig
+    private function makeViewModel(CompanionScheduler $scheduler, ?MediaStorage $storage = null): ImageConfig
     {
         $directory = $this->createStub(ReadInterface::class);
         $directory->method('getAbsolutePath')->willReturnCallback(
@@ -90,7 +94,8 @@ class ImageConfigTest extends TestCase
             $storeManager,
             $this->createStub(LoggerInterface::class),
             $scheduler,
-            new Variants($this->config, new PathResolver(), new WebpFormat(), new AvifFormat())
+            new Variants($this->config, new PathResolver(), new WebpFormat(), new AvifFormat(), $this->localMediaStorage()),
+            $storage ?? $this->localMediaStorage($this->root)
         );
     }
 
@@ -158,7 +163,7 @@ class ImageConfigTest extends TestCase
         self::assertSame('(min-width: 1280px) 1280px, 100vw', $viewModel->getSizes($url));
     }
 
-    public function testAMissingVariantIsScheduledAndTheOthersStillServe(): void
+    public function testAMissingVariantIsScheduledAndLeavesTheFullSizeCompanionAlone(): void
     {
         $this->config->method('isVariantsEnabled')->willReturn(true);
         $this->config->method('getVariantWidths')->willReturn([640, 960]);
@@ -166,12 +171,111 @@ class ImageConfigTest extends TestCase
         file_put_contents($banner . '.w640.webp', 'webp');
         $scheduler = $this->createMock(CompanionScheduler::class);
         $scheduler->expects(self::once())->method('scheduleOnceIfMissing')->with($banner);
-        $url = self::MEDIA_URL . 'wysiwyg/hero.png';
 
         self::assertSame(
-            $url . '.w640.webp 640w, ' . $url . '.webp 1280w',
-            $this->makeViewModel($scheduler)->getSrcset($url, new WebpFormat())
+            '',
+            $this->makeViewModel($scheduler)->getSrcset(self::MEDIA_URL . 'wysiwyg/hero.png', new WebpFormat()),
+            'no partial variant set: the source then carries the full size companion only'
         );
+    }
+
+    public function testEveryCandidateWithItsCompanionGivesTheFullSet(): void
+    {
+        $sources = $this->writeCandidates([240, 400, 600]);
+        foreach ($sources as $path) {
+            file_put_contents($path . '.webp', 'webp');
+        }
+        $urls = $this->candidateUrls([240, 400, 600]);
+
+        self::assertSame(
+            [240 => $urls[240] . '.webp', 400 => $urls[400] . '.webp', 600 => $urls[600] . '.webp'],
+            $this->makeViewModel($this->scheduledTimesAny(0))->getCompanionUrls($urls, 'webp')
+        );
+    }
+
+    public function testOneMissingCompanionDropsThatFormatOnlyAndIsQueuedOnce(): void
+    {
+        $this->avif = true;
+        $sources = $this->writeCandidates([240, 400, 600]);
+        file_put_contents($sources[240] . '.webp', 'webp');
+        foreach ($sources as $path) {
+            file_put_contents($path . '.avif', 'avif');
+        }
+        $urls = $this->candidateUrls([240, 400, 600]);
+        $queued = [];
+        $scheduler = $this->createMock(CompanionScheduler::class);
+        $scheduler->expects(self::exactly(2))->method('scheduleOnceIfMissing')->willReturnCallback(
+            static function (string $path) use (&$queued): bool {
+                $queued[] = $path;
+                return true;
+            }
+        );
+        $viewModel = $this->makeViewModel($scheduler);
+
+        self::assertSame([], $viewModel->getCompanionUrls($urls, 'webp'), 'the 240 companion alone is no source');
+        self::assertSame([], $viewModel->getCompanionUrls($urls, 'webp'), 'a second render of the request asks again from the memo');
+        self::assertSame(
+            [240 => $urls[240] . '.avif', 400 => $urls[400] . '.avif', 600 => $urls[600] . '.avif'],
+            $viewModel->getCompanionUrls($urls, 'avif'),
+            'the other format is unaffected'
+        );
+        self::assertSame([$sources[400], $sources[600]], $queued, 'each missing companion queued once');
+    }
+
+    public function testASingleCandidateKeepsItsCompanion(): void
+    {
+        $sources = $this->writeCandidates([400]);
+        file_put_contents($sources[400] . '.webp', 'webp');
+        $urls = $this->candidateUrls([400]);
+        $viewModel = $this->makeViewModel($this->scheduledTimesAny(0));
+
+        self::assertSame([400 => $urls[400] . '.webp'], $viewModel->getCompanionUrls($urls, 'webp'));
+        self::assertSame([], $viewModel->getCompanionUrls([], 'webp'));
+        self::assertSame([], $viewModel->getCompanionUrls($urls, 'jxl'));
+    }
+
+    /**
+     * @param int[] $widths
+     * @return array<int, string> absolute path of one cache file per width
+     */
+    private function writeCandidates(array $widths): array
+    {
+        $paths = [];
+        foreach ($widths as $width) {
+            $path = $this->root . '/catalog/product/cache/w' . $width . '/m/b/mb01-blue-0.jpg';
+            if (!is_dir(dirname($path))) {
+                mkdir(dirname($path), 0777, true);
+            }
+            file_put_contents($path, 'jpg');
+            $paths[$width] = $path;
+        }
+
+        return $paths;
+    }
+
+    /**
+     * @param int[] $widths
+     * @return array<int, string>
+     */
+    private function candidateUrls(array $widths): array
+    {
+        $urls = [];
+        foreach ($widths as $width) {
+            $urls[$width] = self::MEDIA_URL . 'catalog/product/cache/w' . $width . '/m/b/mb01-blue-0.jpg';
+        }
+
+        return $urls;
+    }
+
+    /**
+     * @return CompanionScheduler&MockObject
+     */
+    private function scheduledTimesAny(int $times): CompanionScheduler
+    {
+        $scheduler = $this->createMock(CompanionScheduler::class);
+        $scheduler->expects(self::exactly($times))->method('scheduleOnceIfMissing');
+
+        return $scheduler;
     }
 
     public function testNoSrcsetWhileNoVariantExistsOrForACatalogImage(): void
@@ -184,6 +288,18 @@ class ImageConfigTest extends TestCase
         self::assertSame('', $viewModel->getSrcset(self::MEDIA_URL . 'wysiwyg/hero.png', new WebpFormat()));
         self::assertSame('', $viewModel->getSrcset(self::MEDIA_URL . self::RELATIVE, new WebpFormat()));
         self::assertFileExists($banner);
+    }
+
+    public function testRemoteStorageEmitsNoSourceNoSrcsetAndNoIntrinsicSize(): void
+    {
+        file_put_contents($this->source . '.webp', 'webp');
+        $viewModel = $this->makeViewModel($this->scheduledTimes(0), $this->remoteMediaStorage());
+        $url = self::MEDIA_URL . self::RELATIVE;
+
+        self::assertFalse($viewModel->isEnabled());
+        self::assertFalse($viewModel->isWebpEnabled());
+        self::assertFalse($viewModel->hasWebpCompanion($url));
+        self::assertNull($viewModel->getIntrinsicSize($url));
     }
 
     public function testUrlOutsideTheMediaRootIsNotOurs(): void

@@ -14,6 +14,13 @@
 // currency), newest first, capped at MAX_ITEMS, and
 // `<hyperion-recently-viewed>` renders them. A `hyperion:product-history`
 // event on `document` announces every write.
+//
+// Reading is defensive, the storage being writable by any script of the
+// origin and outliving prices: a record older than the widget's lifetime is
+// left out, a record older than PRICE_TTL loses its price (the scope does not
+// carry the customer group, so the amount may belong to another price list
+// by now), and a link or image URL is kept only when it is an http(s) URL of
+// the page's origin.
 
 export const VIEWED_KEY = 'hyperion_recently_viewed';
 export const COMPARED_KEY = 'hyperion_recently_compared';
@@ -21,6 +28,10 @@ export const MAX_ITEMS = 20;
 export const META_ATTRIBUTE = 'data-hyperion-product-meta';
 export const VIEW_SELECTOR = '[data-hyperion-product-view][' + META_ATTRIBUTE + ']';
 export const HISTORY_EVENT = 'hyperion:product-history';
+/** Lifetime of a record when the widget names none, in seconds (seven days). */
+export const DEFAULT_TTL = 7 * 24 * 3600;
+/** Age after which a record is shown without its price, in seconds. */
+export const PRICE_TTL = 3600;
 
 function storage() {
     try {
@@ -64,16 +75,54 @@ export function parseMeta(element) {
 }
 
 /**
- * The stored entries of one scope, newest first.
+ * The URL when it is an http(s) URL of the page's origin, '' otherwise.
+ * @param {unknown} value
+ */
+export function sameOriginUrl(value) {
+    if (typeof value !== 'string' || value === '') return '';
+    try {
+        const url = new URL(value, window.location.origin);
+        const httpLike = url.protocol === 'http:' || url.protocol === 'https:';
+        return httpLike && url.origin === window.location.origin ? url.href : '';
+    } catch {
+        return '';
+    }
+}
+
+/**
+ * A stored record as it may be shown, or null when it must not be: expired,
+ * or without a usable product link.
+ */
+function readable(item, now, ttl) {
+    if (!item || typeof item !== 'object' || !(Number(item.id) > 0)) return null;
+    const age = (now - Number(item.at || 0)) / 1000;
+    if (!(age < ttl)) return null;
+    const url = sameOriginUrl(item.url);
+    if (!url) return null;
+    const shown = { ...item, url, image: sameOriginUrl(item.image) };
+    if (!(age < PRICE_TTL)) {
+        delete shown.price;
+        delete shown.price_formatted;
+    }
+    return shown;
+}
+
+/**
+ * The stored entries of one scope that may be shown, newest first.
  * @param {string} key VIEWED_KEY or COMPARED_KEY
  * @param {string} scope
- * @param {{ limit?: number, exclude?: number }} [options]
+ * @param {{ limit?: number, exclude?: number, ttl?: number, now?: number }} [options]
+ *   `ttl`: lifetime of a record in seconds (DEFAULT_TTL when absent or not positive)
  */
 export function getHistory(key, scope, options = {}) {
     const list = readAll(key)[scope];
     if (!Array.isArray(list)) return [];
     const exclude = Number(options.exclude) || 0;
-    const items = list.filter((item) => item && Number(item.id) > 0 && Number(item.id) !== exclude);
+    const ttl = Number(options.ttl) > 0 ? Number(options.ttl) : DEFAULT_TTL;
+    const now = Number(options.now) || Date.now();
+    const items = list
+        .map((item) => readable(item, now, ttl))
+        .filter((item) => item !== null && Number(item.id) !== exclude);
     const limit = Number(options.limit) || 0;
     return limit > 0 ? items.slice(0, limit) : items;
 }

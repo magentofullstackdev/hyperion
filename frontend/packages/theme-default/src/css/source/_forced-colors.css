@@ -1,0 +1,76 @@
+/* SPDX-License-Identifier: MIT */
+/* Copyright (c) 2026 Sergiu Ro -- magentofullstackdev */
+
+/*
+ * Forced colors (Windows contrast themes) for the light DOM.
+ *
+ * In forced colors the browser replaces every author color with the
+ * system palette and drops `box-shadow` and background images. What the
+ * theme draws with those has to be redrawn here:
+ *   - control boundaries made of a fill or a shadow (filled buttons, icon
+ *     buttons) get an outline in `ButtonText`; an outline, not a border, so
+ *     no box changes size when this sheet applies (existing borders, as on
+ *     `.btn-secondary`, take a system color by themselves);
+ *   - focus rings are `box-shadow` utilities (`ring-*`): every focusable
+ *     element gets a `Highlight` outline instead;
+ *   - selected states that are only a color (current page, pressed toggle,
+ *     selected tab, active filter, view mode) get a `Highlight` outline;
+ *   - color swatches keep their own color (`forced-color-adjust: none`) with
+ *     a `CanvasText` boundary, or every swatch would look the same;
+ *   - badges and toasts get a boundary of their own, otherwise they melt
+ *     into what they cover (the bars fixed to the bottom of a phone screen
+ *     carry theirs in _product.css).
+ * The star ratings are handled in _stars.css. Shadow DOM components carry
+ * their own rules: document selectors do not reach into a shadow root.
+ *
+ * Imported by entry.css only: the fold is readable without these rules.
+ */
+@media (forced-colors: active) {
+    /* Every filled button: the classes, the Add to Cart buttons that carry
+       utilities instead (`data-hyperion-atc`, the product page button by its
+       id also on the cart line edit page, the phone add bar) and the
+       checkout link of the cart's phone bar. Attribute selectors only, so the
+       focus outline below still wins. `.btn-secondary` has a border and
+       `.btn-link` an underline of their own. */
+    .btn-primary,
+    .btn-icon,
+    [data-hyperion-tile-cart],
+    [data-hyperion-atc],
+    [id='product-addtocart-button'],
+    [data-hyperion-checkout-bar-link] {
+        outline: 1px solid ButtonText;
+        outline-offset: -1px;
+    }
+
+    a:focus-visible,
+    button:focus-visible,
+    input:focus-visible,
+    select:focus-visible,
+    textarea:focus-visible,
+    summary:focus-visible,
+    [tabindex]:focus-visible {
+        outline: 2px solid Highlight;
+        outline-offset: 2px;
+    }
+
+    [aria-current]:not([aria-current='false']),
+    [aria-pressed='true'],
+    [aria-selected='true'],
+    a[data-hyperion-filter] {
+        outline: 2px solid Highlight;
+        outline-offset: 2px;
+    }
+
+    /* Color and image swatches of the filters and the tiles. Element plus
+       attribute: the `border-*` utilities on them come later in the sheet. */
+    [data-hyperion-swatch-option] > span[aria-hidden='true'],
+    a[data-hyperion-tile-color] {
+        forced-color-adjust: none;
+        border-color: CanvasText;
+    }
+
+    [data-hyperion-tile-badge],
+    hyperion-notification[data-hyperion-notification]:not([hidden]) {
+        outline: 1px solid CanvasText;
+    }
+}

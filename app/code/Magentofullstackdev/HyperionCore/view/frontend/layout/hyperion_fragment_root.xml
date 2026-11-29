@@ -1,0 +1,44 @@
+<?xml version="1.0"?>
+<!--
+  SPDX-License-Identifier: MIT
+  Copyright (c) 2026 Sergiu Ro - magentofullstackdev
+-->
+<!--
+    Loaded before a fragment handle that pulls a page handle (the listing
+    fragments: hyperion_catalog_category_filter, hyperion_catalog_search),
+    through Magentofullstackdev\HyperionCore\Model\Htmx\FragmentLayoutFactory::get($handle,
+    [FragmentLayoutFactory::ROOT_HANDLE]). Page handles declare their blocks
+    inside containers of the page layout and rely on blocks of `default`; a
+    fragment layout loads neither, so this handle declares only what the
+    rendered fragment needs:
+
+    - `content` and `sidebar.main`: the parents of the listing blocks and of the
+      layered navigation (layer/view.phtml compares its parent name with
+      `sidebar.main`). A reference to any other page container finds nothing
+      and its children are never created, which is the point.
+    - `product.price.render.default`: the same block core declares in `default`.
+      Creating it loads the price renderer's layout that every
+      Magento\Framework\Pricing\Render of the request shares, the price view
+      models' renderer included.
+    - `formkey`: the hidden form key field of the Add to Cart forms.
+    - require-cookie: removed, as on every page of the theme.
+
+    Rendered with these elements, a listing fragment is byte-identical to the
+    one rendered on a full page layout. A new page container or `default` block
+    goes here only when a fragment template needs it.
+-->
+<page xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+      xsi:noNamespaceSchemaLocation="urn:magento:framework:View/Layout/etc/page_configuration.xsd">
+    <body>
+        <block class="Magento\Framework\Pricing\Render" name="product.price.render.default">
+            <arguments>
+                <argument name="price_render_handle" xsi:type="string">catalog_product_prices</argument>
+                <argument name="use_link_for_as_low_as" xsi:type="boolean">true</argument>
+            </arguments>
+        </block>
+        <block class="Magento\Framework\View\Element\FormKey" name="formkey"/>
+        <container name="content" label="Fragment: Content"/>
+        <container name="sidebar.main" label="Fragment: Main Sidebar"/>
+        <referenceBlock name="require-cookie" remove="true"/>
+    </body>
+</page>

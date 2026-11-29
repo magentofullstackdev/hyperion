@@ -17,6 +17,9 @@ use Psr\Log\LoggerInterface;
  * initializer. Hyperion has neither: the map element itself carries what the
  * storefront script (lib/pagebuilder.js) needs, so the library is requested
  * only on pages that contain a map, and only once the map scrolls into view.
+ * The visible words of the script come translated from here as well: the
+ * label of a location's phone number (`%1` is the number) and the title of
+ * the keyless embedded map frame.
  */
 class Map extends AbstractRenderer implements RendererInterface
 {
@@ -57,6 +60,8 @@ class Map extends AbstractRenderer implements RendererInterface
         if ($style !== '') {
             $element->setAttribute('data-hyperion-maps-style', $style);
         }
+        $element->setAttribute('data-hyperion-maps-phone-label', (string) __('Phone: %1'));
+        $element->setAttribute('data-hyperion-maps-title', (string) __('Map'));
 
         return (string) $element->ownerDocument->saveHTML($element);
     }

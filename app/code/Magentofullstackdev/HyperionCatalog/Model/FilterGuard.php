@@ -13,6 +13,7 @@ use Magento\Framework\App\CacheInterface;
 use Magento\Framework\App\Config\ScopeConfigInterface;
 use Magento\Framework\App\Request\Http as HttpRequest;
 use Magento\Framework\Serialize\SerializerInterface;
+use Magento\Framework\ObjectManager\ResetAfterRequestInterface;
 use Magento\Search\Model\Search\PageSizeProvider;
 use Magento\Store\Model\ScopeInterface;
 use Magento\Store\Model\StoreManagerInterface;
@@ -38,7 +39,7 @@ use Magentofullstackdev\HyperionCore\Model\Http\MarketingParameters;
  * (`clampPage()`): a page beyond it is not a listing anyone can reach by
  * paginating, and core's adapter answers it with an exception.
  */
-class FilterGuard
+class FilterGuard implements ResetAfterRequestInterface
 {
     public const XML_PATH_MAX_ACTIVE_FILTERS = 'hyperion/catalog/max_active_filters';
     public const DEFAULT_MAX_ACTIVE_FILTERS = 5;
@@ -59,6 +60,8 @@ class FilterGuard
     private const DIRECTION_PARAM = 'product_list_dir';
     private const MODE_PARAM = 'product_list_mode';
     private const APPEND_PARAM = 'append';
+    /** `1` appends the next page (Load more), `prev` prepends the previous one (Load previous). */
+    private const APPEND_VALUES = ['1', 'prev'];
     private const LIMIT_ALL = 'all';
     private const MODES = ['grid', 'list'];
     private const DIRECTIONS = ['asc', 'desc'];
@@ -138,6 +141,16 @@ class FilterGuard
     }
 
     /**
+     * Forgets the allowlist read in this request (the next one reads the cache again).
+     *
+     * @return void
+     */
+    public function _resetState(): void
+    {
+        $this->filterable = [];
+    }
+
+    /**
      * @param array<string, mixed> $params
      * @return string[] the filter codes the request activates (one per attribute, however many values)
      */
@@ -201,7 +214,7 @@ class FilterGuard
      *     that only a plugin on the toolbar block adds is not known here;
      *   - `product_list_limit`: a value of the grid or list "per page" lists
      *     of the store, or `all` while "Allow All Products per Page" is on;
-     *   - `append`: `1`;
+     *   - `append`: `1` (Load more) or `prev` (Load previous);
      *   - `p`: digits, greater than 0.
      *
      * A dropped parameter is removed, never rewritten to a default: core then
@@ -246,7 +259,7 @@ class FilterGuard
                 || array_key_exists($value, $this->catalogConfig->getAttributeUsedForSortByArray()),
             self::LIMIT_PARAM => in_array($value, $this->getPerPageValues(self::MODES), true)
                 || ($value === self::LIMIT_ALL && $this->isAllAllowed()),
-            self::APPEND_PARAM => $value === '1',
+            self::APPEND_PARAM => in_array($value, self::APPEND_VALUES, true),
             self::PAGE_PARAM => ctype_digit($value) && (int) $value > 0,
             default => true,
         };

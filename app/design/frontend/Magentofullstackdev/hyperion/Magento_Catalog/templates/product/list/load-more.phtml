@@ -2,24 +2,39 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Sergiu Ro -- magentofullstackdev
 /**
- * Infinite loading foot of the product grid: the status line and
- * the "Load more" link that appends the next page under the tiles.
+ * Infinite loading of the product grid, in two parts printed by product/list.phtml
+ * (block data `hyperion_load_part`):
+ *
+ * - `foot` (default): the status line and the "Load more" link that appends the
+ *   next page under the tiles. The link is a real anchor to the next page
+ *   (crawlers and visitors without JavaScript paginate) carrying the HTMX
+ *   attributes that fetch the grid fragment with `append=1` (the next page of
+ *   the listing as it is filtered now, Listing::getAppendFragmentUrl()) and
+ *   append its tiles to the list. In the automatic mode the link also triggers
+ *   when it enters the viewport, until the configured number of automatic loads
+ *   is reached, counted from the first page of the grid.
+ * - `previous`: when the grid starts after page 1, the "Load previous products"
+ *   link above the tiles, a real anchor to the page before carrying the HTMX
+ *   attributes that fetch it with `append=prev` (Listing::getPrependFragmentUrl())
+ *   and insert its tiles before the others. It only reacts to a click: an
+ *   automatic load upwards would fight the scroll position.
  *
  * Child `load_more` of the list block (category and search results). Rendered
  * only when the listing's resolved mode is not disabled; the pager renders
- * otherwise. The link is a real anchor to the next page (crawlers and
- * visitors without JavaScript paginate) carrying the HTMX attributes that
- * fetch the grid fragment with `append=1` (the next page of the listing as it
- * is filtered now, Listing::getAppendFragmentUrl()) and append its tiles to
- * the list.
- * In the automatic mode the link also triggers when it enters the viewport,
- * until the configured number of automatic loads is reached.
+ * otherwise. In a Load more answer the foot is the out of band replacement of
+ * the one on the page; in a Load previous answer the previous block is (the link
+ * to the page before that one, or an empty block once page 1 is in). Each carries
+ * the GA4 record of the page it answers.
  *
- * In an append answer this block is the out of band replacement of the one on
- * the page (fresh status, fresh link, the GA4 record of the page).
+ * Status line: a page answered for Load more is cached by its URL and cannot
+ * know where the grid starts, so it names the products from the start; the foot
+ * carries the range phrase and its numbers in `data-hyperion-load-more-*`, the
+ * previous block the first product shown, and lib/listing-restore.js writes the
+ * range when earlier pages are missing.
  *
  * @var \Magento\Framework\View\Element\Template $block
  * @var \Magento\Framework\Escaper $escaper
+ * @var \Magentofullstackdev\HyperionCore\Model\ViewModelRegistry $viewModels
  */
 
 $listing = $viewModels->require(\Magentofullstackdev\HyperionCatalog\ViewModel\Listing::class);
@@ -36,41 +51,96 @@ if ($total === 0) {
     return;
 }
 $append = $listing->isAppend();
+$prepend = $listing->isPrepend();
 $current = max(1, (int) $toolbar->getCurrentPage());
+$gridId = $listing->getGridTargetId();
+$pageSize = max(1, (int) $toolbar->getLimit());
+$viewListJson = $append ? (string) $list->getData('hyperion_view_list_json') : '';
+$include = '[data-hyperion-toolbar] select, [data-hyperion-toolbar] input[type=hidden]';
+$linkClass = 'inline-flex items-center justify-center gap-2 rounded-md border border-primary px-6 py-2.5 text-sm font-semibold text-primary hover:bg-primary hover:text-on-primary focus:outline-none focus:ring-2 focus:ring-primary transition-colors';
+
+if ((string) $block->getData('hyperion_load_part') === 'previous'):
+    // The first page of the grid: the page of this request (a full page, a grid swap or a Load previous answer).
+    $previous = $current - 1;
+    $prependUrl = $previous >= 1 ? $listing->getPrependFragmentUrl($list, $previous) : '';
+    $previousUrl = $previous >= 1
+        ? $listing->toPublicUrl($list, (string) $toolbar->getPagerUrl(['p' => $previous > 1 ? $previous : null]))
+        : '';
+    if ($previous < 1 && !$prepend) {
+        return;
+    }
+    // Once page 1 is in, the block stays as an empty element without classes (a display utility would win
+    // over `hidden`).
+    ?>
+<div id="hyperion-load-previous"
+     data-hyperion-load-previous
+     data-hyperion-load-previous-first="<?= (int) (($current - 1) * $pageSize + 1) ?>"
+     <?= $previous >= 1 ? 'class="group flex flex-col items-center pt-6"' : 'hidden' ?><?= $prepend ? ' hx-swap-oob="true"' : '' ?>>
+    <?php if ($prepend && $viewListJson !== ''): ?>
+        <span data-hyperion-gtag-event="view_item_list" data-hyperion-gtag-payload="<?= $escaper->escapeHtmlAttr($viewListJson) ?>" hidden></span>
+    <?php endif; ?>
+    <?php if ($previous >= 1): ?>
+    <a href="<?= $escaper->escapeUrl($previousUrl) ?>"
+       class="inline-grid place-items-center rounded-md border border-primary px-6 py-2.5 text-sm font-semibold text-primary hover:bg-primary hover:text-on-primary focus:outline-none focus:ring-2 focus:ring-primary transition-colors group-[.htmx-request]:pointer-events-none group-[.htmx-request]:opacity-70"
+       data-hyperion-load-previous-button
+       <?php if ($prependUrl !== ''): ?>
+       hx-get="<?= $escaper->escapeUrl($prependUrl) ?>"
+       hx-target="#<?= $escaper->escapeHtmlAttr($gridId) ?> [data-hyperion-tiles]"
+       hx-swap="afterbegin"
+       hx-include="<?= /* @noEscape -- a literal selector */ $include ?>"
+       hx-indicator="#hyperion-load-previous"
+       hx-trigger="click"
+       <?php endif; ?>>
+        <?php /* Both labels share one grid cell and the busy one is only invisible: the link keeps its size and place. */ ?>
+        <span class="[grid-area:1/1] group-[.htmx-request]:invisible"><?= $escaper->escapeHtml(__('Load previous products')) ?></span>
+        <span class="invisible [grid-area:1/1] group-[.htmx-request]:visible"><?= $escaper->escapeHtml(__('Loading...')) ?></span>
+    </a>
+    <?php endif; ?>
+</div>
+    <?php
+    return;
+endif;
+
+// A Load previous answer leaves the foot as it is.
+if ($prepend) {
+    return;
+}
 $last = max(1, (int) $toolbar->getLastPageNum());
 $shown = min($total, max(0, (int) $toolbar->getLastNum()));
 $hasMore = $current < $last;
 $next = $current + 1;
 $appendUrl = $listing->getAppendFragmentUrl($list, $next);
-$gridId = $listing->getGridTargetId();
-$automatic = $hasMore && $listing->isAutomaticLoad($list, $current);
+// The grid of a full page starts at the current page; an appended page cannot know where it starts and
+// counts from page 1 (it stops the automatic loads earlier, never later).
+$firstPage = $append ? 1 : $current;
+$automatic = $hasMore && $listing->isAutomaticLoad($list, $current - $firstPage + 1);
 // Inside an append answer core builds the pager URL on the fragment route: the view model gives the page URL.
 $nextUrl = $listing->toPublicUrl($list, (string) $toolbar->getPagerUrl(['p' => $next]));
-$viewListJson = $append ? (string) $list->getData('hyperion_view_list_json') : '';
+$rangeText = (string) __('Showing %1 to %2 of %3 products', '{first}', '{last}', '{total}');
 ?>
 <div id="hyperion-load-more"
      data-hyperion-load-more
      data-hyperion-load-more-mode="<?= $escaper->escapeHtmlAttr($automatic ? 'scroll' : 'button') ?>"
+     data-hyperion-load-more-last="<?= (int) $shown ?>"
+     data-hyperion-load-more-total="<?= (int) $total ?>"
+     data-hyperion-load-more-text="<?= $escaper->escapeHtmlAttr($listing->getStatusText(1, $current, $pageSize, $total)) ?>"
+     data-hyperion-load-more-range="<?= $escaper->escapeHtmlAttr($rangeText) ?>"
      class="flex flex-col items-center gap-3 py-6 text-center border-t border-subtle"<?= $append ? ' hx-swap-oob="true"' : '' ?>>
     <?php if ($viewListJson !== ''): ?>
         <span data-hyperion-gtag-event="view_item_list" data-hyperion-gtag-payload="<?= $escaper->escapeHtmlAttr($viewListJson) ?>" hidden></span>
     <?php endif; ?>
     <p class="text-sm text-muted" role="status" aria-live="polite" tabindex="-1" data-hyperion-load-more-status>
-        <?php if ($hasMore): ?>
-            <?= $escaper->escapeHtml(__('Showing %1 of %2 products', $shown, $total)) ?>
-        <?php else: ?>
-            <?= $escaper->escapeHtml(__('You have seen all %1 products', $total)) ?>
-        <?php endif; ?>
+        <?= $escaper->escapeHtml($listing->getStatusText($firstPage, $current, $pageSize, $total)) ?>
     </p>
     <?php if ($hasMore): ?>
         <a href="<?= $escaper->escapeUrl($nextUrl) ?>"
-           class="inline-flex items-center justify-center gap-2 rounded-md border border-primary px-6 py-2.5 text-sm font-semibold text-primary hover:bg-primary hover:text-on-primary focus:outline-none focus:ring-2 focus:ring-primary transition-colors"
+           class="<?= /* @noEscape -- a literal class */ $linkClass ?>"
            data-hyperion-load-more-button
            <?php if ($appendUrl !== ''): ?>
            hx-get="<?= $escaper->escapeUrl($appendUrl) ?>"
            hx-target="#<?= $escaper->escapeHtmlAttr($gridId) ?> [data-hyperion-tiles]"
            hx-swap="beforeend"
-           hx-include="[data-hyperion-toolbar] select, [data-hyperion-toolbar] input[type=hidden]"
+           hx-include="<?= /* @noEscape -- a literal selector */ $include ?>"
            hx-indicator="#hyperion-load-more"
            hx-trigger="<?= $automatic ? 'intersect once, click' : 'click' ?>"
            <?php endif; ?>>

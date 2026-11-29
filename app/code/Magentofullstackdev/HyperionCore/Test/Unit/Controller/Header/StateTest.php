@@ -5,21 +5,25 @@ declare(strict_types=1);
 
 namespace Magentofullstackdev\HyperionCore\Test\Unit\Controller\Header;
 
+use Magento\Framework\App\Request\Http as HttpRequest;
 use Magento\Framework\Controller\Result\Raw;
 use Magento\Framework\Controller\Result\RawFactory;
 use Magento\Framework\DataObject;
 use Magento\Framework\Escaper;
 use Magento\Framework\Event\ManagerInterface as EventManagerInterface;
+use Magento\Framework\Url\HostChecker;
 use Magentofullstackdev\HyperionCore\Controller\Header\State;
 use Magentofullstackdev\HyperionCore\Model\Htmx\EventTransport;
 use Magentofullstackdev\HyperionCore\Model\Htmx\FragmentRendererInterface;
 use Magentofullstackdev\HyperionCore\Model\Htmx\HeaderStatePool;
+use Magentofullstackdev\HyperionCore\Model\Htmx\RequestContext;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
 
 /**
  * The header state answer: every registered fragment out of band, then what
- * the observers of the render-after event add, never cached.
+ * the observers of the render-after event add, never cached, never the
+ * answer that sets the vary cookie.
  *
  * @covers \Magentofullstackdev\HyperionCore\Controller\Header\State
  */
@@ -27,6 +31,8 @@ class StateTest extends TestCase
 {
     /** @var array{contents: string|null, headers: array<string, string>} */
     private array $raw = ['contents' => null, 'headers' => []];
+
+    private ?RequestContext $requestContext = null;
 
     private const FRAGMENTS = [
         'account' => ['handle' => 'hyperion_customer_account', 'block' => 'account.fragment', 'sort_order' => 10],
@@ -52,6 +58,13 @@ class StateTest extends TestCase
         );
         self::assertSame('private, no-store', $this->raw['headers']['Cache-Control']);
         self::assertSame('header-state', $this->raw['headers']['X-Hyperion-Fragment']);
+    }
+
+    public function testTheAnswerIsMarkedAsAFragmentResponse(): void
+    {
+        $this->controller($this->createStub(EventManagerInterface::class))->execute();
+
+        self::assertTrue($this->requestContext?->isFragmentResponse());
     }
 
     public function testTheEventCarriesThePoolListAndItsAdditionIsAppended(): void
@@ -98,7 +111,28 @@ class StateTest extends TestCase
         self::assertStringEndsWith('<count.fragment oob></div>', (string) $this->raw['contents']);
     }
 
-    private function controller(EventManagerInterface $events, ?LoggerInterface $logger = null): State
+    public function testAFragmentThatFailsToRenderLeavesTheOthersInTheAnswer(): void
+    {
+        $this->controller(
+            $this->createStub(EventManagerInterface::class),
+            null,
+            static fn (string $handle, string $block): string => $block === 'account.fragment' ? '' : '<' . $block . ' oob>'
+        )->execute();
+
+        self::assertSame(
+            '<div id="hyperion-mini-cart-count" hx-swap-oob="innerHTML"><count.fragment oob></div>',
+            $this->raw['contents']
+        );
+        self::assertSame('private, no-store', $this->raw['headers']['Cache-Control']);
+    }
+
+    /**
+     * @param EventManagerInterface $events
+     * @param LoggerInterface|null $logger
+     * @param \Closure|null $render what the fragment renderer answers per handle and block
+     *                              (FragmentRenderer answers '' for a fragment that fails)
+     */
+    private function controller(EventManagerInterface $events, ?LoggerInterface $logger = null, ?\Closure $render = null): State
     {
         $logger ??= $this->createStub(LoggerInterface::class);
         $response = $this->createStub(Raw::class);
@@ -114,7 +148,7 @@ class StateTest extends TestCase
         $rawFactory->method('create')->willReturn($response);
         $renderer = $this->createStub(FragmentRendererInterface::class);
         $renderer->method('render')->willReturnCallback(
-            static fn (string $handle, string $block, array $data): string => sprintf('<%s%s>', $block, empty($data['oob']) ? '' : ' oob')
+            $render ?? static fn (string $handle, string $block, array $data): string => sprintf('<%s%s>', $block, empty($data['oob']) ? '' : ' oob')
         );
 
         $escaper = $this->createStub(Escaper::class);
@@ -127,7 +161,11 @@ class StateTest extends TestCase
             $escaper,
             $events,
             new EventTransport($logger),
-            $logger
+            $logger,
+            $this->requestContext = new RequestContext(
+                $this->createStub(HttpRequest::class),
+                $this->createStub(HostChecker::class)
+            )
         );
     }
 }

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Sergiu Ro -- magentofullstackdev
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { installChunkLoader } from '../../entry.js';
+import { installChunkLoader, reloadAfterStaleChunk } from '../../entry.js';
 import { define } from '../registry.js';
 
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
@@ -125,7 +125,7 @@ describe('chunk loader: presence', () => {
 });
 
 describe('chunk loader: intent', () => {
-    it('loads on the first matching event and ignores the next ones', async () => {
+    it('loads on the first matching event; of the next ones only a click is handed over', async () => {
         const doc = freshDocument('<div data-quick><button type="button">Open</button></div><p>other</p>');
         const quick = vi.fn(() => Promise.resolve());
         installChunkLoader({ intent: { '[data-quick]': quick } }, { doc });
@@ -135,14 +135,17 @@ describe('chunk loader: intent', () => {
         expect(quick).not.toHaveBeenCalled();
 
         const button = doc.querySelector('button');
-        button.dispatchEvent(new Event('pointerenter'));
+        const hover = new Event('pointerenter');
+        const click = new MouseEvent('click', { bubbles: true });
+        button.dispatchEvent(hover);
         button.dispatchEvent(new Event('focusin', { bubbles: true }));
-        button.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+        button.dispatchEvent(click);
         await flush();
-        expect(quick).toHaveBeenCalledTimes(1);
+        // The click came before the request started: it replaces the hover.
+        expect(quick.mock.calls.map(([event]) => event)).toEqual([click]);
     });
 
-    it('detaches its document listeners once every intent chunk was requested', async () => {
+    it('detaches its document listeners once every intent chunk was requested and has loaded', async () => {
         const doc = freshDocument('<div data-a></div><div data-b></div>');
         const remove = vi.spyOn(doc, 'removeEventListener');
         const a = vi.fn(() => Promise.resolve());
@@ -150,13 +153,76 @@ describe('chunk loader: intent', () => {
         installChunkLoader({ intent: { '[data-a]': a, '[data-b]': b } }, { doc });
 
         doc.querySelector('[data-a]').dispatchEvent(new Event('touchstart', { bubbles: true }));
-        expect(remove).not.toHaveBeenCalled();
         doc.querySelector('[data-b]').dispatchEvent(new MouseEvent('click', { bubbles: true }));
+        expect(remove).not.toHaveBeenCalled();
+        await flush();
         const types = remove.mock.calls.map(([type]) => type).sort();
         expect(types).toEqual(['click', 'focusin', 'pointerenter', 'touchstart']);
-        await flush();
         expect(a).toHaveBeenCalledTimes(1);
         expect(b).toHaveBeenCalledTimes(1);
+    });
+
+    it('passes the event that requested the chunk to its loader', async () => {
+        const doc = freshDocument('<button data-guide>Size guide</button>');
+        const guide = vi.fn(() => Promise.resolve());
+        installChunkLoader({ intent: { '[data-guide]': guide } }, { doc });
+        const click = new MouseEvent('click', { bubbles: true });
+        doc.querySelector('button').dispatchEvent(click);
+        await flush();
+        expect(guide).toHaveBeenCalledTimes(1);
+        expect(guide).toHaveBeenCalledWith(click);
+    });
+
+    it('hands a click that came while the chunk was loading to the loader exactly once, the last one', async () => {
+        const doc = freshDocument('<button data-guide>Size guide</button><p>outside</p>');
+        let arrive;
+        const chunk = new Promise((resolve) => { arrive = resolve; });
+        const install = vi.fn();
+        const guide = vi.fn((event) => chunk.then(() => install(event)));
+        installChunkLoader({ intent: { '[data-guide]': guide } }, { doc });
+        const button = doc.querySelector('button');
+        const touch = new Event('touchstart', { bubbles: true });
+        button.dispatchEvent(touch);
+        await flush();
+        const first = new MouseEvent('click', { bubbles: true });
+        const second = new MouseEvent('click', { bubbles: true });
+        button.dispatchEvent(first);
+        doc.querySelector('p').dispatchEvent(new MouseEvent('click', { bubbles: true }));
+        button.dispatchEvent(second);
+        expect(install).not.toHaveBeenCalled();
+        arrive();
+        await flush();
+        expect(install.mock.calls.map(([event]) => event)).toEqual([touch, second]);
+
+        button.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+        await flush();
+        expect(install).toHaveBeenCalledTimes(2);
+    });
+
+    it('hands a click that came before the request started to the first call, and calls once', async () => {
+        const doc = freshDocument('<button data-guide>Size guide</button>');
+        let open;
+        const ready = new Promise((resolve) => { open = resolve; });
+        const guide = vi.fn(() => Promise.resolve());
+        installChunkLoader({ intent: { '[data-guide]': guide } }, { doc, ready });
+        const button = doc.querySelector('button');
+        button.dispatchEvent(new Event('touchstart', { bubbles: true }));
+        const tap = new MouseEvent('click', { bubbles: true });
+        button.dispatchEvent(tap);
+        open();
+        await flush();
+        expect(guide.mock.calls).toEqual([[tap]]);
+    });
+
+    it('passes no event to a presence loader', async () => {
+        const doc = freshDocument('<div data-grid></div>');
+        const grid = vi.fn(() => Promise.resolve());
+        installChunkLoader({ presence: { '[data-grid]': grid } }, { doc });
+        await flush();
+        doc.querySelector('[data-grid]').dispatchEvent(new MouseEvent('click', { bubbles: true }));
+        await flush();
+        expect(grid).toHaveBeenCalledTimes(1);
+        expect(grid).toHaveBeenCalledWith();
     });
 
     it('adds no document listener when the intent map is empty', () => {
@@ -250,5 +316,84 @@ describe('chunk loader: claimed tags', () => {
         installChunkLoader({ presence: { '[data-loader-lib]': lib } }, { doc });
         await flush();
         expect(lib).toHaveBeenCalledTimes(1);
+    });
+});
+
+describe('stale chunk recovery', () => {
+    const fakeWindow = ({ stored = null, online = true, html = '' } = {}) => {
+        const doc = freshDocument(html);
+        const storage = new Map(stored ? [['hyperion_reloaded', stored]] : []);
+        return {
+            document: doc,
+            navigator: { onLine: online },
+            location: { pathname: '/women/tops-women.html', reload: vi.fn() },
+            sessionStorage: { getItem: (key) => storage.get(key) ?? null, setItem: (key, value) => storage.set(key, value) },
+            storage,
+        };
+    };
+    const preloadError = () => new Event('vite:preloadError', { cancelable: true });
+
+    it('reloads once per pathname and remembers it across the reload', () => {
+        const win = fakeWindow();
+        const event = preloadError();
+        expect(reloadAfterStaleChunk(event, win)).toBe(true);
+        expect(event.defaultPrevented).toBe(true);
+        expect(win.location.reload).toHaveBeenCalledTimes(1);
+        expect(win.storage.get('hyperion_reloaded')).toBe('/women/tops-women.html');
+
+        const again = fakeWindow({ stored: '/women/tops-women.html' });
+        const second = preloadError();
+        expect(reloadAfterStaleChunk(second, again)).toBe(false);
+        expect(second.defaultPrevented).toBe(false);
+        expect(again.location.reload).not.toHaveBeenCalled();
+    });
+
+    it('reloads a page whose guard names another pathname', () => {
+        const win = fakeWindow({ stored: '/gear/bags.html' });
+        expect(reloadAfterStaleChunk(preloadError(), win)).toBe(true);
+        expect(win.location.reload).toHaveBeenCalledTimes(1);
+    });
+
+    it('never reloads while offline', () => {
+        const win = fakeWindow({ online: false });
+        expect(reloadAfterStaleChunk(preloadError(), win)).toBe(false);
+        expect(win.location.reload).not.toHaveBeenCalled();
+    });
+
+    it('never reloads over a field the shopper edited', () => {
+        const win = fakeWindow({ html: '<form><input name="email" value=""><input type="checkbox" name="news"><input type="hidden" name="form_key" value="k"></form>' });
+        win.document.querySelector('[name="email"]').value = 'roni_cost@example.com';
+        expect(reloadAfterStaleChunk(preloadError(), win)).toBe(false);
+        expect(win.location.reload).not.toHaveBeenCalled();
+        expect(win.storage.size).toBe(0);
+    });
+
+    it('reloads a page whose fields still hold what the server printed', () => {
+        const win = fakeWindow({ html: '<form><input name="q" value="bag"><input type="checkbox" checked><input type="hidden" name="form_key"></form>' });
+        win.document.querySelector('[name="form_key"]').value = 'synced';
+        expect(reloadAfterStaleChunk(preloadError(), win)).toBe(true);
+    });
+
+    it('never reloads over a selection the shopper changed', () => {
+        const win = fakeWindow({ html: '<form><select name="country"><option value="IT">Italy</option><option value="US" selected>United States</option></select></form>' });
+        win.document.querySelector('[name="country"]').value = 'IT';
+        expect(reloadAfterStaleChunk(preloadError(), win)).toBe(false);
+        expect(win.location.reload).not.toHaveBeenCalled();
+
+        const multiple = fakeWindow({ html: '<select name="size" multiple><option value="S">S</option><option value="M">M</option></select>' });
+        multiple.document.querySelector('option[value="M"]').selected = true;
+        expect(reloadAfterStaleChunk(preloadError(), multiple)).toBe(false);
+    });
+
+    it('reloads a page whose selects still show what the server printed, the first option when none is marked', () => {
+        const win = fakeWindow({ html: '<select name="sort"><option value="position">Position</option><option value="name">Name</option></select><select name="limit"><option>12</option><option selected>24</option></select><select name="tags" multiple><option selected>a</option><option>b</option></select>' });
+        expect(reloadAfterStaleChunk(preloadError(), win)).toBe(true);
+    });
+
+    it('stays on the page when the session storage is not available', () => {
+        const win = fakeWindow();
+        win.sessionStorage = { getItem: () => { throw new Error('denied'); }, setItem: () => {} };
+        expect(reloadAfterStaleChunk(preloadError(), win)).toBe(false);
+        expect(win.location.reload).not.toHaveBeenCalled();
     });
 });

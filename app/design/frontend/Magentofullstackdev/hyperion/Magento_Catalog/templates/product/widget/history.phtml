@@ -42,6 +42,7 @@ $heading = $kind === 'compared' ? __('Recently Compared Products') : __('Recentl
                           mode="<?= $escaper->escapeHtmlAttr($mode) ?>"
                           limit="<?= (int) $limit ?>"
                           scope="<?= $escaper->escapeHtmlAttr($summaryVm->getScope()) ?>"
+                          data-history-ttl="<?= (int) $listVm->getHistoryLifetime($kind) ?>"
                           heading="<?= $escaper->escapeHtmlAttr($heading) ?>"
                           show-attributes="<?= $escaper->escapeHtmlAttr($attributes) ?>"
                           show-buttons="<?= $escaper->escapeHtmlAttr($buttons) ?>"

@@ -11,9 +11,19 @@
  * cross-package shared contract.
  *
  * Child themes override any of these declarations in their own
- * `_theme.css` later in the cascade -- see THEMING_GUIDE.md.
+ * `_theme.css` later in the cascade -- see docs/child-themes.md.
  */
 @import "@magentofullstackdev/hyperion-shared/tokens/index.css";
+
+/* Page and section headings are set a little tighter than body text
+   (`letterSpacing.heading` of the preset). Element selectors: any tracking
+   utility on a heading (`tracking-tight`, `tracking-wider`) still wins. This
+   file is part of every critical sheet, so a title wraps in the first paint
+   exactly as it does with the full stylesheet. */
+h1,
+h2 {
+    letter-spacing: theme('letterSpacing.heading');
+}
 
 /* The viewport keeps its scrollbar gutter while a drawer locks the body
    scroll, so opening the mini-cart or the mobile menu never shifts the page

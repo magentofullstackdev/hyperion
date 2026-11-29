@@ -105,4 +105,31 @@ class RateLimitPluginTest extends TestCase
             throw new \LogicException('from the action');
         });
     }
+
+    public function testTheReviewListRouteIsCountedInItsOwnGroupWithAShippedLimit(): void
+    {
+        $module = dirname(__DIR__, 6);
+        $di = new \DOMXPath($this->load($module . '/etc/frontend/di.xml'));
+        $type = '//type[@name="%s"]/arguments/argument[@name="%s"]/item[@name="%s"]';
+
+        $route = $di->query(sprintf($type, RateLimitPlugin::class, 'routes', 'hyperion_review_product_listajax'));
+        $group = $di->query(sprintf($type, RateLimiter::class, 'groups', 'review_list'));
+        self::assertNotFalse($route);
+        self::assertNotFalse($group);
+        self::assertSame('review_list', trim((string) $route->item(0)?->textContent));
+        self::assertSame('hyperion/security/review_list_limit', trim((string) $group->item(0)?->textContent));
+
+        $limit = (new \DOMXPath($this->load($module . '/etc/config.xml')))
+            ->query('/config/default/hyperion/security/review_list_limit');
+        self::assertNotFalse($limit);
+        self::assertGreaterThan(0, (int) $limit->item(0)?->textContent);
+    }
+
+    private function load(string $file): \DOMDocument
+    {
+        $document = new \DOMDocument();
+        self::assertTrue($document->load($file), $file);
+
+        return $document;
+    }
 }

@@ -4,7 +4,29 @@
 import { LitElement, html, css, nothing } from 'lit';
 import { reducedMotion } from '../lib/motion-styles.js';
 
+/** Widths of the Tailwind breakpoints `accordion-below` accepts. */
+const BREAKPOINTS = { sm: 640, md: 768, lg: 1024, xl: 1280 };
+
+/** Where the browser reveals `hidden="until-found"` content for find in page and fragment links. */
+const UNTIL_FOUND = typeof HTMLElement !== 'undefined' && 'onbeforematch' in HTMLElement.prototype;
+
+/** `decodeURIComponent` that gives a malformed escape back as it is. */
+function safeDecode(value) {
+    try {
+        return decodeURIComponent(value);
+    } catch {
+        return value;
+    }
+}
+
+/** The label of a panel, also before its element is upgraded. */
+const labelOf = (tab) => tab.label || tab.getAttribute('label') || '';
+
 // --- hyperion-tab (child component) -----------------------------------------
+// A panel. The parent shows or hides it through the `hidden` attribute: a
+// closed panel is `hidden="until-found"` where the browser supports it (laid
+// out as an empty box, its text still reachable by find in page), plainly
+// hidden elsewhere.
 export class HyperionTab extends LitElement {
     static properties = {
         label: { type: String },
@@ -15,7 +37,7 @@ export class HyperionTab extends LitElement {
         :host {
             display: block;
         }
-        :host(:not([active])) {
+        :host([hidden]:not([hidden="until-found"])) {
             display: none;
         }
     `, reducedMotion];
@@ -37,8 +59,11 @@ let _tabsInstanceCounter = 0;
 export class HyperionTabs extends LitElement {
     static properties = {
         tablistLabel: { type: String, attribute: 'tablist-label' },
+        accordionBelow: { type: String, attribute: 'accordion-below' },
         _activeIndex: { state: true },
         _tabs: { state: true },
+        _accordion: { state: true },
+        _open: { state: true },
     };
 
     static styles = [css`
@@ -47,6 +72,7 @@ export class HyperionTabs extends LitElement {
             --tabs-border-color: rgb(var(--color-subtle));
             --tabs-active-color: rgb(var(--color-primary));
             --tabs-text-color: rgb(var(--color-secondary));
+            --tabs-heading-color: rgb(var(--color-heading));
             --tabs-header-padding: 0.75rem 1rem;
             display: block;
         }
@@ -58,18 +84,18 @@ export class HyperionTabs extends LitElement {
                lines, a row is. The skeleton strip (product/view.phtml) wraps
                the same way. */
             flex-wrap: wrap;
-            border-bottom: 1px solid var(--tabs-border-color);
+            border-block-end: 1px solid var(--tabs-border-color);
             background: var(--tabs-background);
         }
 
         [part="tab"] {
             background: transparent;
             border: none;
-            border-bottom: 2px solid transparent;
+            border-block-end: 2px solid transparent;
             color: var(--tabs-text-color);
             cursor: pointer;
             padding: var(--tabs-header-padding);
-            margin-bottom: -1px;
+            margin-block-end: -1px;
             /* The page's font, not the UA button font: the server rendered strip
                skeleton (product/view.phtml) must measure the same (CLS). */
             font: inherit;
@@ -79,10 +105,11 @@ export class HyperionTabs extends LitElement {
 
         [part="tab"][aria-selected="true"] {
             color: var(--tabs-active-color);
-            border-bottom-color: var(--tabs-active-color);
+            border-block-end-color: var(--tabs-active-color);
         }
 
-        [part="tab"]:focus-visible {
+        [part="tab"]:focus-visible,
+        [part="accordion-header"]:focus-visible {
             outline: 2px solid var(--tabs-active-color);
             outline-offset: 2px;
         }
@@ -90,34 +117,138 @@ export class HyperionTabs extends LitElement {
         [part="panel"] {
             padding: 1rem 0;
         }
+
+        /* Accordion: one disclosure per tab, a rule under each item. The
+           header is 48px high (24px line, 12px above and below); its end
+           keeps 2rem for the chevron, so a long label wraps at the same
+           width as the phone skeleton of product/view.phtml. */
+        [part="accordion-item"] {
+            border-block-end: 1px solid var(--tabs-border-color);
+        }
+
+        [part="accordion-heading"] {
+            margin: 0;
+        }
+
+        [part="accordion-header"] {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 0.75rem;
+            inline-size: 100%;
+            min-block-size: 3rem;
+            padding: 0.75rem 0;
+            border: none;
+            background: transparent;
+            color: var(--tabs-heading-color);
+            cursor: pointer;
+            font: inherit;
+            font-weight: 600;
+            line-height: 1.5;
+            text-align: start;
+        }
+
+        [part="accordion-icon"] {
+            flex: none;
+            inline-size: 1.25rem;
+            block-size: 1.25rem;
+            color: var(--tabs-text-color);
+            transition: rotate var(--hyperion-motion-fast) var(--hyperion-ease-standard);
+        }
+
+        [aria-expanded="true"] > [part="accordion-icon"] {
+            rotate: 180deg;
+        }
+
+        /* An open panel ends with 1rem before the rule; a closed one is an
+           empty box (no padding), so the items stay 49px apart. */
+        ::slotted(hyperion-tab:not([hidden])) {
+            padding-block-end: 1rem;
+        }
+
+        @media (forced-colors: active) {
+            [part="tab"][aria-selected="true"] {
+                border-block-end-color: Highlight;
+            }
+        }
     `, reducedMotion];
 
     constructor() {
         super();
-        this.tablistLabel = '';
-        this._activeIndex = 0;
-        this._tabs        = [];
-        this._uid         = `htabs-${++_tabsInstanceCounter}`;
+        this.tablistLabel   = '';
+        this.accordionBelow = '';
+        this._activeIndex   = 0;
+        this._tabs          = [];
+        this._accordion     = false;
+        this._open          = new Set([0]);
+        this._uid           = `htabs-${++_tabsInstanceCounter}`;
+        this._media         = null;
+        this._onMediaChange = () => this._setAccordion(Boolean(this._media?.matches));
+        this._onHashChange  = () => this._revealHashTarget();
+        this._onBeforeMatch = (event) => this._reveal(this._tabs.indexOf(event.target));
     }
 
     connectedCallback() {
         super.connectedCallback();
-        this._onHashChange = () => this._revealHashTarget();
         window.addEventListener('hashchange', this._onHashChange);
+        this.addEventListener('beforematch', this._onBeforeMatch);
+        this._watchMedia();
+        // The panels are known before the first render, so no frame shows
+        // them all before `slotchange` reports them.
+        this.onSlotChange();
     }
 
     disconnectedCallback() {
         super.disconnectedCallback();
         window.removeEventListener('hashchange', this._onHashChange);
+        this.removeEventListener('beforematch', this._onBeforeMatch);
+        this._media?.removeEventListener?.('change', this._onMediaChange);
+        this._media = null;
+    }
+
+    willUpdate(changed) {
+        if (changed.has('accordionBelow') && this.isConnected) this._watchMedia();
+    }
+
+    _watchMedia() {
+        this._media?.removeEventListener?.('change', this._onMediaChange);
+        this._media = null;
+        const width = BREAKPOINTS[String(this.accordionBelow || '').trim()];
+        if (width && typeof window.matchMedia === 'function') {
+            this._media = window.matchMedia(`(max-width: ${width - 0.02}px)`);
+            this._media.addEventListener?.('change', this._onMediaChange);
+        }
+        this._setAccordion(Boolean(this._media?.matches));
+    }
+
+    // Switching presentation keeps what the shopper sees: the open tab of the
+    // strip is the open item of the accordion, and back.
+    _setAccordion(accordion) {
+        if (accordion === this._accordion) return;
+        if (accordion) {
+            this._open = new Set([this._activeIndex]);
+        } else if (!this._open.has(this._activeIndex) && this._open.size) {
+            this._activeIndex = Math.min(...this._open);
+        }
+        this._accordion = accordion;
+        this._applyActiveState();
     }
 
     onSlotChange() {
         const tabs = [...this.children].filter(
             el => el.tagName?.toLowerCase() === 'hyperion-tab'
         );
-        this._tabs = tabs;
-        this._applyActiveState(this._activeIndex);
-        this._revealHashTarget();
+        // Each panel goes to its own named slot, so the accordion can place it
+        // under its header; the default slot still reports new children.
+        tabs.forEach((tab, i) => {
+            const name = `tab-${i}`;
+            if (tab.getAttribute('slot') !== name) tab.setAttribute('slot', name);
+        });
+        const same = tabs.length === this._tabs.length && tabs.every((tab, i) => tab === this._tabs[i]);
+        if (!same) this._tabs = tabs;
+        if (this._activeIndex >= tabs.length) this._activeIndex = 0;
+        this._applyActiveState();
+        if (!same) this._revealHashTarget();
     }
 
     /**
@@ -125,34 +256,70 @@ export class HyperionTabs extends LitElement {
      * that is not the open one: open that tab, then scroll to the target.
      */
     _revealHashTarget() {
-        const id = decodeURIComponent(window.location.hash.slice(1));
+        const id = safeDecode(window.location.hash.slice(1));
         if (!id) return;
         const target = document.getElementById(id);
         const index = target ? this._tabs.findIndex((tab) => tab.contains(target)) : -1;
         if (index === -1) return;
-        if (index !== this._activeIndex) this.activate(index);
+        if (!this._isOpen(index)) this._reveal(index);
         this.updateComplete.then(() => target.scrollIntoView({ block: 'start' }));
+    }
+
+    _isOpen(i) {
+        return this._accordion ? this._open.has(i) : i === this._activeIndex;
+    }
+
+    // Opens a panel without closing the others of the accordion (find in
+    // page, a fragment link).
+    _reveal(i) {
+        if (i < 0) return;
+        if (this._accordion) {
+            this._toggle(i, true);
+        } else {
+            this.activate(i);
+        }
     }
 
     activate(i) {
         this._activeIndex = i;
-        this._applyActiveState(i);
+        if (this._accordion) this._open = new Set([...this._open, i]);
+        this._applyActiveState();
+        this._dispatchChange(i);
+    }
+
+    _toggle(i, force) {
+        const open = force ?? !this._open.has(i);
+        const next = new Set(this._open);
+        if (open) {
+            next.add(i);
+            this._activeIndex = i;
+        } else {
+            next.delete(i);
+        }
+        this._open = next;
+        this._applyActiveState();
+        if (open) this._dispatchChange(i);
+    }
+
+    _dispatchChange(index) {
         this.dispatchEvent(new CustomEvent('hyperion-tabs-change', {
             bubbles: true,
             composed: true,
-            detail: { index: i },
+            detail: { index },
         }));
     }
 
-    _applyActiveState(activeIdx) {
+    _applyActiveState() {
         this._tabs.forEach((tab, i) => {
-            const isActive = i === activeIdx;
-            if (isActive) {
-                tab.setAttribute('active', '');
+            const isOpen = this._isOpen(i);
+            tab.toggleAttribute('active', isOpen);
+            if (isOpen) {
+                tab.removeAttribute('hidden');
             } else {
-                tab.removeAttribute('active');
+                tab.setAttribute('hidden', UNTIL_FOUND ? 'until-found' : '');
             }
         });
+        if (this._accordion) return;
         // Sync tabindex on tab buttons after next render
         this.updateComplete.then(() => {
             const buttons = this.shadowRoot?.querySelectorAll('[part="tab"]') ?? [];
@@ -202,7 +369,7 @@ export class HyperionTabs extends LitElement {
         });
     }
 
-    render() {
+    _renderTabs() {
         const uid = this._uid;
         return html`
             <div
@@ -220,7 +387,7 @@ export class HyperionTabs extends LitElement {
                         aria-controls="hyperion-panel-${uid}"
                         tabindex="${i === this._activeIndex ? '0' : '-1'}"
                         @click=${() => this.activate(i)}
-                    >${tab.label}</button>
+                    >${labelOf(tab)}</button>
                 `)}
             </div>
             <div
@@ -229,8 +396,45 @@ export class HyperionTabs extends LitElement {
                 id="hyperion-panel-${uid}"
                 aria-labelledby="hyperion-tab-${this._activeIndex}-${uid}"
             >
-                <slot @slotchange=${this.onSlotChange}></slot>
+                ${this._tabs.map((_, i) => html`<slot name="tab-${i}"></slot>`)}
             </div>
+        `;
+    }
+
+    _renderAccordion() {
+        const uid = this._uid;
+        return html`
+            <div part="accordion">
+                ${this._tabs.map((tab, i) => html`
+                    <div part="accordion-item">
+                        <div part="accordion-heading" role="heading" aria-level="2">
+                            <button
+                                type="button"
+                                part="accordion-header"
+                                id="hyperion-tab-${i}-${uid}"
+                                aria-expanded="${this._open.has(i)}"
+                                aria-controls="hyperion-panel-${i}-${uid}"
+                                @click=${() => this._toggle(i)}
+                            >
+                                <span>${labelOf(tab)}</span>
+                                <svg part="accordion-icon" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true" focusable="false">
+                                    <path fill-rule="evenodd" d="M5.23 7.21a.75.75 0 0 1 1.06.02L10 11.17l3.71-3.94a.75.75 0 1 1 1.08 1.04l-4.25 4.5a.75.75 0 0 1-1.08 0l-4.25-4.5a.75.75 0 0 1 .02-1.06Z" clip-rule="evenodd"/>
+                                </svg>
+                            </button>
+                        </div>
+                        <div part="accordion-panel" id="hyperion-panel-${i}-${uid}">
+                            <slot name="tab-${i}"></slot>
+                        </div>
+                    </div>
+                `)}
+            </div>
+        `;
+    }
+
+    render() {
+        return html`
+            ${this._accordion ? this._renderAccordion() : this._renderTabs()}
+            <slot @slotchange=${this.onSlotChange}></slot>
         `;
     }
 }

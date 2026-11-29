@@ -1,0 +1,46 @@
+<?xml version="1.0"?>
+<!--
+  SPDX-License-Identifier: MIT
+  Copyright (c) 2026 Sergiu Ro - magentofullstackdev
+-->
+<config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="urn:magento:framework:ObjectManager/etc/config.xsd">
+
+    <!--
+        Rewrite <img> tags inside CMS-block / CMS-page / widget HTML to
+        <picture> wrappers with WebP/AVIF <source> siblings. Storefront
+        only: an email rendered from the admin or a cron job never loads
+        this file. The rewrite is post-render (afterToHtml), so any
+        {{media url=...}} directives have already resolved. It runs for a
+        Hyperion theme only and stands down while an email is processed;
+        it only emits <source> when companion files actually exist on
+        disk - see the HtmlImageRewriter docblock for the anti-double-wrap
+        and 404-avoidance reasoning.
+    -->
+    <type name="Magento\Cms\Block\Block">
+        <plugin name="hyperion_image_rewrite_cms_block"
+                type="Magentofullstackdev\HyperionImage\Plugin\Cms\RewriteImagesPlugin"
+                sortOrder="100"/>
+    </type>
+    <type name="Magento\Cms\Block\Widget\Block">
+        <plugin name="hyperion_image_rewrite_cms_widget"
+                type="Magentofullstackdev\HyperionImage\Plugin\Cms\RewriteImagesPlugin"
+                sortOrder="100"/>
+    </type>
+    <type name="Magento\Cms\Block\Page">
+        <plugin name="hyperion_image_rewrite_cms_page"
+                type="Magentofullstackdev\HyperionImage\Plugin\Cms\RewriteImagesPlugin"
+                sortOrder="100"/>
+    </type>
+
+    <!--
+        An email sent from a storefront request (an order confirmation)
+        renders its CMS blocks in the frontend area: the template plugin
+        marks the processing so the rewrite above stands down.
+    -->
+    <type name="Magento\Email\Model\Template">
+        <plugin name="hyperion_image_email_render_state"
+                type="Magentofullstackdev\HyperionImage\Plugin\Email\TemplatePlugin"
+                sortOrder="100"/>
+    </type>
+</config>

@@ -33,6 +33,9 @@ class HtmxConfig implements ArgumentInterface
      * URL reloads the public URL (served from the edge cache), so no
      * component has to survive a serialized copy of the upgraded page and
      * nothing private is written to `sessionStorage`.
+     *
+     * A request gets 20 s: htmx waits forever by default, so a stalled
+     * answer never raised `htmx:timeout` and the control stayed busy.
      */
     private const CONFIG = [
         'allowEval' => false,
@@ -40,6 +43,7 @@ class HtmxConfig implements ArgumentInterface
         'includeIndicatorStyles' => false,
         'historyCacheSize' => 0,
         'refreshOnHistoryMiss' => true,
+        'timeout' => 20000,
     ];
 
     public function __construct(

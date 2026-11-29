@@ -42,14 +42,4 @@ class LayoutWrapper extends Template
     {
         return in_array($this->getPageLayout(), ['2columns-right', '3columns'], true);
     }
-
-    public function getGridClass(): string
-    {
-        return match ($this->getPageLayout()) {
-            '2columns-left' => 'md:grid md:grid-cols-[240px_minmax(0,1fr)] md:gap-6',
-            '2columns-right' => 'md:grid md:grid-cols-[minmax(0,1fr)_240px] md:gap-6',
-            '3columns' => 'md:grid md:grid-cols-[240px_minmax(0,1fr)_200px] md:gap-6',
-            default => '',
-        };
-    }
 }

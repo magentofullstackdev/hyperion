@@ -6,17 +6,22 @@ declare(strict_types=1);
 namespace Magentofullstackdev\HyperionCatalog\ViewModel;
 
 use Magento\Catalog\Helper\Output as OutputHelper;
+use Magento\Cms\Api\GetBlockByIdentifierInterface;
 use Magento\Catalog\Model\Product;
 use Magento\Catalog\Model\View\Asset\PlaceholderFactory;
 use Magento\Catalog\Pricing\Price\FinalPrice;
+use Magento\Framework\App\Config\ScopeConfigInterface;
 use Magento\Framework\Data\Helper\PostHelper;
 use Magento\Framework\Escaper;
+use Magento\Framework\Exception\NoSuchEntityException;
 use Magento\Framework\Pricing\Render as PriceRender;
 use Magento\Framework\UrlInterface;
 use Magento\Framework\View\Element\Block\ArgumentInterface;
+use Magento\Store\Model\ScopeInterface;
+use Magento\Store\Model\StoreManagerInterface;
 use Magentofullstackdev\HyperionCore\Model\Cache\DegradedResponse;
+use Magentofullstackdev\HyperionCatalog\Model\Gallery\StageSources;
 use Magentofullstackdev\HyperionCore\ViewModel\Catalog\ImageRenderer;
-use Magentofullstackdev\HyperionImage\ViewModel\ImageConfig;
 use Psr\Log\LoggerInterface;
 
 class ProductView implements ArgumentInterface
@@ -36,11 +41,43 @@ class ProductView implements ArgumentInterface
     private const IMAGE_ROLE_LARGE  = 'product_page_image_large';
 
     /**
-     * Set once a price failed to render in this request (the page then
-     * carries the `--` fallback). The PDP block reads it to keep that
-     * degraded HTML out of the block cache; see `Block\Product\View::_saveCache()`.
+     * Widths of the stage candidates (Model\Gallery\StageSources::WIDTHS).
      */
-    private bool $priceRenderFailed = false;
+    public const GALLERY_WIDTHS = StageSources::WIDTHS;
+
+    /**
+     * `sizes` of the stage candidates: the width of the media column per
+     * breakpoint. The page container (`columns`, Tailwind's `container` with
+     * `px-4`) is capped at the breakpoint width minus 2rem; from lg the
+     * product grid splits it in two columns with a 3rem gap, so the column is
+     * (breakpoint - 32 - 48) / 2: 472 px from 1024, 600 from 1280, 728 from
+     * 1536. Below lg the stage spans the container: 736 from 768, 608 from
+     * 640, the viewport minus 2rem below. The `<img>`, its `<source>`
+     * elements and the head preload print this same value.
+     */
+    public const GALLERY_SIZES = '(min-width: 1536px) 728px, (min-width: 1280px) 600px, (min-width: 1024px) 472px, '
+        . '(min-width: 768px) 736px, (min-width: 640px) 608px, calc(100vw - 2rem)';
+
+    /**
+     * Store view setting naming the CMS block of the size guide.
+     */
+    public const XML_PATH_SIZE_GUIDE_BLOCK = 'hyperion/catalog/size_guide_block';
+
+    /**
+     * Gallery payloads already built in this request, keyed by product id
+     * (the head preload and the product block read the same entries).
+     *
+     * @var array<int, array<int, array<string, mixed>>>
+     */
+    private array $galleryCache = [];
+
+    /**
+     * The size guide CMS block of the current store: false when there is
+     * none, null until it was looked up.
+     *
+     * @var \Magento\Cms\Api\Data\BlockInterface|false|null
+     */
+    private $sizeGuideBlock = null;
 
     public function __construct(
         private readonly PriceRender $priceRender,
@@ -49,10 +86,13 @@ class ProductView implements ArgumentInterface
         private readonly PostHelper $postHelper,
         private readonly LoggerInterface $logger,
         private readonly ImageRenderer $imageRenderer,
-        private readonly ImageConfig $imageConfig,
         private readonly OutputHelper $outputHelper,
         private readonly DegradedResponse $degradedResponse,
-        private readonly PlaceholderFactory $placeholderFactory
+        private readonly PlaceholderFactory $placeholderFactory,
+        private readonly ScopeConfigInterface $scopeConfig,
+        private readonly StoreManagerInterface $storeManager,
+        private readonly GetBlockByIdentifierInterface $getBlockByIdentifier,
+        private readonly StageSources $stageSources
     ) {
     }
 
@@ -72,22 +112,10 @@ class ProductView implements ArgumentInterface
                 ]
             );
         } catch (\Throwable $e) {
-            $this->priceRenderFailed = true;
-            $this->logger->error('Magentofullstackdev\Catalog ProductView: getPriceHtml failed -- ' . $e->getMessage());
+            $this->logger->error('HyperionCatalog ProductView: getPriceHtml failed -- ' . $e->getMessage());
             $this->degradedResponse->mark();
             return '<span class="price">--</span>';
         }
-    }
-
-    /**
-     * Whether `getPriceHtml()` returned the `--` fallback at least once in
-     * this request.
-     *
-     * @return bool
-     */
-    public function hasPriceRenderFailed(): bool
-    {
-        return $this->priceRenderFailed;
     }
 
     /**
@@ -113,18 +141,28 @@ class ProductView implements ArgumentInterface
      * goes for the PhotoSwipe lightbox, which loads images via
      * JavaScript and never sees the page's `<picture>` markup.
      *
-     * Companions are gated on `file_exists()` (memoised inside
+     * Companions are gated on `file_exists()` (memoized inside
      * ImageConfig) because browsers don't fall through `<picture>`
      * to the `<img>` baseline on a 404 -- emitting a `<source>` to
      * a missing file produces a broken image rather than a JPG
      * fallback. Empty string => JS treats the format as unavailable
      * and renders only the `<img>` baseline for that slide.
      *
+     * Every entry also carries `sources`: the stage candidates of
+     * GALLERY_WIDTHS (`w` = the width descriptor, `url` and its companions,
+     * empty string for a companion that is not on disk), and `fullW` /
+     * `fullH`: the pixel size of the `full` file, null when it is missing
+     * (Model\Gallery\StageSources, which builds the same keys for the
+     * variant images of the swatch configuration).
+     *
      * Disabled gallery entries are filtered out. A product without a single
      * usable image gets one entry built on the catalog placeholder image
      * (`catalog/placeholder/image_placeholder` or the theme's default), so the
      * page never prints `<img src="">` and the gallery shows the placeholder
      * instead of an empty stage.
+     *
+     * The payload is built once per product and request: the head preload
+     * (Model\GalleryPreload) and the product block read the same entries.
      *
      * @return array<int, array{
      *     thumb: string,
@@ -136,6 +174,9 @@ class ProductView implements ArgumentInterface
      *     thumbAvif: string,
      *     imgAvif: string,
      *     fullAvif: string,
+     *     sources: array<int, array{w: int, url: string, webp: string, avif: string}>,
+     *     fullW: int|null,
+     *     fullH: int|null,
      *     label: string,
      *     position: int,
      *     isMain: bool,
@@ -146,6 +187,10 @@ class ProductView implements ArgumentInterface
      */
     public function getGalleryImages(Product $product): array
     {
+        $cacheKey = (int) $product->getId();
+        if ($cacheKey > 0 && isset($this->galleryCache[$cacheKey])) {
+            return $this->galleryCache[$cacheKey];
+        }
         try {
             $result = [];
             $mainFile = (string) $product->getImage();
@@ -164,29 +209,26 @@ class ProductView implements ArgumentInterface
                 $thumbUrl = $this->imageRenderer->getUrl($product, self::IMAGE_ROLE_THUMB, $file);
                 $imgUrl = $this->imageRenderer->getUrl($product, self::IMAGE_ROLE_MEDIUM, $file);
                 $fullUrl = $this->imageRenderer->getUrl($product, self::IMAGE_ROLE_LARGE, $file);
+                $stage = $this->stageSources->describe(
+                    $product,
+                    $file,
+                    $fullUrl,
+                    [self::IMAGE_ROLE_MEDIUM => $imgUrl, self::IMAGE_ROLE_LARGE => $fullUrl]
+                );
 
                 $result[] = [
                     'thumb' => $thumbUrl,
                     'img' => $imgUrl,
                     'full' => $fullUrl,
-                    'thumbWebp' => $this->imageConfig->hasWebpCompanion($thumbUrl)
-                        ? $this->imageConfig->getWebpUrl($thumbUrl)
-                        : '',
-                    'imgWebp' => $this->imageConfig->hasWebpCompanion($imgUrl)
-                        ? $this->imageConfig->getWebpUrl($imgUrl)
-                        : '',
-                    'fullWebp' => $this->imageConfig->hasWebpCompanion($fullUrl)
-                        ? $this->imageConfig->getWebpUrl($fullUrl)
-                        : '',
-                    'thumbAvif' => $this->imageConfig->hasAvifCompanion($thumbUrl)
-                        ? $this->imageConfig->getAvifUrl($thumbUrl)
-                        : '',
-                    'imgAvif' => $this->imageConfig->hasAvifCompanion($imgUrl)
-                        ? $this->imageConfig->getAvifUrl($imgUrl)
-                        : '',
-                    'fullAvif' => $this->imageConfig->hasAvifCompanion($fullUrl)
-                        ? $this->imageConfig->getAvifUrl($fullUrl)
-                        : '',
+                    'thumbWebp' => $this->webpOf($thumbUrl),
+                    'imgWebp' => $this->webpOf($imgUrl),
+                    'fullWebp' => $this->webpOf($fullUrl),
+                    'thumbAvif' => $this->avifOf($thumbUrl),
+                    'imgAvif' => $this->avifOf($imgUrl),
+                    'fullAvif' => $this->avifOf($fullUrl),
+                    'sources' => $stage['sources'],
+                    'fullW' => $stage['fullW'],
+                    'fullH' => $stage['fullH'],
                     'label' => (string) $image->getData('label'),
                     'position' => (int) $image->getData('position'),
                     'isMain' => $file === $mainFile,
@@ -196,17 +238,145 @@ class ProductView implements ArgumentInterface
                 ];
             }
 
-            return $result === [] ? [$this->placeholderEntry()] : $result;
+            $result = $result === [] ? [$this->placeholderEntry()] : $result;
+            if ($cacheKey > 0) {
+                $this->galleryCache[$cacheKey] = $result;
+            }
+
+            return $result;
         } catch (\Throwable $e) {
-            $this->logger->error('Magentofullstackdev\Catalog ProductView: getGalleryImages failed -- ' . $e->getMessage());
+            $this->logger->error('HyperionCatalog ProductView: getGalleryImages failed -- ' . $e->getMessage());
             return [];
         }
     }
 
     /**
+     * Aspect ratio of the gallery stage, reduced (`[4, 5]` for 400 x 500):
+     * the box of the first stage candidate in `etc/view.xml`. A child theme
+     * changes the ratio by changing the four `hyperion_gallery_*` entries.
+     * `[1, 1]` when no candidate has a box.
+     *
+     * @return array{0: int, 1: int}
+     */
+    public function getGalleryRatio(): array
+    {
+        try {
+            return $this->stageSources->getRatio();
+        } catch (\Throwable $e) {
+            $this->logger->error('HyperionCatalog ProductView: getGalleryRatio failed -- ' . $e->getMessage());
+        }
+
+        return [1, 1];
+    }
+
+    /**
+     * The `sizes` value of the stage candidates (see GALLERY_SIZES).
+     *
+     * @return string
+     */
+    public function getGallerySizes(): string
+    {
+        return self::GALLERY_SIZES;
+    }
+
+    /**
+     * Whether the size guide CMS block named by `hyperion/catalog/size_guide_block`
+     * exists for the current store view and is enabled. The answer is store
+     * configuration and content only (no visitor data), so it is cached with
+     * the product block; Block\Product\View adds the block's cache tags.
+     *
+     * @return bool
+     */
+    public function hasSizeGuide(): bool
+    {
+        return $this->getSizeGuideBlock() !== null;
+    }
+
+    /**
+     * Cache tags of the size guide block (`cms_b_<id>`, `cms_b_<identifier>`):
+     * saving or disabling the block purges the product pages that show its
+     * button. While the configured block does not exist (or is disabled) the
+     * tag of its identifier alone, so creating or enabling it purges them too.
+     *
+     * @return string[]
+     */
+    public function getSizeGuideIdentities(): array
+    {
+        $block = $this->getSizeGuideBlock();
+        if ($block === null) {
+            $identifier = $this->getSizeGuideIdentifier();
+
+            return $identifier === '' ? [] : ['cms_b_' . $identifier];
+        }
+        if ($block instanceof \Magento\Framework\DataObject\IdentityInterface) {
+            return array_values(array_filter($block->getIdentities(), 'is_string'));
+        }
+
+        return ['cms_b_' . (int) $block->getId()];
+    }
+
+    /**
+     * @return \Magento\Cms\Api\Data\BlockInterface|null
+     */
+    private function getSizeGuideBlock(): ?\Magento\Cms\Api\Data\BlockInterface
+    {
+        if ($this->sizeGuideBlock === null) {
+            $this->sizeGuideBlock = false;
+            try {
+                $identifier = $this->getSizeGuideIdentifier();
+                if ($identifier !== '') {
+                    $block = $this->getBlockByIdentifier->execute(
+                        $identifier,
+                        (int) $this->storeManager->getStore()->getId()
+                    );
+                    if ($block->isActive()) {
+                        $this->sizeGuideBlock = $block;
+                    }
+                }
+            } catch (NoSuchEntityException $e) {
+                // No block with that identifier for this store: no size guide (the usual case).
+                $this->logger->debug('HyperionCatalog ProductView: no size guide block -- ' . $e->getMessage());
+                $this->sizeGuideBlock = false;
+            } catch (\Throwable $e) {
+                $this->logger->error('HyperionCatalog ProductView: size guide lookup failed -- ' . $e->getMessage());
+                $this->sizeGuideBlock = false;
+            }
+        }
+
+        return $this->sizeGuideBlock === false ? null : $this->sizeGuideBlock;
+    }
+
+    /**
+     * @return string
+     */
+    private function getSizeGuideIdentifier(): string
+    {
+        return trim((string) $this->scopeConfig->getValue(self::XML_PATH_SIZE_GUIDE_BLOCK, ScopeInterface::SCOPE_STORE));
+    }
+
+    /**
+     * @param string $url
+     * @return string
+     */
+    private function webpOf(string $url): string
+    {
+        return $this->stageSources->webpOf($url);
+    }
+
+    /**
+     * @param string $url
+     * @return string
+     */
+    private function avifOf(string $url): string
+    {
+        return $this->stageSources->avifOf($url);
+    }
+
+    /**
      * The gallery entry of a product without images: the `image` placeholder
-     * for every role, no companions (the placeholder is a theme or media
-     * asset, never a cache resize with a WebP / AVIF sibling).
+     * for every role, no companions and no stage candidates (the placeholder
+     * is a theme or media asset, never a cache resize with a WebP / AVIF
+     * sibling), no pixel size.
      *
      * @return array<string, mixed>
      */
@@ -224,6 +394,9 @@ class ProductView implements ArgumentInterface
             'thumbAvif' => '',
             'imgAvif' => '',
             'fullAvif' => '',
+            'sources' => [],
+            'fullW' => null,
+            'fullH' => null,
             'label' => '',
             'position' => 0,
             'isMain' => true,
@@ -242,7 +415,7 @@ class ProductView implements ArgumentInterface
         try {
             return $this->escaper->escapeHtml((string) $product->getName());
         } catch (\Throwable $e) {
-            $this->logger->error('Magentofullstackdev\Catalog ProductView: getProductName failed -- ' . $e->getMessage());
+            $this->logger->error('HyperionCatalog ProductView: getProductName failed -- ' . $e->getMessage());
             return '';
         }
     }
@@ -256,7 +429,7 @@ class ProductView implements ArgumentInterface
         try {
             return $this->escaper->escapeHtml((string) $product->getSku());
         } catch (\Throwable $e) {
-            $this->logger->error('Magentofullstackdev\Catalog ProductView: getSku failed -- ' . $e->getMessage());
+            $this->logger->error('HyperionCatalog ProductView: getSku failed -- ' . $e->getMessage());
             return '';
         }
     }
@@ -270,7 +443,7 @@ class ProductView implements ArgumentInterface
         try {
             return $this->renderAttribute($product, 'short_description');
         } catch (\Throwable $e) {
-            $this->logger->error('Magentofullstackdev\Catalog ProductView: getShortDescription failed -- ' . $e->getMessage());
+            $this->logger->error('HyperionCatalog ProductView: getShortDescription failed -- ' . $e->getMessage());
             return '';
         }
     }
@@ -284,7 +457,7 @@ class ProductView implements ArgumentInterface
         try {
             return $this->renderAttribute($product, 'description');
         } catch (\Throwable $e) {
-            $this->logger->error('Magentofullstackdev\Catalog ProductView: getDescription failed -- ' . $e->getMessage());
+            $this->logger->error('HyperionCatalog ProductView: getDescription failed -- ' . $e->getMessage());
             return '';
         }
     }
@@ -334,7 +507,7 @@ class ProductView implements ArgumentInterface
             );
         } catch (\Throwable $e) {
             $this->logger->error(
-                'Magentofullstackdev\Catalog ProductView: getAddToCartPostData failed -- ' . $e->getMessage()
+                'HyperionCatalog ProductView: getAddToCartPostData failed -- ' . $e->getMessage()
             );
             return '';
         }
@@ -349,15 +522,6 @@ class ProductView implements ArgumentInterface
     }
 
     /**
-     * @param int $attributeId
-     * @return string
-     */
-    public function getSuperAttributeInputName(int $attributeId): string
-    {
-        return 'super_attribute[' . $attributeId . ']';
-    }
-
-    /**
      * @param Product $product
      * @return bool
      */
@@ -366,7 +530,7 @@ class ProductView implements ArgumentInterface
         try {
             return $product->getTypeId() === 'configurable';
         } catch (\Throwable $e) {
-            $this->logger->error('Magentofullstackdev\Catalog ProductView: isConfigurable failed -- ' . $e->getMessage());
+            $this->logger->error('HyperionCatalog ProductView: isConfigurable failed -- ' . $e->getMessage());
             return false;
         }
     }

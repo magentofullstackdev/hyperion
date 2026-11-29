@@ -8,7 +8,8 @@
 // registers the undo of anything else the run created (a fixture, a file, a
 // customer). An interrupted run (SIGINT, SIGTERM, SIGHUP) runs the registered
 // undo steps in reverse order (a failing one does not skip the others), then
-// restores every setting, flushes and exits 130: the caller's `finally` does
+// restores every setting, flushes and exits 130; an uncaught exception or an
+// unhandled rejection does the same and exits 1: the caller's `finally` does
 // not run then. The caller flushes the caches after `set` and `restore`.
 import { makeConfigSnapshot } from './config-snapshot.mjs';
 
@@ -63,21 +64,33 @@ export function makeRunConfig(sql, flush) {
             if (index >= 0) abortSteps.splice(index, 1);
         };
     };
+    const undoEverything = () => {
+        while (abortSteps.length) {
+            const { label, undo } = abortSteps.pop();
+            try {
+                undo();
+                console.log(`undone: ${label}`);
+            } catch (e) {
+                console.error(`UNDO FAILED: ${label}: ${String(e?.message ?? e).split('\n')[0]}`);
+            }
+        }
+        restoreAll();
+        try { flush(); } catch { /* the caches are flushed by the next run */ }
+    };
     for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) {
         process.on(signal, () => {
             console.error(`\n${signal}: undoing the changes of the run`);
-            while (abortSteps.length) {
-                const { label, undo } = abortSteps.pop();
-                try {
-                    undo();
-                    console.log(`undone: ${label}`);
-                } catch (e) {
-                    console.error(`UNDO FAILED: ${label}: ${String(e?.message ?? e).split('\n')[0]}`);
-                }
-            }
-            restoreAll();
-            try { flush(); } catch { /* the caches are flushed by the next run */ }
+            undoEverything();
             process.exit(130);
+        });
+    }
+    // An exception nobody catches (a throw in an event listener, a rejected promise nobody awaits) ends the run
+    // without the caller's `finally`: the store is put back here, then the run exits 1.
+    for (const event of ['uncaughtException', 'unhandledRejection']) {
+        process.on(event, (error) => {
+            console.error(`\n${event}: ${String(error?.stack ?? error).slice(0, 800)}\nundoing the changes of the run`);
+            undoEverything();
+            process.exit(1);
         });
     }
     return { set, restore, restoreAll, onAbort, pending: () => [...changed.keys()] };

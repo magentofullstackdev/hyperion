@@ -34,7 +34,7 @@ class RendererTest extends TestCase
         self::assertStringContainsString('bg-error text-on-error', $html);
         self::assertStringContainsString('Tops &amp; &lt;b&gt;', $html, 'titles are escaped');
         self::assertStringContainsString('target="_blank" rel="noopener nofollow"', $html);
-        self::assertStringContainsString('<span class="flex-1 inline-flex items-center gap-1.5 px-4 py-3 lg:py-2 text-primary font-medium hover:text-accent focus:outline-none focus:ring-2 focus:ring-primary rounded" data-hyperion-menu-label>Account</span>', $html);
+        self::assertStringContainsString('<span class="flex-1 inline-flex items-center gap-1.5 px-4 py-3 lg:py-2 text-secondary font-medium hover:text-primary focus:outline-none focus:ring-2 focus:ring-primary rounded" data-hyperion-menu-label>Account</span>', $html);
         self::assertStringContainsString('<ul class="hidden" data-hyperion-submenu><li class="">', $html, 'a simple dropdown is a flyout');
         self::assertStringContainsString('class="border-b border-subtle lg:border-0 promo-root"', $html, 'custom classes are added');
         self::assertStringNotContainsString('<script', $html);
@@ -73,6 +73,94 @@ class RendererTest extends TestCase
         self::assertStringNotContainsString('<path', $html, 'no inline drawing is left');
     }
 
+    public function testRootLinksAreNeutralTextThatTurnsPrimaryOnHover(): void
+    {
+        $desktop = $this->renderer()->render($this->tree(Group::TYPE_MEGA_HORIZONTAL), SourceInterface::DEVICE_DESKTOP);
+        $mobile = $this->renderer()->render($this->tree(Group::TYPE_MEGA_HORIZONTAL), SourceInterface::DEVICE_MOBILE);
+
+        self::assertStringContainsString(
+            '<a href="/women.html" class="flex-1 inline-flex items-center gap-1.5 px-4 py-3 lg:py-2 text-secondary'
+            . ' font-medium hover:text-primary focus:outline-none focus:ring-2 focus:ring-primary rounded">Women</a>',
+            $desktop
+        );
+        self::assertStringContainsString(
+            '<a href="/women.html" class="flex-1 inline-flex items-center gap-1.5 px-4 py-3 text-secondary'
+            . ' font-medium hover:text-primary focus:outline-none focus:ring-2 focus:ring-primary rounded">Women</a>',
+            $mobile
+        );
+        self::assertStringNotContainsString('hover:text-accent', $desktop . $mobile);
+    }
+
+    public function testBlockImagesLoadLazilyUnlessTheyChooseALoadingMode(): void
+    {
+        $html = $this->renderer()->render(
+            $this->tree(Group::TYPE_MEGA_HORIZONTAL, '<p><img src="/media/a.jpg" alt="Sale"><IMG loading="eager" src="/media/b.jpg"></p>'),
+            SourceInterface::DEVICE_DESKTOP
+        );
+
+        self::assertStringContainsString(
+            'data-hyperion-mega-column data-hyperion-mega-block><p><img loading="lazy" src="/media/a.jpg" alt="Sale">'
+            . '<IMG loading="eager" src="/media/b.jpg"></p></div>',
+            $html
+        );
+    }
+
+    public function testABlockInsideAFlyoutKeepsTheBlockMarker(): void
+    {
+        $html = $this->renderer()->render($this->tree(Group::TYPE_H_LIST, '<img src="/media/a.jpg" alt="">'), SourceInterface::DEVICE_DESKTOP);
+
+        self::assertStringContainsString('<li class="px-4 py-2" data-hyperion-mega-block><img loading="lazy" src="/media/a.jpg" alt=""></li>', $html);
+    }
+
+    public function testADrawerBranchWithALinkOpensWithShopAll(): void
+    {
+        $html = $this->renderer()->render($this->tree(Group::TYPE_MEGA_HORIZONTAL), SourceInterface::DEVICE_MOBILE);
+
+        self::assertStringContainsString(
+            '<ul class="hidden ps-4" data-hyperion-submenu><li><a href="/women.html" class="block px-4 py-3 text-secondary'
+            . ' font-semibold hover:text-primary focus:outline-none focus:ring-2 focus:ring-primary rounded"'
+            . ' data-hyperion-shop-all>Shop all Women</a></li>',
+            $html
+        );
+        self::assertStringContainsString(
+            'data-hyperion-shop-all>Shop all Tops &amp; &lt;b&gt;</a></li>',
+            $html,
+            'the title the tree carries (the store view value when one is set) is escaped'
+        );
+        self::assertSame(2, substr_count($html, 'data-hyperion-shop-all'), 'Women and Tops; not the leaves, not Account');
+        self::assertStringNotContainsString('Shop all Account', $html, 'a container without a link gets no row');
+        self::assertStringNotContainsString('Shop all Jackets', $html, 'a leaf gets no row');
+        self::assertStringContainsString('<a href="/women.html" class="flex-1 inline-flex', $html, 'the parent row keeps its link');
+    }
+
+    public function testShopAllKeepsTheTargetAndRelOfItsItem(): void
+    {
+        $group = $this->createStub(Group::class);
+        $group->method('getMenuType')->willReturn(Group::TYPE_H_LIST);
+        $group->method('getIdentifier')->willReturn('main_navigation');
+        $base = [
+            'target' => '', 'type' => 'custom', 'link_target' => '_self', 'nofollow' => false, 'class' => '',
+            'badge' => null, 'width' => 0, 'container' => true, 'html' => '', 'level' => 0, 'children_depth' => 0,
+        ];
+        $child = ['id' => 'c2', 'title' => 'Guides', 'url' => 'https://example.com/docs/guides', 'children' => []] + $base;
+        $docs = ['id' => 'c1', 'title' => 'Docs', 'url' => 'https://example.com/docs', 'link_target' => '_blank',
+            'nofollow' => true, 'children' => [$child]] + $base;
+
+        $html = $this->renderer()->render(new Tree($group, [$docs], []), SourceInterface::DEVICE_MOBILE);
+
+        self::assertStringContainsString(
+            'focus:ring-primary rounded" target="_blank" rel="noopener nofollow" data-hyperion-shop-all>Shop all Docs</a>',
+            $html
+        );
+    }
+
+    public function testDesktopPanelsHaveNoShopAllRow(): void
+    {
+        $html = $this->renderer()->render($this->tree(Group::TYPE_MEGA_HORIZONTAL), SourceInterface::DEVICE_DESKTOP);
+
+        self::assertStringNotContainsString('data-hyperion-shop-all', $html);
+    }
+
     public function testAnEmptyTreeRendersNothing(): void
     {
         $group = $this->createStub(Group::class);
@@ -96,7 +184,7 @@ class RendererTest extends TestCase
         return new Renderer($escaper, new Icon($manifest, $escaper, $this->createStub(LoggerInterface::class)));
     }
 
-    private function tree(string $type): Tree
+    private function tree(string $type, string $blockHtml = '<p>Promo</p>'): Tree
     {
         $group = $this->createStub(Group::class);
         $group->method('getMenuType')->willReturn($type);
@@ -108,7 +196,7 @@ class RendererTest extends TestCase
         ], $extra);
         $women = $node('i1', 'Women', '/women.html', ['width' => 12, 'class' => 'promo-root', 'children' => [
             $node('i2', 'Tops & <b>', '/tops.html', ['width' => 3, 'level' => 1, 'children' => [$node('i3', 'Jackets', '/jackets.html', ['level' => 2])]]),
-            $node('i4', 'Promo', null, ['type' => 'cms_block', 'width' => 6, 'html' => '<p>Promo</p>', 'level' => 1]),
+            $node('i4', 'Promo', null, ['type' => 'cms_block', 'width' => 6, 'html' => $blockHtml, 'level' => 1]),
         ]]);
         $men = $node('i5', 'Men', '/men.html', ['badge' => ['text' => 'SALE', 'color' => 'danger']]);
         $docs = $node('i6', 'Docs', 'https://example.com/docs', ['link_target' => '_blank', 'nofollow' => true]);

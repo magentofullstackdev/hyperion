@@ -33,22 +33,22 @@ class ConversionService
     /**
      * Encode every enabled companion format inline. Blocks the
      * caller until done. Returns the per-format success map (see
-     * `Converter::convert`).
+     * `Converter::convert`). `$force` re-encodes companions that exist.
      *
      * @return array<string, bool>
      */
-    public function convertSync(string $sourcePath): array
+    public function convertSync(string $sourcePath, bool $force = false): array
     {
-        return $this->converter->convert($sourcePath);
+        return $this->converter->convert($sourcePath, $force);
     }
 
     /**
      * Hand the conversion off to the queue. Returns immediately --
      * any failure during publish is logged by `Publisher`.
      */
-    public function scheduleAsync(string $sourcePath): void
+    public function scheduleAsync(string $sourcePath, bool $force = false): void
     {
-        $request = $this->requestFactory->create($sourcePath);
+        $request = $this->requestFactory->create($sourcePath, $force);
         $this->publisher->publish($request);
     }
 
@@ -58,14 +58,33 @@ class ConversionService
      *   - `sync`: encode in-process (environments without cron).
      *
      * Every automatic trigger (the two plugins and the storefront
-     * fallback) goes through here so the mode is honoured in one place.
+     * fallback) goes through here so the mode is honored in one place.
      */
-    public function dispatch(string $sourcePath): void
+    public function dispatch(string $sourcePath, bool $force = false): void
     {
         if ($this->config->getConversionMode() === Config::MODE_SYNC) {
-            $this->convertSync($sourcePath);
+            $this->convertSync($sourcePath, $force);
             return;
         }
-        $this->scheduleAsync($sourcePath);
+        $this->scheduleAsync($sourcePath, $force);
+    }
+
+    /**
+     * The cache files of one product image, per the admin mode: in sync
+     * mode each of `$paths` is encoded inline, in queue mode ONE message
+     * names the image and the consumer finds its cache files again.
+     *
+     * @param string $imageName gallery value, `/m/b/mb01-blue-0.jpg`
+     * @param string[] $paths absolute paths of its cache files
+     */
+    public function dispatchProductImage(string $imageName, array $paths): void
+    {
+        if ($this->config->getConversionMode() === Config::MODE_SYNC) {
+            foreach ($paths as $path) {
+                $this->convertSync($path);
+            }
+            return;
+        }
+        $this->publisher->publish($this->requestFactory->createForProductImage($imageName));
     }
 }

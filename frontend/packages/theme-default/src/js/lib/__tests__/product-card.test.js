@@ -59,4 +59,33 @@ describe('renderProductCard', () => {
         render(renderProductCard({ ...ITEM, buy_from_list: false }, OPTIONS), root);
         expect(root.querySelector('[data-hyperion-atc]')).toBeNull();
     });
+
+    test('the name is the one tab stop to the product: the image link is out of the tab order', () => {
+        render(renderProductCard({ ...ITEM, image: '/bag.jpg' }, OPTIONS), root);
+        const links = [...root.querySelectorAll('a[href="/bag.html"]')];
+        expect(links).toHaveLength(2);
+        const imageLink = links.find((a) => a.querySelector('img'));
+        expect(imageLink.getAttribute('tabindex')).toBe('-1');
+        expect(imageLink.getAttribute('aria-hidden')).toBe('true');
+        expect(imageLink.querySelector('img').getAttribute('alt')).toBe('');
+    });
+
+    test('wish list and compare are icon buttons named by their labels, compare from md only', () => {
+        render(renderProductCard(ITEM, { ...OPTIONS, labels: { wishlist: 'Lista', compare: 'Confronta' } }), root);
+        const wish = root.querySelector('form[action="/wishlist/index/add/"] button');
+        const compare = root.querySelector('form[action="/catalog/product_compare/add/"] button');
+        expect(wish.getAttribute('aria-label')).toBe('Lista');
+        expect(wish.textContent.trim()).toBe('');
+        expect(wish.querySelector('use').getAttribute('href')).toBe('#hi-heart');
+        expect(compare.getAttribute('aria-label')).toBe('Confronta');
+        expect(compare.closest('form').className).toContain('md:flex');
+    });
+
+    test('the cart control sits in the tile action container', () => {
+        render(renderProductCard(ITEM, OPTIONS), root);
+        expect(root.querySelector('[data-hyperion-tile-actions] [data-hyperion-atc]')).not.toBeNull();
+        render(renderProductCard({ ...ITEM, buy_from_list: false }, { ...OPTIONS, labels: { options: 'Scegli' } }), root);
+        const link = root.querySelector('[data-hyperion-tile-actions] a[data-hyperion-tile-cart]');
+        expect(link.textContent.trim()).toBe('Scegli');
+    });
 });

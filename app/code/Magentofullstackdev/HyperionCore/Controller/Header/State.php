@@ -13,6 +13,7 @@ use Magento\Framework\Event\ManagerInterface as EventManagerInterface;
 use Magentofullstackdev\HyperionCore\Model\Htmx\EventTransport;
 use Magentofullstackdev\HyperionCore\Model\Htmx\FragmentRendererInterface;
 use Magentofullstackdev\HyperionCore\Model\Htmx\HeaderStatePool;
+use Magentofullstackdev\HyperionCore\Model\Htmx\RequestContext;
 use Psr\Log\LoggerInterface;
 
 /**
@@ -22,7 +23,8 @@ use Psr\Log\LoggerInterface;
  * Edge-cached pages carry empty placeholders; the header issues a single
  * `hx-get` with `hx-swap="none"` and HTMX distributes the fragments by id.
  * One PHP bootstrap and one session lock per page view instead of one per
- * fragment. Never cacheable.
+ * fragment. Never cacheable, and never the answer that sets the
+ * `X-Magento-Vary` cookie (RequestContext::markFragmentResponse()).
  *
  * After the registered fragments it dispatches
  * `hyperion_header_state_render_after` with `fragments` (the pool's list,
@@ -46,6 +48,7 @@ class State implements HttpGetActionInterface
      * @param EventManagerInterface $eventManager
      * @param EventTransport $eventTransport
      * @param LoggerInterface $logger
+     * @param RequestContext $requestContext
      */
     public function __construct(
         private readonly RawFactory $rawFactory,
@@ -54,7 +57,8 @@ class State implements HttpGetActionInterface
         private readonly Escaper $escaper,
         private readonly EventManagerInterface $eventManager,
         private readonly EventTransport $eventTransport,
-        private readonly LoggerInterface $logger
+        private readonly LoggerInterface $logger,
+        private readonly RequestContext $requestContext
     ) {
     }
 
@@ -83,6 +87,7 @@ class State implements HttpGetActionInterface
         $response->setHeader('Cache-Control', 'private, no-store', true);
         $response->setHeader('Pragma', 'no-cache', true);
         $response->setHeader('X-Hyperion-Fragment', 'header-state', true);
+        $this->requestContext->markFragmentResponse();
 
         return $response;
     }

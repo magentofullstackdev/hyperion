@@ -16,34 +16,56 @@ use Magento\Framework\Registry;
 use Magento\Framework\UrlInterface;
 use Magento\Framework\View\LayoutInterface;
 use Magento\Framework\View\Page\Config as PageConfig;
+use Magento\Store\Model\StoreManagerInterface;
 use Magento\Theme\Block\Html\Breadcrumbs;
+use Magentofullstackdev\HyperionCore\Model\Breadcrumb\TrailCategories;
 use Psr\Log\LoggerInterface;
 
 /**
  * Server-side breadcrumb population -- supplements Magento core.
  *
- * Magento core already populates breadcrumbs on catalog pages:
- *   - PDP  -> Magento\Catalog\Block\Breadcrumbs::_prepareLayout()
- *   - PLP  -> Magento\Catalog\Block\Category\View::_prepareLayout()
+ * Magento core populates the server side breadcrumbs of category pages
+ * (Magento\Catalog\Block\Category\View::_prepareLayout()); when a block already
+ * holds crumbs we respect them and do nothing. On all other pages (product,
+ * CMS, customer account, checkout, wishlist, etc.) core leaves the block empty
+ * (its product page trail is built by a script the theme does not load), so we
+ * fill it in here -- always prefixing "Home".
  *
- * On those pages we respect what core has set and do nothing. On all other
- * pages (CMS, customer account, checkout, wishlist, etc.) core doesn't
- * touch breadcrumbs, so we fill them in here -- always prefixing "Home".
+ * The trail depends on the URL only, never on the session: the page is cached
+ * for every visitor.
  *
  * @internal
  */
 class PopulateBreadcrumbs implements ObserverInterface
 {
+    /**
+     * @param Registry $registry
+     * @param UrlInterface $urlBuilder
+     * @param HttpRequest $request
+     * @param CategoryCollectionFactory $categoryCollectionFactory
+     * @param LoggerInterface $logger
+     * @param PageConfig $pageConfig
+     * @param StoreManagerInterface $storeManager
+     * @param TrailCategories $trailCategories
+     */
     public function __construct(
         private readonly Registry $registry,
         private readonly UrlInterface $urlBuilder,
         private readonly HttpRequest $request,
         private readonly CategoryCollectionFactory $categoryCollectionFactory,
         private readonly LoggerInterface $logger,
-        private readonly PageConfig $pageConfig
+        private readonly PageConfig $pageConfig,
+        private readonly StoreManagerInterface $storeManager,
+        private readonly TrailCategories $trailCategories
     ) {
     }
 
+    /**
+     * Fill an empty breadcrumbs block of the generated layout.
+     *
+     * @param Observer $observer
+     * @return void
+     */
     public function execute(Observer $observer): void
     {
         /** @var LayoutInterface|null $layout */
@@ -125,27 +147,41 @@ class PopulateBreadcrumbs implements ObserverInterface
         }
     }
 
+    /**
+     * Crumbs for the path of a category below the store root, the category itself included.
+     *
+     * The tree root and the store root are removed by their position in the path, so a
+     * store whose root category is not the default one gets the same trail shape.
+     *
+     * @param Breadcrumbs $breadcrumbs
+     * @param Category $category
+     * @param bool $currentIsLast the category is the current page (no link on its crumb)
+     * @return void
+     */
     private function addCategoryPathCrumbs(Breadcrumbs $breadcrumbs, Category $category, bool $currentIsLast): void
     {
-        $pathIds = explode('/', (string) $category->getPath());
-        $pathIds = array_values(array_filter($pathIds, static fn($id) => (int) $id > 2));
-        if (empty($pathIds)) {
+        $pathIds = $this->trailIds((string) $category->getPath());
+        if ($pathIds === []) {
             return;
         }
+        // Every category of the path, a disabled one included (enabling it changes the trail):
+        // Block\Breadcrumb\TrailIdentities turns them into the page's cat_c_<id> tags.
+        $this->trailCategories->set($pathIds);
 
-        $categories = $this->categoryCollectionFactory->create()
-            ->addAttributeToSelect(['name', 'url_key', 'url_path'])
-            ->addAttributeToFilter('entity_id', ['in' => $pathIds])
-            ->setOrder('level', 'ASC');
+        $categories = $this->categoryCollectionFactory->create();
+        $categories->setStoreId($this->getStoreId());
+        $categories->addAttributeToSelect(['name', 'url_key', 'url_path', 'is_active']);
+        $categories->addAttributeToFilter('entity_id', ['in' => $pathIds]);
 
         $byId = [];
         foreach ($categories as $cat) {
-            $byId[(int) $cat->getId()] = $cat;
+            if ($cat instanceof Category && $cat->getIsActive()) {
+                $byId[(int) $cat->getId()] = $cat;
+            }
         }
 
         $lastId = (int) $category->getId();
         foreach ($pathIds as $id) {
-            $id = (int) $id;
             $cat = $byId[$id] ?? null;
             if (!$cat) {
                 continue;
@@ -160,30 +196,142 @@ class PopulateBreadcrumbs implements ObserverInterface
         }
     }
 
+    /**
+     * Product page trail: the category of the URL, else a deterministic pick among the product's categories.
+     *
+     * The registry's `current_category` is NOT read here: on a product URL without a category
+     * core fills it from the visitor's last visited category, which would print one visitor's
+     * history into a page the edge cache serves to everybody.
+     *
+     * @param Breadcrumbs $breadcrumbs
+     * @param Product $product
+     * @return void
+     */
     private function addProductCrumbs(Breadcrumbs $breadcrumbs, Product $product): void
     {
-        $category = $this->registry->registry('current_category');
-        if ($category instanceof Category) {
+        $category = $this->resolveProductCategory($product);
+        if ($category !== null) {
             $this->addCategoryPathCrumbs($breadcrumbs, $category, false);
-        } else {
-            $categoryIds = (array) $product->getCategoryIds();
-            if (!empty($categoryIds)) {
-                $categories = $this->categoryCollectionFactory->create()
-                    ->addAttributeToSelect(['name', 'url_key', 'url_path', 'level'])
-                    ->addAttributeToFilter('entity_id', ['in' => $categoryIds])
-                    ->setOrder('level', 'DESC')
-                    ->setPageSize(1);
-                $deepest = $categories->getFirstItem();
-                if ($deepest instanceof Category && $deepest->getId()) {
-                    $this->addCategoryPathCrumbs($breadcrumbs, $deepest, false);
-                }
-            }
         }
 
         $breadcrumbs->addCrumb('product', [
             'label' => (string) $product->getName(),
             'title' => (string) $product->getName(),
         ]);
+    }
+
+    /**
+     * The category whose path the product trail shows, or null for a trail without categories.
+     *
+     * 1. The `category` request parameter (set by the URL rewrite of a product URL that carries
+     *    its category), when that category is one of the product's, active and under the store root.
+     * 2. Otherwise, among the product's active categories under the store root: the deepest,
+     *    ties broken by the lowest id.
+     *
+     * @param Product $product
+     * @return Category|null
+     */
+    private function resolveProductCategory(Product $product): ?Category
+    {
+        $categoryIds = array_values(array_unique(array_filter(
+            array_map('intval', (array) $product->getCategoryIds()),
+            static fn(int $id): bool => $id > 0
+        )));
+        if ($categoryIds === []) {
+            return null;
+        }
+
+        $categories = $this->categoryCollectionFactory->create();
+        $categories->setStoreId($this->getStoreId());
+        $categories->addAttributeToSelect(['name', 'url_key', 'url_path', 'is_active']);
+        $categories->addAttributeToFilter('entity_id', ['in' => $categoryIds]);
+
+        $eligible = [];
+        foreach ($categories as $candidate) {
+            if (!$candidate instanceof Category || !$candidate->getIsActive()) {
+                continue;
+            }
+            $id = (int) $candidate->getId();
+            if (in_array($id, $categoryIds, true) && $this->trailIds((string) $candidate->getPath()) !== []) {
+                $eligible[$id] = $candidate;
+            }
+        }
+        if ($eligible === []) {
+            return null;
+        }
+
+        $requested = (int) $this->request->getParam('category');
+        if ($requested > 0 && isset($eligible[$requested])) {
+            return $eligible[$requested];
+        }
+
+        $best = null;
+        $bestDepth = -1;
+        ksort($eligible);
+        foreach ($eligible as $candidate) {
+            $depth = count(explode('/', (string) $candidate->getPath()));
+            if ($depth > $bestDepth) {
+                $best = $candidate;
+                $bestDepth = $depth;
+            }
+        }
+
+        return $best;
+    }
+
+    /**
+     * Ids of a category path below the store root, or [] when the path is not under it.
+     *
+     * @param string $path category path, `1/<store root id>/<id>/...`
+     * @return int[]
+     */
+    private function trailIds(string $path): array
+    {
+        $ids = array_map('intval', explode('/', $path));
+        if (count($ids) < 3
+            || $ids[0] !== Category::TREE_ROOT_ID
+            || $ids[1] !== $this->getRootCategoryId()
+        ) {
+            return [];
+        }
+
+        return array_values(array_slice($ids, 2));
+    }
+
+    /**
+     * Root category id of the current store's group (0 when it cannot be read: no trail then).
+     *
+     * @return int
+     */
+    private function getRootCategoryId(): int
+    {
+        try {
+            return (int) $this->storeManager->getGroup()->getRootCategoryId();
+        } catch (\Exception $e) {
+            $this->logger->warning(
+                'PopulateBreadcrumbs could not read the root category of the current store',
+                ['exception' => $e]
+            );
+            return 0;
+        }
+    }
+
+    /**
+     * Id of the current store, for the store scoped category names and statuses.
+     *
+     * @return int
+     */
+    private function getStoreId(): int
+    {
+        try {
+            return (int) $this->storeManager->getStore()->getId();
+        } catch (\Exception $e) {
+            $this->logger->warning(
+                'PopulateBreadcrumbs could not read the current store',
+                ['exception' => $e]
+            );
+            return 0;
+        }
     }
 
     private function humanizeAction(string $fullAction): string

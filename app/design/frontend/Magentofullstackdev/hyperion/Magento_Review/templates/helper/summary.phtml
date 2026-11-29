@@ -4,8 +4,8 @@
 /**
  * Hyperion full review summary for the PDP header: the star rating (one
  * `hyperion-stars` element drawn by _stars.css), review
- * count link, "Add Your Review" link and schema.org AggregateRating
- * microdata. No Luma CSS dependency.
+ * count link and "Add Your Review" link. The rating is in the product's
+ * JSON-LD (product/view/structured-data.phtml). No Luma CSS dependency.
  *
  * @var \Magento\Review\Block\Product\ReviewRenderer $block
  * @var \Magento\Framework\Escaper $escaper
@@ -19,11 +19,7 @@ $filled = $rating > 0 ? (int) floor($rating / 100 * $steps) : 0;
 
 ?>
 <?php if ($block->isReviewEnabled() && $count > 0): ?>
-    <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted"
-         itemprop="aggregateRating" itemscope itemtype="https://schema.org/AggregateRating">
-        <meta itemprop="ratingValue" content="<?= (int) $rating ?>">
-        <meta itemprop="bestRating" content="100">
-        <meta itemprop="reviewCount" content="<?= (int) $count ?>">
+    <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted">
         <span class="hyperion-stars hyperion-stars-lg"
               role="img"
               aria-label="<?= $escaper->escapeHtmlAttr(__('%1 out of %2 stars', $filled, $steps)) ?>"

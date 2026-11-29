@@ -9,10 +9,10 @@ use Magento\Framework\App\Action\HttpGetActionInterface;
 use Magento\Framework\App\Http\Context as HttpContext;
 use Magento\Framework\Controller\Result\Raw;
 use Magento\Framework\Controller\Result\RawFactory;
-use Magento\Framework\View\Result\PageFactory;
 use Magento\Store\Model\StoreManagerInterface;
 use Magentofullstackdev\HyperionCore\Model\Cache\DegradedResponse;
 use Magentofullstackdev\HyperionCore\Model\CacheHeaders;
+use Magentofullstackdev\HyperionCore\Model\Htmx\FragmentLayoutFactory;
 use Magentofullstackdev\HyperionSearch\Model\Suggest\Cache as SuggestCache;
 use Magentofullstackdev\HyperionSearch\ViewModel\Suggest as SuggestViewModel;
 use Psr\Log\LoggerInterface;
@@ -22,6 +22,9 @@ use Psr\Log\LoggerInterface;
  *
  * The autocomplete fragment of the header search (popular terms, matching
  * categories, products), swapped into `#header-search-suggestions` by HTMX.
+ * An empty query (`?q=`) answers the instant panel the field shows on focus:
+ * popular terms and top categories, cached and tagged like any other answer.
+ * A one character query answers an empty fragment.
  * The response depends on the query and on the page cache context only
  * (store, currency, customer group through X-Magento-Vary), so it is public:
  * Varnish keeps it for an hour (the VCL hashes the vary cookie and sorts the
@@ -31,6 +34,9 @@ use Psr\Log\LoggerInterface;
  * An answer computed while the search engine did not respond (the request is
  * marked as degraded) is delivered once: it is not written to the
  * application cache and `CacheHeaders::applyPublic()` sends it private.
+ *
+ * The block comes from the fragment layout of its handle (FragmentLayoutFactory):
+ * no `default`, no page layout.
  */
 class Suggest implements HttpGetActionInterface
 {
@@ -39,7 +45,7 @@ class Suggest implements HttpGetActionInterface
     private const LAYOUT_HANDLE = 'hyperion_search_suggest';
 
     public function __construct(
-        private readonly PageFactory $pageFactory,
+        private readonly FragmentLayoutFactory $fragmentLayoutFactory,
         private readonly RawFactory $rawFactory,
         private readonly CacheHeaders $cacheHeaders,
         private readonly SuggestCache $cache,
@@ -57,7 +63,7 @@ class Suggest implements HttpGetActionInterface
         $response->setHeader('Content-Type', 'text/html; charset=UTF-8', true);
         $response->setHeader('X-Hyperion-Fragment', 'search-suggest', true);
         try {
-            if (!$this->viewModel->isQueryLongEnough()) {
+            if (!$this->viewModel->isInstantPanel() && !$this->viewModel->isQueryLongEnough()) {
                 // Nothing to suggest, nothing to compute: an empty fragment,
                 // cacheable like the others.
                 return $this->cacheHeaders->applyPublic($response->setContents(''), self::CACHE_TTL_SECONDS);
@@ -73,10 +79,7 @@ class Suggest implements HttpGetActionInterface
                 return $this->deliver($response, $cached['html'], $cached['tags']);
             }
 
-            $page = $this->pageFactory->create(false, ['load_default' => false]);
-            $page->addHandle(self::LAYOUT_HANDLE);
-            $page->initLayout();
-            $block = $page->getLayout()->getBlock(self::BLOCK_NAME);
+            $block = $this->fragmentLayoutFactory->get(self::LAYOUT_HANDLE)->getBlock(self::BLOCK_NAME);
             $html = $block ? (string) $block->toHtml() : '';
             $tags = $this->viewModel->getCacheTags();
             if (!$this->degradedResponse->isDegraded()) {

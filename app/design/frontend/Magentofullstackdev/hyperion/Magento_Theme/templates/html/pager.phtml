@@ -15,6 +15,14 @@
  * they are plain links. Standard href values are always present for no-JS use
  * and SEO.
  *
+ * The first and the last page are always one activation away: they are
+ * printed before and after the frame of page numbers when the frame does not
+ * reach them, with an ellipsis for the pages in between. That ellipsis is a
+ * link to the page a frame skip away when core offers one (the "skip"
+ * setting of the pagination, `canShowPreviousJump()` / `canShowNextJump()`),
+ * plain text otherwise. Every link says where it goes; the current page
+ * carries `aria-current="page"`.
+ *
  * The item range is printed when the block asks for amounts; nothing is
  * rendered for an empty collection.
  *
@@ -57,6 +65,14 @@ $hxAttributes = static function (int $page) use ($fragmentUrl, $listing, $listPr
 /** The public page URL of a core built pager URL (inside a fragment core builds it on the fragment route). */
 $pageHref = static fn (string $url): string => $listing->toPublicUrl($listProduct, $url);
 $limits = $block->isShowPerPage() ? (array) $block->getAvailableLimit() : [];
+$framePages = array_map('intval', array_values((array) $pages));
+$frameFirst = $framePages ? min($framePages) : 1;
+$frameLast = $framePages ? max($framePages) : $last;
+$showFirst = $frameFirst > 1;
+$showLast = $frameLast < $last;
+$previousJump = $showFirst && $block->canShowPreviousJump() ? (int) $block->getPreviousJumpPage() : 0;
+$nextJump = $showLast && $block->canShowNextJump() ? (int) $block->getNextJumpPage() : 0;
+$pageLinkClass = 'px-3 py-2 rounded border border-subtle text-secondary hover:bg-surface-raised hover:text-primary focus:outline-none focus:ring-2 focus:ring-primary';
 ?>
 <?php if ($showAmounts): ?>
     <p class="py-2 text-sm text-muted">
@@ -91,8 +107,9 @@ $limits = $block->isShowPerPage() ? (array) $block->getAvailableLimit() : [];
 <?php if ($last <= 1): ?>
     <?php return; ?>
 <?php endif; ?>
-<nav class="flex items-center justify-center gap-1 py-4"
-     aria-label="<?= $escaper->escapeHtmlAttr(__('Pagination')) ?>">
+<nav class="flex flex-wrap items-center justify-center gap-1 py-4"
+     aria-label="<?= $escaper->escapeHtmlAttr(__('Pagination')) ?>"
+     data-hyperion-pager>
 
     <?php if ($block->getPreviousPageUrl()): ?>
         <a href="<?= $escaper->escapeUrl($pageHref((string) $block->getPreviousPageUrl())) ?>"
@@ -108,6 +125,25 @@ $limits = $block->isShowPerPage() ? (array) $block->getAvailableLimit() : [];
               aria-hidden="true">
             &lsaquo;
         </span>
+    <?php endif; ?>
+
+    <?php if ($showFirst): ?>
+        <a href="<?= $escaper->escapeUrl($pageHref((string) $block->getFirstPageUrl())) ?>"
+           <?= /* @noEscape */ $hxAttributes(1) ?>
+           class="<?= /* @noEscape */ $pageLinkClass ?>">
+            <span class="sr-only"><?= $escaper->escapeHtml(__('First page')) ?></span>
+            1
+        </a>
+        <?php if ($previousJump > 1): ?>
+            <a href="<?= $escaper->escapeUrl($pageHref((string) $block->getPreviousJumpUrl())) ?>"
+               <?= /* @noEscape */ $hxAttributes($previousJump) ?>
+               class="<?= /* @noEscape */ $pageLinkClass ?>">
+                <span class="sr-only"><?= $escaper->escapeHtml(__('Go to page')) ?> <?= (int) $previousJump ?></span>
+                <span aria-hidden="true">&hellip;</span>
+            </a>
+        <?php elseif ($frameFirst > 2): ?>
+            <span class="px-2 py-2 text-muted" aria-hidden="true">&hellip;</span>
+        <?php endif; ?>
     <?php endif; ?>
 
     <?php foreach ($pages as $page): ?>
@@ -127,6 +163,25 @@ $limits = $block->isShowPerPage() ? (array) $block->getAvailableLimit() : [];
             </a>
         <?php endif; ?>
     <?php endforeach; ?>
+
+    <?php if ($showLast): ?>
+        <?php if ($nextJump > 0 && $nextJump < $last): ?>
+            <a href="<?= $escaper->escapeUrl($pageHref((string) $block->getNextJumpUrl())) ?>"
+               <?= /* @noEscape */ $hxAttributes($nextJump) ?>
+               class="<?= /* @noEscape */ $pageLinkClass ?>">
+                <span class="sr-only"><?= $escaper->escapeHtml(__('Go to page')) ?> <?= (int) $nextJump ?></span>
+                <span aria-hidden="true">&hellip;</span>
+            </a>
+        <?php elseif ($frameLast < $last - 1): ?>
+            <span class="px-2 py-2 text-muted" aria-hidden="true">&hellip;</span>
+        <?php endif; ?>
+        <a href="<?= $escaper->escapeUrl($pageHref((string) $block->getLastPageUrl())) ?>"
+           <?= /* @noEscape */ $hxAttributes($last) ?>
+           class="<?= /* @noEscape */ $pageLinkClass ?>">
+            <span class="sr-only"><?= $escaper->escapeHtml(__('Last page')) ?></span>
+            <?= (int) $last ?>
+        </a>
+    <?php endif; ?>
 
     <?php if ($block->getNextPageUrl()): ?>
         <a href="<?= $escaper->escapeUrl($pageHref((string) $block->getNextPageUrl())) ?>"

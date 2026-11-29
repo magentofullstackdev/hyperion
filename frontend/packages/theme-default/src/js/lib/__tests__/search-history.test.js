@@ -3,7 +3,7 @@
 import { describe, test, expect, beforeEach, beforeAll, vi } from 'vitest';
 import {
     HISTORY_EVENT, MAX_ITEMS, STORAGE_KEY, TERM_ATTRIBUTE,
-    currentQuery, getRecentSearches, hydrateRecentSearches, initSearchHistory, landingQuery, normalizeTerm,
+    clear, currentQuery, getRecentSearches, hydrateRecentSearches, initSearchHistory, landingQuery, normalizeTerm,
     recordSearch, renderRecentSearches, searchResultUrl, searchScope,
 } from '../search-history.js';
 
@@ -99,6 +99,29 @@ describe('search-history', () => {
         expect(pills()[0].textContent).toBe('<img src=x onerror=alert(1)>');
     });
 
+    test('the pills are options of the suggestions list with ids of their own, out of the Tab sequence', () => {
+        document.body.innerHTML = header() + dropdown();
+        recordSearch('bag', '/');
+        recordSearch('strap', '/');
+        renderRecentSearches(document.querySelector('[data-hyperion-recent-searches]'));
+        expect(pills().map((a) => [a.id, a.getAttribute('role'), a.parentElement.getAttribute('role'), a.tabIndex]))
+            .toEqual([['hyperion-suggest-recent-1', 'option', 'none', -1], ['hyperion-suggest-recent-2', 'option', 'none', -1]]);
+    });
+
+    test('clear() forgets the terms of one store only and announces it', () => {
+        const listener = vi.fn();
+        document.addEventListener(HISTORY_EVENT, listener);
+        recordSearch('bag', '/');
+        recordSearch('borsa', '/it/');
+        listener.mockClear();
+        expect(clear('/')).toBe(true);
+        expect(getRecentSearches('/')).toEqual([]);
+        expect(getRecentSearches('/it/')).toEqual(['borsa']);
+        expect(listener.mock.calls[0][0].detail).toEqual({ scope: '/', term: null });
+        expect(clear('/')).toBe(false);
+        document.removeEventListener(HISTORY_EVENT, listener);
+    });
+
     describe('wired on the page', () => {
         beforeAll(() => {
             document.body.innerHTML = header();
@@ -115,6 +138,40 @@ describe('search-history', () => {
             expect(document.querySelector('[data-hyperion-recent-searches]').hidden).toBe(false);
             expect(pills().map((a) => a.textContent)).toEqual(['bag']);
             expect(hydrateRecentSearches(target)).toBe(1);
+        });
+
+        test('a second install records the landing and wires the listeners only once', () => {
+            document.body.innerHTML = header('/catalogsearch/result/', ' Yoga Strap ');
+            initSearchHistory();
+            document.querySelector('form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+            const listener = vi.fn();
+            document.addEventListener(HISTORY_EVENT, listener);
+            document.querySelector('form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+            expect(listener).toHaveBeenCalledTimes(1);
+            document.removeEventListener(HISTORY_EVENT, listener);
+        });
+
+        test('the clear control empties the list, hides the section and gives the focus to the field', () => {
+            document.body.innerHTML = header('/catalogsearch/result/', '') + dropdown();
+            const section = document.querySelector('[data-hyperion-recent-searches]');
+            const control = document.createElement('button');
+            control.type = 'button';
+            control.setAttribute('data-hyperion-recent-searches-clear', '');
+            section.appendChild(control);
+            recordSearch('bag', '/');
+            renderRecentSearches(section);
+            control.focus();
+            control.click();
+            expect(getRecentSearches('/')).toEqual([]);
+            expect(section.hidden).toBe(true);
+            expect(document.activeElement).toBe(document.querySelector('input[name="q"]'));
+        });
+
+        test('records the term of a popular search opened from the instant panel', () => {
+            document.body.innerHTML = header('/catalogsearch/result/', '')
+                + '<div data-hyperion-suggest-instant><a id="term" href="/catalogsearch/result/?q=strap" data-hyperion-recent-term="strap">strap</a></div>';
+            document.getElementById('term').dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+            expect(getRecentSearches('/')[0]).toBe('strap');
         });
 
         test('records a submitted search form', () => {

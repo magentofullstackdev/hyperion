@@ -6,7 +6,8 @@
  * children of <hyperion-swatches> with the SAME geometry as the rows the
  * component renders (pills 2rem high with the option text in transparent
  * ink so they wrap exactly like the real ones, 1.375rem circles for the
- * visual chips, the attribute label line outside the compact mode), so the
+ * visual chips, the attribute label line outside the compact mode, the
+ * validation message line of the product page when a row has `messageLine`), so the
  * tile or the product column has its final height before the component's
  * chunk arrives. The upgraded component renders no slot, which hides these
  * children; `_components.css` hides them for a defined element in any case.
@@ -25,7 +26,8 @@ if ($rows === []) {
 ?>
 <div class="flex flex-col <?= $compact ? 'gap-1.5' : 'gap-4' ?>" data-hyperion-swatch-skeleton aria-hidden="true">
     <?php foreach ($rows as $row): ?>
-        <?php /* No gap under the label: the component's legend sits like a fieldset legend, its row measures 53px = 21 + 32. */ ?>
+        <?php /* No gap under the label: the component's label line, options row and (product page) message line
+                 stack without one, a row measures 53px = 21 + 32, 73px with the 20px message line. */ ?>
         <div class="flex flex-col">
             <?php if (!$compact): ?>
                 <?php /* A text-like bar inside the 1.3125rem label line (0.8125rem bar + 0.5rem below). */ ?>
@@ -40,6 +42,10 @@ if ($rows === []) {
                     <?php endif; ?>
                 <?php endforeach; ?>
             </div>
+            <?php if (!empty($row['messageLine'])): ?>
+                <?php /* The validation line the component keeps under each group of the product page (1.25rem). */ ?>
+                <span class="block min-h-5"></span>
+            <?php endif; ?>
         </div>
     <?php endforeach; ?>
 </div>

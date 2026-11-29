@@ -17,8 +17,16 @@ use Magentofullstackdev\HyperionImage\Model\ConversionRequest;
  */
 class ConversionRequestFactory
 {
-    public function create(string $sourcePath): ConversionRequestInterface
+    public function create(string $sourcePath, bool $force = false): ConversionRequestInterface
     {
-        return new ConversionRequest($sourcePath);
+        return new ConversionRequest($sourcePath, $force);
+    }
+
+    /**
+     * A message for every cache file of a product image (its gallery value).
+     */
+    public function createForProductImage(string $imageName): ConversionRequestInterface
+    {
+        return new ConversionRequest('', false, $imageName);
     }
 }

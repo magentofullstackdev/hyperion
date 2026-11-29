@@ -11,6 +11,9 @@
                 <max_active_filters>5</max_active_filters>
                 <infinite_scroll>disabled</infinite_scroll>
                 <infinite_scroll_auto_pages>3</infinite_scroll_auto_pages>
+                <quick_add>1</quick_add>
+                <tile_badges>new,sale</tile_badges>
+                <size_guide_block>hyperion_size_guide</size_guide_block>
             </catalog>
         </hyperion>
     </default>

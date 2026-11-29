@@ -9,6 +9,7 @@ use Magento\Catalog\Model\Product;
 use Magento\Framework\App\Request\Http as HttpRequest;
 use Magento\Framework\Registry;
 use Magento\Framework\View\Page\Config\Renderer;
+use Magentofullstackdev\HyperionCatalog\Model\GalleryPreload;
 use Magentofullstackdev\HyperionCatalog\Model\OpenGraph;
 use Magentofullstackdev\HyperionCatalog\Plugin\Framework\View\Page\Config\RendererPlugin;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -22,6 +23,7 @@ class RendererPluginTest extends TestCase
 {
     private const HEAD = '<title>Joust Duffle Bag</title>' . "\n";
     private const TAGS = '<meta property="og:type" content="product"/>' . "\n";
+    private const PRELOAD = '<link rel="preload" as="image" imagesrcset="a.jpg 400w"/>' . "\n";
 
     /**
      * A plugin on a page of the given action, with the given registry entry.
@@ -31,6 +33,7 @@ class RendererPluginTest extends TestCase
      * @param bool $ownedExternally Whether another module emits the tags
      * @param LoggerInterface|null $logger A mock when the test verifies the log
      * @param OpenGraph|null $openGraph A double of its own when the test needs one
+     * @param GalleryPreload|null $preload A double of its own when the test needs one
      * @return RendererPlugin
      */
     private function plugin(
@@ -38,8 +41,13 @@ class RendererPluginTest extends TestCase
         mixed $registered,
         bool $ownedExternally = false,
         ?LoggerInterface $logger = null,
-        ?OpenGraph $openGraph = null
+        ?OpenGraph $openGraph = null,
+        ?GalleryPreload $preload = null
     ): RendererPlugin {
+        if ($preload === null) {
+            $preload = $this->createStub(GalleryPreload::class);
+            $preload->method('render')->willReturn('');
+        }
         if ($openGraph === null) {
             $openGraph = $this->createStub(OpenGraph::class);
             $openGraph->method('isOwnedExternally')->willReturn($ownedExternally);
@@ -52,7 +60,13 @@ class RendererPluginTest extends TestCase
         $request = $this->createStub(HttpRequest::class);
         $request->method('getFullActionName')->willReturn($action);
 
-        return new RendererPlugin($openGraph, $registry, $request, $logger ?? $this->createStub(LoggerInterface::class));
+        return new RendererPlugin(
+            $openGraph,
+            $registry,
+            $request,
+            $logger ?? $this->createStub(LoggerInterface::class),
+            $preload
+        );
     }
 
     /**
@@ -98,6 +112,39 @@ class RendererPluginTest extends TestCase
             self::HEAD . self::TAGS,
             $plugin->afterRenderHeadContent($this->createStub(Renderer::class), self::HEAD)
         );
+    }
+
+    public function testTheGalleryPreloadComesBeforeTheOpenGraphTags(): void
+    {
+        $preload = $this->createStub(GalleryPreload::class);
+        $preload->method('render')->willReturn(self::PRELOAD);
+        $plugin = $this->plugin('catalog_product_view', $this->product(), false, null, null, $preload);
+
+        $this->assertSame(
+            self::HEAD . self::PRELOAD . self::TAGS,
+            $plugin->afterRenderHeadContent($this->createStub(Renderer::class), self::HEAD)
+        );
+    }
+
+    public function testThePreloadStaysWhenAnotherModuleEmitsTheOpenGraphTags(): void
+    {
+        $preload = $this->createStub(GalleryPreload::class);
+        $preload->method('render')->willReturn(self::PRELOAD);
+        $plugin = $this->plugin('catalog_product_view', $this->product(), true, null, null, $preload);
+
+        $this->assertSame(
+            self::HEAD . self::PRELOAD,
+            $plugin->afterRenderHeadContent($this->createStub(Renderer::class), self::HEAD)
+        );
+    }
+
+    public function testNoPreloadIsAskedForOutsideAProductPage(): void
+    {
+        $preload = $this->createMock(GalleryPreload::class);
+        $preload->expects($this->never())->method('render');
+        $plugin = $this->plugin('catalog_category_view', $this->product(), false, null, null, $preload);
+
+        $this->assertSame(self::HEAD, $plugin->afterRenderHeadContent($this->createStub(Renderer::class), self::HEAD));
     }
 
     /**

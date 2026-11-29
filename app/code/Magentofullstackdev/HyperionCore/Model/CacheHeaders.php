@@ -7,6 +7,7 @@ namespace Magentofullstackdev\HyperionCore\Model;
 
 use Magento\Framework\Controller\Result\Raw;
 use Magentofullstackdev\HyperionCore\Model\Cache\DegradedResponse;
+use Magentofullstackdev\HyperionCore\Model\Htmx\RequestContext;
 
 /**
  * Applies cache-control headers to Raw HTMX fragment responses.
@@ -22,8 +23,14 @@ use Magentofullstackdev\HyperionCore\Model\Cache\DegradedResponse;
  */
 class CacheHeaders implements CacheHeadersInterface
 {
+    /**
+     * @param DegradedResponse $degradedResponse
+     * @param RequestContext|null $requestContext Marks a private answer as a fragment response
+     *        (the vary cookie is left alone); wired in di.xml. Without it the answer is not marked.
+     */
     public function __construct(
-        private readonly DegradedResponse $degradedResponse
+        private readonly DegradedResponse $degradedResponse,
+        private readonly ?RequestContext $requestContext = null
     ) {
     }
 
@@ -31,7 +38,9 @@ class CacheHeaders implements CacheHeadersInterface
      * Mark the response as private and non-cacheable.
      *
      * Used for anything that depends on the current session: cart count,
-     * mini-cart contents, customer dashboard fragments, etc.
+     * mini-cart contents, customer dashboard fragments, etc. The request is
+     * marked as a fragment response, so it does not rewrite the
+     * `X-Magento-Vary` cookie (Plugin\Framework\App\Response\SendVaryGuardPlugin).
      *
      * @param Raw $result
      * @return Raw
@@ -41,6 +50,7 @@ class CacheHeaders implements CacheHeadersInterface
         $result->setHeader('Cache-Control', 'private, no-store, no-cache, must-revalidate', true);
         $result->setHeader('Pragma', 'no-cache', true);
         $result->setHeader('Expires', '0', true);
+        $this->requestContext?->markFragmentResponse();
         return $result;
     }
 
@@ -50,12 +60,17 @@ class CacheHeaders implements CacheHeadersInterface
      * Used for session-agnostic fragments such as navigation menus, category listings,
      * PDPs, and CMS content.
      *
-     * The `X-Hyperion-Public-Cache` marker is the internal signal read by
-     * Magentofullstackdev\HyperionCore\Plugin\Framework\App\Response\PublicRouteCacheHeadersPlugin
-     * just before sendResponse, which strips any competing Pragma/Expires
-     * and asserts the final Cache-Control so Magento session middleware
-     * cannot override us. The marker is stripped before the response hits
-     * the wire.
+     * Call it AFTER the fragment's blocks have rendered: a render that printed a
+     * fallback marks the request degraded (DegradedResponse), and the answer is
+     * then private (applyPrivate()) instead.
+     *
+     * The header written here is the one the page cache needs to store the
+     * entry (`public` and `s-maxage`). What the client finally receives is
+     * decided at send time by
+     * Magentofullstackdev\HyperionCore\Plugin\Framework\App\Response\PublicRouteCacheHeadersPlugin,
+     * which reads the `X-Hyperion-Public-Cache` marker: the public header behind
+     * Varnish, the built-in cache's own headers with the built-in cache, a private
+     * answer when the full page cache is off. The marker never reaches the wire.
      *
      * @param Raw $result
      * @param int $ttlSeconds
@@ -72,9 +87,7 @@ class CacheHeaders implements CacheHeadersInterface
             sprintf('public, max-age=%d, s-maxage=%d', $ttlSeconds, $ttlSeconds),
             true
         );
-        // Internal marker read by
-        // Magentofullstackdev\HyperionCore\Plugin\Framework\App\Response\PublicRouteCacheHeadersPlugin
-        // just before sendResponse.
+        // Internal marker read by PublicRouteCacheHeadersPlugin just before sendResponse.
         $result->setHeader('X-Hyperion-Public-Cache', (string) $ttlSeconds, true);
         // Diagnostic marker of a public Hyperion fragment (the origin's
         // Cache-Control is authoritative for Varnish). The VCL unsets it in

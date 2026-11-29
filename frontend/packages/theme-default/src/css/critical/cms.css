@@ -10,6 +10,14 @@
  * Same partials in the same order as entry.css, reduced to what the fold
  * uses: PageBuilder content and the widgets are what a landing page shows
  * first. Utilities come from the templates listed in tailwind.ts.
+ *
+ * Left to the theme stylesheet (states that follow an interaction, pages
+ * without a critical sheet): _topmenu-open.css, _component-states.css,
+ * _cart-account.css, _header.css, _motion-patterns.css. Where admin content
+ * is in the fold, _prose-core.css (and here _prose-tables.css) stands in
+ * for _prose.css. The Tailwind pass reads the fold templates without their
+ * interaction variants and keeps the part of the typography scale a fold
+ * uses (tailwind.ts).
  */
 @import '../source/_theme.css';
 @import '../source/_motion.css';
@@ -19,6 +27,9 @@
 @import '../source/_widgets.css';
 @import '../source/_components.css';
 @import '../source/_stars.css';
+@import '../source/_prose-core.css';
+@import '../source/_prose-tables.css';
+@import '../source/_announcement.css';
 
 /* After the imports: postcss-import drops an @import that follows another at-rule. */
 @config "./tailwind.cms.ts";

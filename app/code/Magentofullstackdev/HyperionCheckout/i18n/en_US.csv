@@ -270,3 +270,4 @@ Continue,Continue
 "and %1 more","and %1 more"
 "Hyperion Checkout: %1 active payment method(s) have no checkout renderer and are hidden from shoppers: %2. Details: Stores > Configuration > Hyperion Theme > Checkout.","Hyperion Checkout: %1 active payment method(s) have no checkout renderer and are hidden from shoppers: %2. Details: Stores > Configuration > Hyperion Theme > Checkout."
 "Order summary updated. {total}","Order summary updated. {total}"
+"Express checkout","Express checkout"

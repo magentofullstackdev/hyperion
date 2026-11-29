@@ -249,8 +249,10 @@ class PaypalExpress implements ArgumentInterface
      * The height in px a placement reserves before the SDK renders: one row
      * per funding source the SDK stacks (PayPal, then Pay Later and the card
      * button unless the SDK URL disables them), the button height each, with
-     * the SDK's gap between rows; one row for a horizontal layout. Venmo is
-     * not counted (US buyers only): there the placement grows once.
+     * the SDK's gap between rows; one row for a horizontal layout and on the
+     * product page, where `<hyperion-paypal-buttons>` renders the PayPal
+     * button alone (Pay Later is the message line). Venmo is not counted (US
+     * buyers only): there the placement grows once.
      *
      * @param array<string, mixed> $config A getConfig() array.
      * @return int
@@ -259,6 +261,9 @@ class PaypalExpress implements ArgumentInterface
     {
         $styles = (array) ($config['styles'] ?? []);
         $height = (int) ($styles['height'] ?? self::BUTTON_HEIGHT);
+        if (($config['context'] ?? '') === self::CONTEXT_PRODUCT) {
+            return $height;
+        }
         $rows = 1;
         if (($styles['layout'] ?? 'vertical') !== 'horizontal') {
             $disabled = $this->getSdkFunding((string) ($config['sdkUrl'] ?? ''), 'disable-funding');

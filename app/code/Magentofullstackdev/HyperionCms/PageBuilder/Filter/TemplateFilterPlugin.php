@@ -22,9 +22,32 @@ use Psr\Log\LoggerInterface;
 class TemplateFilterPlugin
 {
     /**
-     * Content types whose children must not be processed independently.
+     * Attribute that marks an element this plugin already rewrote.
      */
-    private const CONTAINER_TYPES = ['slider', 'accordion'];
+    private const MARKER = 'data-hyperion-pb';
+
+    /**
+     * One comment, one raw text element (skipped with its body) or one start
+     * or end tag; quoted attribute values may contain `>`.
+     */
+    private const TOKEN_PATTERN = '~<!--.*?(?:-->|\z)'
+        . '|<(script|style|textarea|title)\b(?:[^>"\']|"[^"]*"|\'[^\']*\')*>.*?</\1\s*>'
+        . '|<(?<slash>/?)(?<name>[a-zA-Z][a-zA-Z0-9:-]*)(?<attrs>(?:[^>"\']|"[^"]*"|\'[^\']*\')*)>~si';
+
+    private const CONTENT_TYPE_PATTERN = '~(?:^|\s)data-content-type\s*=\s*'
+        . '(?|"([^"]*)"|\'([^\']*)\'|([^\s"\'=<>`]+))~i';
+
+    private const MARKER_PATTERN = '~(?:^|\s)data-hyperion-pb(?=[\s=/]|$)~i';
+
+    /**
+     * The first start tag of a renderer's output, split before its closing `>` or `/>`.
+     */
+    private const FIRST_TAG_PATTERN = '~^(\s*<[a-zA-Z][a-zA-Z0-9:-]*'
+        . '(?:[^>"\'/]|"[^"]*"|\'[^\']*\'|/(?!>))*?)(\s*/?>)~';
+
+    private const VOID_ELEMENTS = [
+        'area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link', 'meta', 'source', 'track', 'wbr',
+    ];
 
     /**
      * @param ContentTypePool $pool
@@ -76,143 +99,232 @@ class TemplateFilterPlugin
     }
 
     /**
+     * Rewrites the handled content types by splicing each renderer's output
+     * into the original string: everything outside a rewritten element keeps
+     * its bytes. The content is never round-tripped through the HTML parser as
+     * a whole (libxml's HTML 4 parser does not know `<source>` as a void
+     * element and would nest the next sibling inside it, and it reformats
+     * entities and attributes). A rewritten element carries MARKER and is left
+     * alone, with its subtree, on a later pass (a CMS block inside a CMS page
+     * is filtered twice). An element its renderer leaves as it was is scanned
+     * inside, so a handled element nested in it is still rewritten.
+     *
      * @param string $html
      * @return string
      */
     private function processHtml(string $html): string
     {
-        $doc = new \DOMDocument('1.0', 'UTF-8');
+        $tokens = $this->tokenize($html);
+        if ($tokens === null) {
+            return $html;
+        }
 
-        // DOMDocument::loadHTML assumes ISO-8859-1 unless told otherwise.
-        // The historical workaround was mb_convert_encoding($html,
-        // 'HTML-ENTITIES', 'UTF-8'), but PHP 8.2+ has deprecated that form.
-        // Prefixing the document with an XML encoding declaration is the
-        // recommended replacement and produces the same parse result
-        // without touching the payload itself. LIBXML_HTML_NOIMPLIED keeps
-        // the parser from wrapping the output in <html><body> which would
-        // break the round-trip for CMS content fragments.
+        $output = '';
+        $copied = 0;
+        $count = count($tokens);
+
+        for ($i = 0; $i < $count; $i++) {
+            $token = $tokens[$i];
+            if ($token['end']) {
+                continue;
+            }
+            $poolKey = $this->contentType($token['attrs']);
+            if ($poolKey === null) {
+                continue;
+            }
+            $isRewritten = preg_match(self::MARKER_PATTERN, $token['attrs']) === 1;
+            if (!$isRewritten && !$this->pool->has($poolKey)) {
+                continue;
+            }
+
+            $last = $this->findClosingToken($tokens, $i);
+            if ($last === null) {
+                continue;
+            }
+            $segmentEnd = $tokens[$last]['offset'] + $tokens[$last]['length'];
+
+            if (!$isRewritten) {
+                $segment = substr($html, $token['offset'], $segmentEnd - $token['offset']);
+                $rendered = $this->renderSegment($segment, $poolKey);
+                if ($rendered === null) {
+                    // Left as it was: a handled element inside it still gets its turn.
+                    continue;
+                }
+                $output .= substr($html, $copied, $token['offset'] - $copied) . $rendered;
+                $copied = $segmentEnd;
+            }
+            // Descendants belong to the element's renderer (the slides of a
+            // slider), or to the earlier pass that rewrote it.
+            $i = $last;
+        }
+
+        if ($copied === 0) {
+            return $html;
+        }
+
+        return $output . substr($html, $copied);
+    }
+
+    /**
+     * Start and end tags of the markup in source order, with their byte
+     * offsets. Comments and the bodies of raw text elements (script, style,
+     * textarea, title) are skipped whole, so a tag-like string inside them is
+     * never taken for markup.
+     *
+     * @param string $html
+     * @return list<array{end: bool, name: string, attrs: string, offset: int, length: int}>|null
+     */
+    private function tokenize(string $html): ?array
+    {
+        $matched = preg_match_all(
+            self::TOKEN_PATTERN,
+            $html,
+            $matches,
+            PREG_SET_ORDER | PREG_OFFSET_CAPTURE | PREG_UNMATCHED_AS_NULL
+        );
+        if ($matched === false) {
+            $this->logger->warning(
+                'Hyperion PageBuilder TemplateFilterPlugin could not scan the content: ' . preg_last_error_msg()
+            );
+            return null;
+        }
+
+        $tokens = [];
+        foreach ($matches as $match) {
+            if (!isset($match['name'][0])) {
+                continue;
+            }
+            $tokens[] = [
+                'end' => $match['slash'][0] === '/',
+                'name' => strtolower($match['name'][0]),
+                'attrs' => (string) $match['attrs'][0],
+                'offset' => (int) $match[0][1],
+                'length' => strlen($match[0][0]),
+            ];
+        }
+
+        return $tokens;
+    }
+
+    /**
+     * Value of the start tag's `data-content-type` attribute, null without one.
+     *
+     * @param string $attrs
+     * @return string|null
+     */
+    private function contentType(string $attrs): ?string
+    {
+        if (preg_match(self::CONTENT_TYPE_PATTERN, $attrs, $match) !== 1) {
+            return null;
+        }
+        return $match[1] === '' ? null : $match[1];
+    }
+
+    /**
+     * Index of the token that closes the element opened at $start: the start
+     * token itself for a void element, null when the element is never closed.
+     *
+     * @param list<array{end: bool, name: string, attrs: string, offset: int, length: int}> $tokens
+     * @param int $start
+     * @return int|null
+     */
+    private function findClosingToken(array $tokens, int $start): ?int
+    {
+        $name = $tokens[$start]['name'];
+        if (in_array($name, self::VOID_ELEMENTS, true)) {
+            return $start;
+        }
+
+        $depth = 1;
+        $count = count($tokens);
+        for ($i = $start + 1; $i < $count; $i++) {
+            if ($tokens[$i]['name'] !== $name) {
+                continue;
+            }
+            // HTML ignores the slash of a self-closing non-void tag: it opens the element.
+            $depth += $tokens[$i]['end'] ? -1 : 1;
+            if ($depth === 0) {
+                return $i;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Renders one handled element given as its source markup. Null when the
+     * markup does not parse to that element alone (malformed markup the parser
+     * closed early, so part of the segment would land beside it) or the
+     * renderer left it as it was (a failed renderer answers the element's own
+     * HTML): the original bytes stay then.
+     *
+     * @param string $segment
+     * @param string $poolKey
+     * @return string|null
+     */
+    private function renderSegment(string $segment, string $poolKey): ?string
+    {
+        $doc = new \DOMDocument('1.0', 'UTF-8');
+        // The encoding declaration tells libxml the payload is UTF-8 (it
+        // assumes ISO-8859-1 otherwise); LIBXML_HTML_NOIMPLIED keeps the
+        // parser from adding <html><body> around the wrapper.
         $loaded = $this->withLibxmlErrorsCollected(
             static fn (): bool => $doc->loadHTML(
-                '<?xml encoding="UTF-8">' . $html,
+                '<?xml encoding="UTF-8"><div>' . $segment . '</div>',
                 LIBXML_HTML_NOIMPLIED | LIBXML_HTML_NODEFDTD | LIBXML_NOERROR | LIBXML_NOWARNING
             )
         );
+        $wrapper = $loaded ? $doc->getElementsByTagName('div')->item(0) : null;
+        if ($wrapper === null || $this->soleElementChild($doc, true) !== $wrapper) {
+            return null;
+        }
+        $element = $this->soleElementChild($wrapper, false);
 
-        if (!$loaded) {
-            return $html;
+        if ($element === null || $element->getAttribute('data-content-type') !== $poolKey) {
+            return null;
         }
 
-        $xpath = new \DOMXPath($doc);
-        $elements = $xpath->query('//*[@data-content-type]');
+        $original = $doc->saveHTML($element);
+        $rendered = $this->pool->render($poolKey, $element);
 
-        if ($elements === false || $elements->length === 0) {
-            return $html;
+        if (trim($rendered) === '' || $rendered === $original) {
+            return null;
         }
 
-        $toReplace = [];
+        $marked = preg_replace(self::FIRST_TAG_PATTERN, '$1 ' . self::MARKER . '="1"$2', $rendered, 1, $replaced);
 
-        /** @var \DOMElement $element */
-        foreach ($elements as $element) {
-            $poolKey = $element->getAttribute('data-content-type');
-
-            if ($poolKey === '' || !$this->pool->has($poolKey)) {
-                continue;
-            }
-
-            if ($this->isNestedInsideContainer($element)) {
-                continue;
-            }
-
-            $toReplace[] = [$element, $poolKey];
-        }
-
-        if ($toReplace === []) {
-            return $html;
-        }
-
-        foreach ($toReplace as [$element, $poolKey]) {
-            $rendered = $this->pool->render($poolKey, $element);
-            $this->replaceNode($doc, $element, $rendered);
-        }
-
-        $output = $doc->saveHTML();
-        if ($output === false) {
-            return $html;
-        }
-        // Strip the XML encoding declaration we prepended above -- it has
-        // done its job of telling libxml the payload is UTF-8 and must
-        // not leak back into the rendered CMS content.
-        return preg_replace('/^<\?xml[^>]+>\s*/', '', $output) ?? $output;
+        return $marked !== null && $replaced === 1 ? $marked : $rendered;
     }
 
     /**
-     * Returns true when the element is a child/descendant of a container we
-     * already handle at top level -- prevents double-processing nested items
-     * such as a slide inside a slider.
+     * The only element child of the node, null when it has none, more than
+     * one, or any other content beside it (text that is not whitespace, a
+     * comment). Processing instructions are ignored when allowed (the
+     * encoding declaration at the document level).
      *
-     * @param \DOMElement $element
-     * @return bool
+     * @param \DOMNode $parent
+     * @param bool $allowInstructions
+     * @return \DOMElement|null
      */
-    private function isNestedInsideContainer(\DOMElement $element): bool
+    private function soleElementChild(\DOMNode $parent, bool $allowInstructions): ?\DOMElement
     {
-        $parent = $element->parentNode;
-
-        while ($parent !== null && $parent instanceof \DOMElement) {
-            if ($parent->hasAttribute('data-content-type')) {
-                if (in_array($parent->getAttribute('data-content-type'), self::CONTAINER_TYPES, true)) {
-                    return true;
+        $element = null;
+        foreach ($parent->childNodes as $child) {
+            if ($child instanceof \DOMElement) {
+                if ($element !== null) {
+                    return null;
                 }
+                $element = $child;
+            } elseif ($child instanceof \DOMText && !$child instanceof \DOMCdataSection) {
+                if (trim($child->data) !== '') {
+                    return null;
+                }
+            } elseif (!$allowInstructions || !$child instanceof \DOMProcessingInstruction) {
+                return null;
             }
-
-            $parent = $parent->parentNode;
         }
 
-        return false;
-    }
-
-    /**
-     * Replace a DOM node with rendered HTML.
-     *
-     * The HTML goes through the HTML parser, not appendXML(): slide content is
-     * free-form markup (void elements such as <img> or <br>, named entities)
-     * that is not well-formed XML.
-     *
-     * @param \DOMDocument $doc
-     * @param \DOMElement $node
-     * @param string $html
-     * @return void
-     */
-    private function replaceNode(\DOMDocument $doc, \DOMElement $node, string $html): void
-    {
-        $parent = $node->parentNode;
-
-        if ($parent === null) {
-            return;
-        }
-
-        $rendered = new \DOMDocument('1.0', 'UTF-8');
-        $loaded = $this->withLibxmlErrorsCollected(
-            static fn (): bool => $rendered->loadHTML(
-                '<?xml encoding="UTF-8"><div>' . $html . '</div>',
-                LIBXML_HTML_NOIMPLIED | LIBXML_HTML_NODEFDTD | LIBXML_NOERROR | LIBXML_NOWARNING
-            )
-        );
-        $wrapper = $loaded ? $rendered->getElementsByTagName('div')->item(0) : null;
-
-        if ($wrapper === null) {
-            return;
-        }
-
-        $fragment = $doc->createDocumentFragment();
-        foreach (iterator_to_array($wrapper->childNodes) as $child) {
-            $fragment->appendChild($doc->importNode($child, true));
-        }
-
-        if (!$fragment->hasChildNodes()) {
-            return;
-        }
-
-        $parent->replaceChild($fragment, $node);
+        return $element;
     }
 
     /**

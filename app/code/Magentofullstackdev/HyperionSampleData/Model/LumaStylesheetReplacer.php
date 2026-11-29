@@ -12,23 +12,30 @@ use Magento\Framework\Module\Dir\Reader as ModuleDirReader;
 use Psr\Log\LoggerInterface;
 
 /**
- * Replaces the Luma sample data stylesheet (pub/media/styles.css, linked by
- * the sample data through design/head/includes) with the module's own
- * fixture. Luma's file lays the sample CMS content out with floats and
- * fixed widths that fight the Hyperion theme, which styles that content
- * itself.
+ * Writes the module's sample content stylesheet
+ * (`view/frontend/web/css/source/luma-sample.css`) over the Luma sample data
+ * stylesheet `pub/media/styles.css`, which the sample data links through
+ * design/head/includes. Luma's file lays the sample CMS content out with
+ * floats and fixed widths that fight the Hyperion theme; the module's sheet
+ * styles the same content (promo grid, content headings, category menus,
+ * the sample privacy policy page) with the theme tokens.
  *
- * Only the sample data file is replaced: it is recognized by its selectors
- * (SIGNATURES), so a stylesheet a merchant keeps under the same name is left
- * alone. The original is copied to `styles.css.luma.bak` next to it before
- * the first write. Idempotent: the fixture carries a marker, and a store
- * without the Luma file (no sample data) is not touched.
+ * Only the sample data file or a copy this class wrote is replaced: the Luma
+ * file is recognized by its selectors (SIGNATURES), a copy written here by
+ * the marker comment the sheet starts with, so a stylesheet a merchant keeps
+ * under the same name is left alone. The Luma original is copied to
+ * `styles.css.luma.bak` next to it before the first write. Idempotent: a
+ * media file equal to the module's sheet is not written again, and a store
+ * without the file (no sample data) is not touched. A copy written by an
+ * earlier version of the module is brought up to date.
  */
 class LumaStylesheetReplacer
 {
     public const MEDIA_FILE = 'styles.css';
     public const BACKUP_FILE = 'styles.css.luma.bak';
     public const MARKER = 'Hyperion: replaces the Luma sample data stylesheet';
+    /** The sheet, relative to the module directory. */
+    public const SHEET = 'view/frontend/web/css/source/luma-sample.css';
 
     /**
      * Selectors of the two sample data fixtures that end up in the media
@@ -63,20 +70,23 @@ class LumaStylesheetReplacer
             return false;
         }
         $current = (string) $media->readFile(self::MEDIA_FILE);
-        if (str_contains($current, self::MARKER)) {
+        $sheet = (string) $this->fileDriver->fileGetContents(
+            $this->moduleDirReader->getModuleDir('', self::MODULE) . '/' . self::SHEET
+        );
+        if ($sheet === '' || $current === $sheet) {
             return false;
         }
-        if (!$this->isLumaSampleStylesheet($current)) {
+        $ours = str_contains($current, self::MARKER);
+        if (!$ours && !$this->isLumaSampleStylesheet($current)) {
             $this->logger->info(
                 'HyperionSampleData: pub/media/styles.css is not the Luma sample data stylesheet, left as it is.'
             );
             return false;
         }
-        if (!$media->isFile(self::BACKUP_FILE)) {
+        if (!$ours && !$media->isFile(self::BACKUP_FILE)) {
             $media->copyFile(self::MEDIA_FILE, self::BACKUP_FILE);
         }
-        $source = $this->moduleDirReader->getModuleDir('', self::MODULE) . '/fixtures/' . self::MEDIA_FILE;
-        $media->writeFile(self::MEDIA_FILE, $this->fileDriver->fileGetContents($source));
+        $media->writeFile(self::MEDIA_FILE, $sheet);
         return true;
     }
 

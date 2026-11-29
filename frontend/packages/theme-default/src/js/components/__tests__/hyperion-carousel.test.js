@@ -95,8 +95,13 @@ const stubMatchMedia = (reduce) => vi.stubGlobal('matchMedia', vi.fn((query) => 
     media: query,
 })));
 
-// happy-dom lays nothing out: the track geometry is faked so the arrows take
-// their scrollBy branch and the edges their scrollTo branch.
+// happy-dom lays nothing out: the track geometry is faked (three 200 px items
+// in a 200 px track, placed from `scrollLeft`) so the arrows take their
+// scrollBy branch and the edges their scrollTo branch.
+function rect(left, width) {
+    return { left, right: left + width, width, top: 0, bottom: 100, height: 100, x: left, y: 0 };
+}
+
 async function carouselWithTrack({ scrollLeft = 200, clientWidth = 200, scrollWidth = 600, attrs = {} } = {}) {
     const el = document.createElement('hyperion-carousel');
     Object.entries(attrs).forEach(([name, value]) => el.setAttribute(name, value));
@@ -106,6 +111,10 @@ async function carouselWithTrack({ scrollLeft = 200, clientWidth = 200, scrollWi
     Object.defineProperty(track, 'scrollLeft', { value: scrollLeft, configurable: true, writable: true });
     Object.defineProperty(track, 'clientWidth', { value: clientWidth, configurable: true });
     Object.defineProperty(track, 'scrollWidth', { value: scrollWidth, configurable: true });
+    track.getBoundingClientRect = () => rect(0, clientWidth);
+    [...el.children].forEach((item, index) => {
+        item.getBoundingClientRect = () => rect(index * 200 - track.scrollLeft, 200);
+    });
     track.scrollTo = vi.fn();
     track.scrollBy = vi.fn();
     return { el, track };
@@ -173,5 +182,156 @@ describe('hyperion-carousel -- reduced motion', () => {
         expect(styles.at(-1)).toBe(reducedMotion);
         expect(reducedMotion.cssText).toMatch(/scroll-behavior:\s*auto !important/);
         expect(cssText).not.toMatch(/transform:\s*none/);
+    });
+});
+
+describe('hyperion-carousel -- semantics and ends', () => {
+    afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); });
+
+    test('the host is a named carousel region', async () => {
+        const el = document.createElement('hyperion-carousel');
+        el.setAttribute('label', 'You may also like');
+        el.setAttribute('roledescription-label', 'carosello');
+        await mount(el);
+        expect(el.getAttribute('role')).toBe('region');
+        expect(el.getAttribute('aria-roledescription')).toBe('carosello');
+        expect(el.getAttribute('aria-label')).toBe('You may also like');
+    });
+
+    test('without a label the region keeps the English role description and no empty name', async () => {
+        const el = await mount(document.createElement('hyperion-carousel'));
+        expect(el.getAttribute('aria-roledescription')).toBe('carousel');
+        expect(el.hasAttribute('aria-label')).toBe(false);
+    });
+
+    test('without loop the arrow of a reached end is disabled and hidden, the other stays', async () => {
+        const { el, track } = await carouselWithTrack({ scrollLeft: 0, attrs: { loop: 'false' } });
+        el._measure();
+        await el.updateComplete;
+        const prev = () => el.shadowRoot.querySelector('[part="prev-button"]');
+        const next = () => el.shadowRoot.querySelector('[part="next-button"]');
+        expect(prev().disabled).toBe(true);
+        expect(prev().getAttribute('aria-hidden')).toBe('true');
+        expect(next().disabled).toBe(false);
+        expect(next().hasAttribute('aria-hidden')).toBe(false);
+        track.scrollLeft = 400;
+        el._onScroll();
+        await el.updateComplete;
+        expect(prev().disabled).toBe(false);
+        expect(next().disabled).toBe(true);
+    });
+
+    test('the ends come from the item rects, also when scrollLeft runs negative', async () => {
+        const { el, track } = await carouselWithTrack({ scrollLeft: -400, attrs: { loop: 'false' } });
+        // A right-to-left track: the items run leftwards from the right edge.
+        [...el.children].forEach((item, index) => {
+            item.getBoundingClientRect = () => rect(-index * 200 - track.scrollLeft, 200);
+        });
+        el._onScroll();
+        await el.updateComplete;
+        expect(el._atLeft).toBe(true);
+        expect(el._atRight).toBe(false);
+    });
+
+    test('the track fades the edge that has items behind it', async () => {
+        const { el, track } = await carouselWithTrack({ scrollLeft: 0 });
+        const fade = () => el.shadowRoot.querySelector('[part="track"]').getAttribute('data-fade');
+        el._onScroll();
+        await el.updateComplete;
+        expect(fade()).toBe('right');
+        track.scrollLeft = 200;
+        el._onScroll();
+        await el.updateComplete;
+        expect(fade()).toBe('both');
+        track.scrollLeft = 400;
+        el._onScroll();
+        await el.updateComplete;
+        expect(fade()).toBe('left');
+    });
+
+    test('a disabled arrow hands the focus to the other one', async () => {
+        const { el, track } = await carouselWithTrack({ scrollLeft: 200, attrs: { loop: 'false' } });
+        el._onScroll();
+        await el.updateComplete;
+        const next = el.shadowRoot.querySelector('[part="next-button"]');
+        const prev = el.shadowRoot.querySelector('[part="prev-button"]');
+        next.focus();
+        track.scrollLeft = 400;
+        el._onScroll();
+        await el.updateComplete;
+        expect(next.disabled).toBe(true);
+        expect(el.shadowRoot.activeElement).toBe(prev);
+    });
+
+    test('the shadow sheet hides the arrows for a coarse pointer and snaps without stopping', () => {
+        const cssText = [].concat(HyperionCarousel.styles).map((style) => style.cssText).join('\n');
+        expect(cssText).toMatch(/@media \(pointer: coarse\)\s*\{[^}]*\[part="prev-button"\]/);
+        expect(cssText).toMatch(/scroll-snap-stop:\s*normal/);
+    });
+});
+
+describe('hyperion-carousel -- autoplay control', () => {
+    afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); });
+
+    test('autoplay shows a pause button that stops and restarts it', async () => {
+        vi.useFakeTimers();
+        stubMatchMedia(false);
+        const { el } = await carouselWithTrack({ attrs: { autoplay: '', 'autoplay-interval': '1000', 'pause-label': 'Pausa', 'play-label': 'Avvia' } });
+        const toggle = () => el.shadowRoot.querySelector('[part="autoplay-toggle"]');
+        expect(toggle().getAttribute('aria-label')).toBe('Pausa');
+        toggle().click();
+        await el.updateComplete;
+        expect(el._autoplayTimer).toBeNull();
+        expect(toggle().getAttribute('aria-label')).toBe('Avvia');
+        toggle().click();
+        await el.updateComplete;
+        expect(el._autoplayTimer).not.toBeNull();
+    });
+
+    test('no pause button without autoplay or under reduced motion', async () => {
+        stubMatchMedia(true);
+        const reduced = await carouselWithTrack({ attrs: { autoplay: '' } });
+        expect(reduced.el.shadowRoot.querySelector('[part="autoplay-toggle"]')).toBeNull();
+        stubMatchMedia(false);
+        const still = await carouselWithTrack();
+        expect(still.el.shadowRoot.querySelector('[part="autoplay-toggle"]')).toBeNull();
+    });
+
+    test('pointer and focus hold autoplay and release it symmetrically', async () => {
+        vi.useFakeTimers();
+        stubMatchMedia(false);
+        const { el } = await carouselWithTrack({ attrs: { autoplay: '', 'autoplay-interval': '1000' } });
+        el.dispatchEvent(new Event('pointerenter'));
+        expect(el._autoplayTimer).toBeNull();
+        el.dispatchEvent(new FocusEvent('focusin'));
+        el.dispatchEvent(new Event('pointerleave'));
+        expect(el._autoplayTimer).toBeNull();
+        el.dispatchEvent(new FocusEvent('focusout', { relatedTarget: document.body }));
+        expect(el._autoplayTimer).not.toBeNull();
+    });
+
+    test('a hidden tab holds autoplay', async () => {
+        vi.useFakeTimers();
+        stubMatchMedia(false);
+        const { el } = await carouselWithTrack({ attrs: { autoplay: '', 'autoplay-interval': '1000' } });
+        const state = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+        document.dispatchEvent(new Event('visibilitychange'));
+        expect(el._autoplayTimer).toBeNull();
+        state.mockReturnValue('visible');
+        document.dispatchEvent(new Event('visibilitychange'));
+        expect(el._autoplayTimer).not.toBeNull();
+        state.mockRestore();
+    });
+
+    test('the first use of an arrow stops autoplay for good', async () => {
+        vi.useFakeTimers();
+        stubMatchMedia(false);
+        const { el } = await carouselWithTrack({ attrs: { autoplay: '', 'autoplay-interval': '1000' } });
+        el.shadowRoot.querySelector('[part="next-button"]').click();
+        await el.updateComplete;
+        expect(el._autoplayTimer).toBeNull();
+        el.dispatchEvent(new Event('pointerleave'));
+        expect(el._autoplayTimer).toBeNull();
+        expect(el.shadowRoot.querySelector('[part="autoplay-toggle"]').getAttribute('aria-label')).toBe('Start automatic slide show');
     });
 });

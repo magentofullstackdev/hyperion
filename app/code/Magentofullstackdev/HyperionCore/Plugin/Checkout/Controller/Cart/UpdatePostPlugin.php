@@ -9,7 +9,9 @@ use Magento\Checkout\Controller\Cart\UpdatePost;
 use Magento\Checkout\Model\Session as CheckoutSession;
 use Magento\Framework\App\Request\Http as HttpRequest;
 use Magento\Framework\Controller\Result\RawFactory;
+use Magento\Framework\Data\Form\FormKey\Validator as FormKeyValidator;
 use Magento\Framework\Escaper;
+use Magento\Framework\ObjectManager\ResetAfterRequestInterface;
 use Magentofullstackdev\HyperionCore\Model\CacheHeadersInterface;
 use Magentofullstackdev\HyperionCore\Model\Htmx\ActionResponse;
 use Magentofullstackdev\HyperionCore\Model\Htmx\FragmentRendererInterface;
@@ -31,7 +33,7 @@ use Psr\Log\LoggerInterface;
  *
  * @internal
  */
-class UpdatePostPlugin extends AbstractCartMutationPlugin
+class UpdatePostPlugin extends AbstractCartMutationPlugin implements ResetAfterRequestInterface
 {
     private const CART_PARAM = 'cart';
 
@@ -49,6 +51,7 @@ class UpdatePostPlugin extends AbstractCartMutationPlugin
      * @param CheckoutSession $checkoutSession
      * @param Escaper $escaper
      * @param LoggerInterface $logger
+     * @param FormKeyValidator|null $formKeyValidator See AbstractCartMutationPlugin.
      */
     public function __construct(
         HttpRequest $request,
@@ -60,7 +63,8 @@ class UpdatePostPlugin extends AbstractCartMutationPlugin
         ActionResponse $actionResponse,
         private readonly CheckoutSession $checkoutSession,
         private readonly Escaper $escaper,
-        private readonly LoggerInterface $logger
+        private readonly LoggerInterface $logger,
+        ?FormKeyValidator $formKeyValidator = null
     ) {
         parent::__construct(
             $request,
@@ -69,7 +73,8 @@ class UpdatePostPlugin extends AbstractCartMutationPlugin
             $messageCollector,
             $notificationRenderer,
             $fragmentRenderer,
-            $actionResponse
+            $actionResponse,
+            $formKeyValidator
         );
     }
 
@@ -84,6 +89,16 @@ class UpdatePostPlugin extends AbstractCartMutationPlugin
         $this->cartData = is_array($cartData) ? $cartData : [];
 
         return $this->transform($result);
+    }
+
+    /**
+     * Forget the `cart` parameter of the previous request.
+     *
+     * @return void
+     */
+    public function _resetState(): void
+    {
+        $this->cartData = [];
     }
 
     /**

@@ -24,11 +24,16 @@
  * `purchase` also sends the Google Ads `conversion` when `ads-id` and
  * `ads-label` are set.
  *
+ * A page the browser prerenders or prefetches is not a page view yet:
+ * nothing is queued, pushed or loaded until the page is activated
+ * (`whenActivated`, lib/page-lifecycle.js).
+ *
  * Attributes: measurement-id (G-...), ads-id (AW-...), ads-label,
  * website-id, consent-required.
  */
 import { nothing } from 'lit';
 import { HyperionLightElement } from '@magentofullstackdev/hyperion-shared/lit';
+import { whenActivated } from '../lib/page-lifecycle.js';
 
 export const EVENT_SELECTOR = '[data-hyperion-gtag-event][data-hyperion-gtag-payload]';
 export const CONSENT_COOKIE = 'user_allowed_save_cookie';
@@ -68,6 +73,7 @@ export class HyperionGtag extends HyperionLightElement {
         this.consentRequired = false;
         this.loaded = false;
         this._armed = false;
+        this._started = false;
         this._onSwap = () => this.processEvents();
         this._onInteraction = () => this.load();
         this._onConsent = () => this.load();
@@ -80,6 +86,14 @@ export class HyperionGtag extends HyperionLightElement {
     connectedCallback() {
         super.connectedCallback();
         this.hidden = true;
+        whenActivated(() => {
+            if (this.isConnected && !this._started) this.start();
+        });
+    }
+
+    /** Begin the analytics of an activated page. */
+    start() {
+        this._started = true;
         this.initDataLayer();
         this.processEvents();
         document.body.addEventListener('htmx:afterSettle', this._onSwap);
@@ -90,6 +104,8 @@ export class HyperionGtag extends HyperionLightElement {
 
     disconnectedCallback() {
         super.disconnectedCallback();
+        if (!this._started) return;
+        this._started = false;
         document.body.removeEventListener('htmx:afterSettle', this._onSwap);
         document.body.removeEventListener('htmx:oobAfterSwap', this._onSwap);
         document.removeEventListener('hyperion:cookie-consent', this._onConsent);

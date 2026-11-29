@@ -59,6 +59,9 @@ $hxIncludeForDirection = '[data-hyperion-toolbar] select, [data-hyperion-toolbar
 // invocation in list.phtml. The TOP toolbar shows result count + sort +
 // page-size selectors; the BOTTOM toolbar renders the pager only.
 $isBottom = (bool) $block->getIsBottom();
+// "1 product" in the singular, "%1 products" otherwise.
+$totalNum = (int) $block->getTotalNum();
+$totalText = $totalNum === 1 ? (string) __('1 product') : (string) __('%1 products', $totalNum);
 $pagerHtml = (string) $block->getPagerHtml();
 ?>
 
@@ -72,15 +75,45 @@ $pagerHtml = (string) $block->getPagerHtml();
     <?php return; ?>
 <?php endif; ?>
 
-<?php /* Beside a rail the column is narrow between md and lg: the two groups wrap
-        onto their own rows instead of overflowing the column. */ ?>
-<div class="flex flex-col md:flex-row md:flex-wrap md:items-center md:justify-between gap-4 py-4
-            border-b border-subtle text-sm text-secondary"
+<?php
+// The sort control, printed once, inside the Filter and Sort bar
+// (product/list/filter-bar.phtml): below `md` the sticky bar, from `md` the
+// first item of this toolbar's row (the bar is `md:contents` there).
+$directionUrl = $listing->toPublicUrl($listProduct, (string) $block->getPagerUrl([
+    'product_list_order' => $currentSort,
+    'product_list_dir' => $nextDir,
+]));
+$block->setData('hyperion_filter_bar', [
+    'listing' => $listing,
+    'list_block' => $listProduct,
+    'grid_id' => $gridId,
+    'fragment_url' => $fragmentUrl,
+    'hx_include' => $hxInclude,
+    'hx_include_direction' => $hxIncludeForDirection,
+    'sort_options' => $sortOptions,
+    'current_sort' => $currentSort,
+    'current_dir' => $currentDir,
+    'next_dir' => $nextDir,
+    'direction_url' => $directionUrl,
+]);
+$filterBarHtml = (string) $block->fetchView((string) $block->getTemplateFile('Magento_Catalog::product/list/filter-bar.phtml'));
+?>
+<?php /* One sequence for every width, and the source order is the visual order: the Filter and Sort
+        bar (Filters, sort, direction), the chips row, then the row of the count, the view switch and
+        the page size. Below `md` the toolbar box is `display: contents`: its rows are rows of the grid
+        root, so the sticky bar sticks over the whole listing (a sticky element never leaves its parent
+        box). From `md` it is a flex row: the bar is `display: contents` there, so the sort control is
+        its first item, at the start; the count row is the second, at the end. Beside a rail the column
+        is narrow between md and lg: the two items wrap onto their own rows, still in that order. */ ?>
+<div class="contents md:flex md:flex-row md:flex-wrap md:items-center md:justify-between md:gap-4 md:py-4
+            md:border-b md:border-subtle text-sm text-secondary"
      data-hyperion-toolbar>
 
-    <div class="flex items-center gap-4">
+    <?= /* @noEscape -- rendered template, escaped there */ $filterBarHtml ?>
+
+    <div class="flex flex-wrap items-center gap-x-4 gap-y-2 max-md:py-2 max-md:min-h-[3rem]" data-hyperion-toolbar-summary>
         <p class="text-muted whitespace-nowrap">
-            <?= $escaper->escapeHtml(__('%1 products', $block->getTotalNum())) ?>
+            <?= $escaper->escapeHtml($totalText) ?>
         </p>
         <?php if (count($modes) > 1): ?>
             <div class="flex items-center gap-1" role="group" aria-label="<?= $escaper->escapeHtmlAttr(__('View as')) ?>" data-hyperion-view-mode>
@@ -103,7 +136,8 @@ $pagerHtml = (string) $block->getPagerHtml();
                        class="<?= $escaper->escapeHtmlAttr($modeClass) ?>"
                        aria-label="<?= $escaper->escapeHtmlAttr($label) ?>"
                        aria-current="<?= $isActive ? 'true' : 'false' ?>"
-                       data-hyperion-view-mode-link="<?= $escaper->escapeHtmlAttr($code) ?>">
+                       data-hyperion-view-mode-link="<?= $escaper->escapeHtmlAttr($code) ?>"
+                       data-hyperion-toolbar-control="mode-<?= $escaper->escapeHtmlAttr($code) ?>">
                         <?php if ($code === 'list'): ?>
                             <?= /* @noEscape */ $icons->render('menu', 'w-4 h-4') ?>
                         <?php else: ?>
@@ -114,69 +148,9 @@ $pagerHtml = (string) $block->getPagerHtml();
                 <input type="hidden" name="product_list_mode" value="<?= $escaper->escapeHtmlAttr($currentMode) ?>">
             </div>
         <?php endif; ?>
-        <?php if ($requestedDir !== ''): ?>
-            <input type="hidden" name="product_list_dir" value="<?= $escaper->escapeHtmlAttr($requestedDir) ?>">
-        <?php endif; ?>
-    </div>
-
-    <div class="flex flex-wrap items-center gap-4">
-
-        <?php if (!empty($sortOptions)): ?>
-            <label class="flex items-center gap-2">
-                <span class="text-muted whitespace-nowrap">
-                    <?= $escaper->escapeHtml(__('Sort by')) ?>
-                </span>
-                <select name="product_list_order"
-                        hx-get="<?= $escaper->escapeUrl($fragmentUrl) ?>"
-                        hx-trigger="change"
-                        hx-target="#<?= $escaper->escapeHtmlAttr($gridId) ?>"
-                        hx-indicator="#<?= $escaper->escapeHtmlAttr($gridId) ?>"
-                        hx-swap="outerHTML"
-                        hx-include="<?= $escaper->escapeHtmlAttr($hxInclude) ?>"
-                        class="bg-surface border border-subtle rounded px-2 py-1
-                               focus:outline-none focus:ring-2 focus:ring-primary">
-                    <?php foreach ($sortOptions as $key => $label): ?>
-                        <option value="<?= $escaper->escapeHtmlAttr($key) ?>"
-                                <?= $key === $currentSort ? 'selected' : '' ?>>
-                            <?= $escaper->escapeHtml($label) ?>
-                        </option>
-                    <?php endforeach; ?>
-                </select>
-
-                <?php
-                // Direction toggle: a standard GET link to the page (degrades
-                // gracefully), swapping the grid through the fragment URL like
-                // the sort select.
-                $directionUrl = $listing->toPublicUrl($listProduct, (string) $block->getPagerUrl([
-                    'product_list_order' => $currentSort,
-                    'product_list_dir' => $nextDir,
-                ]));
-                ?>
-                <a href="<?= $escaper->escapeUrl($directionUrl) ?>"
-                   <?php if ($fragmentUrl !== ''): ?>
-                   hx-get="<?= $escaper->escapeUrl($listing->getStateFragmentUrl($listProduct, ['product_list_dir' => $nextDir])) ?>"
-                   hx-target="#<?= $escaper->escapeHtmlAttr($gridId) ?>"
-                   hx-indicator="#<?= $escaper->escapeHtmlAttr($gridId) ?>"
-                   hx-swap="outerHTML"
-                   hx-include="<?= $escaper->escapeHtmlAttr($hxIncludeForDirection) ?>"
-                   <?php endif; ?>
-                   class="flex-shrink-0 text-muted hover:text-primary focus:outline-none
-                          focus:ring-2 focus:ring-primary rounded"
-                   data-hyperion-sort-direction="<?= $escaper->escapeHtmlAttr($nextDir) ?>"
-                   aria-label="<?= $escaper->escapeHtmlAttr(
-                       $currentDir === 'asc' ? __('Sort Descending') : __('Sort Ascending')
-                   ) ?>">
-                    <?php if ($currentDir === 'desc'): ?>
-                        <?= /* @noEscape */ $icons->render('sort', 'w-4 h-4 rotate-180') ?>
-                    <?php else: ?>
-                        <?= /* @noEscape */ $icons->render('sort', 'w-4 h-4') ?>
-                    <?php endif; ?>
-                </a>
-            </label>
-        <?php endif; ?>
-
         <?php if (!empty($pageSizes)): ?>
-            <label class="flex items-center gap-2">
+            <?php /* At the end of the row: after the view switch in the source and on screen. */ ?>
+            <label class="ms-auto flex items-center gap-2">
                 <span class="text-muted whitespace-nowrap">
                     <?= $escaper->escapeHtml(__('Show')) ?>
                 </span>
@@ -198,6 +172,8 @@ $pagerHtml = (string) $block->getPagerHtml();
                 </select>
             </label>
         <?php endif; ?>
-
+        <?php if ($requestedDir !== ''): ?>
+            <input type="hidden" name="product_list_dir" value="<?= $escaper->escapeHtmlAttr($requestedDir) ?>">
+        <?php endif; ?>
     </div>
 </div>

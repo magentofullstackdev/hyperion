@@ -11,18 +11,22 @@ use Magentofullstackdev\HyperionImage\Model\Format\AvifFormat;
 use Magentofullstackdev\HyperionImage\Model\Format\WebpFormat;
 use Magentofullstackdev\HyperionImage\Model\PathResolver;
 use Magentofullstackdev\HyperionImage\Model\Variants;
+use Magentofullstackdev\HyperionImage\Model\Storage\MediaStorage;
 use Magentofullstackdev\HyperionImage\Service\CompanionScheduler;
 use Magentofullstackdev\HyperionImage\Service\ConversionService;
 use PHPUnit\Framework\MockObject\Stub;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
 use RuntimeException;
+use Magentofullstackdev\HyperionImage\Test\Unit\LocalMediaStorageTrait;
 
 /**
  * @covers \Magentofullstackdev\HyperionImage\Service\CompanionScheduler
  */
 class CompanionSchedulerTest extends TestCase
 {
+    use LocalMediaStorageTrait;
+
     private string $root;
     private string $source;
     /** @var Config&Stub */
@@ -61,7 +65,8 @@ class CompanionSchedulerTest extends TestCase
     private function makeScheduler(
         ?ConversionService $service = null,
         ?CacheInterface $cache = null,
-        ?LoggerInterface $logger = null
+        ?LoggerInterface $logger = null,
+        ?MediaStorage $storage = null
     ): CompanionScheduler {
         return new CompanionScheduler(
             $this->config,
@@ -69,7 +74,8 @@ class CompanionSchedulerTest extends TestCase
             $service ?? $this->createStub(ConversionService::class),
             $cache ?? $this->createStub(CacheInterface::class),
             $logger ?? $this->createStub(LoggerInterface::class),
-            new Variants($this->config, new PathResolver(), new WebpFormat(), new AvifFormat())
+            new Variants($this->config, new PathResolver(), new WebpFormat(), new AvifFormat(), $this->localMediaStorage()),
+            $storage ?? $this->localMediaStorage($this->root)
         );
     }
 
@@ -92,6 +98,45 @@ class CompanionSchedulerTest extends TestCase
     public function testExistingCompanionIsNotMissing(): void
     {
         file_put_contents($this->source . '.webp', 'webp');
+        self::assertSame([], $this->makeScheduler()->getMissingCompanions($this->source));
+    }
+
+    public function testACompanionOlderThanItsSourceCountsAsMissing(): void
+    {
+        file_put_contents($this->source . '.webp', 'webp');
+        touch($this->source . '.webp', 1700000000);
+        touch($this->source, 1700000100);
+        clearstatcache();
+
+        self::assertSame([$this->source . '.webp'], $this->makeScheduler()->getMissingCompanions($this->source));
+        self::assertTrue($this->makeScheduler($this->dispatchedTimes(1))->scheduleIfMissing($this->source));
+    }
+
+    public function testTheSkipMarkerOfADiscardedCompanionStandsForIt(): void
+    {
+        file_put_contents($this->source . '.webp.skip', '');
+        touch($this->source, 1700000000);
+        touch($this->source . '.webp.skip', 1700000000);
+        clearstatcache();
+        self::assertSame([], $this->makeScheduler()->getMissingCompanions($this->source));
+
+        touch($this->source, 1700000100);
+        clearstatcache();
+        self::assertSame(
+            [$this->source . '.webp'],
+            $this->makeScheduler()->getMissingCompanions($this->source),
+            'a marker older than the source no longer counts'
+        );
+        unlink($this->source . '.webp.skip');
+    }
+
+    public function testACompanionAsNewAsItsSourceIsCurrent(): void
+    {
+        file_put_contents($this->source . '.webp', 'webp');
+        touch($this->source . '.webp', 1700000100);
+        touch($this->source, 1700000100);
+        clearstatcache();
+
         self::assertSame([], $this->makeScheduler()->getMissingCompanions($this->source));
     }
 
@@ -127,6 +172,39 @@ class CompanionSchedulerTest extends TestCase
             unlink($banner);
             rmdir($this->root . '/wysiwyg');
         }
+    }
+
+    public function testNothingIsMissingOrScheduledOnRemoteStorage(): void
+    {
+        $scheduler = $this->makeScheduler($this->dispatchedTimes(0), null, null, $this->remoteMediaStorage());
+
+        self::assertSame([], $scheduler->getMissingCompanions($this->source));
+        self::assertFalse($scheduler->scheduleIfMissing($this->source));
+        self::assertFalse($scheduler->scheduleOnceIfMissing($this->source));
+    }
+
+    public function testTheCacheFilesOfAProductImageAreDispatchedTogetherWhenOneMissesACompanion(): void
+    {
+        $service = $this->createMock(ConversionService::class);
+        $service->expects(self::once())->method('dispatchProductImage')
+            ->with('/m/b/mb01-blue-0.jpg', [$this->source]);
+        $scheduler = $this->makeScheduler($service);
+
+        self::assertTrue($scheduler->scheduleProductImageIfMissing('/m/b/mb01-blue-0.jpg', [$this->source]));
+        file_put_contents($this->source . '.webp', 'webp');
+        self::assertFalse($scheduler->scheduleProductImageIfMissing('/m/b/mb01-blue-0.jpg', [$this->source]));
+    }
+
+    public function testConvertIfMissingEncodesInline(): void
+    {
+        $service = $this->createMock(ConversionService::class);
+        $service->expects(self::once())->method('convertSync')->with($this->source)->willReturn(['webp' => true]);
+        $service->expects(self::never())->method('dispatch');
+        $scheduler = $this->makeScheduler($service);
+
+        self::assertTrue($scheduler->convertIfMissing($this->source));
+        file_put_contents($this->source . '.webp', 'webp');
+        self::assertFalse($scheduler->convertIfMissing($this->source));
     }
 
     public function testMissingSourceHasNoMissingCompanions(): void

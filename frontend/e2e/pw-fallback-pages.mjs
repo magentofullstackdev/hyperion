@@ -109,6 +109,17 @@ const undoAll = () => {
         }
     }
 };
+// An uncaught exception or an unhandled rejection skips the `finally` of the run (run-config covers the signals):
+// the same undo and restore run before the exit.
+for (const event of ['uncaughtException', 'unhandledRejection']) {
+    process.on(event, (error) => {
+        console.error(`\n${event}: ${String(error?.stack ?? error).slice(0, 600)}\nundoing the changes of the run`);
+        try { undoAll(); } catch (e) { console.error(`UNDO FAILED: ${String(e?.message ?? e).split('\n')[0]}`); }
+        runConfig.restoreAll();
+        try { flushCaches(); } catch { /* flushed by the next run */ }
+        process.exit(1);
+    });
+}
 // Sum of the layout shifts the page recorded so far (shifts right after an input do not count).
 const layoutShift = (page) => page.evaluate(() => new Promise((resolve) => {
     let total = 0;
@@ -715,13 +726,30 @@ try {
             check(`demo store notice (${device}): one styled full-width bar above the header`, notice.count === 1 && notice.role === 'note' && notice.text > 0 && notice.tinted && notice.fullWidth && notice.aboveHeader && notice.coreMarkup === 0, JSON.stringify(notice));
             check(`demo store notice (${device}): the page has no layout shift`, shift === 0, shift.toFixed(4));
             await page.evaluate(() => window.scrollTo(0, 600));
-            await page.waitForTimeout(300);
-            const sticky = await page.evaluate(() => ({
-                scrolled: window.scrollY,
-                headerTop: Math.round(document.querySelector('.page-header')?.getBoundingClientRect().top ?? -1),
-                barBottom: Math.round(document.querySelector('[data-hyperion-notice="demo"]')?.getBoundingClientRect().bottom ?? 1),
-            }));
-            check(`demo store notice (${device}): the bar scrolls away and the header stays at the top`, sticky.scrolled > 0 && sticky.headerTop === 0 && sticky.barBottom <= 0, JSON.stringify(sticky));
+            await page.waitForTimeout(500);
+            const headerBox = () => page.evaluate(() => {
+                const wrapper = document.querySelector('.page-header');
+                const box = wrapper?.getBoundingClientRect();
+                return {
+                    scrolled: window.scrollY,
+                    headerTop: Math.round(box?.top ?? -1),
+                    headerBottom: Math.round(box?.bottom ?? -1),
+                    barBottom: Math.round(document.querySelector('[data-hyperion-notice="demo"]')?.getBoundingClientRect().bottom ?? 1),
+                    // Below lg a header with the store's autohide setting leaves the screen on a scroll down.
+                    autohide: !!document.querySelector('[data-hyperion-header-autohide]') && matchMedia('(max-width: 1023.98px)').matches,
+                    hiddenFlag: document.documentElement.hasAttribute('data-hyperion-header-hidden'),
+                };
+            });
+            const sticky = await headerBox();
+            if (sticky.autohide) {
+                check(`demo store notice (${device}): the bar scrolls away and the header hides while scrolling down`, sticky.scrolled > 0 && sticky.barBottom <= 0 && sticky.hiddenFlag && sticky.headerBottom <= 0, JSON.stringify(sticky));
+                await page.evaluate(() => window.scrollBy(0, -20));
+                await page.waitForTimeout(500);
+                const back = await headerBox();
+                check(`demo store notice (${device}): a scroll up brings the header back to the top, the bar stays away`, !back.hiddenFlag && back.headerTop === 0 && back.barBottom <= 0, JSON.stringify(back));
+            } else {
+                check(`demo store notice (${device}): the bar scrolls away and the header stays at the top`, sticky.scrolled > 0 && sticky.headerTop === 0 && sticky.barBottom <= 0 && !sticky.hiddenFlag, JSON.stringify(sticky));
+            }
         }
         runConfig.restore('design/head/demonotice');
         magento('cache:flush');

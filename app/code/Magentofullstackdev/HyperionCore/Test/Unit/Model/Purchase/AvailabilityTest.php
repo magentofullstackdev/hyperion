@@ -72,4 +72,16 @@ class AvailabilityTest extends TestCase
         /** @phpstan-ignore-next-line the wrong type is the point of the test */
         new Availability($this->logger, ['x' => new \stdClass()]);
     }
+
+    public function testResetStateEvaluatesTheRulesAgain(): void
+    {
+        $rule = $this->createMock(RestrictionInterface::class);
+        $rule->expects(self::exactly(2))->method('isRestricted')->willReturnOnConsecutiveCalls(true, false);
+        $rule->method('getMessage')->willReturn(new Phrase('Please log in to purchase items.'));
+        $availability = new Availability($this->logger, ['rule' => $rule]);
+
+        self::assertFalse($availability->canPurchase());
+        $availability->_resetState();
+        self::assertTrue($availability->canPurchase());
+    }
 }

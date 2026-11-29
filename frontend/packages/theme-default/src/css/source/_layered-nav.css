@@ -44,6 +44,35 @@
     display: none;
 }
 
+/* --- The filter drawer before its chunk upgrades it ----------------
+ * layer/view.phtml wraps the navigation in `<hyperion-dropdown
+ * drawer-below="md">`: a drawer on phones, the plain rail (or the inline
+ * row) from `md`. The generic rule of _components.css hides the light DOM
+ * content of an undefined dropdown (only a trigger shows before the
+ * upgrade); here that would blank the rail until the chunk arrives and
+ * shift the grid beside it, so from `md` the content shows at once, as the
+ * upgraded element renders it (its content, nothing around it). These
+ * selectors are more specific than the generic rule, which comes later in
+ * the cascade. Below `md` the content stays hidden while
+ * undefined (the drawer is closed when it upgrades); without scripting it
+ * stays in flow, where the page puts it, and the drawer footer button,
+ * which only closes the drawer, is not shown. */
+@media (min-width: 768px) {
+    hyperion-dropdown[drawer-below="md"]:not(:defined) > :not([slot="trigger"]):not([hidden]) {
+        display: block;
+    }
+}
+
+@media (scripting: none) {
+    hyperion-dropdown[drawer-below]:not(:defined) > :not([slot="trigger"]):not([hidden]) {
+        display: block;
+    }
+
+    [data-hyperion-filter-close] {
+        display: none;
+    }
+}
+
 /* --- Inline (horizontal) variant on 1column pages --------------- */
 [data-hyperion-inline-filters] section {
     display: flex;

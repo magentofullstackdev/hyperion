@@ -47,10 +47,10 @@ describe('<hyperion-swatches> MAP guard', () => {
         expect(target.querySelector('meta[itemprop="priceCurrency"]')).not.toBeNull();
     });
 
-    test('the Offer nested in the price container survives the swap with the variant price', async () => {
+    test('the meta tags of the price scope survive the swap with the variant price', async () => {
         const el = await mount(fixture(`
             <div class="price-box"><span class="normal-price">
-                <span class="price-container" itemprop="offers" itemscope itemtype="http://schema.org/Offer">
+                <span class="price-container" data-hyperion-price-scope>
                     <span class="price-wrapper"><span class="price">$9.00</span></span>
                     <meta itemprop="price" content="9">
                     <meta itemprop="priceCurrency" content="USD">
@@ -62,9 +62,8 @@ describe('<hyperion-swatches> MAP guard', () => {
         const target = document.getElementById('hyperion-product-price');
         expect(target.textContent).toContain('$10.00');
         expect(target.textContent).not.toContain('$9.00');
-        const offers = target.querySelectorAll('[itemprop="offers"][itemscope]');
+        const offers = target.querySelectorAll('[data-hyperion-price-scope]');
         expect(offers.length).toBe(1);
-        expect(offers[0].getAttribute('itemtype')).toBe('http://schema.org/Offer');
         expect(offers[0].querySelector('meta[itemprop="price"]').getAttribute('content')).toBe('10');
         expect(offers[0].querySelector('meta[itemprop="priceCurrency"]').getAttribute('content')).toBe('USD');
         expect(offers[0].querySelector('meta[itemprop="availability"]').getAttribute('content')).toBe('https://schema.org/InStock');

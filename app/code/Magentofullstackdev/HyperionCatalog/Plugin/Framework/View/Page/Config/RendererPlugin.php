@@ -10,18 +10,22 @@ use Magento\Framework\App\Request\Http as HttpRequest;
 use Magento\Framework\App\RequestInterface;
 use Magento\Framework\Registry;
 use Magento\Framework\View\Page\Config\Renderer;
+use Magentofullstackdev\HyperionCatalog\Model\GalleryPreload;
 use Magentofullstackdev\HyperionCatalog\Model\OpenGraph;
 use Psr\Log\LoggerInterface;
 
 /**
- * Appends the Open Graph tags to the `<head>` content of product pages.
+ * Appends the preload of the first gallery image (Model\GalleryPreload) and
+ * the Open Graph tags to the `<head>` content of product pages.
  *
  * The head is rendered before the body blocks, from the page config, so a
  * template cannot add to it; core's own block (`opengraph.general` in
  * `head.additional`) is removed by the theme. The product comes from the
  * registry entry the catalog controller sets (`current_product`), the page
  * from the request's full action name. Nothing is appended when another
- * module owns the tags (OpenGraph::isOwnedExternally()).
+ * module owns the tags (OpenGraph::isOwnedExternally()); the preload does
+ * not depend on that. Each part fails on its own: a failing preload never
+ * costs the Open Graph tags and the other way round.
  */
 class RendererPlugin
 {
@@ -32,12 +36,14 @@ class RendererPlugin
      * @param Registry $registry
      * @param RequestInterface $request
      * @param LoggerInterface $logger
+     * @param GalleryPreload $galleryPreload
      */
     public function __construct(
         private readonly OpenGraph $openGraph,
         private readonly Registry $registry,
         private readonly RequestInterface $request,
-        private readonly LoggerInterface $logger
+        private readonly LoggerInterface $logger,
+        private readonly GalleryPreload $galleryPreload
     ) {
     }
 
@@ -59,15 +65,27 @@ class RendererPlugin
             if (!$product instanceof Product || !$product->getId()) {
                 return $result;
             }
-            if ($this->openGraph->isOwnedExternally()) {
-                return $result;
-            }
+        } catch (\Throwable $e) {
+            $this->logger->error('Hyperion RendererPlugin -- ' . $e->getMessage());
 
-            return $result . $this->openGraph->render($product);
+            return $result;
+        }
+
+        return $result . $this->galleryPreload->render($product) . $this->renderOpenGraph($product);
+    }
+
+    /**
+     * @param Product $product
+     * @return string
+     */
+    private function renderOpenGraph(Product $product): string
+    {
+        try {
+            return $this->openGraph->isOwnedExternally() ? '' : $this->openGraph->render($product);
         } catch (\Throwable $e) {
             $this->logger->error('Hyperion OpenGraph RendererPlugin -- ' . $e->getMessage());
 
-            return $result;
+            return '';
         }
     }
 }

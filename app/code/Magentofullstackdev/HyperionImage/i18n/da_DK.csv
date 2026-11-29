@@ -7,3 +7,4 @@
 "Queue (recommended) -- async via cron consumer","Kø (anbefalet) -- asynkront via cron-consumer"
 "Sync -- immediate (slow first render; only for envs without cron)","Synkront -- straks (langsom første rendering; kun til miljøer uden cron)"
 "WebP","WebP"
+"Responsive variants","Responsive varianter"

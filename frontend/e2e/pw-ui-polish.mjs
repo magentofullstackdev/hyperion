@@ -3,16 +3,24 @@
 //
 // Live check of the UI polish: no layout shift when the mini-cart
 // opens (Chromium runs with classic scrollbars here, so the shift is measured
-// against a real 15px scrollbar), no header shift when the header state
-// arrives, the same header footprint with scripting off as after the
-// components upgrade, toast dismissed on mini-cart open, 32rem mini-cart,
-// single category landing content and a styled sidebar on the top-level
-// categories; request synchronization: a double click on Add to Cart adds
-// one unit (product page and tile), the button shows its busy text without
-// changing size and keeps the focus, and rapid taps on the mini-cart stepper
-// end at the right quantity with one or two requests; the cart page on a
-// phone: the sticky bar with the order total and the checkout link (its
-// footprint, its place in the flow, the state it shares with the summary card).
+// against a real 15px scrollbar); the header state: no request at all for a
+// visitor without a session marker (the guest menu of the cached markup
+// stays), one request with a marker and no header shift when it arrives; the
+// same header footprint with scripting off as after the components upgrade;
+// the toast: the View cart action, 6 s on screen, dismissed on mini-cart
+// open, above an open drawer; 32rem mini-cart with its title, pinned footer,
+// 44 px buttons, the error row of a failed fetch with Try again, the focus
+// after a removal and the update of a second tab; single category landing
+// content and a styled sidebar on the top-level categories; one inlined icon
+// sprite that resolves every icon reference; request synchronization: a
+// double click on Add to Cart adds one unit (product page and tile), the
+// button shows its busy text, then "Added", without changing size and keeps
+// the focus, and rapid taps on the mini-cart stepper end at the right
+// quantity with one or two requests; the cart page on a phone: the fixed
+// checkout bar with the order total and the checkout link (its footprint,
+// the space the page reserves for it, its reveal around the summary card
+// link, the state it shares with the card) and a page that never scrolls
+// sideways.
 // node e2e/pw-ui-polish.mjs <baseUrl> [<slotDir>]
 // With the URL only nothing is changed on the store. With the Magento install
 // directory the store settings part runs too, each setting changed for its
@@ -23,7 +31,9 @@
 // off), the maximum search length on the header search fields (their minimum
 // stays 2), the logo size settings (their ratio at the drawn 40 px height) on
 // the header and footer logo (a logo image copied into the media directory for
-// that check), the layered navigation counts switched off, and one visible
+// that check), the layered navigation counts switched off, the vary cookie
+// with the memorized toolbar settings on (stable across page views, never
+// written by the session requests), and one visible
 // "Out of stock" on a product taken out of stock
 // (e2e/fixtures/stock-zero-fixture.php). An interrupted run removes the logo
 // image and puts the stock back too. The customer login of that part needs the
@@ -34,6 +44,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { makeUrl, resolveUrlSuffix } from './lib/url-suffix.mjs';
 import { makeRunConfig } from './lib/run-config.mjs';
+import { HEADER_STATE, addSessionMarker, countRequests, horizontalOverflow, noSidewaysScroll, pageHasSessionMarker, varyCookieSent, varyCookieSet } from './lib/page-probes.mjs';
 
 const require = createRequire(import.meta.url);
 const { chromium } = require('@playwright/test');
@@ -49,6 +60,14 @@ const results = [];
 const check = (name, ok, detail = '') => {
     results.push({ name, ok: !!ok, detail: String(detail).slice(0, 220) });
     console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? '  -- ' + String(detail).slice(0, 220) : ''}`);
+};
+// The focused element followed through open shadow roots (evaluated in the page).
+const deepActive = () => {
+    let el = document.activeElement;
+    while (el?.shadowRoot?.activeElement) el = el.shadowRoot.activeElement;
+    if (!el || el === document.body) return null;
+    const root = el.getRootNode();
+    return { tag: el.localName, part: el.getAttribute('part') || '', host: root instanceof ShadowRoot ? root.host.localName : '' };
 };
 // The install, for the store settings part only.
 const slotDir = process.argv[3] && !process.argv[3].startsWith('--') ? path.resolve(process.argv[3]) : '';
@@ -67,8 +86,12 @@ const browser = await chromium.launch({ headless: true, ignoreDefaultArgs: ['--h
 const ctx = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1366, height: 800 } });
 const page = await ctx.newPage();
 const problems = [];
-page.on('pageerror', (e) => problems.push(`pageerror ${page.url().replace(base, '')}: ${e.message.slice(0, 120)}`));
-page.on('response', (r) => { if (r.status() >= 500) problems.push(`HTTP ${r.status()} ${r.url().replace(base, '').slice(0, 100)}`); });
+// Page errors and HTTP 5xx of a page; `injected` holds URL fragments of the 5xx answers a check routes on purpose.
+const watchProblems = (p, injected = new Set()) => {
+    p.on('pageerror', (e) => problems.push(`pageerror ${p.url().replace(base, '')}: ${e.message.slice(0, 120)}`));
+    p.on('response', (r) => { if (r.status() >= 500 && ![...injected].some((fragment) => r.url().includes(fragment))) problems.push(`HTTP ${r.status()} ${r.url().replace(base, '').slice(0, 100)}`); });
+};
+watchProblems(page);
 const toast = () => page.waitForFunction(() => { const n = document.querySelector('#hyperion-notification'); return n && !n.hidden && n.innerText.trim().length > 0; }, null, { timeout: 25000 }).catch(() => {});
 
 try {
@@ -76,20 +99,48 @@ try {
     const ssr = await (await ctx.request.get(base + u('/joust-duffle-bag.html'))).text();
     const ssrWishlist = ssr.match(/<a id="hyperion-wishlist-count"[\s\S]*?<\/a>/)?.[0] || '';
     check('header: wishlist and compare icons are in the server markup', /<use href="#hi-heart"/.test(ssrWishlist) && /<a id="hyperion-compare-count"[\s\S]*?<use href="#hi-scale"/.test(ssr) && /<symbol id="hi-heart"/.test(ssr), ssrWishlist.length + ' chars');
-    const stateResponse = page.waitForResponse((r) => r.url().includes('/hyperion/header/state'), { timeout: 20000 });
+    const barPositions = (p) => p.evaluate(() => {
+        const r = (sel) => document.querySelector(sel)?.getBoundingClientRect();
+        return { wish: r('#hyperion-wishlist-count')?.x, account: r('hyperion-dropdown[placement="bottom-end"]')?.x, cart: r('hyperion-mini-cart')?.x, menu: r('hyperion-dropdown[placement="drawer"]')?.x };
+    });
+    const movedKeys = (a, b) => Object.keys(a).filter((k) => Math.abs((a[k] ?? 0) - (b[k] ?? 0)) > 0.5);
+
+    // A visitor without a session marker is answered by the cached page alone: no header state request, the
+    // guest menu of the cached markup stays, and the action bar keeps its place.
+    {
+        const guestCtx = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1366, height: 800 } });
+        const guest = await guestCtx.newPage();
+        watchProblems(guest);
+        const stateRequests = countRequests(guest, (url) => HEADER_STATE.test(url));
+        await guest.goto(base + u('/joust-duffle-bag.html'), { waitUntil: 'domcontentloaded' });
+        const early = await barPositions(guest);
+        await guest.waitForLoadState('networkidle').catch(() => {});
+        await guest.waitForTimeout(3000);
+        const late = await barPositions(guest);
+        const menu = await guest.evaluate(() => {
+            const m = document.querySelector('#hyperion-account-menu');
+            return { present: !!m, signIn: !!m?.querySelector('a[href*="customer/account/login"]'), create: !!m?.querySelector('a[href*="customer/account/create"]') };
+        });
+        const marker = await pageHasSessionMarker(guest);
+        const moved = movedKeys(early, late);
+        check('header (no session marker): the page makes no header state request, the guest menu (Sign In, Create an Account) of the cached markup stays and the action bar does not move',
+            stateRequests.count === 0 && !marker && menu.signIn && menu.create && moved.length === 0,
+            JSON.stringify({ requests: stateRequests.count, marker, menu, moved, early, late }));
+        await guestCtx.close();
+    }
+
+    // With a session marker the page asks once and the answer must not move the action bar.
+    await addSessionMarker(ctx, base);
+    const markedRequests = countRequests(page, (url) => HEADER_STATE.test(url));
+    const stateResponse = page.waitForResponse((r) => HEADER_STATE.test(r.url()), { timeout: 20000 }).catch(() => null);
     await page.goto(base + u('/joust-duffle-bag.html'), { waitUntil: 'domcontentloaded' });
-    const before = await page.evaluate(() => {
-        const r = (sel) => document.querySelector(sel)?.getBoundingClientRect();
-        return { wish: r('#hyperion-wishlist-count')?.x, account: r('hyperion-dropdown[placement="bottom-end"]')?.x, cart: r('hyperion-mini-cart')?.x, menu: r('hyperion-dropdown[placement="drawer"]')?.x };
-    });
-    await stateResponse;
+    const before = await barPositions(page);
+    const arrived = await stateResponse;
     await page.waitForTimeout(500);
-    const after = await page.evaluate(() => {
-        const r = (sel) => document.querySelector(sel)?.getBoundingClientRect();
-        return { wish: r('#hyperion-wishlist-count')?.x, account: r('hyperion-dropdown[placement="bottom-end"]')?.x, cart: r('hyperion-mini-cart')?.x, menu: r('hyperion-dropdown[placement="drawer"]')?.x };
-    });
-    const moved = Object.keys(before).filter((k) => Math.abs((before[k] ?? 0) - (after[k] ?? 0)) > 0.5);
-    check('header: no horizontal movement of the action bar when the header state arrives', moved.length === 0, JSON.stringify({ before, after }));
+    const after = await barPositions(page);
+    const moved = movedKeys(before, after);
+    check('header (with a session marker): one header state request, and no horizontal movement of the action bar when its answer arrives', arrived !== null && markedRequests.count === 1 && moved.length === 0, JSON.stringify({ requests: markedRequests.count, before, after }));
+    markedRequests.stop();
 
     // ---- header: the light DOM of the drawers has the footprint of the upgraded components
     const footprint = () => ({
@@ -110,6 +161,14 @@ try {
     // ---- mini-cart: width, no scrollbar shift, toast dismissed
     await page.click('#product_addtocart_form button[type="submit"]');
     await toast();
+    // The success toast of an add: the View cart action, its timeout and the top layer.
+    const toastFacts = await page.evaluate(() => {
+        const n = document.querySelector('#hyperion-notification');
+        const a = n?.querySelector('a[data-hyperion-notification-action]');
+        let open = null;
+        try { open = n ? n.matches(':popover-open') : null; } catch { /* no popover support */ }
+        return { tone: n?.getAttribute('data-tone') ?? '', autoClose: n?.getAttribute('auto-close') ?? '', popover: n?.getAttribute('popover') ?? '', open, action: a ? { text: a.textContent.replace(/\s+/g, ' ').trim(), href: a.getAttribute('href') ?? '' } : null };
+    });
     // The root width (not `clientWidth`, which ignores a stable gutter) and the
     // header x-position are the shift witnesses; `scrollbar` must be > 0 here.
     const widthBefore = await page.evaluate(() => ({ root: document.documentElement.getBoundingClientRect().width, header: document.querySelector('header .container')?.getBoundingClientRect().x, scrollbar: window.innerWidth - document.documentElement.clientWidth }));
@@ -134,6 +193,17 @@ try {
     check('mini-cart: opening shifts the page by 0px', open.root === widthBefore.root && Math.abs(open.header - widthBefore.header) < 0.5, JSON.stringify({ widthBefore, root: open.root, header: open.header, bodyPadding: open.bodyPadding }));
     check('mini-cart: the add-to-cart toast is dismissed when the drawer opens', open.toastHidden === true, String(open.toastHidden));
     check('mini-cart: body scroll locked, panel above the backdrop', open.bodyOverflow === 'hidden' && Number(open.panelZ) > Number(open.backdropZ), JSON.stringify({ overflow: open.bodyOverflow, backdropZ: open.backdropZ, panelZ: open.panelZ }));
+    // A notice raised while the drawer is open is painted above it (the toast lives in the top layer).
+    await page.evaluate(() => document.dispatchEvent(new CustomEvent('hyperion:notify', { detail: { tone: 'warning', text: 'Layering check', autoClose: 0 } })));
+    await page.waitForTimeout(400);
+    const above = await page.evaluate(() => {
+        const n = document.querySelector('#hyperion-notification');
+        const r = n?.getBoundingClientRect();
+        const hit = r && r.width > 0 ? document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2) : null;
+        return { visible: !!n && !n.hidden && !!r && r.width > 0, tone: n?.getAttribute('data-tone') ?? '', onTop: !!hit && (hit === n || n.contains(hit)), hit: hit ? hit.localName + (hit.id ? '#' + hit.id : '') : null };
+    });
+    check('toast: a notice raised while the mini-cart is open shows above the drawer (the hit test at its center lands in the toast)', above.visible && above.tone === 'warning' && above.onTop, JSON.stringify(above));
+    await page.evaluate(() => { const n = document.querySelector('#hyperion-notification'); if (n) n.hidden = true; });
     await page.evaluate(() => document.querySelector('hyperion-mini-cart').close());
     await page.waitForTimeout(400);
     check('mini-cart: closing restores the body and the width', await page.evaluate((w) => document.documentElement.getBoundingClientRect().width === w && document.body.style.overflow === '' && document.body.style.paddingRight === '', widthBefore.root));
@@ -145,7 +215,9 @@ try {
     await page.evaluate(() => { document.querySelector('hyperion-mini-cart').close(); document.documentElement.style.scrollbarGutter = ''; });
     await page.waitForTimeout(400);
     check('mini-cart: without a stable gutter the lock pads the body by the scrollbar width and nothing moves', Math.abs(noGutter.header - widthBefore.header) < 0.5 && noGutter.bodyPadding === `${widthBefore.scrollbar}px`, JSON.stringify(noGutter));
-    check('toast: success auto-close is 3.5 s', await page.evaluate(() => document.querySelector('#hyperion-notification')?.getAttribute('auto-close')) === '3500');
+    check('toast: the success toast of an add carries the View cart action to the cart, stays 6 s (auto-close 6000) and shows in the top layer',
+        toastFacts.tone === 'success' && toastFacts.autoClose === '6000' && !!toastFacts.action && toastFacts.action.text !== '' && /\/checkout\/cart\/?(\?|$)/.test(toastFacts.action.href) && toastFacts.popover === 'manual' && toastFacts.open === true,
+        JSON.stringify(toastFacts));
 
     // ---- request synchronization and the Add to Cart busy state
     // A fresh visitor, so the counts start from an empty cart.
@@ -173,7 +245,7 @@ try {
             let active = document.activeElement;
             while (active?.shadowRoot?.activeElement) active = active.shadowRoot.activeElement;
             const rect = button?.getBoundingClientRect();
-            return { width: rect?.width, height: rect?.height, label: visible('[data-hyperion-atc-label]'), busy: visible('[data-hyperion-atc-busy]'), focused: !!button && active === button };
+            return { width: rect?.width, height: rect?.height, label: visible('[data-hyperion-atc-label]'), busy: visible('[data-hyperion-atc-busy]'), added: visible('[data-hyperion-atc-added]'), addedState: !!button?.hasAttribute('data-hyperion-added'), focused: !!button && active === button };
         }, selector);
 
         // A simple product outside the bags category, so the tile below adds another line
@@ -186,20 +258,36 @@ try {
         // Within 100 ms of the click (the answer is still 500 ms away).
         const busy = await buttonState(pdpButton);
         const pdpToast = await syncToast();
-        await sync.waitForTimeout(700);
+        const toastShownAt = Date.now();
+        // The answer gives the button its "Added" state for 1.2 s; read it once the cross-fade (the fast token) ended.
+        await sync.waitForTimeout(250);
+        const added = await buttonState(pdpButton);
+        await sync.waitForTimeout(1500);
         const done = await buttonState(pdpButton);
         const pdpCountAfter = await cartCount();
         const toasts = await sync.evaluate(() => [...document.querySelectorAll('hyperion-notification, #hyperion-notification')].filter((n) => !n.hidden && n.innerText.trim().length > 0).length);
         check('add to cart: a double click on the product page sends one request, adds one unit and shows one toast',
             finished.add === 1 && pdpCountAfter === pdpCountBefore + 1 && pdpToast && toasts === 1,
             JSON.stringify({ requests: finished.add, before: pdpCountBefore, after: pdpCountAfter, toasts }));
-        check('add to cart: the button shows the busy text while the request runs and the label again after it',
-            idle.label === true && idle.busy === false && busy.label === false && busy.busy === true && done.label === true && done.busy === false,
-            JSON.stringify({ idle, busy, done }));
-        check('add to cart: the button has the same size before, during and after the request',
-            idle.width > 0 && idle.width === busy.width && idle.width === done.width && idle.height === busy.height && idle.height === done.height,
-            JSON.stringify({ idle: [idle.width, idle.height], busy: [busy.width, busy.height], done: [done.width, done.height] }));
+        check('add to cart: the button shows the busy text while the request runs, "Added" once it answered, then the label again',
+            idle.label === true && idle.busy === false && idle.added === false && !idle.addedState
+                && busy.label === false && busy.busy === true
+                && added.addedState && added.added === true && added.label === false && added.busy === false
+                && done.label === true && done.busy === false && done.added === false && !done.addedState,
+            JSON.stringify({ idle, busy, added, done }));
+        check('add to cart: the button has the same size before, during, in its "Added" state and after the request',
+            idle.width > 0 && [busy, added, done].every((s) => s.width === idle.width && s.height === idle.height),
+            JSON.stringify({ idle: [idle.width, idle.height], busy: [busy.width, busy.height], added: [added.width, added.height], done: [done.width, done.height] }));
         check('add to cart: the submit button still has the focus after the add', done.focused === true, JSON.stringify({ during: busy.focused, after: done.focused }));
+        // The success toast carries an action, so it stays 6 s.
+        const toastHiddenAt = await sync.waitForFunction(() => {
+            const n = document.querySelector('#hyperion-notification');
+            let open = false;
+            try { open = !!n?.matches(':popover-open'); } catch { /* no popover support */ }
+            return !n || n.hidden || (n.hasAttribute('popover') && !open);
+        }, null, { timeout: 12000, polling: 50 }).then(() => Date.now()).catch(() => 0);
+        const toastShownMs = toastHiddenAt ? toastHiddenAt - toastShownAt : -1;
+        check('toast: the success toast with the View cart action closes by itself after about 6 s', toastShownMs >= 5400 && toastShownMs <= 7000, `${toastShownMs} ms`);
 
         // A tile: the first Add to Cart form of the bags category (products without required options).
         await sync.goto(base + u('/gear/bags.html'), { waitUntil: 'networkidle' });
@@ -226,19 +314,44 @@ try {
         let updates = 0;
         step.on('requestfinished', (r) => { if (r.method() === 'POST' && r.url().includes('/checkout/cart/updatePost')) updates++; });
         await step.goto(base + u('/joust-duffle-bag.html'), { waitUntil: 'networkidle' });
+        // A second tab of the same visitor, opened before the add: it learns about the add and asks for the header state.
+        const peer = await stepCtx.newPage();
+        watchProblems(peer);
+        await peer.goto(base + '/', { waitUntil: 'networkidle' });
+        const peerState = countRequests(peer, (url) => HEADER_STATE.test(url));
         await step.fill('#qty', '2');
         await step.click(pdpButton);
         await step.waitForFunction(() => { const n = document.querySelector('#hyperion-notification'); return n && !n.hidden && n.innerText.trim().length > 0; }, null, { timeout: 25000 }).catch(() => {});
+        await peer.waitForResponse((r) => HEADER_STATE.test(r.url()), { timeout: 10000 }).catch(() => null);
+        await peer.waitForTimeout(1500);
+        const peerBadge = await peer.evaluate(() => (document.querySelector('#hyperion-mini-cart-count')?.textContent || '').trim());
+        check('mini-cart: a second tab of the same visitor asks for the header state after an add in the first one and shows the new count',
+            peerState.count >= 1 && peerState.count <= 2 && Number(peerBadge) > 0, JSON.stringify({ requests: peerState.count, badge: peerBadge }));
+        peerState.stop();
+        await peer.close();
         await step.evaluate(() => document.querySelector('hyperion-mini-cart').openPanel());
         const line = () => step.evaluate(() => {
             const root = document.querySelector('hyperion-mini-cart').shadowRoot;
             const total = root.querySelector('[data-hyperion-minicart-row-total]');
             // The first text of the row total (an "Excl. Tax" line may follow), as an integer of its digits.
             const amount = Number(((total?.firstChild?.textContent || total?.textContent || '').match(/[\d.,]+/) || [''])[0].replace(/\D/g, ''));
-            return { lines: root.querySelectorAll('[data-hyperion-minicart-item]').length, qty: root.querySelector('[data-hyperion-minicart-qty]')?.value ?? '', amount };
+            return { lines: root.querySelectorAll('[data-hyperion-minicart-item]').length, qty: root.querySelector('[data-hyperion-minicart-qty]')?.value ?? '', amount, title: (root.querySelector('[data-hyperion-minicart-title]')?.textContent ?? '').replace(/\s+/g, ' ').trim() };
         });
         await step.waitForFunction(() => !!document.querySelector('hyperion-mini-cart').shadowRoot.querySelector('[data-hyperion-minicart-qty]'), null, { timeout: 20000 }).catch(() => {});
         const startLine = await line();
+        const panelFacts = await step.evaluate(() => {
+            const root = document.querySelector('hyperion-mini-cart').shadowRoot;
+            const panel = root.querySelector('[part="panel"]')?.getBoundingClientRect();
+            const footer = root.querySelector('[part="footer"]')?.getBoundingClientRect();
+            const small = [...root.querySelectorAll('[part="panel"] button')].filter((b) => {
+                const r = b.getBoundingClientRect();
+                return r.width > 0 && r.height > 0 && getComputedStyle(b).visibility !== 'hidden' && (r.width < 44 || r.height < 44);
+            }).map((b) => `${b.getAttribute('part') || b.getAttributeNames().find((n) => n.startsWith('data-')) || 'button'} ${Math.round(b.getBoundingClientRect().width)}x${Math.round(b.getBoundingClientRect().height)}`);
+            return { panelBottom: Math.round(panel?.bottom ?? -1), footerBottom: Math.round(footer?.bottom ?? -2), labelledBy: root.querySelector('[part="panel"]')?.getAttribute('aria-labelledby') ?? '', small };
+        });
+        check('mini-cart: the title names the count of the cart ("Cart (2)") and labels the panel', /\(2\)/.test(startLine.title) && panelFacts.labelledBy === 'hyperion-mini-cart-title', JSON.stringify({ title: startLine.title, labelledBy: panelFacts.labelledBy }));
+        check('mini-cart: the footer is pinned to the bottom of the panel', panelFacts.panelBottom > 0 && Math.abs(panelFacts.panelBottom - panelFacts.footerBottom) <= 1, JSON.stringify(panelFacts));
+        check('mini-cart: every button of the panel is at least 44 x 44 px', panelFacts.small.length === 0, panelFacts.small.join(', '));
         const plus = step.locator('hyperion-mini-cart [data-hyperion-minicart-qty-step="1"]').first();
         for (let i = 0; i < 5; i++) {
             await plus.click();
@@ -258,6 +371,44 @@ try {
             JSON.stringify({ start: startLine.qty, afterTaps: tapped.qty, end: endLine.qty }));
         check('mini-cart stepper: the row total is the one of seven units', startLine.amount > 0 && endLine.amount * 2 === startLine.amount * 7, JSON.stringify({ atTwo: startLine.amount, atSeven: endLine.amount }));
         check('mini-cart stepper: the five taps cost one or two update requests', updates >= 1 && updates <= 2, `${updates} requests`);
+
+        // A failed drawer fetch (a routed 503): the error row with Try again; Try again renders the list.
+        const FRAGMENT = '/hyperion/minicart/fragment';
+        const failing = await stepCtx.newPage();
+        watchProblems(failing, new Set([FRAGMENT]));
+        const fail503 = (route) => route.fulfill({ status: 503, contentType: 'text/html', body: '<p>Service Unavailable</p>' });
+        // One matcher object for route and unroute: Playwright removes a function route by identity.
+        const fragmentUrl = (url) => url.pathname.includes(FRAGMENT);
+        await failing.route(fragmentUrl, fail503);
+        await failing.goto(base + '/', { waitUntil: 'networkidle' });
+        await failing.evaluate(() => document.querySelector('hyperion-mini-cart').openPanel());
+        const errorShown = await failing.waitForFunction(() => !!document.querySelector('hyperion-mini-cart')?.shadowRoot?.querySelector('[data-hyperion-minicart-error]'), null, { timeout: 15000 }).then(() => true).catch(() => false);
+        const errorFacts = await failing.evaluate(() => {
+            const root = document.querySelector('hyperion-mini-cart').shadowRoot;
+            const error = root.querySelector('[data-hyperion-minicart-error]');
+            return { role: error?.getAttribute('role') ?? '', retry: !!root.querySelector('[data-hyperion-minicart-retry]'), empty: !!root.querySelector('[data-hyperion-minicart-empty]') };
+        });
+        check('mini-cart: a failed fetch of the drawer shows an alert with Try again, not the empty cart', errorShown && errorFacts.role === 'alert' && errorFacts.retry && !errorFacts.empty, JSON.stringify(errorFacts));
+        await failing.unroute(fragmentUrl, fail503);
+        await failing.locator('hyperion-mini-cart [data-hyperion-minicart-retry]').click().catch(() => {});
+        const retried = await failing.waitForFunction(() => {
+            const root = document.querySelector('hyperion-mini-cart')?.shadowRoot;
+            return !!root?.querySelector('[data-hyperion-minicart-item]') && !root.querySelector('[data-hyperion-minicart-error]');
+        }, null, { timeout: 15000 }).then(() => true).catch(() => false);
+        const retryFocus = await failing.evaluate(deepActive);
+        check('mini-cart: Try again renders the lines, the alert goes and the focus is on the close button', retried && retryFocus?.part === 'close' && retryFocus.host === 'hyperion-mini-cart', JSON.stringify({ retried, focus: retryFocus }));
+
+        // Removing the only line: the confirm question, then the focus on the close button of the empty drawer.
+        await failing.locator('hyperion-mini-cart [data-hyperion-minicart-remove]').first().click().catch(() => {});
+        const asked = await failing.waitForSelector('hyperion-confirm dialog[open] [data-hyperion-confirm-ok]', { timeout: 8000 }).then(() => true).catch(() => false);
+        if (asked) await failing.click('hyperion-confirm dialog[open] [data-hyperion-confirm-ok]');
+        const emptied = await failing.waitForFunction(() => !!document.querySelector('hyperion-mini-cart')?.shadowRoot?.querySelector('[data-hyperion-minicart-empty]'), null, { timeout: 20000 }).then(() => true).catch(() => false);
+        await failing.waitForTimeout(300);
+        const removeFocus = await failing.evaluate(deepActive);
+        const drawerOpen = await failing.evaluate(() => document.querySelector('hyperion-mini-cart')?.hasAttribute('open') ?? false);
+        check('mini-cart: removing the only line asks first, leaves the drawer open on the empty cart and puts the focus on its close button',
+            asked && emptied && drawerOpen && removeFocus?.part === 'close' && removeFocus.host === 'hyperion-mini-cart', JSON.stringify({ asked, emptied, drawerOpen, focus: removeFocus }));
+        await failing.close();
         await stepCtx.close();
     }
 
@@ -291,6 +442,9 @@ try {
                 bars: document.querySelectorAll('[data-hyperion-checkout-bar]').length,
                 position: bar ? getComputedStyle(bar).position : '',
                 display: bar ? getComputedStyle(bar).display : '',
+                visibility: bar ? getComputedStyle(bar).visibility : '',
+                bodyPaddingEnd: Math.round(parseFloat(getComputedStyle(document.body).paddingBlockEnd) || 0),
+                cardLinkTop: Math.round(cardLinkRect?.top ?? 0),
                 rect: rect ? { top: Math.round(rect.top), bottom: Math.round(rect.bottom), left: Math.round(rect.left), width: Math.round(rect.width), height: Math.round(rect.height) } : null,
                 screen: { width: Math.round(root.getBoundingClientRect().width), height: window.innerHeight },
                 total: text(bar?.querySelector('[data-hyperion-checkout-bar-total]')),
@@ -305,12 +459,21 @@ try {
                 sideways: root.scrollWidth > Math.ceil(root.getBoundingClientRect().width),
             };
         });
+        // The layout viewport of every stage: a phone page must never become wider than the screen.
+        const widths = [];
+        const sampleWidth = async (label) => widths.push({ label, ...(await horizontalOverflow(phone)) });
+        await sampleWidth('load');
         const atLoad = await barFacts();
         check(
-            'cart on a phone: one checkout bar sticks to the bottom of the first screen while the summary card is further down',
-            atLoad.bars === 1 && atLoad.position === 'sticky' && atLoad.display !== 'none' && !!atLoad.rect && Math.abs(atLoad.rect.bottom - atLoad.screen.height) <= 1
+            'cart on a phone: one checkout bar, fixed to the bottom of the screen and shown while the checkout link of the summary card is further down',
+            atLoad.bars === 1 && atLoad.position === 'fixed' && atLoad.display !== 'none' && atLoad.visibility === 'visible' && !!atLoad.rect && Math.abs(atLoad.rect.bottom - atLoad.screen.height) <= 1
                 && atLoad.rect.height >= 56 && atLoad.rect.height <= 96 && !!atLoad.card && atLoad.cardLinkBottom > atLoad.screen.height && !atLoad.sideways,
-            JSON.stringify({ rect: atLoad.rect, screen: atLoad.screen, card: atLoad.card, position: atLoad.position, sideways: atLoad.sideways })
+            JSON.stringify({ rect: atLoad.rect, screen: atLoad.screen, card: atLoad.card, position: atLoad.position, visibility: atLoad.visibility, sideways: atLoad.sideways })
+        );
+        check(
+            'cart on a phone: the page reserves the height of the bar at its end (body bottom padding equals the bar height)',
+            !!atLoad.rect && Math.abs(atLoad.bodyPaddingEnd - atLoad.rect.height) <= 1,
+            JSON.stringify({ padding: atLoad.bodyPaddingEnd, bar: atLoad.rect?.height })
         );
         check(
             'cart on a phone: the bar spans the page from edge to edge',
@@ -328,28 +491,30 @@ try {
                 && (atLoad.barLink.href !== '' || atLoad.barLink.disabled === 'true'),
             JSON.stringify({ bar: atLoad.barLink, card: atLoad.cardLink })
         );
-        // The end of the cart: the bar leaves the bottom of the screen and rests in its own place, after the card.
-        // Two positions: the cart ending low on the screen, then higher (the card would leave under the header).
-        const scrollCartEndTo = async (y) => {
-            await phone.evaluate((target) => {
-                const cart = document.querySelector('[data-hyperion-checkout-bar]').parentElement;
-                window.scrollBy(0, cart.getBoundingClientRect().bottom - target);
-            }, y);
-            await phone.waitForTimeout(400);
-            return barFacts();
-        };
-        const resting = await scrollCartEndTo(744);
+        // The reveal: the bar hides while the card's checkout link is on screen and shows again past it. It is
+        // printed right after the card, from the same block.
+        await phone.evaluate(() => document.querySelector('[data-hyperion-cart-totals] [data-hyperion-checkout-link]')?.scrollIntoView({ block: 'center' }));
+        await phone.waitForTimeout(500);
+        await sampleWidth('card link on screen');
+        const linkShown = await barFacts();
         check(
-            'cart on a phone: the bar is in the flow, the element right after the summary card, and rests under it at the end of the cart',
-            resting.siblings && !!resting.rect && !!resting.card && resting.rect.bottom < resting.screen.height - 50 && resting.rect.top >= resting.card.bottom,
-            JSON.stringify({ siblings: resting.siblings, bar: resting.rect, card: resting.card })
+            'cart on a phone: the bar hides (visibility hidden) while the checkout link of the summary card is on screen, and it is printed right after the card',
+            linkShown.siblings && linkShown.visibility === 'hidden' && linkShown.cardLinkTop >= 0 && linkShown.cardLinkBottom <= linkShown.screen.height,
+            JSON.stringify({ siblings: linkShown.siblings, visibility: linkShown.visibility, cardLink: [linkShown.cardLinkTop, linkShown.cardLinkBottom], screen: linkShown.screen })
         );
-        const higher = await scrollCartEndTo(500);
-        check(
-            'cart on a phone: the bar covers no part of the summary card while the end of the cart scrolls up the screen',
-            !!higher.rect && !!higher.card && higher.card.bottom > 0 && higher.rect.top >= higher.card.bottom,
-            JSON.stringify({ bar: higher.rect, card: higher.card, cardLinkBottom: higher.cardLinkBottom })
-        );
+        await phone.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+        await phone.waitForTimeout(500);
+        await sampleWidth('end of the page');
+        const pastLink = await barFacts();
+        if (pastLink.cardLinkBottom < 0) {
+            check(
+                'cart on a phone: the bar shows again once the checkout link of the summary card has scrolled above the screen',
+                pastLink.visibility === 'visible' && !!pastLink.rect && Math.abs(pastLink.rect.bottom - pastLink.screen.height) <= 1,
+                JSON.stringify({ visibility: pastLink.visibility, bar: pastLink.rect, cardLinkBottom: pastLink.cardLinkBottom })
+            );
+        } else {
+            console.log(`SKIP  cart on a phone: the bar shows again past the checkout link  -- the page is too short to scroll the link above the screen (link bottom ${pastLink.cardLinkBottom})`);
+        }
         // A quantity change swaps the card and the bar together.
         await phone.evaluate(() => window.scrollTo(0, 0));
         await Promise.all([
@@ -357,12 +522,16 @@ try {
             phone.locator('[data-hyperion-cart-item] [data-hyperion-qty-step="1"]').first().click(),
         ]);
         await phone.waitForTimeout(1200);
+        await sampleWidth('after a quantity change');
         const afterChange = await barFacts();
         check(
             'cart on a phone: after a quantity change there is still one bar and it shows the new order total',
             afterChange.bars === 1 && afterChange.total !== '' && afterChange.total === afterChange.cardTotal && afterChange.total !== atLoad.total && !!afterChange.rect && Math.abs(afterChange.rect.bottom - afterChange.screen.height) <= 1,
             JSON.stringify({ bars: afterChange.bars, before: atLoad.total, after: afterChange.total, cardTotal: afterChange.cardTotal })
         );
+        const wider = widths.filter((w) => !noSidewaysScroll(w, 390));
+        check('cart on a phone: the page never scrolls sideways (layout viewport 390 px, scroll width equal to the client width) at load, around the summary card, at the end and after a quantity change',
+            widths.length === 4 && wider.length === 0, JSON.stringify(wider.length ? wider : widths.map((w) => `${w.label} ${w.scrollWidth}/${w.clientWidth}/${w.innerWidth}`)));
         await phone.setViewportSize({ width: 1366, height: 800 });
         await phone.waitForTimeout(200);
         const wide = await barFacts();
@@ -394,6 +563,18 @@ try {
         }));
         check(`${path}: every full-bleed promo image fills its card (${promoImages.length} images, ${promoImages.filter((p) => p.picture).length} in <picture>)`, promoImages.length > 0 && promoImages.every((p) => p.fills), JSON.stringify(promoImages.filter((p) => !p.fills)));
     }
+    // ---- icons: one inlined sprite per page, and every sprite reference of the page resolves to one of its symbols
+    for (const [name, target] of [['home', '/'], ['category', u('/women/tops-women.html')], ['product', u('/joust-duffle-bag.html')], ['cart', '/checkout/cart/']]) {
+        await page.goto(base + target, { waitUntil: 'networkidle' });
+        const icons = await page.evaluate(() => {
+            const refs = [...document.querySelectorAll('use')].map((el) => el.getAttribute('href') || el.getAttribute('xlink:href') || '').filter((href) => href.startsWith('#'));
+            const missing = [...new Set(refs.filter((href) => document.getElementById(href.slice(1))?.localName !== 'symbol'))];
+            const sprites = new Set([...document.querySelectorAll('symbol[id^="hi-"]')].map((symbol) => symbol.closest('svg'))).size;
+            return { refs: refs.length, missing, sprites };
+        });
+        check(`icons (${name} page): one inlined sprite, and every icon reference of the page points to a symbol of it`, icons.refs > 0 && icons.sprites === 1 && icons.missing.length === 0, JSON.stringify(icons));
+    }
+
     // ---- store settings (with the install directory only)
     if (!slotDir) {
         console.log('SKIP  store settings: wish list, newsletter and contact off, search lengths, logo size, layered navigation counts, out of stock  -- no <slotDir> argument');
@@ -445,20 +626,22 @@ try {
         // the markup before the components upgrade has the footprint of the upgraded header.
         {
             const offCtx = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1366, height: 800 } });
+            // The marker makes the page ask for the header state, whose answer must not move the bar.
+            await addSessionMarker(offCtx, base);
             const p = await offCtx.newPage();
             watchPage(p);
             const positions = () => p.evaluate(() => {
                 const r = (sel) => document.querySelector(sel)?.getBoundingClientRect();
                 return { compare: r('#hyperion-compare-count')?.x, account: r('hyperion-dropdown[placement="bottom-end"]')?.x, cart: r('hyperion-mini-cart')?.x, menu: r('hyperion-dropdown[placement="drawer"]')?.x };
             });
-            const arrived = p.waitForResponse((r) => r.url().includes('/hyperion/header/state'), { timeout: 20000 }).catch(() => null);
+            const arriving = p.waitForResponse((r) => HEADER_STATE.test(r.url()), { timeout: 20000 }).catch(() => null);
             await p.goto(base + u('/joust-duffle-bag.html'), { waitUntil: 'domcontentloaded' });
             const early = await positions();
-            await arrived;
+            const arrived = await arriving;
             await p.waitForTimeout(500);
             const late = await positions();
             const shifted = Object.keys(early).filter((k) => Math.abs((early[k] ?? 0) - (late[k] ?? 0)) > 0.5);
-            check('wish list off: no horizontal movement of the action bar when the header state arrives', shifted.length === 0 && (await p.locator('#hyperion-wishlist-count').count()) === 0, JSON.stringify({ early, late }));
+            check('wish list off (with a session marker): the header state arrives and the action bar does not move', arrived !== null && shifted.length === 0 && (await p.locator('#hyperion-wishlist-count').count()) === 0, JSON.stringify({ arrived: arrived !== null, early, late }));
             const offUpgraded = round(await p.evaluate(footprint));
             await offCtx.close();
             const offPlainCtx = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1366, height: 800 }, javaScriptEnabled: false });
@@ -551,6 +734,58 @@ try {
             const hidden = await counts();
             check('layered navigation: the option counts follow the product count setting (shown on 1, none on 0)', shown.withCount > 0 && hidden.links > 0 && hidden.withCount === 0, JSON.stringify({ shown, hidden }));
             runConfig.restore('catalog/layered_navigation/display_product_count');
+        }
+
+        // ---- the vary cookie with memorized toolbar settings: a sort change sets it once, the next pages keep it,
+        // and the session requests of the header, the cart add and the drawer never send a value of their own (a
+        // private answer may renew the value its request carried, never send another one)
+        runConfig.set('catalog/frontend/remember_pagination', 1);
+        try {
+            flushCaches();
+            const varyCtx = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1366, height: 800 } });
+            try {
+                const p = await varyCtx.newPage();
+                watchPage(p);
+                const varyCookie = async () => (await varyCtx.cookies(base)).find((c) => c.name === 'X-Magento-Vary')?.value ?? '';
+                const SESSION_REQUESTS = { 'header state': HEADER_STATE, 'cart add': /\/checkout\/cart\/add(\/|\?|$)/, 'drawer fragment': /\/hyperion\/minicart\/fragment(\/|\?|$)/ };
+                const seen = new Set();
+                // The header reads are asynchronous: each answer is judged in a promise awaited before the check.
+                const judged = [];
+                p.on('response', (r) => {
+                    for (const [label, pattern] of Object.entries(SESSION_REQUESTS)) {
+                        if (!pattern.test(r.url())) continue;
+                        seen.add(label);
+                        judged.push(Promise.all([varyCookieSet(r), varyCookieSent(r)])
+                            .then(([set, sent]) => (set === null || set === sent ? null : `${label} ${r.url().replace(base, '').slice(0, 80)}: sent ${sent || '(none)'}, set ${set}`))
+                            .catch((e) => `${label}: headers unreadable (${String(e?.message ?? e).split('\n')[0]})`));
+                    }
+                });
+                await p.goto(base + u('/women/tops-women.html'), { waitUntil: 'networkidle' });
+                const sort = p.locator('select[name="product_list_order"]:visible').first();
+                await Promise.all([p.waitForResponse((r) => /hyperion\/category\/filter/.test(r.url()), { timeout: 30000 }).catch(() => null), sort.selectOption('name')]);
+                await p.waitForTimeout(800);
+                const afterSort = await varyCookie();
+                const views = [];
+                for (const target of [u('/men/tops-men.html'), u('/gear/bags.html'), u('/joust-duffle-bag.html')]) {
+                    await p.goto(base + target, { waitUntil: 'networkidle' });
+                    views.push(await varyCookie());
+                }
+                check('vary (memorized toolbar on): a sort change sets the vary cookie once and the next three page views keep its value',
+                    afterSort !== '' && views.every((v) => v === afterSort), JSON.stringify({ afterSort, views }));
+                await Promise.all([p.waitForResponse((r) => SESSION_REQUESTS['cart add'].test(r.url()), { timeout: 30000 }).catch(() => null), p.click('#product_addtocart_form button[type="submit"]')]);
+                await p.waitForTimeout(800);
+                await Promise.all([p.waitForResponse((r) => SESSION_REQUESTS['drawer fragment'].test(r.url()), { timeout: 20000 }).catch(() => null), p.evaluate(() => document.querySelector('hyperion-mini-cart')?.openPanel())]);
+                await p.waitForTimeout(500);
+                await p.goto(base + '/', { waitUntil: 'networkidle' });
+                const writers = (await Promise.all(judged)).filter(Boolean);
+                check('vary: the header state, the cart add and the mini-cart fragment answers never set a vary value other than the one their request carried',
+                    writers.length === 0 && Object.keys(SESSION_REQUESTS).every((label) => seen.has(label)), JSON.stringify({ seen: [...seen], writers }));
+            } finally {
+                await varyCtx.close();
+            }
+        } finally {
+            runConfig.restore('catalog/frontend/remember_pagination');
+            flushCaches();
         }
 
         // ---- one visible "Out of stock" on an out of stock product page

@@ -1,6 +1,22 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Sergiu Ro -- magentofullstackdev
-import { describe, test, expect, beforeEach, afterEach } from 'vitest';
+import { describe, test, expect, beforeEach, afterEach, vi } from 'vitest';
+
+// The activation helper, driven by the tests: a page is either active or
+// prerendering until `activate()` runs the waiting callbacks.
+const lifecycle = vi.hoisted(() => ({ prerendering: false, waiting: [] }));
+vi.mock('../../lib/page-lifecycle.js', () => ({
+    whenActivated: (fn) => {
+        if (lifecycle.prerendering) lifecycle.waiting.push(fn);
+        else fn();
+    },
+    hasSessionMarker: () => false,
+}));
+const activate = () => {
+    lifecycle.prerendering = false;
+    lifecycle.waiting.splice(0).forEach((fn) => fn());
+};
+
 import '../hyperion-gtag.js';
 import { mount } from './helpers.js';
 
@@ -22,6 +38,8 @@ describe('<hyperion-gtag>', () => {
         delete window.dataLayer;
         delete window.gtag;
         document.cookie = 'user_allowed_save_cookie=; max-age=0; path=/';
+        lifecycle.prerendering = false;
+        lifecycle.waiting.length = 0;
     });
     afterEach(() => {
         scripts().forEach((s) => s.remove());
@@ -78,5 +96,27 @@ describe('<hyperion-gtag>', () => {
         document.body.appendChild(target);
         target.dispatchEvent(new CustomEvent('htmx:oobAfterSwap', { bubbles: true }));
         expect(events().map((e) => e[1])).toEqual(['add_to_cart']);
+    });
+
+    test('a prerendered page queues, pushes and loads nothing until it is activated', async () => {
+        lifecycle.prerendering = true;
+        document.body.innerHTML = block('view_item', { currency: 'USD', value: 5, items: [] });
+        await mount(element());
+        window.dispatchEvent(new Event('pointerdown'));
+        expect(window.dataLayer).toBeUndefined();
+        expect(scripts()).toHaveLength(0);
+        activate();
+        expect(calls()[1]).toEqual(['config', 'G-TEST12345', { anonymize_ip: true }]);
+        expect(events().map((e) => e[1])).toEqual(['view_item']);
+        window.dispatchEvent(new Event('pointerdown'));
+        expect(scripts()).toHaveLength(1);
+    });
+
+    test('an element removed before the activation never starts', async () => {
+        lifecycle.prerendering = true;
+        const el = await mount(element());
+        el.remove();
+        activate();
+        expect(window.dataLayer).toBeUndefined();
     });
 });

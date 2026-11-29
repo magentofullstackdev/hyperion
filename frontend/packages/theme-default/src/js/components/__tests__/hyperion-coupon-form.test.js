@@ -41,7 +41,7 @@ function skeletonShell({ attributes = '', children = '', applied = '', code = ''
                               action-url="/checkout/cart/couponPost/"
                               form-key="fk123"
                               ${attributes}>
-            <section class="bg-surface rounded-xl border border-subtle p-4" data-hyperion-coupon-skeleton>
+            <section class="border-t border-subtle pt-2" data-hyperion-coupon-skeleton>
                 <details class="group"${open ? ' open' : ''}>
                     <summary>Apply Discount Code</summary>
                     <form method="post" action="/checkout/cart/couponPost/" class="mt-3 flex flex-col gap-2">
@@ -512,3 +512,62 @@ describe('hyperion-coupon-form -- one source of truth for the disclosure', () =>
     });
 });
 
+
+describe('hyperion-coupon-form -- empty code', () => {
+    const code = (el) => form(el).querySelector('input[name="coupon_code"]');
+    const submit = (el) => {
+        const event = new Event('submit', { bubbles: true, cancelable: true });
+        form(el).dispatchEvent(event);
+        return event;
+    };
+
+    test('an empty submit sends nothing, marks the field invalid, keeps the focus and says why in the message line', async () => {
+        const el = await mount(shell({ attributes: 'expanded required-label="Campo obbligatorio."' }));
+        const sent = vi.fn();
+        // What HTMX adds when it processes the form: a submit listener of its own.
+        form(el).addEventListener('submit', sent);
+        code(el).value = '   ';
+        const event = submit(el);
+        await el.updateComplete;
+        expect(event.defaultPrevented).toBe(true);
+        expect(sent).not.toHaveBeenCalled();
+        const line = el.querySelector('[data-hyperion-coupon-message]');
+        expect(line.textContent).toBe('Campo obbligatorio.');
+        expect(line.getAttribute('aria-live')).toBe('polite');
+        expect(code(el).getAttribute('aria-invalid')).toBe('true');
+        expect(code(el).getAttribute('aria-describedby')).toBe(line.id);
+        expect(document.activeElement).toBe(code(el));
+        expect(el.querySelectorAll('[data-hyperion-coupon-message]')).toHaveLength(1);
+    });
+
+    test('the first edit clears the required message, and a code is sent', async () => {
+        const el = await mount(shell({ attributes: 'expanded' }));
+        const sent = vi.fn();
+        form(el).addEventListener('submit', sent);
+        submit(el);
+        await el.updateComplete;
+        expect(el.querySelector('[data-hyperion-coupon-message]').textContent).toBe('This is a required field.');
+        code(el).value = 'H20';
+        code(el).dispatchEvent(new Event('input', { bubbles: true }));
+        await el.updateComplete;
+        expect(el.querySelector('[data-hyperion-coupon-message]').textContent).toBe('');
+        expect(code(el).hasAttribute('aria-invalid')).toBe(false);
+        const event = submit(el);
+        expect(event.defaultPrevented).toBe(false);
+        expect(sent).toHaveBeenCalledTimes(1);
+    });
+
+    test('cancelling an applied coupon is never stopped', async () => {
+        const el = await mount(shell({ applied: 'H20' }));
+        const sent = vi.fn();
+        form(el).addEventListener('submit', sent);
+        expect(submit(el).defaultPrevented).toBe(false);
+        expect(sent).toHaveBeenCalledTimes(1);
+    });
+
+    test('cart/coupon.phtml hands the translated required message to the component', () => {
+        const source = readFileSync(TEMPLATE_PATH, 'utf8');
+        expect(source).toContain(`required-label="<?= $escaper->escapeHtmlAttr(__('This is a required field.')) ?>"`);
+        expect(source.match(/<p [^>]*aria-live="polite"[^>]*data-hyperion-coupon-message/g)).toHaveLength(2);
+    });
+});

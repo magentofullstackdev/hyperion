@@ -24,7 +24,10 @@ const input = (id) => item(id).querySelector('[data-hyperion-qty]');
 const minus = (id) => item(id).querySelector('[data-hyperion-qty-step="-1"]');
 const plus = (id) => item(id).querySelector('[data-hyperion-qty-step="1"]');
 const form = () => document.querySelector('#hyperion-cart-form');
-const htmx = (type, elt) => (elt ?? document.body).dispatchEvent(new CustomEvent(type, { bubbles: true, detail: { elt } }));
+const htmx = (type, elt, detail = {}) => (elt ?? document.body).dispatchEvent(new CustomEvent(type, { bubbles: true, detail: { elt, ...detail } }));
+// The end of a request of the cart form with the status it was answered
+// with (0: network error, timeout or abort).
+const answered = (status) => htmx('htmx:afterRequest', form(), { xhr: { status } });
 // What the answer of the cart update does: the whole section is replaced.
 const swap = (lines) => {
     htmx('htmx:beforeSwap', document.querySelector('#hyperion-cart-items'));
@@ -118,9 +121,93 @@ describe('cart-qty', () => {
     test('a request that ends without a swap gives the buttons back by the rules', () => {
         minus(7).click();
         htmx('htmx:beforeRequest', form());
-        htmx('htmx:afterRequest', form());
+        answered(200);
         expect(plus(7).disabled).toBe(false);
         expect(minus(7).disabled).toBe(true);
+    });
+
+    test('a refused quantity change puts the field back to the quantity the server rendered', () => {
+        plus(7).click();
+        htmx('htmx:beforeRequest', form());
+        expect(input(7).value).toBe('3');
+        answered(422);
+        expect(input(7).value).toBe('2');
+        expect(item(7).hasAttribute('data-hyperion-qty-editing')).toBe(false);
+        expect(plus(7).disabled).toBe(false);
+        expect(minus(7).disabled).toBe(false);
+    });
+
+    test('a network error, a timeout or an abort nobody superseded reverts the field too', () => {
+        minus(7).click();
+        htmx('htmx:beforeRequest', form());
+        htmx('htmx:afterRequest', form());
+        expect(input(7).value).toBe('2');
+        expect(minus(7).disabled).toBe(false);
+        input(9).value = '5';
+        input(9).dispatchEvent(new Event('change', { bubbles: true }));
+        htmx('htmx:beforeRequest', form());
+        answered(0);
+        expect(input(9).value).toBe('1');
+        expect(minus(9).disabled).toBe(true);
+    });
+
+    test('the buttons of a reverted line follow the restored quantity', () => {
+        document.body.innerHTML = cart([{ id: 7, qty: 2, min: 1, max: 3 }]);
+        plus(7).click();
+        htmx('htmx:beforeRequest', form());
+        expect(input(7).value).toBe('3');
+        answered(422);
+        expect(input(7).value).toBe('2');
+        expect(plus(7).disabled).toBe(false);
+        expect(minus(7).disabled).toBe(false);
+    });
+
+    test('an accepted change keeps the quantity the server answered with', () => {
+        plus(7).click();
+        htmx('htmx:beforeRequest', form());
+        swap([{ id: 7, qty: 3 }, { id: 9, qty: 1 }]);
+        answered(200);
+        expect(input(7).value).toBe('3');
+        expect(input(7).getAttribute('value')).toBe('3');
+    });
+
+    test('a refusal answered with a new cart keeps the cart the server rendered', () => {
+        plus(7).click();
+        htmx('htmx:beforeRequest', form());
+        swap([{ id: 7, qty: 2 }, { id: 9, qty: 1 }]);
+        answered(422);
+        expect(input(7).value).toBe('2');
+    });
+
+    test('rapid steps whose last request is refused end on the last confirmed quantity', () => {
+        plus(7).click();
+        plus(7).click();
+        htmx('htmx:beforeRequest', form());
+        swap([{ id: 7, qty: 4 }, { id: 9, qty: 1 }]);
+        answered(200);
+        plus(7).click();
+        plus(7).click();
+        plus(7).click();
+        htmx('htmx:beforeRequest', form());
+        expect(input(7).value).toBe('7');
+        answered(422);
+        expect(input(7).value).toBe('4');
+    });
+
+    test('a request superseded by a newer change does not revert the newer value', () => {
+        plus(7).click();
+        htmx('htmx:beforeRequest', form());
+        // The shopper types a new quantity while the first request runs (the
+        // buttons are busy); hx-sync replace aborts it when the delayed
+        // trigger sends the second one.
+        input(7).value = '5';
+        input(7).dispatchEvent(new Event('change', { bubbles: true }));
+        answered(0);
+        expect(input(7).value).toBe('5');
+        expect(item(7).hasAttribute('data-hyperion-qty-editing')).toBe(true);
+        htmx('htmx:beforeRequest', form());
+        answered(422);
+        expect(input(7).value).toBe('2');
     });
 
     test('after the swap the focus returns to the stepper button the shopper used', () => {

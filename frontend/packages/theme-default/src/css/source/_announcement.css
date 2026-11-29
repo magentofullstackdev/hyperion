@@ -1,0 +1,60 @@
+/* SPDX-License-Identifier: MIT */
+/* Copyright (c) 2026 Sergiu Ro -- magentofullstackdev */
+
+/*
+ * The announcement bar above the sticky header.
+ *
+ * Imported by entry.css and by the three page type critical sheets: the bar
+ * is part of the first paint. The states the header reaches later (hidden on
+ * scroll, an open panel, the search sheet) are in _header.css, which only
+ * the theme stylesheet carries.
+ */
+
+/* --- Announcement bar ---------------------------------------------- */
+/* The container `hyperion.header.announcement` (Magento_Theme/layout/default.xml)
+   around the CMS block `hyperion_announcement`: one line, centered, above the
+   sticky header. From sm a longer text ends in an ellipsis; on a phone it
+   wraps, so no word of it is lost at 320 px or at a larger text size. */
+.hyperion-announcement {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 2.25rem;
+    padding-block: 0.375rem;
+    padding-inline: 1rem;
+    background: rgb(var(--color-secondary));
+    color: rgb(var(--color-on-secondary));
+    font-size: 0.875rem;
+    line-height: 1.25rem;
+    text-align: center;
+}
+
+.hyperion-announcement > * {
+    min-width: 0;
+    margin: 0;
+}
+
+.hyperion-announcement p {
+    margin: 0;
+}
+
+.hyperion-announcement a {
+    color: inherit;
+    text-decoration: underline;
+    text-underline-offset: 2px;
+}
+
+.hyperion-announcement a:focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: 2px;
+}
+
+@media (min-width: 640px) {
+    .hyperion-announcement,
+    .hyperion-announcement > *,
+    .hyperion-announcement p {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+}

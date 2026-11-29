@@ -20,6 +20,24 @@ $pricingViewModel = $viewModels->require(\Magentofullstackdev\HyperionCore\ViewM
 /** @var \Magentofullstackdev\HyperionImage\ViewModel\ImageConfig|null $imageCfg */
 // HyperionImage may be disabled: degrade gracefully to plain <img>.
 $imageCfg = $viewModels->optional(\Magentofullstackdev\HyperionImage\ViewModel\ImageConfig::class);
+// The card image box takes the ratio of the `category_page_grid` image id (view.xml), read once:
+// a literal class per known ratio (Tailwind only sees literals); for another ratio the width /
+// height attributes alone reserve the box, so the row keeps its height while the images load.
+$imageHelper = $this->helper(\Magento\Catalog\Helper\Image::class);
+$firstItem = null;
+foreach ($items as $candidate) {
+    $firstItem = $candidate;
+    break;
+}
+$imageHelper->init($firstItem, 'category_page_grid');
+$imgW = (int) $imageHelper->getWidth() ?: 400;
+$imgH = (int) $imageHelper->getHeight() ?: $imgW;
+$ratioClass = match (true) {
+    $imgW === $imgH => 'aspect-square',
+    $imgW * 5 === $imgH * 4 => 'aspect-[4/5]',
+    $imgW * 4 === $imgH * 3 => 'aspect-[3/4]',
+    default => '',
+};
 ?>
 <section class="mt-10" aria-labelledby="cart-upsell-heading">
     <h2 id="cart-upsell-heading" class="text-xl font-bold text-secondary mb-4">
@@ -27,6 +45,8 @@ $imageCfg = $viewModels->optional(\Magentofullstackdev\HyperionImage\ViewModel\I
     </h2>
 
     <hyperion-carousel gap="16" class="block"
+                       label="<?= $escaper->escapeHtmlAttr(__('You may also like')) ?>"
+                       roledescription-label="<?= $escaper->escapeHtmlAttr(__('carousel')) ?>"
                        prev-label="<?= $escaper->escapeHtmlAttr(__('Previous slide')) ?>"
                        next-label="<?= $escaper->escapeHtmlAttr(__('Next slide')) ?>"
                        dot-label="<?= $escaper->escapeHtmlAttr(__('Go to page')) ?>">
@@ -35,7 +55,7 @@ $imageCfg = $viewModels->optional(\Magentofullstackdev\HyperionImage\ViewModel\I
         ?>
             <article class="bg-surface rounded-xl border border-subtle overflow-hidden hover:shadow-md transition-shadow">
                 <a href="<?= $escaper->escapeUrl($_item->getProductUrl()) ?>"
-                   class="block aspect-square overflow-hidden bg-surface-raised">
+                   class="block <?= /* @noEscape a literal class */ $ratioClass ?> overflow-hidden bg-surface-raised">
                     <picture>
                         <?php if ($imageCfg !== null && $imageCfg->hasAvifCompanion($imageUrl)): ?>
                             <source type="image/avif" srcset="<?= $escaper->escapeUrl($imageCfg->getAvifUrl($imageUrl)) ?>">
@@ -46,9 +66,9 @@ $imageCfg = $viewModels->optional(\Magentofullstackdev\HyperionImage\ViewModel\I
                         <img src="<?= $escaper->escapeUrl($imageUrl) ?>"
                              alt="<?= $escaper->escapeHtmlAttr($_item->getName()) ?>"
                              loading="lazy"
-                             width="300"
-                             height="300"
-                             class="w-full h-full object-cover"/>
+                             width="<?= (int) $imgW ?>"
+                             height="<?= (int) $imgH ?>"
+                             class="<?= $ratioClass === '' ? 'h-auto' : 'h-full' ?> w-full object-cover"/>
                     </picture>
                 </a>
                 <div class="p-3 space-y-1">

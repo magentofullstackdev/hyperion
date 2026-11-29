@@ -60,7 +60,22 @@ execFileSync('docker', ['compose', '--project-directory', slotDir, 'cp', FIXTURE
 const lowChildId = Number(sql(`select entity_id from catalog_product_entity where sku = '${LOW_SKU}'`));
 const pdpPath = '/' + productPath(PARENT_SKU);
 const previousThreshold = configSnapshot(THRESHOLD_PATH);
-const stock = setStock(LOW_SKU, LOW_QTY);
+// The stock and the threshold are put back by the `finally` of the run, and also when a signal, an uncaught
+// exception or an unhandled rejection ends the run (the `finally` does not run then).
+let stock = null;
+let restored = false;
+const restoreStock = () => {
+    if (restored) return;
+    restored = true;
+    try { if (stock) setStock(LOW_SKU, stock.previous_qty); } catch (e) { console.error(`RESTORE FAILED: stock of ${LOW_SKU}: ${String(e?.message ?? e).split('\n')[0]}`); }
+    try { restoreConfig(THRESHOLD_PATH, previousThreshold); } catch (e) { console.error(`RESTORE FAILED: ${THRESHOLD_PATH}: ${String(e?.message ?? e).split('\n')[0]}`); }
+    try { reindexStock(); } catch (e) { console.error(`RESTORE FAILED: stock reindex: ${String(e?.message ?? e).split('\n')[0]}`); }
+};
+for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(signal, () => { console.error(`\n${signal}: restoring the stock`); restoreStock(); process.exit(130); });
+for (const event of ['uncaughtException', 'unhandledRejection']) {
+    process.on(event, (error) => { console.error(`\n${event}: ${String(error?.stack ?? error).slice(0, 600)}\nrestoring the stock`); restoreStock(); process.exit(1); });
+}
+stock = setStock(LOW_SKU, LOW_QTY);
 console.log('fixture:', JSON.stringify(stock), 'child id', lowChildId, 'pdp', pdpPath);
 magento(`config:set ${THRESHOLD_PATH} ${THRESHOLD}`);
 reindexStock();
@@ -120,9 +135,7 @@ try {
     await ctx.close();
 } finally {
     await browser.close();
-    setStock(LOW_SKU, stock.previous_qty);
-    restoreConfig(THRESHOLD_PATH, previousThreshold);
-    reindexStock();
+    restoreStock();
     console.log('stock and config restored');
 }
 

@@ -2,8 +2,8 @@
 // Copyright (c) 2026 Sergiu Ro -- magentofullstackdev
 import { describe, test, expect, beforeEach, vi } from 'vitest';
 import {
-    COMPARED_KEY, HISTORY_EVENT, MAX_ITEMS, VIEWED_KEY,
-    getHistory, record, recordCompared, recordComparedFromElement, recordCurrentProductView, recordViewed,
+    COMPARED_KEY, DEFAULT_TTL, HISTORY_EVENT, MAX_ITEMS, PRICE_TTL, VIEWED_KEY,
+    getHistory, record, recordCompared, recordComparedFromElement, recordCurrentProductView, recordViewed, sameOriginUrl,
 } from '../product-history.js';
 
 const meta = (id, extra = {}) => ({ id, sku: 'SKU-' + id, name: 'Product ' + id, url: '/p' + id + '.html', image: '/i' + id + '.jpg', price: 10, price_formatted: '$10.00', currency: 'USD', scope: 'default-USD', saleable: true, buy_from_list: true, ...extra });
@@ -59,5 +59,46 @@ describe('product-history', () => {
         document.body.innerHTML = `<article data-hyperion-product-meta='${JSON.stringify(meta(7))}'><button id="b"></button></article>`;
         expect(recordComparedFromElement(document.getElementById('b'))).toBe(true);
         expect(getHistory(COMPARED_KEY, 'default-USD')[0].name).toBe('Product 7');
+    });
+
+    test('a record older than the lifetime is not read back', () => {
+        recordViewed(meta(1));
+        const now = Date.now();
+        expect(getHistory(VIEWED_KEY, 'default-USD', { now: now + 1000 * (DEFAULT_TTL - 10) }).map((i) => i.id)).toEqual([1]);
+        expect(getHistory(VIEWED_KEY, 'default-USD', { now: now + 1000 * (DEFAULT_TTL + 10) })).toEqual([]);
+        expect(getHistory(VIEWED_KEY, 'default-USD', { ttl: 60, now: now + 61000 })).toEqual([]);
+        expect(getHistory(VIEWED_KEY, 'default-USD', { ttl: 60, now: now + 30000 }).map((i) => i.id)).toEqual([1]);
+    });
+
+    test('a record without a time is treated as expired', () => {
+        localStorage.setItem(VIEWED_KEY, JSON.stringify({ 'default-USD': [meta(3)] }));
+        expect(getHistory(VIEWED_KEY, 'default-USD')).toEqual([]);
+    });
+
+    test('a record older than an hour is read without its price', () => {
+        recordViewed(meta(1));
+        const now = Date.now();
+        const fresh = getHistory(VIEWED_KEY, 'default-USD', { now: now + 1000 * (PRICE_TTL - 10) })[0];
+        expect(fresh.price_formatted).toBe('$10.00');
+        const old = getHistory(VIEWED_KEY, 'default-USD', { now: now + 1000 * (PRICE_TTL + 10) })[0];
+        expect(old.name).toBe('Product 1');
+        expect(old.price).toBeUndefined();
+        expect(old.price_formatted).toBeUndefined();
+    });
+
+    test('links and images are kept only as http(s) URLs of the page origin', () => {
+        const origin = window.location.origin;
+        expect(sameOriginUrl('/a.html')).toBe(origin + '/a.html');
+        expect(sameOriginUrl(origin + '/b.html')).toBe(origin + '/b.html');
+        expect(sameOriginUrl('javascript:alert(1)')).toBe('');
+        expect(sameOriginUrl('data:text/html,x')).toBe('');
+        expect(sameOriginUrl('https://elsewhere.example/c.html')).toBe('');
+        expect(sameOriginUrl(42)).toBe('');
+        recordViewed(meta(1, { url: 'javascript:alert(1)' }));
+        recordViewed(meta(2, { image: 'https://elsewhere.example/i.jpg' }));
+        const items = getHistory(VIEWED_KEY, 'default-USD');
+        expect(items.map((i) => i.id)).toEqual([2]);
+        expect(items[0].url).toBe(origin + '/p2.html');
+        expect(items[0].image).toBe('');
     });
 });

@@ -1,0 +1,59 @@
+/* SPDX-License-Identifier: MIT */
+/* Copyright (c) 2026 Sergiu Ro -- magentofullstackdev */
+
+/*
+ * Theme of the PhotoSwipe lightbox of <hyperion-gallery>.
+ *
+ * PhotoSwipe renders its viewer in the document (not in the gallery's shadow
+ * root), so its theme is document CSS, static and part of the theme
+ * stylesheet: no style element is created at run time. Its own stylesheet is
+ * imported with the lightbox on the first open and declares the same
+ * variables on `.pswp`; the `:root .pswp` selectors outrank it whatever the
+ * order of the two sheets. Light scrim and dark icons, from the color tokens.
+ * Nothing here styles the first paint, so the partial stays out of the
+ * critical sheets.
+ */
+
+:root .pswp {
+    --pswp-bg: rgb(var(--color-surface));
+    --pswp-placeholder-bg: rgb(var(--color-surface-raised));
+    --pswp-icon-color: rgb(var(--color-text-default));
+    --pswp-icon-color-secondary: rgb(var(--color-surface));
+    --pswp-icon-stroke-color: rgb(var(--color-surface));
+    --pswp-icon-stroke-width: 2px;
+    --pswp-error-text-color: rgb(var(--color-text-default));
+    --pswp-preloader-color: rgb(var(--color-subtle));
+    --pswp-preloader-color-secondary: rgb(var(--color-primary));
+    --pswp-root-z-index: 100000;
+}
+
+:root .pswp__counter,
+:root .pswp__error-msg {
+    color: rgb(var(--color-text-default));
+    text-shadow: none;
+}
+
+:root .pswp__button {
+    color: rgb(var(--color-text-default));
+}
+
+:root .pswp__button:hover,
+:root .pswp__button:focus-visible {
+    --pswp-icon-color: rgb(var(--color-primary));
+}
+
+/* PhotoSwipe removes the outline of its icons: the button carries the ring. */
+:root .pswp__button:focus-visible {
+    outline: 2px solid rgb(var(--color-primary));
+    outline-offset: -4px;
+}
+
+@media (forced-colors: active) {
+    :root .pswp__icn {
+        fill: ButtonText;
+    }
+
+    :root .pswp__button:focus-visible {
+        outline-color: Highlight;
+    }
+}

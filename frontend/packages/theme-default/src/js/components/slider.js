@@ -3,11 +3,15 @@
 
 import { LitElement, html, css, nothing } from 'lit';
 import { reducedMotion } from '../lib/motion-styles.js';
+import { prefersReducedMotion } from '../lib/reduced-motion.js';
 
 /**
  * Attribute converter for booleans that default to TRUE: the attribute may be
  * absent (keep the default) or carry an explicit "false".
  */
+/** Events by which the visitor takes the slider over from autoplay. */
+const INTERACTIONS = ['pointerdown', 'keydown', 'focusin'];
+
 const explicitBoolean = {
     fromAttribute: (value) => value !== null && value !== 'false' && value !== '0',
     toAttribute: (value) => (value ? 'true' : 'false'),
@@ -17,7 +21,16 @@ const explicitBoolean = {
  * One-slide-per-view slider.
  *
  * Own API: `autoplay`, `autoplay-interval`, `show-arrows`, `show-dots`,
- * `loop`, `fade`, `prev-label`, `next-label`, `dot-label`.
+ * `loop`, `fade`, `label` (the accessible name of the region),
+ * `roledescription-label`, `slide-label` (`%1 of %2`), `prev-label`,
+ * `next-label`, `dot-label`, `pause-label`, `play-label` (the translated
+ * copy; English defaults).
+ *
+ * Semantics: the host is a `region` described as a carousel; each slide is a
+ * group named by its position. With autoplay on, a pause / play button is
+ * always shown; autoplay waits while the slider is off screen or the tab is
+ * hidden, and stops for good once the visitor touches, clicks, focuses or
+ * types inside the slider (the button starts it again).
  *
  * PageBuilder API: HyperionCms turns the stored slider into this element and
  * keeps the attributes core's slick widget reads, so whatever the merchant set
@@ -35,8 +48,14 @@ export class HyperionSlider extends LitElement {
         prevLabel: { type: String, attribute: 'prev-label' },
         nextLabel: { type: String, attribute: 'next-label' },
         dotLabel: { type: String, attribute: 'dot-label' },
+        label: { type: String },
+        roledescriptionLabel: { type: String, attribute: 'roledescription-label' },
+        slideLabel: { type: String, attribute: 'slide-label' },
+        pauseLabel: { type: String, attribute: 'pause-label' },
+        playLabel: { type: String, attribute: 'play-label' },
         _currentIndex: { state: true },
         _slideCount: { state: true },
+        _paused: { state: true },
     };
 
     static styles = [css`
@@ -66,6 +85,9 @@ export class HyperionSlider extends LitElement {
             min-height: inherit;
             transition: transform var(--slide-transition-duration) var(--hyperion-ease-standard);
             will-change: transform;
+            /* Vertical pans scroll the page; horizontal ones are the swipe,
+               which the browser would otherwise cancel after a few pixels. */
+            touch-action: pan-y;
         }
 
         slot {
@@ -119,13 +141,38 @@ export class HyperionSlider extends LitElement {
 
         [part="prev-button"]:focus-visible,
         [part="next-button"]:focus-visible,
-        [part="dot"]:focus-visible {
+        [part="dot"]:focus-visible,
+        [part="autoplay-toggle"]:focus-visible {
             outline: 2px solid var(--slider-button-focus-ring);
             outline-offset: 2px;
         }
 
         [part="prev-button"] { left: 0; }
         [part="next-button"] { right: 0; }
+
+        [part="autoplay-toggle"] {
+            position: absolute;
+            inset-block-start: 0.5rem;
+            inset-inline-end: 0.5rem;
+            z-index: 11;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            inline-size: 2rem;
+            block-size: 2rem;
+            padding: 0;
+            border: none;
+            border-radius: 9999px;
+            background: var(--slider-button-background);
+            color: var(--slider-button-color);
+            cursor: pointer;
+        }
+
+        [part="autoplay-toggle"] svg {
+            inline-size: 1rem;
+            block-size: 1rem;
+            fill: currentColor;
+        }
 
         [part="dots"] {
             display: flex;
@@ -164,34 +211,60 @@ export class HyperionSlider extends LitElement {
         this.prevLabel        = 'Previous slide';
         this.nextLabel        = 'Next slide';
         this.dotLabel         = 'Go to slide';
+        this.label            = '';
+        this.roledescriptionLabel = 'carousel';
+        this.slideLabel       = '%1 of %2';
+        this.pauseLabel       = 'Stop automatic slide show';
+        this.playLabel        = 'Start automatic slide show';
         this._currentIndex    = 0;
         this._slideCount      = 0;
+        this._paused          = false;
+        this._onScreen        = true;
         this._autoplayTimer   = null;
         this._pointerStartX   = null;
+        this._suppressClick   = false;
+        this._visibilityObserver = null;
     }
 
     connectedCallback() {
         super.connectedCallback();
         this._readPageBuilderSettings();
-        if (this.autoplay) this._startAutoplay();
-        // Autoplay pauses while the pointer or the keyboard focus is on the element.
-        this.addEventListener('mouseenter', this._pauseAutoplay);
-        this.addEventListener('focusin', this._pauseAutoplay);
-        this.addEventListener('mouseleave', this._resumeAutoplay);
-        this.addEventListener('focusout', this._resumeAutoplay);
-        this.addEventListener('pointerenter', this._stopAutoplay);
-        this.addEventListener('pointerleave',  this._restartAutoplay);
-        this.addEventListener('focusin', this._stopAutoplay);
-        this.addEventListener('focusout', this._restartAutoplay);
+        if (!this.hasAttribute('role')) this.setAttribute('role', 'region');
+        for (const type of INTERACTIONS) this.addEventListener(type, this._onInteraction);
+        this.addEventListener('click', this._onClickCapture, true);
+        this.ownerDocument.addEventListener('visibilitychange', this._updateAutoplay);
+        if (this.autoplay && typeof IntersectionObserver === 'function') {
+            this._visibilityObserver = new IntersectionObserver((entries) => {
+                this._onScreen = entries[entries.length - 1].isIntersecting;
+                this._updateAutoplay();
+            });
+            this._visibilityObserver.observe(this);
+        }
+        this._updateAutoplay();
     }
 
     disconnectedCallback() {
         super.disconnectedCallback();
         this._stopAutoplay();
-        this.removeEventListener('pointerenter', this._stopAutoplay);
-        this.removeEventListener('pointerleave',  this._restartAutoplay);
-        this.removeEventListener('focusin', this._stopAutoplay);
-        this.removeEventListener('focusout', this._restartAutoplay);
+        this._visibilityObserver?.disconnect();
+        this._visibilityObserver = null;
+        for (const type of INTERACTIONS) this.removeEventListener(type, this._onInteraction);
+        this.removeEventListener('click', this._onClickCapture, true);
+        this.ownerDocument.removeEventListener('visibilitychange', this._updateAutoplay);
+    }
+
+    willUpdate(changed) {
+        if (changed.has('roledescriptionLabel')) {
+            const text = (this.roledescriptionLabel || '').trim();
+            if (text) this.setAttribute('aria-roledescription', text);
+            else this.removeAttribute('aria-roledescription');
+        }
+        if (changed.has('label')) {
+            const text = (this.label || '').trim();
+            if (text) this.setAttribute('aria-label', text);
+            else if (changed.get('label')) this.removeAttribute('aria-label');
+        }
+        if (changed.has('slideLabel')) this._syncSlides();
     }
 
     firstUpdated() {
@@ -209,9 +282,38 @@ export class HyperionSlider extends LitElement {
         if ('showDots' in data) this.showDots = data.showDots === 'true';
     }
 
+    get _autoplayWanted() {
+        return this.autoplay && !this._paused && !prefersReducedMotion();
+    }
+
+    /** Runs the timer exactly while autoplay is wanted and the slider is seen. */
+    _updateAutoplay = () => {
+        const run = this._autoplayWanted && this._onScreen && this._slideCount > 1
+            && this.ownerDocument.visibilityState !== 'hidden';
+        if (run) this._startAutoplay();
+        else this._stopAutoplay();
+    };
+
+    /**
+     * The visitor took over (a touch, a click, the keyboard or the focus
+     * inside the slider): autoplay does not come back by itself. The pause /
+     * play button is the exception, it decides on its own.
+     */
+    _onInteraction = (event) => {
+        if (event.composedPath().some((node) => node?.getAttribute?.('part') === 'autoplay-toggle')) return;
+        if (!this.autoplay || this._paused) return;
+        this._paused = true;
+        this._updateAutoplay();
+    };
+
+    _toggleAutoplay() {
+        this._paused = !this._paused;
+        this._updateAutoplay();
+    }
+
     _startAutoplay() {
         // Autoplay never runs for visitors who asked for reduced motion.
-        if (this._autoplayTimer || (typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches)) return;
+        if (this._autoplayTimer || prefersReducedMotion()) return;
         this._autoplayTimer = setInterval(() => {
             if (!this.loop && this._currentIndex >= this._slideCount - 1) {
                 this._stopAutoplay();
@@ -228,35 +330,31 @@ export class HyperionSlider extends LitElement {
         }
     }
 
-    _pauseAutoplay = () => {
-        this._stopAutoplay();
-    };
-
-    _resumeAutoplay = () => {
-        if (this.autoplay && !this.matches(':hover') && !this.matches(':focus-within')) this._startAutoplay();
-    };
-
-    _restartAutoplay() {
-        if (this.autoplay) this._startAutoplay();
-    }
-
     onSlotChange() {
         this._slideCount = this.children.length;
         if (this._currentIndex >= this._slideCount && this._slideCount > 0) {
             this._currentIndex = 0;
         }
         this._syncSlides();
+        this._updateAutoplay();
     }
 
     /**
      * Off-screen slides stay in the DOM (crawlers, no-JS) but must not take
      * focus or be announced; the active one is flagged for the fade styles.
+     * Each slide is a group named by its position ("2 of 5").
      */
     _syncSlides() {
-        Array.from(this.children).forEach((slide, index) => {
+        const slides = Array.from(this.children);
+        const template = this.slideLabel || '%1 of %2';
+        slides.forEach((slide, index) => {
             const active = index === this._currentIndex;
             slide.toggleAttribute('data-hyperion-active', active);
             slide.toggleAttribute('inert', !active);
+            if (!slide.hasAttribute('role')) slide.setAttribute('role', 'group');
+            slide.setAttribute('aria-label', template
+                .replace('%1', String(index + 1))
+                .replace('%2', String(slides.length)));
         });
     }
 
@@ -288,7 +386,16 @@ export class HyperionSlider extends LitElement {
     }
 
     _onPointerDown(e) {
+        if (e.button !== undefined && e.button !== 0) return;
+        // A new gesture: a click held back after an earlier swipe that never
+        // produced one (touch) must not swallow this tap.
+        this._suppressClick = false;
         this._pointerStartX = e.clientX;
+        try {
+            e.currentTarget?.setPointerCapture?.(e.pointerId);
+        } catch {
+            // The pointer is already gone: nothing to capture.
+        }
     }
 
     _onPointerUp(e) {
@@ -296,8 +403,19 @@ export class HyperionSlider extends LitElement {
         const delta = e.clientX - this._pointerStartX;
         this._pointerStartX = null;
         if (Math.abs(delta) < 50) return;
+        // A drag is a swipe, not a click on the slide's link.
+        this._suppressClick = true;
         delta < 0 ? this.next() : this.prev();
     }
+
+    // Capture phase on the host: the click reaches neither the slide's link
+    // nor any other listener.
+    _onClickCapture = (e) => {
+        if (!this._suppressClick) return;
+        this._suppressClick = false;
+        e.preventDefault();
+        e.stopPropagation();
+    };
 
     _onPointerMove(e) {
         // Track only -- prevents text selection during drag.
@@ -326,6 +444,20 @@ export class HyperionSlider extends LitElement {
         `;
     }
 
+    _renderAutoplayToggle() {
+        if (!this.autoplay || this._slideCount < 2) return nothing;
+        return html`
+            <button
+                part="autoplay-toggle"
+                type="button"
+                aria-label="${this._paused ? this.playLabel : this.pauseLabel}"
+                @click=${this._toggleAutoplay}
+            >${this._paused
+                ? html`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"></path></svg>`
+                : html`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5h4v14H7zM13 5h4v14h-4z"></path></svg>`}</button>
+        `;
+    }
+
     _renderDots() {
         if (!this._dotsVisible) return nothing;
         return Array.from({ length: this._slideCount }, (_, index) => html`
@@ -350,6 +482,7 @@ export class HyperionSlider extends LitElement {
                 <div
                     part="track"
                     style="transform: translateX(-${offset}%);"
+                    aria-live="${this._autoplayWanted ? 'off' : 'polite'}"
                     @pointerdown=${this._onPointerDown}
                     @pointermove=${this._onPointerMove}
                     @pointerup=${this._onPointerUp}
@@ -358,6 +491,7 @@ export class HyperionSlider extends LitElement {
                     <slot @slotchange=${this.onSlotChange}></slot>
                 </div>
                 ${this._renderArrows()}
+                ${this._renderAutoplayToggle()}
             </div>
             <div part="dots" ?hidden=${!this._dotsVisible}>${this._renderDots()}</div>
         `;

@@ -2,37 +2,24 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Sergiu Ro -- magentofullstackdev
 /**
- * Hyperion short review summary: the star rating (one `hyperion-stars`
- * element drawn by _stars.css) and the review count link.
- * Rendered on PLP tiles + PDP header. No Luma CSS dependency.
+ * Hyperion short review summary: one link to the reviews holding the star
+ * rating (one `hyperion-stars` element drawn by _stars.css) and the review
+ * count in parentheses; the link's name says both ("4 out of 5 stars, 12
+ * reviews"). Prints nothing for a product without reviews. Rendered on the
+ * product tiles, the review pages and the wish list.
  *
  * @var \Magento\Review\Block\Product\ReviewRenderer $block
  * @var \Magento\Framework\Escaper $escaper
  */
-$url = $block->getReviewsUrl() . '#reviews';
-$urlForm = $block->getReviewsUrl() . '#review-form';
 $count = (int) $block->getReviewsCount();
-$rating = (int) $block->getRatingSummary();
+if (!$block->isReviewEnabled() || $count <= 0) {
+    return;
+}
 $steps = 5;
+$rating = (int) $block->getRatingSummary();
 $filled = $rating > 0 ? (int) floor($rating / 100 * $steps) : 0;
-
 ?>
-<?php if ($block->isReviewEnabled() && $count > 0): ?>
-    <div class="flex items-center gap-2 text-xs text-muted">
-        <span class="hyperion-stars"
-              role="img"
-              aria-label="<?= $escaper->escapeHtmlAttr(__('%1 out of %2 stars', $filled, $steps)) ?>"
-              data-rating="<?= (int) $filled * 2 ?>"></span>
-        <a href="<?= $escaper->escapeUrl($url) ?>"
-           class="text-primary hover:text-primary-hover hover:underline transition-colors">
-            <?= $count === 1
-                ? $escaper->escapeHtml(__('1 Review'))
-                : $escaper->escapeHtml(__('%1 Reviews', $count)) ?>
-        </a>
-    </div>
-<?php elseif ($block->isReviewEnabled() && $block->getDisplayIfEmpty()): ?>
-    <a href="<?= $escaper->escapeUrl($urlForm) ?>"
-       class="text-xs text-primary hover:text-primary-hover hover:underline transition-colors">
-        <?= $escaper->escapeHtml(__('Be the first to review this product')) ?>
-    </a>
-<?php endif; ?>
+<a href="<?= $escaper->escapeUrl($block->getReviewsUrl() . '#reviews') ?>" class="inline-flex items-center gap-1 text-xs leading-4 text-muted hover:text-primary"
+data-hyperion-review-link aria-label="<?= $escaper->escapeHtml(__('%1 out of %2 stars, %3 reviews', $filled, $steps, $count)) ?>">
+<span class="hyperion-stars" role="img" aria-label="<?= $escaper->escapeHtml(__('%1 out of %2 stars', $filled, $steps)) ?>" data-rating="<?= (int) $filled * 2 ?>"></span>(<?= (int) $count ?>)
+</a>

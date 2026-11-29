@@ -75,16 +75,43 @@ class ListProduct extends \Magento\Catalog\Block\Product\ListProduct
                 }
             }
         } catch (\Throwable $e) {
-            $this->logger->error('Magentofullstackdev\Catalog ListProduct: list mode attributes -- ' . $e->getMessage());
+            $this->logger->error('HyperionCatalog ListProduct: list mode attributes -- ' . $e->getMessage());
         }
 
         try {
-            return parent::_beforeToHtml();
+            $result = parent::_beforeToHtml();
         } catch (\Throwable $e) {
-            $this->logger->error('Magentofullstackdev\Catalog ListProduct: listing load failed -- ' . $e->getMessage());
+            $this->logger->error('HyperionCatalog ListProduct: listing load failed -- ' . $e->getMessage());
             $this->setData('has_error', true);
 
             return $this;
+        }
+        $this->addHoverGallery();
+
+        return $result;
+    }
+
+    /**
+     * The grid tiles show the second gallery image on hover
+     * (`ViewModel\ProductList::getHoverImageUrl()`), which reads the media
+     * gallery of each product: it is added to the loaded page in one query
+     * (`addMediaGalleryData()`), only in grid mode, where tiles print it.
+     * A cached grid skips this with the rest of the render.
+     *
+     * @return void
+     */
+    private function addHoverGallery(): void
+    {
+        try {
+            if ($this->getData('has_error') || $this->getMode() === 'list') {
+                return;
+            }
+            $collection = $this->_getProductCollection();
+            if ($collection instanceof Collection) {
+                $collection->addMediaGalleryData();
+            }
+        } catch (\Throwable $e) {
+            $this->logger->error('HyperionCatalog ListProduct: hover gallery not loaded -- ' . $e->getMessage());
         }
     }
 
@@ -104,11 +131,11 @@ class ListProduct extends \Magento\Catalog\Block\Product\ListProduct
                 return $collection;
             }
             $this->logger->error(
-                'Magentofullstackdev\Catalog ListProduct: unexpected collection type ' . $collection::class
+                'HyperionCatalog ListProduct: unexpected collection type ' . $collection::class
             );
         } catch (\Throwable $e) {
             $this->logger->error(
-                'Magentofullstackdev\Catalog ListProduct: collection load failed -- ' . $e->getMessage()
+                'HyperionCatalog ListProduct: collection load failed -- ' . $e->getMessage()
             );
             $this->setData('has_error', true);
         }
@@ -125,7 +152,7 @@ class ListProduct extends \Magento\Catalog\Block\Product\ListProduct
             return $this->getChildHtml('product_list_toolbar_pager');
         } catch (\Throwable $e) {
             $this->logger->error(
-                'Magentofullstackdev\Catalog ListProduct: pagination render failed -- ' . $e->getMessage()
+                'HyperionCatalog ListProduct: pagination render failed -- ' . $e->getMessage()
             );
             return '';
         }
@@ -140,7 +167,7 @@ class ListProduct extends \Magento\Catalog\Block\Product\ListProduct
             return $this->getChildHtml('catalog.leftnav');
         } catch (\Throwable $e) {
             $this->logger->error(
-                'Magentofullstackdev\Catalog ListProduct: filter render failed -- ' . $e->getMessage()
+                'HyperionCatalog ListProduct: filter render failed -- ' . $e->getMessage()
             );
             return '';
         }
@@ -164,7 +191,7 @@ class ListProduct extends \Magento\Catalog\Block\Product\ListProduct
             );
         } catch (\Throwable $e) {
             $this->logger->error(
-                'Magentofullstackdev\Catalog ListProduct: fragment URL build failed -- ' . $e->getMessage()
+                'HyperionCatalog ListProduct: fragment URL build failed -- ' . $e->getMessage()
             );
             return '';
         }
@@ -203,7 +230,7 @@ class ListProduct extends \Magento\Catalog\Block\Product\ListProduct
             $context[] = 'infinite=' . $this->infiniteScroll->resolve($this->getLayer()->getCurrentCategory());
         } catch (\Throwable $e) {
             $this->logger->error(
-                'Magentofullstackdev\Catalog ListProduct: cache-key category resolution failed -- ' . $e->getMessage()
+                'HyperionCatalog ListProduct: cache-key category resolution failed -- ' . $e->getMessage()
             );
         }
 
@@ -217,7 +244,7 @@ class ListProduct extends \Magento\Catalog\Block\Product\ListProduct
             $context[] = 'append=' . (string) $request->getParam('append', '');
         } catch (\Throwable $e) {
             $this->logger->error(
-                'Magentofullstackdev\Catalog ListProduct: cache-key toolbar params failed -- ' . $e->getMessage()
+                'HyperionCatalog ListProduct: cache-key toolbar params failed -- ' . $e->getMessage()
             );
         }
 
@@ -236,7 +263,7 @@ class ListProduct extends \Magento\Catalog\Block\Product\ListProduct
             }
         } catch (\Throwable $e) {
             $this->logger->error(
-                'Magentofullstackdev\Catalog ListProduct: cache-key filter enumeration failed -- ' . $e->getMessage()
+                'HyperionCatalog ListProduct: cache-key filter enumeration failed -- ' . $e->getMessage()
             );
         }
 

@@ -176,6 +176,7 @@ export class HyperionPaypalButtons extends HyperionLightElement {
             return;
         }
         const buttons = paypal.Buttons({
+            ...this._fundingOption(paypal),
             style: this._settings.styles || {},
             onClick: (data, actions) => this._onClick(data, actions),
             createOrder: () => this._createOrder(),
@@ -190,6 +191,17 @@ export class HyperionPaypalButtons extends HyperionLightElement {
         this._buttons = buttons;
         await buttons.render(container);
         this._signal('hyperion-express:ready');
+    }
+
+    /**
+     * The product page shows the PayPal button alone, under the Add to Cart
+     * button: Pay Later is offered by the Pay Later message line next to it,
+     * and the reserved box is one button high. Elsewhere the SDK stacks every
+     * eligible funding source.
+     */
+    _fundingOption(paypal) {
+        const source = paypal.FUNDING?.PAYPAL;
+        return this.placement === 'product' && source ? { fundingSource: source } : {};
     }
 
     // --- onClick -----------------------------------------------------------

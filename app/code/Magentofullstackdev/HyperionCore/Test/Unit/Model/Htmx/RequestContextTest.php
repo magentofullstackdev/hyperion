@@ -43,4 +43,37 @@ class RequestContextTest extends TestCase
         self::assertNull($this->context(['HX-Request' => 'true', 'HX-Current-URL' => 'javascript:alert(1)'])->getCurrentUrl());
         self::assertNull($this->context(['HX-Request' => 'true', 'HX-Current-URL' => '/women.html'])->getCurrentUrl());
     }
+
+    public function testARequestIsAFragmentResponseOnlyOnceMarked(): void
+    {
+        $context = $this->context(['HX-Request' => 'true']);
+        self::assertFalse($context->isFragmentResponse());
+
+        $context->markFragmentResponse();
+
+        self::assertTrue($context->isFragmentResponse());
+    }
+
+    public function testAVaryChangeIsRecordedOnlyOnceMarked(): void
+    {
+        $context = $this->context([]);
+        self::assertFalse($context->isVaryChanged());
+
+        $context->markVaryChanged();
+
+        self::assertTrue($context->isVaryChanged());
+        self::assertFalse($context->isFragmentResponse(), 'a vary change does not make the answer a fragment');
+    }
+
+    public function testTheNextRequestStartsUnmarked(): void
+    {
+        $context = $this->context([]);
+        $context->markFragmentResponse();
+        $context->markVaryChanged();
+
+        $context->_resetState();
+
+        self::assertFalse($context->isFragmentResponse());
+        self::assertFalse($context->isVaryChanged());
+    }
 }

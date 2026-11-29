@@ -10,9 +10,12 @@
     The Hyperion theme renders it through the standard Magento_Cms block
     chain without any KO-bound Luma widgets.
 
-    page.main.title is removed because the homepage CMS page configures its
-    own H1 inside the content body; the outer title block would produce a
-    duplicate heading and degrade SEO / WCAG heading hierarchy.
+    The page keeps its one h1: page.main.title prints the home CMS page's
+    content heading (or, left empty, its page title) visually hidden, so the
+    hero content stays as designed and the page still has a heading for
+    screen readers and crawlers. A home page whose content brings its own
+    h1 removes the block in a layout update of that page
+    (`<referenceBlock name="page.main.title" remove="true"/>`).
 -->
 <page xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
       xsi:noNamespaceSchemaLocation="urn:magento:framework:View/Layout/etc/page_configuration.xsd">
@@ -25,8 +28,11 @@
             </arguments>
         </referenceBlock>
 
-        <!-- Suppress the auto-generated page-level H1 wrapper for the home
-             page; the CMS content itself controls its own heading structure. -->
-        <referenceBlock name="page.main.title" remove="true"/>
+        <!-- The h1, visually hidden (Magento_Theme::html/title.phtml prints css_class on its wrapper). -->
+        <referenceBlock name="page.main.title">
+            <arguments>
+                <argument name="css_class" xsi:type="string">sr-only</argument>
+            </arguments>
+        </referenceBlock>
     </body>
 </page>

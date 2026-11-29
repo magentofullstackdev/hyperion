@@ -22,6 +22,82 @@
  * touches data-* attributes.
  */
 
+/* --- Shared component classes ---------------------------------------
+ * The vocabulary templates and components use instead of repeating the
+ * same utility cluster: buttons, fields and cards. Tailwind's components
+ * layer: every utility on the same element wins (`btn-primary w-full px-3
+ * text-xs`), and a class nobody prints is not emitted, in the theme sheet
+ * as in the critical sheets. Radii come from the shared tokens
+ * (`rounded-control`, `rounded-card`), so the storefront and the checkout
+ * can share them.
+ *
+ *   .btn-primary    filled call to action (Add to Cart, Proceed to Checkout)
+ *   .btn-secondary  bordered button (Update Cart, Choose options); the
+ *                   border is 3:1 against the surface, so it reads as a button
+ *   .btn-icon       icon only control; the template sets size and color
+ *   .btn-link       text button in the primary color, underlined
+ *   .field-input    text input, textarea
+ *   .field-select   native select
+ *   .card           bordered surface with the card radius
+ *
+ * Disabled buttons: the `disabled` attribute or `aria-disabled="true"` (a
+ * link standing in for a button). Hover and focus (a ring with an offset, so
+ * it shows on the filled primary color too): _component-states.css. Forced
+ * colors: _forced-colors.css. */
+@layer components {
+    .btn-primary {
+        @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-control bg-primary px-6 py-2.5
+            text-center text-sm font-bold uppercase leading-tight tracking-wider text-on-primary shadow-sm
+            transition-all
+            disabled:cursor-not-allowed disabled:opacity-50 aria-disabled:cursor-not-allowed aria-disabled:opacity-50;
+    }
+
+    .btn-secondary {
+        @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-control border border-muted bg-surface
+            px-6 py-2.5 text-center text-sm font-semibold leading-tight text-text-default
+            transition-colors
+            disabled:cursor-not-allowed disabled:opacity-50 aria-disabled:cursor-not-allowed aria-disabled:opacity-50;
+    }
+
+    .btn-icon {
+        @apply relative inline-flex shrink-0 items-center justify-center rounded-control transition-colors
+            disabled:cursor-not-allowed disabled:opacity-50;
+    }
+
+    .btn-link {
+        @apply inline-flex items-center gap-1 rounded-sm font-medium text-primary underline underline-offset-2
+            transition-colors
+            disabled:cursor-not-allowed disabled:opacity-50;
+    }
+
+    /* 16px on phones: a smaller font in a focused field makes iOS zoom the page. */
+    .field-input,
+    .field-select {
+        @apply block w-full rounded-control border border-subtle bg-surface px-4 py-2.5 text-base text-text-default
+            placeholder:text-muted md:text-sm
+            focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary
+            disabled:cursor-not-allowed disabled:bg-surface-raised disabled:text-muted
+            aria-[invalid=true]:border-error;
+    }
+
+    /* The native arrow stays; the end padding keeps the text clear of it. */
+    .field-select {
+        @apply pe-10;
+    }
+
+    .card {
+        @apply rounded-card border border-subtle bg-surface;
+    }
+
+    /* Under 360px a translated label in tracked capitals no longer fits one
+       line: normal case and tracking there. */
+    @media (max-width: 359.98px) {
+        .btn-primary {
+            @apply normal-case tracking-normal;
+        }
+    }
+}
+
 hyperion-notification {
     display: block;
 }
@@ -36,18 +112,32 @@ hyperion-notification[hidden] {
    Lit component renders in its Shadow DOM. */
 hyperion-notification[data-hyperion-notification]:not([hidden]) {
     position: fixed;
-    top: 6rem;
-    inset-inline-end: 1rem;
+    /* Phones: bottom center, above the bars fixed to the bottom (4.5rem + 1rem). */
+    inset-block: auto calc(5.5rem + env(safe-area-inset-bottom, 0px));
+    inset-inline: 1rem;
+    margin-inline: auto;
+    inline-size: fit-content;
     z-index: 60;
-    max-width: 24rem;
+    max-width: min(24rem, calc(100vw - 2rem));
     padding-block: 1rem;
-    padding-inline: 1rem 2.5rem;
+    /* The close button is a 2.75rem square at the top end corner. */
+    padding-inline: 1rem 3rem;
     border-radius: 0.5rem;
     box-shadow:
         0 10px 15px -3px rgb(0 0 0 / 0.1),
         0 4px 6px -4px rgb(0 0 0 / 0.1);
     font-size: 0.875rem;
     line-height: 1.25rem;
+}
+
+/* From sm: top end corner, under the header. The same insets in the top
+   layer (the component resets the popover's centering box) and in the flow. */
+@media (min-width: 640px) {
+    hyperion-notification[data-hyperion-notification]:not([hidden]) {
+        inset-block: 6rem auto;
+        inset-inline: auto 1rem;
+        margin-inline: 0;
+    }
 }
 
 hyperion-notification[data-tone='success'] {
@@ -60,14 +150,13 @@ hyperion-notification[data-tone='error'] {
     color: rgb(var(--color-on-error));
 }
 
-/* Warning tone -- amber / ochre well-contrasted against both light and
-   dark themes. Mirrors the success/error contract: filled background
-   with `text-on-success`-equivalent on-token. Falls back to the
-   existing `--color-accent` hue if a deployment hasn't set the
-   dedicated warning token yet. */
+/* Warning tone: filled with the strong amber, the step the white
+   on-warning text reaches 4.5:1 on (5.02:1; the plain warning amber is
+   3.19:1). Mirrors the success / error contract: filled background with
+   its on-token. */
 hyperion-notification[data-tone='warning'] {
-    background-color: rgb(var(--color-warning, var(--color-accent)));
-    color: rgb(var(--color-on-warning, var(--color-secondary)));
+    background-color: rgb(var(--color-warning-strong));
+    color: rgb(var(--color-on-warning));
 }
 
 hyperion-notification[data-tone='info'] {
@@ -309,163 +398,15 @@ hyperion-list-toggle[active] button svg {
     cursor: not-allowed;
 }
 
-/* Order document tables (order, invoice, shipment, refund). The rows
-   come from Magento's core item renderers, which emit their own
-   <tr><td class="col ..."> markup, so the cells are styled from the
-   table instead of from utilities on each cell. */
-.hyperion-order-table {
-    width: 100%;
-    font-size: 0.875rem;
-    text-align: start;
-    color: rgb(var(--color-secondary));
-}
-
-/* Header cells name their alignment: a `th` inherits only an alignment other
-   than the initial `start`, so the table's `start` would leave it centered. */
-.hyperion-order-table thead th {
-    text-align: start;
-    padding: 0.75rem 0.5rem;
-    font-size: 0.75rem;
-    font-weight: 500;
-    letter-spacing: 0.025em;
-    text-transform: uppercase;
-    color: rgb(var(--color-muted));
-    border-bottom: 1px solid rgb(var(--color-subtle));
-}
-
-.hyperion-order-table tbody td {
-    padding: 0.75rem 0.5rem;
-    vertical-align: top;
-    border-bottom: 1px solid rgb(var(--color-divider));
-}
-
-.hyperion-order-table th:first-child,
-.hyperion-order-table td:first-child {
-    padding-inline-start: 0;
-}
-
-.hyperion-order-table .col.price,
-.hyperion-order-table .col.qty,
-.hyperion-order-table .col.subtotal,
-.hyperion-order-table .col.discount,
-.hyperion-order-table .col.total {
-    text-align: end;
-    white-space: nowrap;
-}
-
-.hyperion-order-table .product-item-name {
-    font-weight: 600;
-}
-
-.hyperion-order-table .item-options {
-    margin-top: 0.25rem;
-    font-size: 0.75rem;
-    color: rgb(var(--color-muted));
-}
-
-.hyperion-order-table .item-options dt {
-    display: inline;
-    font-weight: 500;
-}
-
-.hyperion-order-table .item-options dt::after {
-    content: ': ';
-}
-
-.hyperion-order-table .item-options dd {
-    display: inline;
-    margin-inline-end: 0.5rem;
-}
-
-.hyperion-order-table .items-qty .title::after {
-    content: ': ';
-}
-
-/* Item prices of the order tables, printed by core's tax price renderers
-   (`Magento_Tax::item/price/*.phtml`) and, with FPT, by the theme's
-   `Magento_Weee::item/price/order-price.phtml` (same class names as core).
-   With both tax displays on, each price is one line labeled from its
-   `data-label` ("Incl. Tax", "Excl. Tax"); a single price needs no label,
-   the column heading names it. The FPT details (`.cart-tax-info`, printed
-   expanded: there is no toggle here) are in small muted type, one line per
-   tax, then the total, each labeled from its `data-label`. A row renderer of
-   another module that follows Luma's `no-display` convention stays hidden. */
-.hyperion-order-table .no-display {
-    display: none;
-}
-
-.hyperion-order-table .price-including-tax,
-.hyperion-order-table .price-excluding-tax,
-.hyperion-order-table .cart-price,
-.hyperion-order-table .cart-tax-total,
-.hyperion-order-table .cart-tax-info,
-.hyperion-order-table .weee {
-    display: block;
-}
-
-.hyperion-order-table .price-including-tax + .price-excluding-tax {
-    margin-top: 0.25rem;
-}
-
-.hyperion-order-table .price-including-tax:has(+ .price-excluding-tax)::before,
-.hyperion-order-table .price-including-tax + .price-excluding-tax::before,
-.hyperion-order-table .weee[data-label]:not([data-label=""])::before {
-    content: attr(data-label) ': ';
-    font-size: 0.75rem;
-    color: rgb(var(--color-muted));
-}
-
-.hyperion-order-table .cart-tax-info {
-    font-size: 0.75rem;
-    color: rgb(var(--color-muted));
-}
-
-/* Order document tabs (Items Ordered / Invoices / Shipments / Refunds):
-   core Html\Links markup, <li><a> or <li class="current"><strong>. */
-.hyperion-order-tabs {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.25rem;
-    margin-bottom: 1.5rem;
-    border-bottom: 1px solid rgb(var(--color-subtle));
-    font-size: 0.875rem;
-    font-weight: 500;
-}
-
-.hyperion-order-tabs a,
-.hyperion-order-tabs strong {
-    display: block;
-    padding: 0.625rem 1rem;
-    margin-bottom: -1px;
-    border-bottom: 2px solid transparent;
-    color: rgb(var(--color-muted));
-}
-
-.hyperion-order-tabs a:hover {
-    color: rgb(var(--color-primary));
-}
-
-.hyperion-order-tabs .current strong {
-    color: rgb(var(--color-primary));
-    border-bottom-color: rgb(var(--color-primary));
-    font-weight: 600;
-}
-
 /*
  * htmx request indicator. htmx would inject these two rules in a <style>
  * tag at runtime; that is switched off (`includeIndicatorStyles: false` in
- * the htmx-config meta tag) so no inline style is needed.
+ * the htmx-config meta tag) so no inline style is needed. The request
+ * state shows it: _component-states.css.
  */
 .htmx-indicator {
     opacity: 0;
     visibility: hidden;
-}
-
-.htmx-request .htmx-indicator,
-.htmx-request.htmx-indicator {
-    opacity: 1;
-    visibility: visible;
-    transition: opacity var(--hyperion-motion-base) var(--hyperion-ease-in);
 }
 
 /* --- Header drawers before their chunk upgrades them --------------
@@ -489,22 +430,6 @@ hyperion-mini-cart:not(:defined) {
     padding: 0.5rem;
 }
 
-/* --- Infinite loading of the listings ------------------------------ */
-/* htmx puts `htmx-request` on the hx-indicator (the load more container)
-   while the next page is on its way: the link shows its loading label. */
-[data-hyperion-load-more].htmx-request [data-hyperion-load-more-label] {
-    display: none;
-}
-
-[data-hyperion-load-more].htmx-request [data-hyperion-load-more-loading][hidden] {
-    display: inline;
-}
-
-[data-hyperion-load-more].htmx-request [data-hyperion-load-more-button] {
-    pointer-events: none;
-    opacity: 0.7;
-}
-
 /* --- Add to Cart busy state ---------------------------------------- */
 /* An Add to Cart submit button (`data-hyperion-atc`) holds its label and a
    busy text as two sibling spans, after an optional icon. The button is a
@@ -516,7 +441,7 @@ hyperion-mini-cart:not(:defined) {
    first paint and swapping them moves nothing. The gap to the icon is a
    margin, so a hidden or absent icon leaves an empty track of no width.
    `button[...]` outranks the `inline-flex` and `gap-*` utilities, which come
-   later in the sheet. */
+   later in the sheet. The busy state: _component-states.css. */
 button[data-hyperion-atc] {
     display: inline-grid;
     grid-template-columns: minmax(0, 1fr) auto auto minmax(0, 1fr);
@@ -537,22 +462,6 @@ button[data-hyperion-atc] > svg {
     grid-area: 1 / 1 / 2 / -1;
     justify-self: center;
     visibility: hidden;
-}
-
-/* htmx puts `htmx-request` on the form while its request runs. The button
-   stays enabled and clickable, so it keeps the focus under the keyboard and
-   under a double click; a second submit is dropped by the form's `hx-sync`. */
-form.htmx-request [data-hyperion-atc] {
-    cursor: progress;
-}
-
-form.htmx-request [data-hyperion-atc] > svg,
-form.htmx-request [data-hyperion-atc] > [data-hyperion-atc-label] {
-    visibility: hidden;
-}
-
-form.htmx-request [data-hyperion-atc] > [data-hyperion-atc-busy] {
-    visibility: visible;
 }
 
 /* --- Swatch skeleton (no layout shift) ----------------------------- */
@@ -580,15 +489,6 @@ hyperion-gallery:defined > [data-hyperion-gallery-skeleton] {
     display: none;
 }
 
-/* --- Checkout skeleton (no layout shift) --------------------------- */
-/* The checkout page ships a skeleton of the application inside its mount
-   node (HyperionCheckout checkout.phtml). The bundle replaces it with
-   <checkout-app> in one step; should both ever sit in the node together,
-   only the application shows. */
-#checkout-root:has(> checkout-app) > [data-hyperion-checkout-skeleton] {
-    display: none;
-}
-
 /* --- Tabs before the upgrade (CLS) ---------------------------------- */
 /* <hyperion-tabs> (product/view.phtml) ships a skeleton of its tab strip and
    every panel as light children. Until the chunk arrives only the strip and
@@ -607,15 +507,6 @@ hyperion-tabs:not(:defined) > hyperion-tab:not(:first-of-type) {
 }
 
 hyperion-tabs:defined > [data-hyperion-tabs-skeleton] {
-    display: none;
-}
-
-/* --- Coupon form skeleton (no layout shift) ------------------------- */
-/* cart/coupon.phtml ships the form <hyperion-coupon-form> renders, in the
-   state the server knows, as a plain form. The element removes it before
-   its first render; should both ever sit in the host together, only the
-   rendered form shows. */
-hyperion-coupon-form:defined > [data-hyperion-coupon-skeleton] {
     display: none;
 }
 
@@ -668,33 +559,4 @@ hyperion-recaptcha[type="v2-checkbox"] [data-hyperion-recaptcha-widget] {
 
 hyperion-recaptcha[type="v2-checkbox"][size="compact"] [data-hyperion-recaptcha-widget] {
     min-height: 144px;
-}
-
-/* --- Cart page: automatic quantity update and the phone checkout bar --- */
-/* The list of lines is the hx-indicator of the cart form (and of the
-   remove and wish list buttons inside it): htmx puts `htmx-request` on it
-   while the cart is being updated. Dimmed only, the fields stay usable: a
-   newer quantity replaces the request in flight. */
-[data-hyperion-cart-lines].htmx-request {
-    opacity: 0.6;
-}
-
-@media (prefers-reduced-motion: no-preference) {
-    [data-hyperion-cart-lines] {
-        transition: opacity var(--hyperion-motion-fast) var(--hyperion-ease-out);
-    }
-}
-
-/* The stepper buttons of an edited line are disabled while its request runs. */
-[data-hyperion-qty-editing] [data-hyperion-qty-step]:disabled {
-    cursor: progress;
-}
-
-/* Grand total and checkout link at the bottom of a phone screen
-   (cart/totals.phtml). In the flow and `position: sticky`: it rests under
-   the summary card at the end of the cart and reserves its own space, so it
-   covers nothing and shifts nothing. The bottom padding clears the home
-   indicator of a phone. */
-[data-hyperion-checkout-bar] {
-    padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
 }

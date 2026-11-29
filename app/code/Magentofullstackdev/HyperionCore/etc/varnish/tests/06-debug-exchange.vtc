@@ -1,0 +1,87 @@
+varnishtest "The cache verdict and the internal markers reach debug exchanges only"
+
+# 127.0.0.1 is in the debug ACL as shipped, 192.0.2.50 is not.
+server s1 {
+    rxreq
+    expect req.url == "/fragment"
+    expect req.http.X-Magento-Debug == "1"
+    txresp -hdr "Cache-Control: public, max-age=3600, s-maxage=3600" \
+        -hdr "X-Hyperion-Fragment: menu" \
+        -hdr "X-Hyperion-Edge-Cache: 1" \
+        -hdr "X-Hyperion-Suggest-Cache: hit" \
+        -body "fragment"
+
+    rxreq
+    expect req.url == "/forwarded"
+    expect req.http.X-Magento-Debug == <undef>
+    txresp -hdr "Cache-Control: no-store" -body "forwarded"
+
+    rxreq
+    expect req.url == "/developer"
+    txresp -hdr "Cache-Control: public, max-age=3600, s-maxage=3600" \
+        -hdr "X-Magento-Debug: 1" -body "developer"
+} -start
+
+varnish v1 -proto PROXY -vcl+backend {
+    include "${hyperion_vcl}";
+} -start
+
+client c1 -proxy1 "127.0.0.1:40000 127.0.0.1:80" {
+    txreq -url "/fragment" -hdr "X-Magento-Debug: 1"
+    rxresp
+    expect resp.http.X-Magento-Cache-Debug == "MISS"
+    expect resp.http.X-Hyperion-Fragment == "menu"
+    expect resp.http.X-Magento-Cache-Control == "public, max-age=3600, s-maxage=3600"
+    expect resp.http.Age != <undef>
+
+    txreq -url "/fragment" -hdr "X-Magento-Debug: 1"
+    rxresp
+    expect resp.http.X-Magento-Cache-Debug == "HIT"
+    expect resp.http.Grace == "none"
+} -run
+
+# No debug header: no verdict, no markers, Age stays.
+client c2 -proxy1 "192.0.2.50:40001 127.0.0.1:80" {
+    txreq -url "/fragment"
+    rxresp
+    expect resp.body == "fragment"
+    expect resp.http.X-Magento-Cache-Debug == <undef>
+    expect resp.http.Grace == <undef>
+    expect resp.http.X-Hyperion-Fragment == <undef>
+    expect resp.http.X-Hyperion-Edge-Cache == <undef>
+    expect resp.http.X-Hyperion-Suggest-Cache == <undef>
+    expect resp.http.X-Magento-Cache-Control == <undef>
+    expect resp.http.Age != <undef>
+} -run
+
+# The request header from a client outside the debug ACL: no verdict, no
+# markers.
+client c3 -proxy1 "192.0.2.50:40002 127.0.0.1:80" {
+    txreq -url "/fragment" -hdr "X-Magento-Debug: 1"
+    rxresp
+    expect resp.body == "fragment"
+    expect resp.http.X-Magento-Cache-Debug == <undef>
+    expect resp.http.Grace == <undef>
+    expect resp.http.X-Hyperion-Fragment == <undef>
+    expect resp.http.X-Magento-Cache-Control == <undef>
+    expect resp.http.Age != <undef>
+} -run
+
+# Nor does the origin receive it.
+client c5 -proxy1 "192.0.2.50:40004 127.0.0.1:80" {
+    txreq -url "/forwarded" -hdr "X-Magento-Debug: 1"
+    rxresp
+    expect resp.body == "forwarded"
+    expect resp.http.X-Magento-Cache-Debug == <undef>
+} -run
+
+# The origin flags the response (Magento developer mode): a debug exchange
+# for every client, and the flag itself is not delivered.
+client c4 -proxy1 "192.0.2.50:40003 127.0.0.1:80" {
+    txreq -url "/developer"
+    rxresp
+    expect resp.http.X-Magento-Cache-Debug == "MISS"
+    expect resp.http.X-Magento-Debug == <undef>
+} -run
+
+server s1 -wait

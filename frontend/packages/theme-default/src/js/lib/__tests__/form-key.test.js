@@ -73,6 +73,32 @@ describe('form_key cookie', () => {
         expect(document.querySelector('#outside input[name="form_key"]')).toBeNull();
     });
 
+    test('ensureFormKey with a form syncs that form only and adds its missing input', () => {
+        writeFormKeyCookie('LIVEKEY000000000');
+        document.body.innerHTML = `
+            <form id="sent" method="post"><input name="form_key" value="stale"></form>
+            <form id="bare" method="post"></form>
+            <form id="other" method="post"><input name="form_key" value="untouched"></form>
+        `;
+        ensureFormKey(document.getElementById('sent'));
+        ensureFormKey(document.getElementById('bare'));
+        expect(document.querySelector('#sent input[name="form_key"]').value).toBe('LIVEKEY000000000');
+        expect(document.querySelector('#bare input[name="form_key"]').value).toBe('LIVEKEY000000000');
+        expect(document.querySelector('#other input[name="form_key"]').value).toBe('untouched');
+    });
+
+    test('ensureFormKey with a swapped subtree leaves the rest of the document alone', () => {
+        writeFormKeyCookie('LIVEKEY000000000');
+        document.body.innerHTML = `
+            <div id="swapped"><form method="post"></form><form method="post"><input name="form_key" value="stale"></form></div>
+            <form id="outside" method="post"></form>
+        `;
+        ensureFormKey(document.getElementById('swapped'));
+        const inside = Array.from(document.querySelectorAll('#swapped input[name="form_key"]')).map((input) => input.value);
+        expect(inside).toEqual(['LIVEKEY000000000', 'LIVEKEY000000000']);
+        expect(document.querySelector('#outside input[name="form_key"]')).toBeNull();
+    });
+
     test('isSameOriginPostForm', () => {
         const make = (method, action) => {
             const form = document.createElement('form');

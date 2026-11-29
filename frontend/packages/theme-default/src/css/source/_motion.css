@@ -21,7 +21,15 @@
  *     grid dims while its next state loads (the toolbar, pager and load more
  *     requests use it as hx-indicator).
  *   * Components that replace a server fallback when they upgrade (swatches
- *     over their skeleton, the gallery over its image) fade in.
+ *     over their skeleton) fade in. The gallery does not: its first image is
+ *     the server's own image, the largest paint of the product page.
+ *   * The Add to Cart button shows "Added" for a moment after a successful
+ *     add (`data-hyperion-added`, set by the notification component), in the
+ *     same grid cell as its label and busy text.
+ *
+ * The enter and exit patterns of dialogs, toasts, the search panel, the
+ * disclosures and the press feedback come after the first interaction and
+ * live in `_motion-patterns.css`, outside the critical sheets.
  *
  * Everything is off under `prefers-reduced-motion: reduce`, the Tailwind
  * utilities of the templates included (see the last block).
@@ -65,8 +73,7 @@
         }
     }
 
-    hyperion-swatches:defined,
-    hyperion-gallery:defined {
+    hyperion-swatches:defined {
         animation: hyperion-fade-in var(--hyperion-motion-fast) var(--hyperion-ease-out);
     }
 
@@ -82,6 +89,38 @@
     .htmx-added {
         opacity: 0;
     }
+
+    /* The "Added" state cross-fades with the label. */
+    [data-hyperion-atc] > [data-hyperion-atc-added],
+    [data-hyperion-atc][data-hyperion-added] > * {
+        transition: opacity var(--hyperion-motion-fast) var(--hyperion-ease-out), visibility var(--hyperion-motion-fast);
+    }
+}
+
+/*
+ * The third state of an Add to Cart button (`button[data-hyperion-atc]`, the
+ * grid of _components.css): `<span data-hyperion-atc-added>` spans every
+ * track of the row like the busy text, so the button is as wide as the
+ * widest of the three from the first paint, and shows while the button
+ * carries `data-hyperion-added`.
+ */
+[data-hyperion-atc] > [data-hyperion-atc-added] {
+    grid-area: 1 / 1 / 2 / -1;
+    justify-self: center;
+    visibility: hidden;
+    opacity: 0;
+}
+
+[data-hyperion-atc][data-hyperion-added] > svg,
+[data-hyperion-atc][data-hyperion-added] > [data-hyperion-atc-label],
+[data-hyperion-atc][data-hyperion-added] > [data-hyperion-atc-busy] {
+    visibility: hidden;
+    opacity: 0;
+}
+
+[data-hyperion-atc][data-hyperion-added] > [data-hyperion-atc-added] {
+    visibility: visible;
+    opacity: 1;
 }
 
 /* The grid is the hx-indicator of the requests that replace it. */
@@ -95,8 +134,9 @@
  * animation of the theme ends at once: the Tailwind utilities the templates
  * use (`transition-*`, `duration-*`, `animate-spin`), the hover zooms of the
  * tiles and thumbnails (`group-hover:scale-105`, `hover:scale-110`), the
- * chevron rotations. This file is imported before the Tailwind layers
- * (entry.css), so a rule of the same specificity would lose to a utility:
+ * press feedback (`active:scale-[0.98]`), the chevron rotations. This file
+ * is imported before the Tailwind layers (entry.css), so a rule of the same
+ * specificity would lose to a utility:
  * the universal rule carries `!important` (nothing else in the theme marks
  * these properties important) and the hover scales are neutralized through
  * their `--tw-scale-*` variables under an `html` prefix, one specificity
@@ -118,7 +158,8 @@
     }
 
     html .hover\:scale-110:hover,
-    html .group:hover .group-hover\:scale-105 {
+    html .group:hover .group-hover\:scale-105,
+    html .active\:scale-\[0\.98\]:active {
         --tw-scale-x: 1;
         --tw-scale-y: 1;
     }

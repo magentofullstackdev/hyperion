@@ -7,6 +7,7 @@ namespace Magentofullstackdev\HyperionImage\Model;
 
 use Magentofullstackdev\HyperionImage\Model\Format\AvifFormat;
 use Magentofullstackdev\HyperionImage\Model\Format\WebpFormat;
+use Magentofullstackdev\HyperionImage\Model\Storage\MediaStorage;
 
 /**
  * Which resized variants a content image gets: the configured widths that
@@ -23,7 +24,8 @@ class Variants
         private readonly Config $config,
         private readonly PathResolver $pathResolver,
         private readonly WebpFormat $webpFormat,
-        private readonly AvifFormat $avifFormat
+        private readonly AvifFormat $avifFormat,
+        private readonly MediaStorage $mediaStorage
     ) {
     }
 
@@ -114,7 +116,7 @@ class Variants
             return $this->widthCache[$sourcePath];
         }
         $width = 0;
-        if (is_file($sourcePath)) {
+        if ($this->mediaStorage->isFile($sourcePath)) {
             set_error_handler(static fn (): bool => true);
             try {
                 // phpcs:ignore Magento2.Functions.DiscouragedFunction

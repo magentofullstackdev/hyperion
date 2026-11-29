@@ -16,7 +16,8 @@
  * The mini-cart uses it directly before removing an item.
  *
  * Attributes:
- *   confirm-label   text of the confirming button (default "OK")
+ *   confirm-label   text of the confirming button (default "OK"; a
+ *                   question may name its own, `ask(message, { confirmLabel })`)
  *   cancel-label    text of the cancel button (default "Cancel")
  */
 
@@ -29,6 +30,7 @@ export class HyperionConfirm extends LitElement {
         confirmLabel: { type: String, attribute: 'confirm-label' },
         cancelLabel: { type: String, attribute: 'cancel-label' },
         _message: { state: true },
+        _label: { state: true },
     };
 
     constructor() {
@@ -36,6 +38,7 @@ export class HyperionConfirm extends LitElement {
         this.confirmLabel = 'OK';
         this.cancelLabel = 'Cancel';
         this._message = '';
+        this._label = '';
         this._resolve = null;
     }
 
@@ -58,16 +61,19 @@ export class HyperionConfirm extends LitElement {
 
     /**
      * @param {string} message
+     * @param {{confirmLabel?: string}} [options] `confirmLabel` names the
+     *     confirming button for this question only (a destructive action)
      * @returns {Promise<boolean>} true when confirmed
      */
-    static ask(message) {
-        return HyperionConfirm.instance().ask(message);
+    static ask(message, options) {
+        return HyperionConfirm.instance().ask(message, options);
     }
 
-    ask(message) {
+    ask(message, options = {}) {
         // A second question while one is pending cancels the first.
         if (this._resolve) this._settle(false);
         this._message = message;
+        this._label = options.confirmLabel || '';
         return new Promise((resolve) => {
             this._resolve = resolve;
             this.updateComplete.then(() => {
@@ -129,7 +135,7 @@ export class HyperionConfirm extends LitElement {
                                        hover:bg-primary-hover hover:shadow-md transition-all
                                        focus:outline-none focus:ring-2 focus:ring-primary"
                                 @click=${() => this._settle(true)}>
-                            ${this.confirmLabel}
+                            ${this._label || this.confirmLabel}
                         </button>
                     </div>
                 </div>

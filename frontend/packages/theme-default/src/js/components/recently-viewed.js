@@ -15,6 +15,10 @@
  * (add_to_cart,add_to_wishlist,add_to_compare), cart-url, wishlist-url,
  * compare-url, can-cart, wishlist-enabled, compare-enabled and the labels
  * cart-label, adding-label, options-label, wishlist-label, compare-label, more-label.
+ * `data-history-ttl` is the lifetime of a record in seconds (the catalog's
+ * recently viewed / compared lifetime; seven days when absent): older
+ * records are not shown, and a record older than an hour is shown without
+ * its price (lib/product-history.js).
  */
 import { html, nothing } from 'lit';
 import { HyperionLightElement } from '@magentofullstackdev/hyperion-shared/lit';
@@ -45,6 +49,7 @@ export class HyperionRecentlyViewed extends HyperionLightElement {
         wishlistLabel: { type: String, attribute: 'wishlist-label' },
         compareLabel: { type: String, attribute: 'compare-label' },
         moreLabel: { type: String, attribute: 'more-label' },
+        historyTtl: { type: Number, attribute: 'data-history-ttl' },
         items: { state: true },
     };
 
@@ -69,6 +74,7 @@ export class HyperionRecentlyViewed extends HyperionLightElement {
         this.wishlistLabel = 'Add to Wish List';
         this.compareLabel = 'Add to Compare';
         this.moreLabel = 'Learn More';
+        this.historyTtl = 0;
         this.items = [];
         this.refresh = this.refresh.bind(this);
     }
@@ -88,7 +94,7 @@ export class HyperionRecentlyViewed extends HyperionLightElement {
     refresh() {
         const key = this.kind === 'compared' ? COMPARED_KEY : VIEWED_KEY;
         const exclude = currentProductMeta()?.id || 0;
-        this.items = getHistory(key, this.scope, { limit: this.limit, exclude });
+        this.items = getHistory(key, this.scope, { limit: this.limit, exclude, ttl: this.historyTtl });
         this.hidden = this.items.length === 0;
     }
 
@@ -120,9 +126,9 @@ export class HyperionRecentlyViewed extends HyperionLightElement {
             ? 'flex flex-col'
             : this.mode === 'list'
                 ? 'flex flex-col gap-4'
-                : 'grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-6';
-        return html`<section class=${this.mode === 'sidebar' ? 'bg-surface rounded-xl border border-subtle p-4 mb-6' : 'mb-10'} data-hyperion-history=${this.kind}>
-            ${this.heading ? html`<h2 class=${this.mode === 'sidebar' ? 'text-base font-semibold text-secondary mb-2' : 'text-2xl font-bold text-secondary mb-6 tracking-tight'}>${this.heading}</h2>` : nothing}
+                : 'grid grid-cols-2 gap-4 md:grid-cols-3 md:gap-6 lg:grid-cols-5';
+        return html`<section class=${this.mode === 'sidebar' ? 'card p-4 mb-6' : 'mb-10'} data-hyperion-history=${this.kind}>
+            ${this.heading ? html`<h2 class=${this.mode === 'sidebar' ? 'text-base font-semibold text-heading mb-2' : 'text-2xl font-bold text-heading mb-6 tracking-tight'}>${this.heading}</h2>` : nothing}
             <div class=${listClass}>
                 ${this.items.map((item) => renderProductCard(item, options))}
             </div>

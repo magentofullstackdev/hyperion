@@ -12,6 +12,7 @@ use Magentofullstackdev\HyperionCore\Model\Htmx\MessageCollector;
 use Magentofullstackdev\HyperionCore\Model\Htmx\NotificationRendererInterface;
 use Magento\Framework\App\Request\Http as HttpRequest;
 use Magento\Framework\Controller\Result\RawFactory;
+use Magento\Framework\Data\Form\FormKey\Validator as FormKeyValidator;
 
 /**
  * Shared body of the compare Add / Remove HTMX plugins.
@@ -31,6 +32,11 @@ use Magento\Framework\Controller\Result\RawFactory;
  * `htmx:oobErrorNoTarget` on every click) and the toggle component now
  * owns the button state.
  *
+ * A request whose form key does not validate (an expired session, a form
+ * left open in another tab) changed nothing: core's action refused it
+ * silently. It gets the same body with the error toast "Your session has
+ * expired" and status 422.
+ *
  * The body goes through ActionResponse (event `hyperion_htmx_action_response`).
  *
  * @internal
@@ -49,6 +55,7 @@ abstract class AbstractHtmxPlugin
      * @param NotificationRendererInterface $notificationRenderer
      * @param FragmentRendererInterface $fragmentRenderer
      * @param ActionResponse $actionResponse
+     * @param FormKeyValidator $formKeyValidator
      */
     public function __construct(
         private readonly HttpRequest $request,
@@ -57,7 +64,8 @@ abstract class AbstractHtmxPlugin
         private readonly MessageCollector $messageCollector,
         private readonly NotificationRendererInterface $notificationRenderer,
         private readonly FragmentRendererInterface $fragmentRenderer,
-        private readonly ActionResponse $actionResponse
+        private readonly ActionResponse $actionResponse,
+        private readonly FormKeyValidator $formKeyValidator
     ) {
     }
 
@@ -78,12 +86,18 @@ abstract class AbstractHtmxPlugin
             return $result;
         }
 
-        $messages = $this->messageCollector->collect();
+        $formKeyValid = $this->formKeyValidator->validate($this->request);
+        $messages = $formKeyValid
+            ? $this->messageCollector->collect()
+            : $this->messageCollector->collectFailure((string) __('Your session has expired'));
         $tone = $messages['has_error']
             ? NotificationRendererInterface::TONE_ERROR
             : NotificationRendererInterface::TONE_SUCCESS;
 
         $response = $this->resultRawFactory->create();
+        if (!$formKeyValid) {
+            $response->setHttpResponseCode(422);
+        }
         $response->setHeader('Content-Type', 'text/html; charset=UTF-8', true);
         $response->setContents($this->actionResponse->build(
             $this->actionName(),

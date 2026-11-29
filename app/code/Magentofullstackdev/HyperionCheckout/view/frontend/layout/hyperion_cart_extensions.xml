@@ -29,6 +29,10 @@
     hyperion.cart.totals.after    after the totals rows, before the checkout link
     hyperion.express.cart         under the checkout link (express checkout buttons); not
                                   printed while the quote cannot go to the checkout
+
+    The phone checkout bar (hyperion.cart.sticky_bar, alias sticky_bar) is printed after the
+    card by the totals template: the grand total and the checkout link of the card in the same
+    state, never the express buttons. Declared here, so the page and the fragment render it.
 -->
 <page xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
       xsi:noNamespaceSchemaLocation="urn:magento:framework:View/Layout/etc/page_configuration.xsd">
@@ -36,6 +40,11 @@
         <referenceBlock name="hyperion.cart.totals">
             <container name="hyperion.cart.totals.before" as="totals_before" label="Cart Summary: Top"/>
             <container name="hyperion.cart.totals.after" as="totals_after" label="Cart Summary: Before the Checkout Link"/>
+            <block class="Magento\Framework\View\Element\Template"
+                   name="hyperion.cart.sticky_bar"
+                   as="sticky_bar"
+                   after="hyperion.cart.totals.after"
+                   template="Magento_Checkout::cart/sticky-bar.phtml"/>
             <container name="hyperion.express.cart" as="express" label="Cart Summary: Express Checkout">
                 <!-- The buttons of ExpressButtonPool (placement cart); prints nothing without one. -->
                 <block class="Magento\Framework\View\Element\Template"

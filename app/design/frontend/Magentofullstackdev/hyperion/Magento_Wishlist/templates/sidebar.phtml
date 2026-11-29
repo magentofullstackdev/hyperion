@@ -24,6 +24,16 @@ declare(strict_types=1);
 if (!$viewModels->require(\Magentofullstackdev\HyperionCatalog\ViewModel\ProductList::class)->isWishlistEnabled()) {
     return;
 }
+// The count line of the list per plural category of the store language
+// (`count-labels`, chosen in the browser with Intl.PluralRules): one and
+// other always; few and many only where the store's catalog translates
+// them (Polish, Romanian, Ukrainian), otherwise the browser uses other.
+$countLabels = ['one' => __('%1 item')->render(), 'other' => __('%1 items')->render()];
+foreach (['few' => __('%1 items (few)'), 'many' => __('%1 items (many)')] as $category => $phrase) {
+    if ($phrase->render() !== $phrase->getText()) {
+        $countLabels[$category] = $phrase->render();
+    }
+}
 ?>
 <hyperion-wishlist-sidebar class="block"
                            wishlist-url="<?= $escaper->escapeUrl($block->getUrl('wishlist')) ?>"
@@ -34,4 +44,5 @@ if (!$viewModels->require(\Magentofullstackdev\HyperionCatalog\ViewModel\Product
                            remove-label="<?= $escaper->escapeHtmlAttr(__('Remove This Item')) ?>"
                            view-label="<?= $escaper->escapeHtmlAttr(__('Go to Wish List')) ?>"
                            confirm-label="<?= $escaper->escapeHtmlAttr(__('Remove this item from your wish list?')) ?>"
+                           count-labels="<?= $escaper->escapeHtmlAttr((string) json_encode($countLabels, JSON_UNESCAPED_UNICODE)) ?>"
                            hidden></hyperion-wishlist-sidebar>

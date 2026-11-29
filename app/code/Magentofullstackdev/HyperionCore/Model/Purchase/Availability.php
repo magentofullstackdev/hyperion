@@ -5,6 +5,7 @@ declare(strict_types=1);
 
 namespace Magentofullstackdev\HyperionCore\Model\Purchase;
 
+use Magento\Framework\ObjectManager\ResetAfterRequestInterface;
 use Psr\Log\LoggerInterface;
 
 /**
@@ -21,7 +22,7 @@ use Psr\Log\LoggerInterface;
  * @api
  * @since 0.9.0
  */
-class Availability
+class Availability implements ResetAfterRequestInterface
 {
     /** @var RestrictionInterface[] */
     private readonly array $restrictions;
@@ -66,6 +67,17 @@ class Availability
     public function getMessage(): string
     {
         return (string) ($this->activeRestriction()?->getMessage() ?? '');
+    }
+
+    /**
+     * Forget the restriction resolved for the previous request.
+     *
+     * @return void
+     */
+    public function _resetState(): void
+    {
+        $this->active = null;
+        $this->resolved = false;
     }
 
     /**

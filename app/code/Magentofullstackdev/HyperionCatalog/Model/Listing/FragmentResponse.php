@@ -25,7 +25,10 @@ use Psr\Log\LoggerInterface;
  * results endpoints: the product grid HTML, the layered navigation block
  * (filter lists and active filter chips, rebuilt for the new state) out of
  * band, the public page URL as `HX-Push-Url`, the cache tags of the list
- * block and the public cache headers.
+ * block and the public cache headers. A page added after the tiles (Load
+ * more) replaces the current history entry instead (`HX-Replace-Url`, the
+ * public URL of the page just added); a page added before them (Load
+ * previous) leaves the history alone.
  *
  * A listing that could not load (the search engine did not answer) is a
  * degraded answer: it is shown once, never stored (`DegradedResponse`,
@@ -65,10 +68,13 @@ class FragmentResponse
         // Primary swap target: the product grid.
         $html = $listBlock->toHtml();
 
-        // The lazy Layout::build() generates the layered navigation twice on a
-        // fragment page (a fresh Page\Builder is not guarded against the
-        // re-entrant createBlock() of Category\View::_prepareLayout()), so
-        // every active filter sits twice in the layer state: keep one of each.
+        // A layout built by a page builder generates the layered navigation
+        // twice (a fresh Page\Builder is not guarded against the re-entrant
+        // createBlock() of Category\View::_prepareLayout()), so every active
+        // filter sits twice in the layer state. The isolated fragment layout
+        // (FragmentLayoutFactory) has no builder and holds each filter once;
+        // keeping one of each stays correct for a caller that passes a page
+        // layout and changes nothing otherwise.
         try {
             $stateModel = $this->layerResolver->get()->getState();
             $unique = [];
@@ -121,12 +127,14 @@ class FragmentResponse
         // results page with the current toolbar and filter query), never the
         // fragment route the request went to: the header is what every control
         // pushes into the history (htmx gives it priority over hx-push-url).
-        // An appended page (Load more) leaves the history alone, and so does
-        // a degraded answer: the address bar must not name a state the
-        // shopper never saw.
-        $pushUrl = $this->degradedResponse->isDegraded() ? '' : $this->getPushUrl($listBlock);
-        if ($pushUrl !== '') {
-            $response->setHeader('HX-Push-Url', $pushUrl, true);
+        // A page added after the tiles (Load more) REPLACES the entry with the
+        // URL of that page, so a reload or a shared link opens the highest
+        // page loaded; a page added before them (Load previous) leaves the
+        // URL on that highest page. A degraded answer names no URL at all:
+        // the address bar must not name a state the shopper never saw.
+        $historyUrl = $this->degradedResponse->isDegraded() || $this->isPrepend() ? '' : $this->getPageUrl($listBlock);
+        if ($historyUrl !== '') {
+            $response->setHeader($this->isAppend() ? 'HX-Replace-Url' : 'HX-Push-Url', $historyUrl, true);
         }
 
         // applyPublic sets `Cache-Control: public, max-age=N, s-maxage=N` and the
@@ -138,14 +146,14 @@ class FragmentResponse
     /**
      * The answer of a listing request that failed before a grid could be
      * rendered: the "try again" message in place of the grid (or as one more
-     * tile row when the request appends a page), private, never stored, no
-     * pushed URL. HTTP 200 so htmx swaps it where the shopper is looking.
+     * tile row when the request adds a page to the tiles), private, never
+     * stored, no history URL. HTTP 200 so htmx swaps it where the shopper is looking.
      */
     public function buildDegraded(string $fragmentName): Raw
     {
         $this->degradedResponse->mark();
         $message = $this->escaper->escapeHtml((string) __("We can't load the products right now. Please try again in a moment."));
-        if ((string) $this->request->getParam(Listing::APPEND_PARAM, '') === '1') {
+        if ($this->isAppend()) {
             $html = '<li class="col-span-full py-6 text-center text-muted" role="alert" data-hyperion-listing-error>'
                 . $message . '</li>';
         } else {
@@ -163,12 +171,14 @@ class FragmentResponse
         return $this->cacheHeaders->applyPublic($response, self::CACHE_TTL_SECONDS);
     }
 
-    private function getPushUrl(AbstractBlock $listBlock): string
+    /**
+     * The public page URL of the answered state: the listing's page URL with
+     * the request parameters (filters, toolbar, `p`), the internal ones
+     * (`id`, `q`, `append`) dropped by ListingUrl. '' when it cannot be built.
+     */
+    private function getPageUrl(AbstractBlock $listBlock): string
     {
         try {
-            if ((string) $this->request->getParam(Listing::APPEND_PARAM, '') === '1') {
-                return '';
-            }
             $layer = $listBlock instanceof ListProduct ? $listBlock->getLayer() : $this->layerResolver->get();
             if (!$layer instanceof Layer) {
                 return '';
@@ -177,10 +187,33 @@ class FragmentResponse
 
             return $pageUrl === '' ? '' : $this->listingUrl->withQuery($pageUrl, (array) $this->request->getParams());
         } catch (\Throwable $e) {
-            $this->logger->warning('Hyperion fragment: push URL failed -- ' . $e->getMessage());
+            $this->logger->warning('Hyperion fragment: history URL failed -- ' . $e->getMessage());
 
             return '';
         }
+    }
+
+    /**
+     * The request adds a page after or before the tiles on the page.
+     */
+    private function isAppend(): bool
+    {
+        return in_array($this->getAppendValue(), [Listing::APPEND_NEXT, Listing::APPEND_PREVIOUS], true);
+    }
+
+    /**
+     * The request adds a page before the tiles on the page.
+     */
+    private function isPrepend(): bool
+    {
+        return $this->getAppendValue() === Listing::APPEND_PREVIOUS;
+    }
+
+    private function getAppendValue(): string
+    {
+        $value = $this->request->getParam(Listing::APPEND_PARAM, '');
+
+        return is_scalar($value) ? (string) $value : '';
     }
 
     /**

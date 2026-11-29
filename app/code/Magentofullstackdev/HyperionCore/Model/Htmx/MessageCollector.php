@@ -29,6 +29,12 @@ use Psr\Log\LoggerInterface;
  *      a toast they are failures all the same, so anything that is not a
  *      success counts as an error here.
  *
+ * A plain message (no identifier) carries raw text: core's interpretation
+ * returns it as is and leaves the escaping to the template. It is escaped
+ * here, keeping only the inline tags core's own message templates allow
+ * (`a`, `b`, `strong`, `i`, `em`, `u`, `span`, `div`), so the HTML this class
+ * returns is always safe to print.
+ *
  * @api
  * @since 0.9.0
  */
@@ -39,6 +45,9 @@ class MessageCollector
         MessageInterface::TYPE_WARNING,
         MessageInterface::TYPE_NOTICE,
     ];
+
+    /** Inline tags a plain message may keep, the list core's message templates allow. */
+    private const ALLOWED_TAGS = ['a', 'b', 'strong', 'i', 'em', 'u', 'span', 'div'];
 
     public function __construct(
         private readonly MessageManagerInterface $messageManager,
@@ -52,7 +61,8 @@ class MessageCollector
      * Pull and clear every queued message.
      *
      * @return array{html: string, has_error: bool} `html` is safe to print
-     *         unescaped (each message is escaped by its renderer).
+     *         unescaped: a complex message is escaped by its renderer, a plain
+     *         one here (inline tags of the allow list kept).
      */
     public function collect(): array
     {
@@ -71,6 +81,23 @@ class MessageCollector
         }
 
         return ['html' => implode(' ', $parts), 'has_error' => $hasError];
+    }
+
+    /**
+     * Clear the queue and answer one failure of the caller's own, escaped.
+     *
+     * For a refusal decided before the action's own messages count (an
+     * expired form key, for one): whatever the action queued is dropped, so it
+     * neither joins the toast nor shows on the next page.
+     *
+     * @param string $text Plain text, escaped here.
+     * @return array{html: string, has_error: bool}
+     */
+    public function collectFailure(string $text): array
+    {
+        $this->messageManager->getMessages(true);
+
+        return ['html' => (string) $this->escaper->escapeHtml($text), 'has_error' => true];
     }
 
     /**
@@ -98,6 +125,9 @@ class MessageCollector
 
     private function interpret(MessageInterface $message): string
     {
+        if ((string) $message->getIdentifier() === '') {
+            return (string) $this->escaper->escapeHtml((string) $message->getText(), self::ALLOWED_TAGS);
+        }
         try {
             return (string) $this->interpretationStrategy->interpret($message);
         } catch (\Throwable $e) {
@@ -105,7 +135,7 @@ class MessageCollector
                 'Hyperion MessageCollector: could not interpret message "' . $message->getIdentifier()
                 . '" -- ' . $e->getMessage()
             );
-            return $this->escaper->escapeHtml((string) $message->getText());
+            return (string) $this->escaper->escapeHtml((string) $message->getText());
         }
     }
 }

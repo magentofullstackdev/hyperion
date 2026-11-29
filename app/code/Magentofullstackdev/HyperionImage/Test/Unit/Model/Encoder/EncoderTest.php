@@ -13,6 +13,7 @@ use Magentofullstackdev\HyperionImage\Model\Encoder\ImagickEncoder;
 use Magentofullstackdev\HyperionImage\Model\Format\WebpFormat;
 use PHPUnit\Framework\MockObject\Stub;
 use PHPUnit\Framework\TestCase;
+use Magentofullstackdev\HyperionImage\Test\Unit\LocalMediaStorageTrait;
 
 /**
  * Runs the real GD and Imagick extensions (each dataset is skipped when
@@ -26,6 +27,8 @@ use PHPUnit\Framework\TestCase;
  */
 class EncoderTest extends TestCase
 {
+    use LocalMediaStorageTrait;
+
     private const GD = 'gd';
     private const IMAGICK = 'imagick';
 
@@ -70,7 +73,7 @@ class EncoderTest extends TestCase
     private const BOMB_SIDE = [self::GD => 30000, self::IMAGICK => 8000];
 
     /** The message of a truncated source per encoder. */
-    private const TRUNCATED_MESSAGE = [self::GD => 'Cannot read image', self::IMAGICK => 'Imagick failed for'];
+    private const TRUNCATED_MESSAGE = [self::GD => 'Cannot read image', self::IMAGICK => 'Cannot read image'];
 
     /** The message of an unwritable target per encoder. */
     private const UNWRITABLE_MESSAGE = [self::GD => 'GD encode failed', self::IMAGICK => 'Imagick failed for'];
@@ -162,6 +165,41 @@ class EncoderTest extends TestCase
     }
 
     #[\PHPUnit\Framework\Attributes\DataProvider('encoders')]
+    public function testAnSvgNamedLikeAJpegIsRefusedBeforeAnyDecoder(string $kind): void
+    {
+        $encoder = $this->encoder($kind);
+        $source = $this->path('logo.jpg');
+        file_put_contents(
+            $source,
+            '<?xml version="1.0"?><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20">'
+            . '<rect width="20" height="20" fill="red"/></svg>'
+        );
+        $target = $this->path('logo.jpg.webp');
+
+        try {
+            $encoder->encode($source, $target, $this->webp, 80);
+            self::fail('An EncoderException was expected.');
+        } catch (EncoderException $e) {
+            self::assertStringContainsString('Cannot read image', $e->getMessage());
+        }
+        self::assertFileDoesNotExist($target);
+        self::assertFileDoesNotExist($target . '.tmp');
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('encoders')]
+    public function testAPngNamedLikeAJpegIsDecodedByItsHeader(string $kind): void
+    {
+        $encoder = $this->webpEncoder($kind);
+        $png = $this->writeRealPng('real.png');
+        $source = $this->path('named.jpg');
+        rename($png, $source);
+        $target = $this->path('named.jpg.webp');
+
+        self::assertTrue($encoder->encode($source, $target, $this->webp, 80));
+        self::assertSame(IMAGETYPE_WEBP, (int) (getimagesize($target)[2] ?? 0));
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('encoders')]
     public function testMissingSourceIsRefused(string $kind): void
     {
         $encoder = $this->encoder($kind);
@@ -230,13 +268,61 @@ class EncoderTest extends TestCase
         self::assertSame([40, 20], [$full[0], $full[1]], 'a larger max width leaves the size alone');
     }
 
+    /**
+     * @return array<string, array{string, int, array{int, int}}>
+     */
+    public static function orientations(): array
+    {
+        return [
+            'gd, rotated 90 degrees clockwise' => [self::GD, 6, [20, 40]],
+            'gd, rotated 180 degrees' => [self::GD, 3, [40, 20]],
+            'gd, rotated 90 degrees counterclockwise' => [self::GD, 8, [20, 40]],
+            'imagick, rotated 90 degrees clockwise' => [self::IMAGICK, 6, [20, 40]],
+            'imagick, rotated 180 degrees' => [self::IMAGICK, 3, [40, 20]],
+            'imagick, rotated 90 degrees counterclockwise' => [self::IMAGICK, 8, [20, 40]],
+        ];
+    }
+
+    /**
+     * A phone photo is stored sideways with an EXIF orientation; the
+     * companion has no orientation of its own, so it must be stored the
+     * way the photo is displayed: upright size, and the red corner of the
+     * stored pixels where the orientation puts it.
+     *
+     * @param array{int, int} $displayed
+     */
+    #[\PHPUnit\Framework\Attributes\DataProvider('orientations')]
+    public function testAnExifOrientedPhotoIsEncodedUpright(string $kind, int $orientation, array $displayed): void
+    {
+        $encoder = $this->webpEncoder($kind);
+        $source = $this->writeOrientedJpeg('phone.jpg', $orientation);
+        $target = $this->path('phone.jpg.webp');
+
+        self::assertTrue($encoder->encode($source, $target, $this->webp, 90));
+
+        $size = getimagesize($target);
+        self::assertSame($displayed, [$size[0], $size[1]], 'the companion has the displayed size');
+        $image = imagecreatefromwebp($target);
+        // The red block sits at the top left of the stored pixels.
+        $expected = match ($orientation) {
+            6 => [$displayed[0] - 3, 2],
+            3 => [$displayed[0] - 3, $displayed[1] - 3],
+            8 => [2, $displayed[1] - 3],
+            default => self::fail('No expected corner for orientation ' . $orientation),
+        };
+        $rgb = imagecolorat($image, $expected[0], $expected[1]);
+        self::assertGreaterThan(180, ($rgb >> 16) & 0xFF, 'the red corner moved with the orientation');
+        self::assertLessThan(80, $rgb & 0xFF);
+    }
+
     private function encoder(string $kind): EncoderInterface
     {
         if (!extension_loaded($kind)) {
             self::markTestSkipped('The ' . $kind . ' extension is not loaded.');
         }
 
-        return $kind === self::GD ? new GdEncoder($this->config) : new ImagickEncoder($this->config);
+        return $kind === self::GD ? new GdEncoder($this->config, $this->localMediaStorage($this->scratch))
+            : new ImagickEncoder($this->config, $this->localMediaStorage($this->scratch));
     }
 
     private function webpEncoder(string $kind): EncoderInterface
@@ -295,6 +381,32 @@ class EncoderTest extends TestCase
     {
         $path = $this->path($name);
         file_put_contents($path, "\x89PNG\r\n\x1a\n" . pack('N', 13) . 'IHDR' . "\x00\x00\x00\x00");
+
+        return $path;
+    }
+
+    /**
+     * A 40 x 20 JPEG (blue, red 8 x 8 block at the top left of the stored
+     * pixels) with an EXIF APP1 segment that carries only the given
+     * orientation tag, the way a phone camera stores a rotated photo.
+     */
+    private function writeOrientedJpeg(string $name, int $orientation): string
+    {
+        $image = imagecreatetruecolor(40, 20);
+        imagefill($image, 0, 0, (int) imagecolorallocate($image, 20, 60, 220));
+        imagefilledrectangle($image, 0, 0, 7, 7, (int) imagecolorallocate($image, 230, 20, 20));
+        ob_start();
+        imagejpeg($image, null, 95);
+        $jpeg = (string) ob_get_clean();
+
+        // Big endian TIFF header, one IFD entry: 0x0112 Orientation, SHORT, count 1.
+        $tiff = 'MM' . pack('n', 42) . pack('N', 8)
+            . pack('n', 1) . pack('nnN', 0x0112, 3, 1) . pack('n', $orientation) . "\x00\x00"
+            . pack('N', 0);
+        $payload = "Exif\x00\x00" . $tiff;
+        $app1 = "\xFF\xE1" . pack('n', strlen($payload) + 2) . $payload;
+        $path = $this->path($name);
+        file_put_contents($path, substr($jpeg, 0, 2) . $app1 . substr($jpeg, 2));
 
         return $path;
     }

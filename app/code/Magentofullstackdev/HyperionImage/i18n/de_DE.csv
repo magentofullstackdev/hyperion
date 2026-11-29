@@ -7,3 +7,4 @@
 "Queue (recommended) -- async via cron consumer","Warteschlange (empfohlen) -- asynchron über Cron-Consumer"
 "Sync -- immediate (slow first render; only for envs without cron)","Synchron -- sofort (langsames erstes Rendern; nur für Umgebungen ohne Cron)"
 "WebP","WebP"
+"Responsive variants","Responsive Varianten"

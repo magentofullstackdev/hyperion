@@ -1,0 +1,20 @@
+var c=Object.defineProperty;var m=(t,e,r)=>e in t?c(t,e,{enumerable:!0,configurable:!0,writable:!0,value:r}):t[e]=r;var o=(t,e,r)=>m(t,typeof e!="symbol"?e+"":e,r);import{A as s,b as i}from"./lit-element.CJ7RUaGP.js";import{H as h}from"./HyperionLightElement.BecNwhng.js";import{s as p}from"./list-state.CmHp68hG.js";import{e as d,g as u}from"./form-key.DZLMY1Lp.js";import{toastForm as b,formKeyInput as y}from"./product-card.6af1dbeX.js";const f={fromAttribute(t){try{const e=JSON.parse(t??"");return e&&typeof e=="object"?e:null}catch{return null}}};function g(t,e){let r="other";try{r=new Intl.PluralRules(document.documentElement.lang||void 0).select(e)}catch{}const a=(t==null?void 0:t[r])??(t==null?void 0:t.other);return typeof a=="string"?a.replace("%1",String(e)):String(e)}class l extends h{constructor(){super(),this.compareUrl="",this.removeUrl="",this.clearUrl="",this.heading="Compare Products",this.compareLabel="Compare",this.clearLabel="Clear All",this.removeLabel="Remove This Item",this.confirmLabel="",this.countLabels=null,this.items=[],this._onState=this._onState.bind(this)}connectedCallback(){super.connectedCallback(),this._unsubscribe=p(this._onState)}disconnectedCallback(){var e;super.disconnectedCallback(),(e=this._unsubscribe)==null||e.call(this),this._unsubscribe=null}_onState(e){this.items=Array.isArray(e.compareItems)?e.compareItems:[],this.hidden=this.items.length===0}updated(){var e,r;d(this),(r=(e=window.htmx)==null?void 0:e.process)==null||r.call(e,this)}render(){if(this.items.length===0)return s;const e=u()||"";return i`<section class="bg-surface rounded-xl border border-subtle p-4 mb-6" aria-labelledby="hyperion-compare-sidebar-heading" data-hyperion-compare-sidebar>
+            <h2 id="hyperion-compare-sidebar-heading" class="text-base font-semibold text-secondary mb-1">${this.heading}</h2>
+            <p class="text-xs text-muted mb-2">${g(this.countLabels,this.items.length)}</p>
+            <ol class="divide-y divide-subtle">
+                ${this.items.map(r=>i`<li class="flex items-center justify-between gap-2 py-2" data-hyperion-product-id=${r.id}>
+                    <a href=${r.url} class="text-sm font-medium text-secondary hover:text-primary line-clamp-2">${r.name}</a>
+                    ${b(this.removeUrl,{product:r.id},e,i`<button type="submit" class="shrink-0 text-muted hover:text-error" title=${this.removeLabel} aria-label=${this.removeLabel} data-hyperion-compare-sidebar-remove>
+                            <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+                        </button>`,{class:"flex"})}
+                </li>`)}
+            </ol>
+            <div class="mt-3 flex items-center gap-3">
+                <a href=${this.compareUrl} class="inline-flex items-center rounded-lg bg-primary px-3 py-2 text-xs font-bold uppercase tracking-wider text-on-primary hover:bg-primary-hover" data-hyperion-compare-sidebar-link>${this.compareLabel}</a>
+                <form action=${this.clearUrl} method="post" class="flex" data-hyperion-confirm=${this.confirmLabel||s}>
+                    ${y(e)}
+                    <button type="submit" class="text-xs text-muted hover:text-error underline-offset-2 hover:underline" data-hyperion-compare-sidebar-clear>${this.clearLabel}</button>
+                </form>
+            </div>
+        </section>`}}o(l,"properties",{compareUrl:{type:String,attribute:"compare-url"},removeUrl:{type:String,attribute:"remove-url"},clearUrl:{type:String,attribute:"clear-url"},heading:{type:String},compareLabel:{type:String,attribute:"compare-label"},clearLabel:{type:String,attribute:"clear-label"},removeLabel:{type:String,attribute:"remove-label"},confirmLabel:{type:String,attribute:"confirm-label"},countLabels:{attribute:"count-labels",converter:f},items:{state:!0}});var n;const x=((n=window.hyperion)==null?void 0:n.define)??((t,e)=>(window.hyperionQueue=window.hyperionQueue||[]).push([t,e]));x("hyperion-compare-sidebar",l);
+//# sourceMappingURL=hyperion-compare-sidebar.VhHUbzNL.js.map

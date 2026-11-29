@@ -8,20 +8,28 @@ namespace Magentofullstackdev\HyperionCheckout\Controller\Minicart;
 use Magento\Framework\App\Action\HttpGetActionInterface;
 use Magento\Framework\Controller\Result\Raw;
 use Magento\Framework\Controller\Result\RawFactory;
-use Magento\Framework\View\Result\PageFactory;
+use Magentofullstackdev\HyperionCore\Model\Htmx\FragmentLayoutFactory;
+use Magentofullstackdev\HyperionCore\Model\Htmx\RequestContext;
 use Psr\Log\LoggerInterface;
 
+/**
+ * GET /hyperion/minicart/fragment: the mini-cart drawer content of the current
+ * session, private. The block comes from the fragment layout of its handle
+ * (FragmentLayoutFactory): no `default`, no page layout.
+ */
 class Fragment implements HttpGetActionInterface
 {
     /**
-     * @param PageFactory $pageFactory
+     * @param FragmentLayoutFactory $fragmentLayoutFactory
      * @param RawFactory $rawFactory
      * @param LoggerInterface $logger
+     * @param RequestContext $requestContext
      */
     public function __construct(
-        private readonly PageFactory $pageFactory,
+        private readonly FragmentLayoutFactory $fragmentLayoutFactory,
         private readonly RawFactory $rawFactory,
-        private readonly LoggerInterface $logger
+        private readonly LoggerInterface $logger,
+        private readonly RequestContext $requestContext
     ) {
     }
 
@@ -31,12 +39,8 @@ class Fragment implements HttpGetActionInterface
     public function execute(): Raw
     {
         try {
-            $page = $this->pageFactory->create(false, ['load_default' => false]);
-            $page->addHandle('hyperion_checkout_minicart');
-            $page->initLayout();
-
-            $layout = $page->getLayout();
-            $block = $layout->getBlock('hyperion.minicart.fragment');
+            $block = $this->fragmentLayoutFactory->get('hyperion_checkout_minicart')
+                ->getBlock('hyperion.minicart.fragment');
 
             $html = '';
             if ($block !== false && $block !== null) {
@@ -52,6 +56,8 @@ class Fragment implements HttpGetActionInterface
             $response->setHeader('Cache-Control', 'private, no-store', true);
             $response->setHeader('Pragma', 'no-cache', true);
             $response->setHeader('X-Hyperion-Fragment', 'minicart', true);
+            // A private fragment: the vary cookie stays the business of the page responses.
+            $this->requestContext->markFragmentResponse();
 
             return $response;
         } catch (\Throwable $e) {

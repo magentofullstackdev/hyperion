@@ -18,6 +18,12 @@
                 type="Magentofullstackdev\HyperionCore\Plugin\Checkout\Controller\Cart\DeletePlugin"
                 sortOrder="100"/>
     </type>
+    <!-- An expired form key answers the "Your session has expired" toast (AbstractCartMutationPlugin). -->
+    <type name="Magentofullstackdev\HyperionCore\Plugin\Checkout\Controller\Cart\DeletePlugin">
+        <arguments>
+            <argument name="formKeyValidator" xsi:type="object">Magento\Framework\Data\Form\FormKey\Validator</argument>
+        </arguments>
+    </type>
 
     <type name="Magento\Checkout\Controller\Cart\CouponPost">
         <plugin name="hyperion_core_cart_coupon_htmx"
@@ -29,6 +35,21 @@
         <plugin name="hyperion_core_cart_update_htmx"
                 type="Magentofullstackdev\HyperionCore\Plugin\Checkout\Controller\Cart\UpdatePostPlugin"
                 sortOrder="100"/>
+    </type>
+    <type name="Magentofullstackdev\HyperionCore\Plugin\Checkout\Controller\Cart\UpdatePostPlugin">
+        <arguments>
+            <argument name="formKeyValidator" xsi:type="object">Magento\Framework\Data\Form\FormKey\Validator</argument>
+        </arguments>
+    </type>
+
+    <!--
+        An htmx request refused by core's form key validation (front controller, before any action)
+        answers 422 with the "Your session has expired" toast out of band instead of a 302 to a page.
+        The refusal itself is core's and stays; other requests keep core's redirect.
+    -->
+    <type name="Magento\Framework\App\Request\CsrfValidator">
+        <plugin name="hyperion_core_csrf_htmx_answer"
+                type="Magentofullstackdev\HyperionCore\Plugin\Framework\App\Request\CsrfValidatorPlugin"/>
     </type>
 
     <type name="Magento\Wishlist\Controller\Index\Add">
@@ -112,6 +133,27 @@
         <plugin name="hyperion_core_public_route_cache_headers"
                 type="Magentofullstackdev\HyperionCore\Plugin\Framework\App\Response\PublicRouteCacheHeadersPlugin"
                 sortOrder="200"/>
+        <!-- Private fragment answers (CacheHeaders::applyPrivate()) never rewrite the vary cookie. -->
+        <plugin name="hyperion_core_send_vary_guard"
+                type="Magentofullstackdev\HyperionCore\Plugin\Framework\App\Response\SendVaryGuardPlugin"/>
+    </type>
+    <!-- The built-in page cache stores under the normalized vary string (Model\Http\RememberedToolbar). -->
+    <type name="Magento\Framework\App\PageCache\Kernel">
+        <plugin name="hyperion_core_remembered_toolbar"
+                type="Magentofullstackdev\HyperionCore\Plugin\Framework\App\PageCache\KernelPlugin"/>
+    </type>
+    <!--
+        The hyperion_state session marker cookie: set at sign in and when a quote is assigned to the
+        session, removed at sign out (Model\Session\StateMarker). The theme asks the header state
+        fragment only when a session marker exists.
+    -->
+    <type name="Magento\Customer\Model\Session">
+        <plugin name="hyperion_core_state_marker"
+                type="Magentofullstackdev\HyperionCore\Plugin\Customer\StateMarkerPlugin"/>
+    </type>
+    <type name="Magento\Checkout\Model\Session">
+        <plugin name="hyperion_core_state_marker"
+                type="Magentofullstackdev\HyperionCore\Plugin\Checkout\Model\Session\StateMarkerPlugin"/>
     </type>
     <!--
         Store + currency HTTP context for controllers that implement
@@ -122,6 +164,10 @@
         <plugin name="hyperion_core_store_context"
                 type="Magentofullstackdev\HyperionCore\Plugin\Framework\App\Action\StoreContextPlugin"
                 sortOrder="5"/>
+        <!-- Remembered toolbar values of the HTTP context (core sets them on AbstractAction::dispatch). -->
+        <plugin name="hyperion_core_catalog_context"
+                type="Magentofullstackdev\HyperionCore\Plugin\Framework\App\Action\CatalogContextPlugin"
+                sortOrder="6"/>
         <!-- Rate limiter (Anti-Abuse Shield): route groups are mapped by the modules that own the routes. -->
         <plugin name="hyperion_core_rate_limit"
                 type="Magentofullstackdev\HyperionCore\Plugin\Framework\App\Action\RateLimitPlugin"
@@ -133,6 +179,7 @@
                 <item name="search_suggest" xsi:type="string">hyperion/security/search_suggest_limit</item>
                 <item name="search_result" xsi:type="string">hyperion/security/search_suggest_limit</item>
                 <item name="category_filter" xsi:type="string">hyperion/security/catalog_filter_limit</item>
+                <item name="review_list" xsi:type="string">hyperion/security/review_list_limit</item>
             </argument>
         </arguments>
     </type>
@@ -140,6 +187,8 @@
         <arguments>
             <argument name="routes" xsi:type="array">
                 <item name="catalogsearch_result_index" xsi:type="string">search_result</item>
+                <!-- The review list pages of the product page (Controller\Review\Product\ListAjax, private). -->
+                <item name="hyperion_review_product_listajax" xsi:type="string">review_list</item>
             </argument>
         </arguments>
     </type>

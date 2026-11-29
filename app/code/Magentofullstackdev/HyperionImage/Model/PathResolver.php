@@ -69,6 +69,17 @@ class PathResolver
     }
 
     /**
+     * The zero-byte marker that records a companion discarded by
+     * `skip_if_larger` (`banner.jpg.webp.skip`): while it is newer than the
+     * source the companion counts as done, so it is not encoded again on
+     * every render.
+     */
+    public function skipMarker(string $companionPath): string
+    {
+        return $companionPath . '.skip';
+    }
+
+    /**
      * True when the path looks like a media image we should convert.
      * Two checks:
      *   - lives under one of the allowlisted media subdirectories

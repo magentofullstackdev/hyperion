@@ -29,9 +29,17 @@ interface NotificationRendererInterface
      * @param string $tone One of the TONE_* constants; an unknown tone reads as success.
      * @param bool $oob Emit `hx-swap-oob="outerHTML"` so the toast can ride along a
      *                  response whose main swap targets something else.
+     * @param array{label: string, url: string}|null $action A link printed inside the toast
+     *        (`<a data-hyperion-notification-action href>`), for example "View cart"; ignored
+     *        when the label or the URL is empty. A toast with an action stays longer on screen.
      * @return string
      */
-    public function render(string $html, string $tone = self::TONE_SUCCESS, bool $oob = false): string;
+    public function render(
+        string $html,
+        string $tone = self::TONE_SUCCESS,
+        bool $oob = false,
+        ?array $action = null
+    ): string;
 
     /**
      * Hidden placeholder: keeps the swap target on the page when there is nothing to say.

@@ -7,7 +7,10 @@
  * Server markup (`Magentofullstackdev_HyperionCheckout::express/slot.phtml`,
  * printed only when at least one button is available): the express slot with the
  * total reserved height and one box per button with its own height, so the
- * page has its final geometry before any script runs.
+ * page has its final geometry before any script runs. On the product page
+ * a box also holds a placeholder bar (`data-hyperion-express-skeleton`,
+ * `aria-hidden`), kept until the box is marked ready (the stylesheet hides
+ * it then) and dropped with the rest of a collapsed box.
  *
  * Attributes:
  *   placement               `product` | `cart` | `minicart` | `checkout-top`
@@ -43,6 +46,7 @@ import { notify } from '../lib/paypal-sdk.js';
 
 const BOX_ATTRIBUTE = 'data-hyperion-express-button';
 const READY_ATTRIBUTE = 'data-hyperion-express-ready';
+const SKELETON_ATTRIBUTE = 'data-hyperion-express-skeleton';
 const GAP_PX = 8;
 
 /** First-party express buttons, chunks of the theme build. */
@@ -139,8 +143,11 @@ export class HyperionExpressSlot extends HyperionLightElement {
             waiting.cancel();
             context[DISPOSE]();
         });
-        // A box left by an earlier connection of this slot starts empty.
-        box.replaceChildren();
+        // A box left by an earlier connection of this slot starts empty, but
+        // for the server placeholder, which stays until the button is ready.
+        [...box.childNodes].forEach((node) => {
+            if (!(node instanceof Element && node.hasAttribute(SKELETON_ATTRIBUTE))) node.remove();
+        });
         box.removeAttribute(READY_ATTRIBUTE);
 
         waiting

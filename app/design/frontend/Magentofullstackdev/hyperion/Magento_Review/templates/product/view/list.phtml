@@ -35,9 +35,7 @@ $ratingSteps = 5;
 ?>
 <section id="customer-review-list"
          class="mt-8 scroll-mt-8"
-         aria-label="<?= $escaper->escapeHtmlAttr(__('Customer Reviews')) ?>"
-         itemscope
-         itemtype="https://schema.org/Product">
+         aria-label="<?= $escaper->escapeHtmlAttr(__('Customer Reviews')) ?>">
 
     <h2 class="text-xl font-bold text-secondary mb-4">
         <?= $escaper->escapeHtml(__('Customer Reviews')) ?>
@@ -45,8 +43,7 @@ $ratingSteps = 5;
 
     <div class="space-y-6">
         <?php foreach ($items as $review): ?>
-            <article class="bg-surface rounded-2xl border border-subtle shadow-sm p-6"
-                     itemscope itemprop="review" itemtype="https://schema.org/Review">
+            <article class="bg-surface rounded-2xl border border-subtle shadow-sm p-6">
 
                 <?php if (count($review->getRatingVotes())): ?>
                     <div class="mb-3 space-y-1">
@@ -55,12 +52,7 @@ $ratingSteps = 5;
                             $percent = $vote->getPercent();
                             $filled = is_numeric($percent) ? (int) floor($percent / 100 * $ratingSteps) : 0;
                             ?>
-                            <div class="flex items-center gap-2"
-                                 itemprop="reviewRating"
-                                 itemscope
-                                 itemtype="https://schema.org/Rating">
-                                <span class="hidden" itemprop="ratingValue"><?= (int) $filled ?></span>
-                                <span class="hidden" itemprop="bestRating"><?= (int) $ratingSteps ?></span>
+                            <div class="flex items-center gap-2">
                                 <?php if (count($review->getRatingVotes()) > 1): ?>
                                     <span class="text-xs text-muted w-16">
                                         <?= $escaper->escapeHtml($vote->getRatingCode()) ?>
@@ -75,18 +67,15 @@ $ratingSteps = 5;
                     </div>
                 <?php endif; ?>
 
-                <h3 class="font-semibold text-secondary mb-1" itemprop="name">
+                <h3 class="font-semibold text-secondary mb-1">
                     <?= $escaper->escapeHtml($review->getTitle()) ?>
                 </h3>
 
                 <p class="text-sm text-muted mb-3">
                     <?= $escaper->escapeHtml(__('Review by')) ?>
-                    <strong itemprop="author" itemscope itemtype="https://schema.org/Person">
-                        <span itemprop="name"><?= $escaper->escapeHtml($review->getNickname()) ?></span>
-                    </strong>
-                    <?php /* The machine readable value is ISO 8601 (HTML and schema.org); the display dates follow the locale. */ ?>
+                    <strong><?= $escaper->escapeHtml($review->getNickname()) ?></strong>
+                    <?php /* The machine readable value is ISO 8601; the display dates follow the locale. */ ?>
                     <time class="ms-2"
-                          itemprop="datePublished"
                           datetime="<?= $escaper->escapeHtmlAttr(date('Y-m-d', strtotime((string) $review->getCreatedAt()) ?: 0)) ?>">
                         <span class="sr-only">
                             <?= $escaper->escapeHtml($block->formatDate($review->getCreatedAt(), $formatLong)) ?>
@@ -97,7 +86,7 @@ $ratingSteps = 5;
                     </time>
                 </p>
 
-                <div class="text-sm text-secondary leading-relaxed" itemprop="description">
+                <div class="text-sm text-secondary leading-relaxed">
                     <?= /* @noEscape */ nl2br($escaper->escapeHtml($review->getDetail())) ?>
                 </div>
             </article>

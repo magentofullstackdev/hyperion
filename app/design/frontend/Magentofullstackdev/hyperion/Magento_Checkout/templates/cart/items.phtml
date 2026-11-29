@@ -61,9 +61,29 @@ $rowAction = 'inline-flex items-center justify-center min-h-11 min-w-11 px-2 tex
 $cartData = $viewModels->require(\Magentofullstackdev\HyperionCheckout\ViewModel\CartData::class);
 $canMoveToWishlist = $cartData->canMoveToWishlist();
 $moveToWishlistUrl = $cartData->getMoveToWishlistUrl();
+/** @var \Magentofullstackdev\HyperionImage\ViewModel\ImageConfig|null $imageCfg */
+// HyperionImage may be disabled: the thumbnails stay plain <img>.
+$imageCfg = $viewModels->optional(\Magentofullstackdev\HyperionImage\ViewModel\ImageConfig::class);
+// The thumbnail is `mini_cart_product_thumbnail` (156 px square, enough for the 96 px box at
+// 1.5x) with its WebP / AVIF companions when they exist; the dimensions keep the box from moving.
+$thumbnail = static function (string $url, string $alt) use ($escaper, $imageCfg): string {
+    $sources = '';
+    if ($imageCfg !== null && $url !== '') {
+        if ($imageCfg->hasAvifCompanion($url)) {
+            $sources .= '<source type="image/avif" srcset="' . $escaper->escapeUrl($imageCfg->getAvifUrl($url)) . '">';
+        }
+        if ($imageCfg->hasWebpCompanion($url)) {
+            $sources .= '<source type="image/webp" srcset="' . $escaper->escapeUrl($imageCfg->getWebpUrl($url)) . '">';
+        }
+    }
+    return '<picture>' . $sources
+        . '<img src="' . $escaper->escapeUrl($url) . '" alt="' . $escaper->escapeHtmlAttr($alt) . '"'
+        . ' loading="lazy" decoding="async" width="156" height="156" class="w-full h-full object-cover">'
+        . '</picture>';
+};
 ?>
 <section id="hyperion-cart-items"
-         class="container mx-auto px-4 py-6 lg:py-10"
+         class="py-6 lg:py-10 [timeline-scope:--hyperion-atc]"
          aria-labelledby="hyperion-cart-title"
          data-hyperion-cart-root>
 
@@ -136,19 +156,13 @@ $moveToWishlistUrl = $cartData->getMoveToWishlistUrl();
                                    class="shrink-0 w-20 h-20 md:w-24 md:h-24 rounded-lg overflow-hidden
                                           bg-surface-raised border border-subtle
                                           focus:outline-none focus:ring-2 focus:ring-primary">
-                                    <img src="<?= $escaper->escapeUrl($item['image_url']) ?>"
-                                         alt="<?= $escaper->escapeHtmlAttr($item['name']) ?>"
-                                         loading="lazy"
-                                         class="w-full h-full object-cover">
+                                    <?= /* @noEscape escaped inside */ $thumbnail($item['image_url'], $item['name']) ?>
                                 </a>
                             <?php else: ?>
                                 <span class="shrink-0 w-20 h-20 md:w-24 md:h-24 rounded-lg overflow-hidden
                                              bg-surface-raised border border-subtle"
                                       data-hyperion-cart-item-unlinked>
-                                    <img src="<?= $escaper->escapeUrl($item['image_url']) ?>"
-                                         alt=""
-                                         loading="lazy"
-                                         class="w-full h-full object-cover">
+                                    <?= /* @noEscape escaped inside */ $thumbnail($item['image_url'], '') ?>
                                 </span>
                             <?php endif; ?>
 

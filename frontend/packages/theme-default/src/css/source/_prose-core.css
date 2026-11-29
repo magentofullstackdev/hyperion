@@ -1,0 +1,73 @@
+/* SPDX-License-Identifier: MIT */
+/* Copyright (c) 2026 Sergiu Ro -- magentofullstackdev */
+
+/*
+ * Typography of admin content in the first paint: the critical sheets of the
+ * CMS and category pages import this file instead of _prose.css.
+ *
+ * Same roots and same `prose` scale as _prose.css, of which every rule here
+ * is a copy, so the theme stylesheet (which carries _prose.css) never paints
+ * these elements differently: the critical sheet stays in the document after
+ * the theme stylesheet applies. The critical passes reduce the scale to what
+ * a fold of content uses (headings, paragraphs, links, emphasis, lists,
+ * images: `PROSE_BEYOND_FOLD` in critical/tailwind.ts); code, tables,
+ * quotes and the rest come with the theme stylesheet. Keep the roots and
+ * the rules below in step with _prose.css.
+ */
+
+:where(
+    :is(.cms-page-view, .cms-no-route) .column.main:not(:has([data-content-type])),
+    .cms-content,
+    [data-content-type='text'],
+    [data-content-type='html'],
+    .pagebuilder-overlay [data-element='content']
+):not(.not-prose) {
+    @apply prose;
+    overflow-wrap: break-word;
+}
+
+/* Inside PageBuilder the text color is the one the admin picked (the colors
+   of the elements this scale keeps). */
+:where(
+    [data-content-type='text'],
+    [data-content-type='html'],
+    .pagebuilder-overlay [data-element='content']
+):not(.not-prose) {
+    --tw-prose-body: currentColor;
+    --tw-prose-headings: currentColor;
+    --tw-prose-bold: currentColor;
+    --tw-prose-captions: currentColor;
+    --tw-prose-counters: currentColor;
+}
+
+/* No outer margin on the first and last block of a root. */
+:where(
+    :is(.cms-page-view, .cms-no-route) .column.main:not(:has([data-content-type])),
+    .cms-content,
+    [data-content-type='text'],
+    [data-content-type='html'],
+    .pagebuilder-overlay [data-element='content']
+):not(.not-prose) > :where(:first-child) {
+    margin-top: 0;
+}
+
+:where(
+    :is(.cms-page-view, .cms-no-route) .column.main:not(:has([data-content-type])),
+    .cms-content,
+    [data-content-type='text'],
+    [data-content-type='html'],
+    .pagebuilder-overlay [data-element='content']
+):not(.not-prose) > :where(:last-child) {
+    margin-bottom: 0;
+}
+
+/* Nested lists keep the scale of the outer one. */
+:where(
+    :is(.cms-page-view, .cms-no-route) .column.main:not(:has([data-content-type])),
+    .cms-content,
+    [data-content-type='text'],
+    [data-content-type='html'],
+    .pagebuilder-overlay [data-element='content']
+):not(.not-prose) :where(li > ul, li > ol):not(:where(.not-prose, .not-prose *)) {
+    margin-block: 0.5em;
+}

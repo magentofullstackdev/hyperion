@@ -1,0 +1,102 @@
+varnishtest "A private answer keeps its vary cookie, a cacheable one loses it"
+
+# A listing fragment that changed a remembered toolbar value answers private
+# with the new X-Magento-Vary cookie (with the request's old vary cookie the
+# page cache rewrites the answer to its no-cache headers); a header state
+# answer renews the request's cookie. Each of them reaches the browser with its
+# Set-Cookie, and the first is not stored (the same request reaches the origin
+# again). A cacheable fragment loses its cookies and is stored in the bucket of
+# the request's vary cookie.
+server s1 {
+    rxreq
+    expect req.url == "/hyperion/category/filter?id=3&product_list_limit=36"
+    expect req.http.Cookie == "X-Magento-Vary=aaa"
+    txresp -hdr "Cache-Control: private, no-store, no-cache, must-revalidate" \
+        -hdr "Pragma: no-cache" \
+        -hdr "Expires: 0" \
+        -hdr "Set-Cookie: X-Magento-Vary=bbb; path=/; HttpOnly; SameSite=Lax" \
+        -body "private-1"
+
+    rxreq
+    expect req.url == "/hyperion/category/filter?id=3&product_list_limit=36"
+    txresp -hdr "Cache-Control: no-store, no-cache, must-revalidate, max-age=0" \
+        -hdr "Pragma: no-cache" \
+        -hdr "Set-Cookie: X-Magento-Vary=bbb; path=/; HttpOnly; SameSite=Lax" \
+        -body "private-2"
+
+    rxreq
+    expect req.url == "/hyperion/category/filter?id=3&product_list_limit=36"
+    expect req.http.Cookie == <undef>
+    txresp -hdr "Cache-Control: private, no-store, no-cache, must-revalidate" \
+        -hdr "Set-Cookie: X-Magento-Vary=bbb; path=/; HttpOnly; SameSite=Lax" \
+        -body "private-3"
+
+    rxreq
+    expect req.url == "/hyperion/header/state"
+    txresp -hdr "Cache-Control: private, no-store" \
+        -hdr "Set-Cookie: X-Magento-Vary=aaa; path=/; HttpOnly; SameSite=Lax" \
+        -body "state"
+
+    rxreq
+    expect req.url == "/hyperion/category/filter?id=4"
+    expect req.http.Cookie == "X-Magento-Vary=bbb"
+    txresp -hdr "Cache-Control: public, max-age=3600, s-maxage=3600" \
+        -hdr "Set-Cookie: X-Magento-Vary=bbb; path=/; HttpOnly; SameSite=Lax" \
+        -body "bucket-bbb"
+
+    rxreq
+    expect req.url == "/hyperion/category/filter?id=4"
+    expect req.http.Cookie == "X-Magento-Vary=aaa"
+    txresp -hdr "Cache-Control: public, max-age=3600, s-maxage=3600" \
+        -body "bucket-aaa"
+} -start
+
+varnish v1 -vcl+backend {
+    include "${hyperion_vcl}";
+} -start
+
+client c1 {
+    # The toolbar change, answered with the fragment's private headers.
+    txreq -url "/hyperion/category/filter?id=3&product_list_limit=36" -hdr "Cookie: X-Magento-Vary=aaa"
+    rxresp
+    expect resp.body == "private-1"
+    expect resp.http.Set-Cookie ~ "^X-Magento-Vary=bbb;"
+    expect resp.http.Cache-Control == "private, no-store, no-cache, must-revalidate"
+
+    # Not stored: the same request reaches the origin, whose page cache
+    # answered with its no-cache headers this time.
+    txreq -url "/hyperion/category/filter?id=3&product_list_limit=36" -hdr "Cookie: X-Magento-Vary=aaa"
+    rxresp
+    expect resp.body == "private-2"
+    expect resp.http.Set-Cookie ~ "^X-Magento-Vary=bbb;"
+
+    # A visitor without a vary cookie gets the first one.
+    txreq -url "/hyperion/category/filter?id=3&product_list_limit=36"
+    rxresp
+    expect resp.body == "private-3"
+    expect resp.http.Set-Cookie ~ "^X-Magento-Vary=bbb;"
+
+    # A passed private fragment renews the cookie it was sent with.
+    txreq -url "/hyperion/header/state" -hdr "Cookie: X-Magento-Vary=aaa"
+    rxresp
+    expect resp.body == "state"
+    expect resp.http.Set-Cookie ~ "^X-Magento-Vary=aaa;"
+
+    # A cacheable fragment hands no cookie out and is stored in the bucket of
+    # the request's cookie: a HIT with that cookie, a MISS with another one.
+    txreq -url "/hyperion/category/filter?id=4" -hdr "Cookie: X-Magento-Vary=bbb"
+    rxresp
+    expect resp.body == "bucket-bbb"
+    expect resp.http.Set-Cookie == <undef>
+
+    txreq -url "/hyperion/category/filter?id=4" -hdr "Cookie: X-Magento-Vary=bbb"
+    rxresp
+    expect resp.body == "bucket-bbb"
+    expect resp.http.Set-Cookie == <undef>
+
+    txreq -url "/hyperion/category/filter?id=4" -hdr "Cookie: X-Magento-Vary=aaa"
+    rxresp
+    expect resp.body == "bucket-aaa"
+} -run
+
+server s1 -wait

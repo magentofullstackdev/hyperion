@@ -1,0 +1,25 @@
+<?xml version="1.0"?>
+<!--
+  SPDX-License-Identifier: MIT
+  Copyright (c) 2026 Sergiu Ro - magentofullstackdev
+-->
+<!--
+    Hyperion override of Magento_LayeredNavigation's empty page layout.
+
+    The vendor file moves `catalog.leftnav` into
+    `category.product.list.additional`, a child of the product list block:
+    the layered navigation is then printed INSIDE the product grid, the
+    element every listing request replaces and the list block cache stores.
+    The grid fragment would carry the navigation twice (inline and out of
+    band) and a filtered page could come back without it.
+
+    As on 1column pages (see 1column.xml next to this file), the block goes
+    into the `hyperion.category.view` wrapper, which `category/view.phtml`
+    prints as the inline filter row above the grid, outside every swap
+    target. Only category pages have `catalog.leftnav`; a move of an element
+    that does not exist does nothing.
+-->
+<layout xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="urn:magento:framework:View/Layout/etc/page_layout.xsd">
+    <move element="catalog.leftnav" destination="hyperion.category.view" after="-"/>
+</layout>

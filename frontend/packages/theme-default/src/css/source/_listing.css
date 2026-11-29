@@ -1,0 +1,124 @@
+/* SPDX-License-Identifier: MIT */
+/* Copyright (c) 2026 Sergiu Ro -- magentofullstackdev */
+
+/*
+ * Product listings (category and search results): what the utilities of the
+ * listing templates cannot say.
+ */
+
+/* --- Phones: the sticky Filter and Sort bar ------------------------
+ * product/list/filter-bar.phtml sticks the bar (3.5rem) under the sticky
+ * header. Anchor jumps, scrollIntoView() and the scroll that follows the
+ * keyboard focus keep a focused tile clear of both. */
+@media (max-width: 767.98px) {
+    html:has([data-hyperion-listing-bar]) {
+        scroll-padding-top: calc(var(--hyperion-header-height) + 3.5rem);
+    }
+}
+
+/* The listing has no filter to offer: the drawer is hidden, so is its opener. */
+body:has(#hyperion-filter-drawer[hidden]) [data-hyperion-filter-open] {
+    display: none;
+}
+
+/* Without scripting the layered navigation is in the flow of the page
+   (_layered-nav.css) and its links work, but the Filters button (it opens
+   the drawer) and the drawer's "Show N products" button (it closes it) do
+   nothing: both are hidden, and so is the drawer footer when the close button
+   was its only child. The selectors outrank the display utilities of the
+   templates (`inline-flex`, `flex`), which come later in the cascade. */
+@media (scripting: none) {
+    [data-hyperion-listing-bar] [data-hyperion-filter-open],
+    [data-hyperion-filter-footer] [data-hyperion-filter-close],
+    [data-hyperion-filter-footer]:not(:has(> :not([data-hyperion-filter-close]))) {
+        display: none;
+    }
+}
+
+/* --- Placeholder tiles while a listing request is slow -------------
+ * The grid is the hx-indicator of the requests that replace it: it dims at
+ * once (_motion.css). When the answer takes longer than the base motion
+ * duration (200ms: a cache miss; a cached answer arrives in a few
+ * milliseconds and never gets here), the tiles turn into placeholders: the
+ * text column fades further and the image gives way to the plain plate of
+ * its link. Opacity and background only, so nothing moves. The animation
+ * has no duration: it only holds the placeholder state from the end of its
+ * delay. Under reduced motion the universal rule of _motion.css drops the
+ * delay: the placeholder applies with the dim, at once and without a fade. */
+@keyframes hyperion-listing-placeholder {
+    to {
+        opacity: 0.35;
+    }
+}
+
+@keyframes hyperion-listing-placeholder-image {
+    to {
+        opacity: 0;
+    }
+}
+
+[data-hyperion-product-grid].htmx-request [data-hyperion-tile] > :not(:has([data-tile-image])) {
+    animation: hyperion-listing-placeholder 0s linear var(--hyperion-motion-base) both;
+}
+
+[data-hyperion-product-grid].htmx-request [data-hyperion-tile] [data-tile-image] {
+    animation: hyperion-listing-placeholder-image 0s linear var(--hyperion-motion-base) both;
+}
+
+[data-hyperion-product-grid].htmx-request [data-hyperion-tile] a:has([data-tile-image]) {
+    background-color: rgb(var(--color-surface-raised));
+}
+
+/* --- Rendering of the tiles below the first rows -------------------
+ * Tiles marked `data-hyperion-tile-deferred` skip their rendering while far
+ * from the viewport; the `auto` keyword keeps the height a tile had once
+ * rendered, the length is the estimate before that: a two column phone tile
+ * (4:5 image of about 170 px plus the fixed rows of product/list/tile.phtml)
+ * is about 400 px, a tile of the three and four column grids about 460 px.
+ * product/list.phtml prints the marker from the ninth tile of a page on and
+ * never on a page inserted before the tiles (Load previous): those land above
+ * the reading position and must have their real height when they arrive. A
+ * marker, not an index: inserting tiles never changes the state of the
+ * others. Grid mode only: the rows of the list mode have another height. */
+[data-hyperion-tiles][data-hyperion-list-mode="grid"] > li[data-hyperion-tile-deferred] {
+    content-visibility: auto;
+    contain-intrinsic-block-size: auto 400px;
+}
+
+@media (min-width: 768px) {
+    [data-hyperion-tiles][data-hyperion-list-mode="grid"] > li[data-hyperion-tile-deferred] {
+        contain-intrinsic-block-size: auto 460px;
+    }
+}
+
+/* --- Layered navigation: the clusters every filter card and option repeats
+ * Magento_LayeredNavigation::layer/view.phtml prints dozens of option rows
+ * per listing; one class each instead of the same utility list on every row
+ * keeps the page small. Same declarations and states as the utilities they
+ * replace (hover, keyboard focus ring, the 44px phone row); the colors stay
+ * the semantic tokens, the transition the theme default duration. */
+@layer components {
+    /* A filter card (`<details>`; `group` stays in the markup for `group-open:`). */
+    .hyperion-filter-card {
+        @apply overflow-hidden rounded-xl border border-subtle bg-surface;
+    }
+
+    /* The heading of a filter card (`<summary>`). */
+    .hyperion-filter-summary {
+        @apply flex cursor-pointer select-none items-center justify-between px-4 py-3 text-sm font-bold uppercase
+            tracking-wide text-secondary transition-colors hover:bg-surface-raised
+            focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary;
+    }
+
+    /* One option row of a text filter (a link). */
+    .hyperion-filter-option {
+        @apply flex items-center justify-between gap-3 px-4 py-2 text-sm text-secondary transition-colors
+            hover:bg-primary/10 hover:text-primary focus:outline-none focus:ring-2 focus:ring-primary
+            max-md:min-h-[2.75rem];
+    }
+
+    /* The product count of an option row. */
+    .hyperion-filter-count {
+        @apply shrink-0 text-xs text-muted;
+    }
+}

@@ -1,0 +1,63 @@
+varnishtest "Uncacheable answers leave a short marker, cached pages keep their TTL and grace"
+
+# The TTL record of the VCL decision: TTL VCL <ttl> <grace> <keep> <now> <state>.
+server s1 {
+    rxreq
+    expect req.url == "/redirect"
+    txresp -status 302 -hdr "Location: /target" -hdr "Cache-Control: public, max-age=86400"
+    rxreq
+    expect req.url == "/private"
+    txresp -hdr "Cache-Control: private, max-age=0" -body "private"
+    rxreq
+    expect req.url == "/error"
+    txresp -status 500 -body "error"
+    rxreq
+    expect req.url == "/no-store"
+    txresp -hdr "Cache-Control: no-store, no-cache" -body "no-store"
+    rxreq
+    expect req.url == "/page"
+    txresp -hdr "Cache-Control: public, max-age=86400, s-maxage=86400" -body "page"
+    rxreq
+    expect req.url == "/missing"
+    txresp -status 404 -hdr "Cache-Control: public, max-age=86400, s-maxage=86400" -body "missing"
+} -start
+
+varnish v1 -vcl+backend {
+    include "${hyperion_vcl}";
+} -start
+
+logexpect l1 -v v1 -g request -q "Begin ~ bereq" {
+    expect * * BereqURL "^/redirect$"
+    expect * = TTL "^VCL 120 0 0 [0-9]+ uncacheable$"
+    expect * * BereqURL "^/private$"
+    expect * = TTL "^VCL 120 0 0 [0-9]+ uncacheable$"
+    expect * * BereqURL "^/error$"
+    expect * = TTL "^VCL 120 0 0 [0-9]+ uncacheable$"
+    expect * * BereqURL "^/no-store$"
+    expect * = TTL "^VCL 120 0 0 [0-9]+ uncacheable$"
+    expect * * BereqURL "^/page$"
+    expect * = TTL "^VCL 86400 259200 0 [0-9]+ cacheable$"
+    expect * * BereqURL "^/missing$"
+    expect * = TTL "^VCL 86400 259200 0 [0-9]+ cacheable$"
+} -start
+
+client c1 {
+    txreq -url "/redirect"
+    rxresp
+    expect resp.status == 302
+    txreq -url "/private"
+    rxresp
+    txreq -url "/error"
+    rxresp
+    expect resp.status == 500
+    txreq -url "/no-store"
+    rxresp
+    txreq -url "/page"
+    rxresp
+    txreq -url "/missing"
+    rxresp
+    expect resp.status == 404
+} -run
+
+logexpect l1 -wait
+server s1 -wait

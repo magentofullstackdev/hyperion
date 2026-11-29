@@ -13,8 +13,9 @@ use Magento\Framework\View\Element\AbstractBlock;
 use Magento\Search\Model\Query;
 use Magento\Search\Model\QueryFactory;
 use Magento\Store\Model\StoreManagerInterface;
-use Magentofullstackdev\HyperionCatalog\Model\Listing\FragmentPage;
 use Magentofullstackdev\HyperionCatalog\Model\Listing\FragmentResponse;
+use Magentofullstackdev\HyperionCatalog\Model\Listing\ToolbarMemory;
+use Magentofullstackdev\HyperionCore\Model\Htmx\FragmentLayoutFactory;
 use Psr\Log\LoggerInterface;
 
 /**
@@ -23,21 +24,29 @@ use Psr\Log\LoggerInterface;
  * endpoint: sort, page size, mode, page and filter changes on the search
  * results page swap the grid, and the infinite loading appends the next page.
  * The query's popularity and result count are the full page's business,
- * never written here.
+ * never written here. The handle pulls the search results page handle; it is
+ * loaded on a fragment layout after FragmentLayoutFactory::ROOT_HANDLE, which
+ * declares the page containers and `default` blocks the grid needs. The
+ * toolbar values the request carries are remembered like on the search
+ * results page when "Remember Category Pagination" is on (ToolbarMemory).
  */
 class Search implements HttpGetActionInterface
 {
     public function __construct(
-        private readonly FragmentPage $fragmentPage,
+        private readonly FragmentLayoutFactory $fragmentLayoutFactory,
         private readonly RawFactory $rawFactory,
         private readonly LayerResolver $layerResolver,
         private readonly QueryFactory $queryFactory,
         private readonly StoreManagerInterface $storeManager,
         private readonly FragmentResponse $fragmentResponse,
-        private readonly LoggerInterface $logger
+        private readonly LoggerInterface $logger,
+        private readonly ToolbarMemory $toolbarMemory
     ) {
     }
 
+    /**
+     * @return Raw
+     */
     public function execute(): Raw
     {
         try {
@@ -49,18 +58,23 @@ class Search implements HttpGetActionInterface
             if (trim((string) $query->getQueryText()) === '') {
                 return $this->rawFactory->create()->setHttpResponseCode(404)->setContents('');
             }
-            $page = $this->fragmentPage->create('hyperion_catalog_search');
-            $layout = $page->getLayout();
+            $this->toolbarMemory->remember();
+            $layout = $this->fragmentLayoutFactory->get(
+                'hyperion_catalog_search',
+                [FragmentLayoutFactory::ROOT_HANDLE]
+            );
             $block = $layout->getBlock('search_result_list');
             if (!$block instanceof AbstractBlock) {
-                $this->logger->warning('Hyperion Search fragment: search_result_list block not found in layout');
+                $this->logger->warning('HyperionCatalog Search fragment: search_result_list block not found in layout');
 
                 return $this->rawFactory->create()->setHttpResponseCode(200)->setContents('');
             }
 
-            return $this->fragmentResponse->build($layout, $block, 'hyperion.search.layered.nav', 'search-result');
+            return $this->toolbarMemory->applyTo(
+                $this->fragmentResponse->build($layout, $block, 'hyperion.search.layered.nav', 'search-result')
+            );
         } catch (\Throwable $e) {
-            $this->logger->error('Hyperion Search fragment: unexpected failure -- ' . $e->getMessage());
+            $this->logger->error('HyperionCatalog Search fragment: unexpected failure -- ' . $e->getMessage());
 
             return $this->degraded('search-result');
         }
@@ -76,7 +90,7 @@ class Search implements HttpGetActionInterface
         try {
             return $this->fragmentResponse->buildDegraded($fragmentName);
         } catch (\Throwable $e) {
-            $this->logger->error('Hyperion listing fragment: degraded answer failed -- ' . $e->getMessage());
+            $this->logger->error('HyperionCatalog listing fragment: degraded answer failed -- ' . $e->getMessage());
 
             return $this->rawFactory->create()->setHttpResponseCode(500)->setContents('');
         }

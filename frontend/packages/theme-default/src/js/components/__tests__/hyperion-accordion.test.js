@@ -143,6 +143,51 @@ describe('hyperion-accordion: single-open toggle behavior', () => {
     });
 });
 
+describe('hyperion-accordion: items rendered open', () => {
+    async function createWithOpen(openIndexes, { allowMultiple = false } = {}) {
+        const host = document.createElement('hyperion-accordion');
+        if (allowMultiple) host.setAttribute('allow-multiple', '');
+        host.innerHTML = ['A', 'B', 'C']
+            .map((l, i) => `<hyperion-accordion-item label="${l}"${openIndexes.includes(i) ? ' open' : ''}><p>${l}</p></hyperion-accordion-item>`)
+            .join('');
+        await mount(host);
+        for (const child of host.children) await child.updateComplete;
+        await host.updateComplete;
+        // happy-dom may not dispatch slotchange for the initial children.
+        host._onSlotChange();
+        return host;
+    }
+
+    test('an item rendered open closes on the first click of its header', async () => {
+        const host = await createWithOpen([1]);
+        const items = [...host.children];
+        expect(items[1].open).toBe(true);
+        clickHeader(items[1]);
+        expect(items[1].open).toBe(false);
+    });
+
+    test('opening another item closes the one rendered open', async () => {
+        const host = await createWithOpen([0]);
+        const items = [...host.children];
+        clickHeader(items[2]);
+        expect(items[0].open).toBe(false);
+        expect(items[2].open).toBe(true);
+    });
+
+    test('a single-open accordion keeps only the first of several items rendered open', async () => {
+        const host = await createWithOpen([0, 2]);
+        const items = [...host.children];
+        expect(items.map((it) => it.open)).toEqual([true, false, false]);
+    });
+
+    test('items take the host custom properties by inheritance, with no inline copies', async () => {
+        const host = await createWithOpen([]);
+        for (const item of host.children) {
+            expect(item.getAttribute('style') ?? '').not.toContain('--accordion');
+        }
+    });
+});
+
 describe('hyperion-accordion -- source invariants', () => {
     test('no forbidden absolute Tailwind palette classes', () => {
         expect(SOURCE).not.toMatch(FORBIDDEN_PALETTE_REGEX);

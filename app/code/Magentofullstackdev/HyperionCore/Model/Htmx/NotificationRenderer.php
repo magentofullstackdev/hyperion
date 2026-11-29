@@ -16,6 +16,10 @@ use Magento\Framework\Escaper;
  * `_components.css`: success, error, warning, info (the TONE_* constants of
  * NotificationRendererInterface, the public contract).
  *
+ * An optional action (`label`, `url`) is printed after the message as a real
+ * link, `<a data-hyperion-notification-action href>`; the toast then stays
+ * on screen for 6 s whatever its tone.
+ *
  * @api
  * @since 0.9.0
  */
@@ -23,6 +27,8 @@ class NotificationRenderer implements NotificationRendererInterface
 {
     private const AUTO_CLOSE_MS = 8000;
     private const AUTO_CLOSE_SUCCESS_MS = 3500;
+    private const AUTO_CLOSE_ACTION_MS = 6000;
+    private const TONES = [self::TONE_SUCCESS, self::TONE_ERROR, self::TONE_WARNING, self::TONE_INFO];
 
     public function __construct(
         private readonly Escaper $escaper
@@ -35,29 +41,41 @@ class NotificationRenderer implements NotificationRendererInterface
      * @param bool $oob Emit `hx-swap-oob="outerHTML"` so the toast can ride
      *                  along a response whose main swap targets something
      *                  else (cart body, coupon form, ...).
+     * @param array{label: string, url: string}|null $action Link printed inside the toast.
      * @return string
      */
-    public function render(string $html, string $tone = self::TONE_SUCCESS, bool $oob = false): string
-    {
+    public function render(
+        string $html,
+        string $tone = self::TONE_SUCCESS,
+        bool $oob = false,
+        ?array $action = null
+    ): string {
         if (trim($html) === '') {
             return $this->renderPlaceholder($oob);
         }
 
-        if (!in_array($tone, [self::TONE_SUCCESS, self::TONE_ERROR, self::TONE_WARNING, self::TONE_INFO], true)) {
+        if (!in_array($tone, self::TONES, true)) {
             $tone = self::TONE_SUCCESS;
+        }
+        $actionHtml = $this->renderAction($action);
+        if ($actionHtml !== '') {
+            $autoClose = self::AUTO_CLOSE_ACTION_MS;
+        } else {
+            $autoClose = $tone === self::TONE_SUCCESS ? self::AUTO_CLOSE_SUCCESS_MS : self::AUTO_CLOSE_MS;
         }
 
         return sprintf(
             '<hyperion-notification id="hyperion-notification" data-hyperion-notification%s'
             . ' role="%s" aria-live="%s" data-tone="%s" auto-close="%d" close-label="%s">'
-            . '<p class="font-medium">%s</p></hyperion-notification>',
+            . '<p class="font-medium">%s</p>%s</hyperion-notification>',
             $oob ? ' hx-swap-oob="outerHTML"' : '',
             $tone === self::TONE_ERROR ? 'alert' : 'status',
             $tone === self::TONE_ERROR ? 'assertive' : 'polite',
             $tone,
-            $tone === self::TONE_SUCCESS ? self::AUTO_CLOSE_SUCCESS_MS : self::AUTO_CLOSE_MS,
+            $autoClose,
             $this->escaper->escapeHtmlAttr((string) __('Dismiss notification')),
-            $html
+            $html,
+            $actionHtml
         );
     }
 
@@ -73,5 +91,26 @@ class NotificationRenderer implements NotificationRendererInterface
         return '<hyperion-notification id="hyperion-notification" data-hyperion-notification'
             . ($oob ? ' hx-swap-oob="outerHTML"' : '')
             . ' role="status" aria-live="polite" auto-close="0" hidden></hyperion-notification>';
+    }
+
+    /**
+     * The action link, empty when the action has no label or no URL.
+     *
+     * @param array<string, mixed>|null $action
+     * @return string
+     */
+    private function renderAction(?array $action): string
+    {
+        $label = trim((string) ($action['label'] ?? ''));
+        $url = trim((string) ($action['url'] ?? ''));
+        if ($label === '' || $url === '') {
+            return '';
+        }
+
+        return sprintf(
+            '<a data-hyperion-notification-action href="%s">%s</a>',
+            $this->escaper->escapeUrl($url),
+            $this->escaper->escapeHtml($label)
+        );
     }
 }

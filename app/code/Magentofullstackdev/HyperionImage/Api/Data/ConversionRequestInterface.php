@@ -11,8 +11,11 @@ namespace Magentofullstackdev\HyperionImage\Api\Data;
  * `is_object` schema check in `etc/communication.xml` -- the framework
  * only looks at interface FQNs, not concrete classes.
  *
- * The DTO is intentionally minimal: a single absolute filesystem
- * path. Per-request quality / format selection is read from
+ * The DTO is intentionally minimal: an absolute filesystem path and
+ * the `force` flag (re-encode over companions that exist), or instead
+ * of the path a product image (its gallery value, relative to
+ * `catalog/product`): the consumer then converts every cache file of
+ * that image, so a resize of one image costs one message. Per-request quality / format selection is read from
  * `Model\Config` at the moment the consumer fires so admin changes
  * mid-flight take effect on still-queued messages.
  *
@@ -34,11 +37,39 @@ interface ConversionRequestInterface
     public function getSourcePath(): string;
 
     /**
-     * Used by the queue serialiser when materialising a message
+     * Used by the queue serializer when materializing a message
      * back into a DTO on the consumer side.
      *
      * @param string $path
      * @return void
      */
     public function setSourcePath(string $path): void;
+
+    /**
+     * True when companions that already exist are encoded again and
+     * replaced in place (the source was rewritten).
+     *
+     * @return bool
+     */
+    public function getForce(): bool;
+
+    /**
+     * @param bool $force
+     * @return void
+     */
+    public function setForce(bool $force): void;
+
+    /**
+     * Gallery value of a product image (`/m/b/mb01-blue-0.jpg`) whose cache
+     * files the consumer converts; empty when the message names one file.
+     *
+     * @return string
+     */
+    public function getProductImage(): string;
+
+    /**
+     * @param string $productImage
+     * @return void
+     */
+    public function setProductImage(string $productImage): void;
 }

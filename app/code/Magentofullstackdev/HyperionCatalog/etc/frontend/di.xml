@@ -42,7 +42,22 @@
             <argument name="routes" xsi:type="array">
                 <item name="hyperion_category_filter" xsi:type="string">category_filter</item>
                 <item name="hyperion_catalog_search" xsi:type="string">search_result</item>
+                <item name="hyperion_product_quickadd" xsi:type="string">category_filter</item>
             </argument>
+        </arguments>
+    </type>
+    <!-- The quick add fragment is session agnostic (it varies by X-Magento-Vary only): public at the edge. -->
+    <type name="Magentofullstackdev\HyperionCore\Model\PublicRouteRegistry">
+        <arguments>
+            <argument name="paths" xsi:type="array">
+                <item name="product_quickadd" xsi:type="string">/hyperion/product/quickadd</item>
+            </argument>
+        </arguments>
+    </type>
+    <!-- useFragmentLayout false renders the quick add handle on a result page (PageFactory) instead. -->
+    <type name="Magentofullstackdev\HyperionCatalog\Controller\Product\Quickadd">
+        <arguments>
+            <argument name="useFragmentLayout" xsi:type="boolean">true</argument>
         </arguments>
     </type>
     <type name="Magentofullstackdev\HyperionCore\Model\Htmx\HeaderStatePool">

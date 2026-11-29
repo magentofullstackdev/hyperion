@@ -32,6 +32,9 @@ declare(strict_types=1);
  * skeleton. The HTMX answer (CouponPostPlugin) renders this very template
  * again, children included: a new CAPTCHA image after every attempt.
  *
+ * The disclosure is a plain row (a text summary with a chevron and a 44 px
+ * target, a top border as the separator), not a card.
+ *
  * A refused code comes back as `attempted-code` and `error-message`: the
  * form renders open, with the code in the field and the message under it.
  * The message line is printed empty otherwise: the open form always
@@ -73,12 +76,13 @@ $headingLabel = (string) __('Apply Discount Code');
         placeholder-label="<?= $escaper->escapeHtmlAttr(__('Enter discount code')) ?>"
         apply-label="<?= $escaper->escapeHtmlAttr(__('Apply Discount')) ?>"
         cancel-label="<?= $escaper->escapeHtmlAttr(__('Cancel Coupon')) ?>"
-        input-label="<?= $escaper->escapeHtmlAttr(__('Discount code')) ?>">
-    <section class="bg-surface rounded-xl border border-subtle p-4"
+        input-label="<?= $escaper->escapeHtmlAttr(__('Discount code')) ?>"
+        required-label="<?= $escaper->escapeHtmlAttr(__('This is a required field.')) ?>">
+    <section class="border-t border-subtle pt-2"
              aria-label="<?= $escaper->escapeHtmlAttr($headingLabel) ?>"
              data-hyperion-coupon-skeleton>
         <details class="group"<?php if ($isOpen): ?> open<?php endif; ?>>
-            <summary class="flex cursor-pointer items-center justify-between select-none">
+            <summary class="flex min-h-11 cursor-pointer items-center justify-between select-none">
                 <span class="text-sm font-semibold text-primary hover:text-primary-hover transition-colors">
                     <?= $escaper->escapeHtml($headingLabel) ?>
                 </span>
@@ -118,9 +122,9 @@ $headingLabel = (string) __('Apply Discount Code');
                 </div>
                 <?php /* Always printed: the open form reserves the message line (see the component). */ ?>
                 <?php if ($attemptError !== ''): ?>
-                    <p id="hyperion-coupon-error" class="min-h-10 text-sm text-error sm:min-h-5" data-hyperion-coupon-message data-hyperion-coupon-error><?= $escaper->escapeHtml($attemptError) ?></p>
+                    <p id="hyperion-coupon-error" class="min-h-10 text-sm text-error sm:min-h-5" aria-live="polite" data-hyperion-coupon-message data-hyperion-coupon-error><?= $escaper->escapeHtml($attemptError) ?></p>
                 <?php else: ?>
-                    <p class="min-h-10 text-sm text-error sm:min-h-5" data-hyperion-coupon-message></p>
+                    <p class="min-h-10 text-sm text-error sm:min-h-5" aria-live="polite" data-hyperion-coupon-message></p>
                 <?php endif; ?>
                 <div data-coupon-extra-slot class="empty:hidden"><?= /* @noEscape */ $childrenHtml ?></div>
             </form>

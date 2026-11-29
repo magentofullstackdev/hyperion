@@ -10,6 +10,8 @@ use Magento\Catalog\Block\Product\Context;
 use Magento\Catalog\Helper\Product as ProductHelper;
 use Magento\Catalog\Model\Product;
 use Magento\Catalog\Model\ProductTypes\ConfigInterface;
+use Magento\Cms\Block\Block as CmsBlock;
+use Magento\Cms\Block\BlockByIdentifier as CmsBlockByIdentifier;
 use Magento\Framework\App\Http\Context as HttpContext;
 use Magento\Framework\Json\EncoderInterface;
 use Magento\Framework\Locale\FormatInterface;
@@ -17,6 +19,7 @@ use Magento\Framework\Pricing\PriceCurrencyInterface;
 use Magento\Framework\Stdlib\StringUtils;
 use Magento\Framework\Url\EncoderInterface as UrlEncoderInterface;
 use Magento\Customer\Model\Session as CustomerSession;
+use Magentofullstackdev\HyperionCatalog\ViewModel\ProductView;
 use Psr\Log\LoggerInterface;
 
 class View extends \Magento\Catalog\Block\Product\View
@@ -74,7 +77,7 @@ class View extends \Magento\Catalog\Block\Product\View
         try {
             return parent::getProduct();
         } catch (\Throwable $e) {
-            $this->logger->error('Magentofullstackdev\Catalog View: getProduct failed -- ' . $e->getMessage());
+            $this->logger->error('HyperionCatalog View: getProduct failed -- ' . $e->getMessage());
             return null;
         }
     }
@@ -87,7 +90,7 @@ class View extends \Magento\Catalog\Block\Product\View
         try {
             return (string) $this->getBlockHtml('formkey');
         } catch (\Throwable $e) {
-            $this->logger->error('Magentofullstackdev\Catalog View: getAddToCartFormKey failed -- ' . $e->getMessage());
+            $this->logger->error('HyperionCatalog View: getAddToCartFormKey failed -- ' . $e->getMessage());
             return '';
         }
     }
@@ -119,7 +122,7 @@ class View extends \Magento\Catalog\Block\Product\View
             ];
             return (string) $this->getUrl('checkout/cart/add', $routeParams);
         } catch (\Throwable $e) {
-            $this->logger->error('Magentofullstackdev\Catalog View: getAddToCartActionUrl failed -- ' . $e->getMessage());
+            $this->logger->error('HyperionCatalog View: getAddToCartActionUrl failed -- ' . $e->getMessage());
             return '';
         }
     }
@@ -136,7 +139,7 @@ class View extends \Magento\Catalog\Block\Product\View
             }
             return (bool) $product->getTypeInstance()->hasRequiredOptions($product);
         } catch (\Throwable $e) {
-            $this->logger->error('Magentofullstackdev\Catalog View: hasOptions failed -- ' . $e->getMessage());
+            $this->logger->error('HyperionCatalog View: hasOptions failed -- ' . $e->getMessage());
             return false;
         }
     }
@@ -150,7 +153,7 @@ class View extends \Magento\Catalog\Block\Product\View
             $product = $this->getProduct();
             return $product !== null && $product->getTypeId() === 'configurable';
         } catch (\Throwable $e) {
-            $this->logger->error('Magentofullstackdev\Catalog View: isConfigurable failed -- ' . $e->getMessage());
+            $this->logger->error('HyperionCatalog View: isConfigurable failed -- ' . $e->getMessage());
             return false;
         }
     }
@@ -179,7 +182,7 @@ class View extends \Magento\Catalog\Block\Product\View
 
             return $images;
         } catch (\Throwable $e) {
-            $this->logger->error('Magentofullstackdev\Catalog View: getGalleryImageIds failed -- ' . $e->getMessage());
+            $this->logger->error('HyperionCatalog View: getGalleryImageIds failed -- ' . $e->getMessage());
             return [];
         }
     }
@@ -200,7 +203,7 @@ class View extends \Magento\Catalog\Block\Product\View
         try {
             return (string) $this->_urlBuilder->getUrl('checkout/cart/add');
         } catch (\Throwable $e) {
-            $this->logger->error('Magentofullstackdev\Catalog View: getAddToCartFragmentUrl failed -- ' . $e->getMessage());
+            $this->logger->error('HyperionCatalog View: getAddToCartFragmentUrl failed -- ' . $e->getMessage());
             return '';
         }
     }
@@ -231,12 +234,68 @@ class View extends \Magento\Catalog\Block\Product\View
                 return null;
             }
         } catch (\Throwable $e) {
-            $this->logger->error('Magentofullstackdev\Catalog View: getCacheLifetime failed -- ' . $e->getMessage());
+            $this->logger->error('HyperionCatalog View: getCacheLifetime failed -- ' . $e->getMessage());
         }
 
         return parent::getCacheLifetime();
     }
 
+
+    /**
+     * The product's cache tags plus those of the CMS content cached inside
+     * this block: every CMS block placed under it in the layout (the buy box
+     * `hyperion_pdp_buybox`, a block a merchant adds to one of the product
+     * page containers) and the size guide block. Saving, disabling or
+     * creating one of them cleans the tag, which purges the cached block and
+     * the cached pages; no CMS lookup happens here, the tags come from the
+     * blocks' own identifiers.
+     *
+     * @return string[]
+     */
+    public function getIdentities()
+    {
+        $identities = (array) parent::getIdentities();
+        try {
+            $identities = array_merge($identities, $this->getCmsChildIdentities());
+            $viewModel = $this->getData('product_view_view_model');
+            if ($viewModel instanceof ProductView) {
+                $identities = array_merge($identities, $viewModel->getSizeGuideIdentities());
+            }
+        } catch (\Throwable $e) {
+            $this->logger->error('HyperionCatalog View: CMS identities failed -- ' . $e->getMessage());
+        }
+
+        return array_values(array_unique(array_filter($identities, 'is_string')));
+    }
+
+    /**
+     * Identities of the CMS blocks in this block's layout subtree (containers included).
+     *
+     * @return string[]
+     */
+    private function getCmsChildIdentities(): array
+    {
+        $layout = $this->getLayout();
+        $identities = [];
+        $queue = [(string) $this->getNameInLayout()];
+        $seen = [];
+        while ($queue !== []) {
+            $parent = array_shift($queue);
+            foreach ($layout->getChildNames($parent) as $child) {
+                if (isset($seen[$child])) {
+                    continue;
+                }
+                $seen[$child] = true;
+                $queue[] = $child;
+                $block = $layout->getBlock($child);
+                if ($block instanceof CmsBlock || $block instanceof CmsBlockByIdentifier) {
+                    $identities = array_merge($identities, (array) $block->getIdentities());
+                }
+            }
+        }
+
+        return $identities;
+    }
 
     /**
      * Block cache varies by: parent info + current product id. Without the
@@ -255,7 +314,7 @@ class View extends \Magento\Catalog\Block\Product\View
             }
         } catch (\Throwable $e) {
             $this->logger->error(
-                'Magentofullstackdev\Catalog View: cache-key product resolution failed -- ' . $e->getMessage()
+                'HyperionCatalog View: cache-key product resolution failed -- ' . $e->getMessage()
             );
         }
 

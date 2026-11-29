@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Sergiu Ro -- magentofullstackdev
 
-import { LitElement, html, css } from 'lit';
+import { LitElement, html, css, nothing } from 'lit';
 import { trapTabKey } from '../lib/focus-trap.js';
-import { dismissAllNotifications, lockBodyScroll, unlockBodyScroll } from '../lib/scroll-lock.js';
+import { dismissAllNotifications, lockBodyScroll, setPageInert, unlockBodyScroll } from '../lib/scroll-lock.js';
+import { hasSessionMarker } from '../lib/page-lifecycle.js';
 import { unsafeHTML } from 'lit/directives/unsafe-html.js';
+import { keyed } from 'lit/directives/keyed.js';
 import { HyperionConfirm } from './confirm.js';
 import { reducedMotion } from '../lib/motion-styles.js';
 
@@ -13,7 +15,13 @@ const QTY_STEP_SELECTOR = '[data-hyperion-minicart-qty-step]';
 const QTY_INPUT_SELECTOR = '[data-hyperion-minicart-qty]';
 const ITEM_SELECTOR = '[data-hyperion-minicart-item]';
 const UPDATE_URL_SELECTOR = '[data-hyperion-minicart-update-url]';
+const FOOTER_SELECTOR = '[data-hyperion-minicart-footer]';
+const COUNT_SELECTOR = '[data-hyperion-minicart-count]';
+const CONTINUE_SELECTOR = '[data-hyperion-minicart-continue]';
+const CROSSSELL_SELECTOR = '[data-hyperion-minicart-crosssell]';
+const NOTIFICATION_SELECTOR = '[data-hyperion-notification]';
 const CART_ITEMS_TARGET = '#hyperion-cart-items';
+const CHANNEL_NAME = 'hyperion-cart';
 // Quiet time after the last step or typed value of a line before its
 // quantity is posted: a burst of taps becomes one request.
 const QTY_QUIET_MS = 250;
@@ -71,53 +79,128 @@ function readFormKeyCookie() {
     return '';
 }
 
+// Inert parse of server HTML: the content of a <template> runs no script,
+// loads no image and fires no handler until it is imported into the page.
+function parseInert(markup) {
+    const template = document.createElement('template');
+    template.innerHTML = markup;
+    return template;
+}
+
+function serialize(nodes) {
+    const template = document.createElement('template');
+    template.content.append(...nodes);
+    return template.innerHTML;
+}
+
+// The fragment of `/hyperion/minicart/fragment` cut into the two regions of
+// the drawer: the scrolling list (everything but the footer) and the pinned
+// footer (`data-hyperion-minicart-footer`: subtotal, checkout links, express
+// buttons). `count` is the quantity the fragment states for the title.
+function splitFragment(markup) {
+    const template = parseInert(markup);
+    const content = template.content;
+    const footer = content.querySelector(FOOTER_SELECTOR);
+    const footerHtml = footer ? serialize([footer]) : '';
+    const count = content.querySelector(COUNT_SELECTOR)?.getAttribute('data-hyperion-minicart-count') ?? null;
+    return { list: serialize(Array.from(content.childNodes)), footer: footerHtml, count };
+}
+
+// The text of the toast an htmx action answer carries (a refused quantity,
+// an expired session), read through an inert parse.
+function notificationTextOf(markup) {
+    if (typeof markup !== 'string' || !markup.includes('data-hyperion-notification')) return '';
+    const toast = parseInert(markup).content.querySelector(NOTIFICATION_SELECTOR);
+    return (toast?.textContent || '').replace(/\s+/g, ' ').trim();
+}
+
+function isEscapeForADialog(event) {
+    const target = event.composedPath?.()[0] ?? event.target;
+    if (target && typeof target.closest === 'function' && target.closest('dialog[open]')) return true;
+    try {
+        return document.querySelector('dialog:modal') !== null;
+    } catch (_e) {
+        // A browser without the :modal selector: an open dialog is enough.
+        return document.querySelector('dialog[open]') !== null;
+    }
+}
+
+// The drawer body is the HTML returned by `/hyperion/minicart/fragment`, a
+// Tailwind-styled section using utility classes (flex, text-muted,
+// bg-surface-raised, ...). Those classes only resolve if the page's theme
+// stylesheets are ALSO present inside the shadow root: every
+// `link[rel="stylesheet"][data-hyperion-theme-css]` of the page, in document
+// order, is fetched once, parsed and adopted into every instance's shadow
+// root. A link that cannot be read that way (another origin without CORS, a
+// failed fetch) is linked again inside the shadow root instead: the browser
+// takes it from its HTTP cache and no CORS is needed.
+//
+// The sheet is about 100 KB and `replaceSync` parses it on the main thread;
+// it is adopted at upgrade (a later adoption moves the header for a frame,
+// see connectedCallback) and the parsed sheets are cached module wide, so a
+// second instance or the open never fetches them again.
+let _sharedThemeSheetsPromise = null;
+
+function themeStylesheetLinks() {
+    // The theme marks its stylesheets with `data-hyperion-theme-css`
+    // (HyperionCore::head/scripts.phtml; a child theme that links its own
+    // build sets the same attribute). The href pattern is a fallback for
+    // markup rendered before that attribute existed.
+    const marked = Array.from(document.querySelectorAll('link[rel="stylesheet"][data-hyperion-theme-css]'));
+    if (marked.length) return marked;
+    const legacy = document.querySelector('link[rel="stylesheet"][href*="/assets/entry."]');
+    return legacy ? [legacy] : [];
+}
+
+async function readThemeSheet(link) {
+    const href = link.href;
+    let sameOrigin;
+    try {
+        sameOrigin = new URL(href, document.baseURI).origin === window.location.origin;
+    } catch (_e) {
+        sameOrigin = false;
+    }
+    if (sameOrigin) {
+        try {
+            const res = await fetch(href, { credentials: 'same-origin' });
+            if (res.ok) {
+                const sheet = new CSSStyleSheet();
+                sheet.replaceSync(await res.text());
+                return { sheet };
+            }
+        } catch (_e) {
+            // Linked again below.
+        }
+    }
+    console.warn('[hyperion-mini-cart] the theme stylesheet could not be read, it is linked inside the drawer instead:', href);
+    return { href };
+}
+
+function _loadSharedThemeSheets() {
+    if (_sharedThemeSheetsPromise) return _sharedThemeSheetsPromise;
+    _sharedThemeSheetsPromise = Promise.all(themeStylesheetLinks().map(readThemeSheet));
+    return _sharedThemeSheetsPromise;
+}
+
 // Mini-cart renders as a fixed off-canvas drawer from the right edge.
 // - Trigger stays in the host slot / document flow.
 // - Backdrop + panel are fixed to the viewport (escape the header stacking
 //   context) with a slide-in transform and a dark overlay behind.
-// - Full-width on mobile (< md), capped to 24rem on desktop.
+// - Full-width on mobile, capped to 32rem.
+// - The panel is a flex column: the header with the title, the list that
+//   scrolls, and the footer pinned to the bottom (the safe area of a phone
+//   included). A note, an error or the cross-sell row lives in the list and
+//   never moves the footer.
 // - Styling hooks are exposed via CSS custom properties and ::part();
 //   `--panel-overshoot-color` is the plain color of the strip that covers
 //   the gap the entering curve opens past the right edge (keep it the
 //   panel's color when `--panel-background` is a gradient or an image).
 //
-// The drawer body is the HTML returned by `/hyperion/minicart/fragment` --
-// a Tailwind-styled section using utility classes (flex, text-muted,
-// bg-surface-raised, ...). Those classes only resolve if the page's main
-// Tailwind stylesheet is ALSO present inside the shadow root, so we
-// fetch it once and adopt it into every instance's shadow root via
-// `adoptedStyleSheets`. Without this the drawer renders as raw Luma-
-// looking unstyled markup (bullets, blue underlined links, ...).
-//
-// The sheet is 100 KB and `replaceSync` parses it on the main thread; it is
-// adopted at upgrade (a later adoption moves the header for a frame, see
-// connectedCallback) and the parsed sheet is cached module wide, so a second
-// instance or the open never fetches it again.
-let _sharedTailwindPromise = null;
-async function _loadSharedTailwindSheet() {
-    if (_sharedTailwindPromise) return _sharedTailwindPromise;
-    _sharedTailwindPromise = (async () => {
-        // The theme marks its Tailwind stylesheet with `data-hyperion-theme-css`
-        // (HyperionCore::head/scripts.phtml; a child theme that links its own
-        // build sets the same attribute). The href pattern is a fallback for
-        // markup rendered before that attribute existed.
-        const link = document.querySelector('link[rel="stylesheet"][data-hyperion-theme-css]')
-            || document.querySelector('link[rel="stylesheet"][href*="/assets/entry."]');
-        if (!link) return null;
-        try {
-            const res = await fetch(link.href, { credentials: 'same-origin' });
-            if (!res.ok) return null;
-            const css = await res.text();
-            const sheet = new CSSStyleSheet();
-            sheet.replaceSync(css);
-            return sheet;
-        } catch (_e) {
-            return null;
-        }
-    })();
-    return _sharedTailwindPromise;
-}
-
+// Labels (attributes the header fills with translated phrases; English
+// fallbacks): title-label "Cart (%1)", error-label, retry-label,
+// remove-label, empty-label (or the older empty-message), continue-label,
+// crosssell-label. `data-open-after-add` opens the drawer after a product
+// was added (event `hyperion:cart-added`).
 export class HyperionMiniCart extends LitElement {
     static properties = {
         count: { type: Number, reflect: true },
@@ -128,10 +211,19 @@ export class HyperionMiniCart extends LitElement {
         fragmentUrl: { type: String, attribute: 'fragment-url' },
         triggerUrl: { type: String, attribute: 'trigger-url' },
         removeConfirm: { type: String, attribute: 'remove-confirm' },
+        titleLabel: { type: String, attribute: 'title-label' },
+        errorLabel: { type: String, attribute: 'error-label' },
+        retryLabel: { type: String, attribute: 'retry-label' },
+        removeLabel: { type: String, attribute: 'remove-label' },
+        emptyLabel: { type: String, attribute: 'empty-label' },
+        continueLabel: { type: String, attribute: 'continue-label' },
+        crosssellLabel: { type: String, attribute: 'crosssell-label' },
         _countText: { state: true },
         _open: { state: true },
         _loading: { state: true },
-        _bodyHtml: { state: true },
+        _parts: { state: true },
+        _error: { state: true },
+        _notice: { state: true },
     };
 
     static styles = [css`
@@ -139,7 +231,7 @@ export class HyperionMiniCart extends LitElement {
             --panel-width: 32rem;
             --panel-background: rgb(var(--color-surface));
             --panel-overshoot-color: rgb(var(--color-surface));
-            --panel-header-background: rgb(var(--color-surface-raised));
+            --panel-header-background: rgb(var(--color-surface));
             --panel-text-color: rgb(var(--color-secondary));
             --panel-focus-ring: rgb(var(--color-primary));
             --panel-shadow: 0 10px 40px rgba(0, 0, 0, 0.25);
@@ -200,44 +292,68 @@ export class HyperionMiniCart extends LitElement {
                that would show the page behind. At rest it lies outside the
                viewport. */
             box-shadow: 1rem 0 0 var(--panel-overshoot-color), var(--panel-shadow);
-            display: flex;
+            /* Closed, the panel takes no box at all. Parked past the right
+               edge it would still be layout: when an ancestor becomes its
+               containing block (the header translated away on scroll), it
+               widens the page, and a phone zooms the whole layout viewport
+               out to show it. display switches at the end of the closing
+               slide and at once when opening (allow-discrete), so the focus
+               can move into the panel in the same frame; @starting-style
+               gives the entering panel its off-screen first frame. A browser
+               without them shows and hides the drawer at once. */
+            display: none;
             flex-direction: column;
             transform: translateX(100%);
-            /* Hidden while closed: the panel sits just past the right edge and
-               its 40px shadow would otherwise shade the page along that edge.
-               visibility flips at the end of the closing slide (this rule's
-               transition) and at once when opening (the open rule's 0s
-               transition), so the focus can move into the panel in the same
-               frame. */
-            visibility: hidden;
-            transition: transform var(--transition-exit-duration) var(--hyperion-ease-in), visibility var(--transition-exit-duration);
+            transition: transform var(--transition-exit-duration) var(--hyperion-ease-in), display var(--transition-exit-duration) allow-discrete;
             z-index: 9999;
         }
 
         :host([open]) [part="panel"] {
+            display: flex;
             transform: translateX(0);
-            visibility: visible;
-            transition: transform var(--transition-duration) var(--hyperion-ease-drawer), visibility 0s;
+            transition: transform var(--transition-duration) var(--hyperion-ease-drawer), display var(--transition-duration) allow-discrete;
+        }
+
+        @starting-style {
+            :host([open]) [part="panel"] {
+                transform: translateX(100%);
+            }
         }
 
         header[part="header"] {
             display: flex;
             align-items: center;
             justify-content: space-between;
+            gap: 0.5rem;
             background: var(--panel-header-background);
-            padding: 1rem;
-            border-bottom: 1px solid rgb(var(--color-subtle));
+            padding-block: 0.5rem;
+            padding-inline: 1rem 0.5rem;
+            border-block-end: 1px solid rgb(var(--color-subtle));
             flex-shrink: 0;
         }
 
+        [part="title"] {
+            margin: 0;
+            font-size: 1rem;
+            line-height: 1.5rem;
+            font-weight: 600;
+            color: var(--panel-text-color);
+        }
+
+        /* 44px hit areas for every control of the drawer. */
         header[part="header"] button {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            min-inline-size: 2.75rem;
+            min-block-size: 2.75rem;
             background: transparent;
             border: none;
             cursor: pointer;
             color: var(--panel-text-color);
             font-size: 1.25rem;
             line-height: 1;
-            padding: 0.25rem 0.5rem;
+            padding: 0;
             border-radius: 0.25rem;
         }
 
@@ -250,15 +366,22 @@ export class HyperionMiniCart extends LitElement {
             outline-offset: 2px;
         }
 
+        [data-hyperion-minicart-qty-step] {
+            min-inline-size: 2.75rem;
+            min-block-size: 2.75rem;
+        }
+
         [part="item-list"] {
             flex: 1 1 auto;
+            min-block-size: 0;
             overflow-y: auto;
+            overscroll-behavior: contain;
             padding: 0;
         }
 
         /* The fragment markup uses <ul role="list"> -- browsers still show
            disc bullets on those unless we explicitly strip them inside the
-           component's scope. Same for the implicit left padding. */
+           component's scope. Same for the implicit start padding. */
         [part="item-list"] ul {
             list-style: none;
             margin: 0;
@@ -266,9 +389,33 @@ export class HyperionMiniCart extends LitElement {
         }
 
         footer[part="footer"] {
-            padding: 1rem;
-            border-top: 1px solid rgb(var(--color-subtle));
             flex-shrink: 0;
+            padding-block-end: env(safe-area-inset-bottom, 0px);
+            background: var(--panel-background);
+        }
+
+        @media (forced-colors: active) {
+            [part="trigger"] {
+                outline: 1px solid ButtonText;
+                outline-offset: -1px;
+            }
+
+            [part="panel"] {
+                border-inline-start: 1px solid CanvasText;
+            }
+
+            header[part="header"] button,
+            [data-hyperion-minicart-qty-step],
+            [data-hyperion-minicart-remove],
+            [data-hyperion-minicart-retry],
+            [data-hyperion-minicart-continue] {
+                border: 1px solid ButtonText;
+            }
+
+            :focus-visible {
+                outline: 2px solid Highlight;
+                outline-offset: 2px;
+            }
         }
     `, reducedMotion];
 
@@ -284,17 +431,35 @@ export class HyperionMiniCart extends LitElement {
         this.fragmentUrl  = '';
         this.triggerUrl   = '';
         this.removeConfirm = '';
+        this.titleLabel   = 'Cart (%1)';
+        this.errorLabel   = 'We could not load your cart.';
+        this.retryLabel   = 'Try again';
+        this.removeLabel  = 'Remove';
+        this.emptyLabel   = '';
+        this.continueLabel = 'Continue shopping';
+        this.crosssellLabel = 'You might also like';
         this._open        = false;
         this._loading     = false;
-        this._bodyHtml    = '';
+        // The fetched fragment cut into its regions: { list, footer, count }.
+        this._parts       = null;
+        // The last fetch failed: { status } (0 for a network failure).
+        this._error       = null;
+        // The message of a refused cart action (an expired session).
+        this._notice      = '';
         this._stale       = true;
+        this._renderedPending = false;
         this._onKeyDown   = this._onKeyDown.bind(this);
         this._onCartChanged = () => this._markStale();
+        this._onCartAdded = this._onCartAdded.bind(this);
+        this._onChannelMessage = this._onChannelMessage.bind(this);
         this._onShadowClick = this._onShadowClick.bind(this);
         this._onShadowChange = this._onShadowChange.bind(this);
+        this._onIntent = this._onIntent.bind(this);
         this._onTriggerSlotChange = () => this._neutralizeTriggerLink();
-        // The control to focus again once the drawer body is re-rendered
-        // after a quantity change: { itemId, selector }.
+        this._intentOptions = { handleEvent: this._onIntent, passive: true };
+        // The control to focus again once the drawer body is re-rendered:
+        // { itemId, selector } after a quantity change, { removeIndex } after
+        // a Remove, { retry: true } after Try again.
         this._pendingFocus = null;
         // Quantity changes being collected or sent, by item id:
         // { url, pending, sent, confirmed, timer }. `pending` is the value
@@ -341,11 +506,39 @@ export class HyperionMiniCart extends LitElement {
             if (this._open) {
                 this.setAttribute('open', '');
                 lockBodyScroll();
-            } else {
+                setPageInert(true, this);
+            } else if (changed.get('_open') === true) {
                 this.removeAttribute('open');
                 unlockBodyScroll();
+                setPageInert(false, this);
             }
         }
+        if (changed.has('_parts') && this._parts) {
+            this._renderedPending = true;
+            this._labelCrosssell();
+        }
+        // Custom elements of the fetched body (the express buttons) live in
+        // the shadow root, where the chunk loader of the entry does not look:
+        // it scans the root announced here. Announced once per new body and
+        // only while the drawer is open, so a body prefetched on hover loads
+        // nothing (no express button chunk, no wallet script) before the open.
+        if (this._renderedPending && this._open) {
+            this._renderedPending = false;
+            this.dispatchEvent(new CustomEvent('hyperion:rendered', {
+                bubbles: true,
+                composed: true,
+                detail: { root: this.shadowRoot },
+            }));
+        }
+    }
+
+    // The cross-sell row of the fragment is a named region; the fragment
+    // normally labels it with its own heading.
+    _labelCrosssell() {
+        const row = this.shadowRoot?.querySelector(CROSSSELL_SELECTOR);
+        if (!row || !this.crosssellLabel) return;
+        if (row.hasAttribute('aria-label') || row.hasAttribute('aria-labelledby')) return;
+        row.setAttribute('aria-label', this.crosssellLabel);
     }
 
     // Cart-change detection.
@@ -360,8 +553,7 @@ export class HyperionMiniCart extends LitElement {
     // `/hyperion/header/state` fills on page load. Watch it and derive
     // `count` from its text. Any change marks the cached drawer body
     // stale: refetch right away if the drawer is open, or on the next
-    // open. Before this, the body was fetched once and reused forever, so
-    // a drawer opened before the first add kept showing "empty".
+    // open.
     _observeBadge() {
         if (this._badgeObserver) return;
         this._badgeObserver = new MutationObserver(() => this._syncCountFromBadge());
@@ -400,6 +592,21 @@ export class HyperionMiniCart extends LitElement {
         return phrase.includes('%1') ? phrase.replace('%1', shown) : `${phrase} ${shown}`;
     }
 
+    // The drawer title, "Cart (%1)" with the quantity the last fragment
+    // stated (the badge text before the first fetch, 0 for an empty badge).
+    _titleText() {
+        const phrase = this.titleLabel || this.triggerLabel || '';
+        const count = this._parts?.count ?? (this._countText || '0');
+        return phrase.includes('%1') ? phrase.replace('%1', count) : phrase;
+    }
+
+    // A visitor without any session cookie has no cart: the drawer shows the
+    // empty state without asking the server. A badge that prints a count
+    // means a session in any case.
+    _hasSession() {
+        return this.count > 0 || hasSessionMarker(document);
+    }
+
     // A controlled update (quantity change, remove) refetches once itself
     // when its work settled (`_post`, `_settleQty`): the badge observer and
     // the cart-changed event fire during that work too, and their refetch is
@@ -419,21 +626,60 @@ export class HyperionMiniCart extends LitElement {
         this._markStale();
     }
 
-    // Item removal from the drawer.
+    // Prefetch on intent: a pointer over the trigger, a touch or the focus
+    // moving onto it starts the fetch of a stale body, so the open usually
+    // finds it ready. The focus coming back on close is not an intent.
+    _onIntent() {
+        if (this._open || this._returningFocus || this._fetching) return;
+        if (!this.fragmentUrl || (this._parts && !this._stale)) return;
+        if (!this._hasSession()) return;
+        this._fetchFragment();
+    }
+
+    // A product was added on this page: the badge swap marks the body stale
+    // as well; other tabs hear of it and the drawer opens when the store
+    // asks for it.
+    _onCartAdded() {
+        this._markStale();
+        this._broadcast();
+        if (this.hasAttribute('data-open-after-add') && !this._open) this.openPanel();
+    }
+
+    // Another tab changed the cart: this body is stale and the header state
+    // (badge, wish list, account) is asked for again by the entry.
+    _onChannelMessage(event) {
+        if (event?.data?.type !== 'changed') return;
+        this._markStale();
+        document.dispatchEvent(new CustomEvent('hyperion:header-state-refresh'));
+    }
+
+    _broadcast() {
+        try {
+            this._channel?.postMessage({ type: 'changed' });
+        } catch (_e) {
+            // A closed channel (the element is leaving the page).
+        }
+    }
+
+    // Clicks inside the drawer body.
     //
-    // The fragment's remove buttons sit inside the shadow root, where HTMX
-    // does not scan for hx-* attributes, so the click is handled here and
-    // the POST goes through `htmx.ajax`. The response of the delete plugin
-    // carries the header badge and the toast out-of-band (processed even
-    // with swap "none"), and the full cart body; when the cart page is
-    // open its `#hyperion-cart-items` section is swapped too, otherwise
-    // that part is dropped. The badge change then re-fetches the drawer
-    // through the observer above.
+    // The fragment's controls sit inside the shadow root, where HTMX does not
+    // scan for hx-* attributes, so the click is handled here and the POST
+    // goes through `htmx.ajax`. The response of the delete plugin carries the
+    // header badge and the toast out-of-band (processed even with swap
+    // "none"), and the full cart body; when the cart page is open its
+    // `#hyperion-cart-items` section is swapped too, otherwise that part is
+    // dropped.
     _onShadowClick(event) {
         const step = event.target.closest(QTY_STEP_SELECTOR);
         if (step) {
             event.preventDefault();
             this._stepQty(step);
+            return;
+        }
+        if (event.target.closest(CONTINUE_SELECTOR)) {
+            event.preventDefault();
+            this.close();
             return;
         }
         const button = event.target.closest(REMOVE_SELECTOR);
@@ -442,7 +688,10 @@ export class HyperionMiniCart extends LitElement {
         const url = button.getAttribute('data-remove-url');
         if (!url) return;
         const question = this.removeConfirm;
-        const proceed = question ? HyperionConfirm.ask(question) : Promise.resolve(true);
+        // The confirming button of the dialog says what it does.
+        const proceed = question
+            ? HyperionConfirm.ask(question, { confirmLabel: this.removeLabel || 'Remove' })
+            : Promise.resolve(true);
         proceed.then((ok) => {
             if (ok) this._removeItem(url, button);
         });
@@ -458,7 +707,9 @@ export class HyperionMiniCart extends LitElement {
     // refuses is SAVED by core's UpdatePost all the same (it catches the
     // validation exception and saves the cart, Luma validates client side):
     // the plugin answers with the item's error as the toast and the refetched
-    // line prints the same message under the stepper.
+    // line prints the same message under the stepper. A request the server
+    // refuses outright (an expired form key answers 422) changed nothing: the
+    // line goes back to what the server holds and the drawer shows why.
     //
     // Steps accumulate: the input shows the new value at once, and one
     // request carries the final quantity once the line has been quiet for
@@ -505,6 +756,7 @@ export class HyperionMiniCart extends LitElement {
             this._qtyLines.set(itemId, line);
         }
         line.pending = qty;
+        this._notice = '';
         this._pendingFocus = { itemId, selector: focusSelector };
         this._paintQty(item, qty);
         clearTimeout(line.timer);
@@ -553,19 +805,30 @@ export class HyperionMiniCart extends LitElement {
         // Removing the line while its quantity is being saved would race the save.
         const remove = this._itemOf(itemId)?.querySelector(REMOVE_SELECTOR);
         if (remove) remove.disabled = true;
-        const cartBody = document.querySelector(CART_ITEMS_TARGET);
-        htmx.ajax('POST', line.url, {
-            source: this,
-            target: cartBody ? CART_ITEMS_TARGET : this,
-            swap: cartBody ? 'outerHTML' : 'none',
-            values: { ...values, form_key: readFormKeyCookie() },
-        }).finally(() => {
+        this._ajax(line.url, values).then((ok) => {
             if (this._qtyLines.get(itemId) !== line) return;
+            if (!ok) {
+                this._refuseQty(itemId, line);
+                return;
+            }
             line.confirmed = line.sent;
             line.sent = null;
+            this._broadcast();
             // Steps still arriving: the quiet timer sends the follow-up.
             this._flushQty(itemId);
         });
+    }
+
+    // The server refused the request (or it never arrived): the quantity it
+    // holds is unknown here. The line drops its pending steps, shows the last
+    // confirmed value at once and the drawer is refetched from the server.
+    _refuseQty(itemId, line) {
+        clearTimeout(line.timer);
+        this._qtyLines.delete(itemId);
+        const item = this._itemOf(itemId);
+        if (item && Number.isFinite(line.confirmed)) this._paintQty(item, line.confirmed);
+        this._stale = true;
+        if (this._qtyLines.size === 0) this._markStale();
     }
 
     // The line is in step with the server: one refetch re-renders the drawer
@@ -589,7 +852,49 @@ export class HyperionMiniCart extends LitElement {
         const itemId = this._itemIdOf(button);
         clearTimeout(this._qtyLines.get(itemId)?.timer);
         this._qtyLines.delete(itemId);
+        // The focus goes to the Remove button that takes this one's place
+        // (the next line), else the previous line's, else the close button.
+        const removes = Array.from(this.shadowRoot?.querySelectorAll(REMOVE_SELECTOR) ?? []);
+        this._pendingFocus = { removeIndex: Math.max(0, removes.indexOf(button)) };
+        this._notice = '';
         this._post(url, {}, [button]);
+    }
+
+    // One cart action through htmx.ajax, resolved with whether the server
+    // accepted it. htmx resolves its promise for every answer (a 422
+    // included) and rejects only when nothing came back; the status is read
+    // from the request it sends for this element (`htmx:beforeSend` fires
+    // while `htmx.ajax` runs). A request htmx queued behind another one has
+    // no request yet and counts as accepted: its own answer is reconciled by
+    // the refetch that follows. The text of the toast of a refused answer is
+    // shown in the drawer, which covers the page toast.
+    _ajax(url, values) {
+        const htmx = window.htmx;
+        const cartBody = document.querySelector(CART_ITEMS_TARGET);
+        let xhr = null;
+        const capture = (event) => {
+            if (!xhr) xhr = event?.detail?.xhr ?? null;
+        };
+        this.addEventListener('htmx:beforeSend', capture);
+        let request;
+        try {
+            request = htmx.ajax('POST', url, {
+                source: this,
+                target: cartBody ? CART_ITEMS_TARGET : this,
+                swap: cartBody ? 'outerHTML' : 'none',
+                values: { ...values, form_key: readFormKeyCookie() },
+            });
+        } catch (_e) {
+            request = Promise.reject(_e);
+        } finally {
+            this.removeEventListener('htmx:beforeSend', capture);
+        }
+        return Promise.resolve(request).then(() => {
+            const status = xhr ? Number(xhr.status) : 200;
+            const ok = status >= 200 && status < 300;
+            if (!ok) this._notice = notificationTextOf(xhr?.responseText) || this._notice;
+            return ok;
+        }, () => false);
     }
 
     // POST through htmx.ajax (the drawer is a shadow root, HTMX does not scan
@@ -597,8 +902,8 @@ export class HyperionMiniCart extends LitElement {
     // and the toast out of band (processed even with swap "none") and the full
     // cart body; when the cart page is open its `#hyperion-cart-items` section
     // is swapped too, otherwise that part is dropped. The badge change
-    // re-fetches the drawer through the observer; the refetch in `finally`
-    // covers an unchanged badge (an error toast came back).
+    // re-fetches the drawer through the observer; the refetch once the answer
+    // is in covers an unchanged badge (an error toast came back).
     _post(url, values, controls) {
         const htmx = window.htmx;
         if (!htmx || typeof htmx.ajax !== 'function') {
@@ -620,27 +925,36 @@ export class HyperionMiniCart extends LitElement {
         }
         controls.forEach((control) => { control.disabled = true; });
         this._updating = true;
-        const cartBody = document.querySelector(CART_ITEMS_TARGET);
-        htmx.ajax('POST', url, {
-            source: this,
-            target: cartBody ? CART_ITEMS_TARGET : this,
-            swap: cartBody ? 'outerHTML' : 'none',
-            values: { ...values, form_key: readFormKeyCookie() },
-        }).finally(() => {
+        this._ajax(url, values).then((ok) => {
             controls.forEach((control) => { control.disabled = false; });
             this._updating = false;
+            if (ok) this._broadcast();
             this._markStale();
         });
     }
 
-    // After a quantity change the body is re-rendered from the fragment:
-    // put the keyboard focus back on the control that was used (a disabled
-    // minus at the minimum quantity falls back to the input of the line).
+    // After the body is re-rendered from the fragment, put the keyboard
+    // focus back where the shopper was: the control of a quantity change (a
+    // disabled minus at the minimum quantity falls back to the input of the
+    // line), the Remove button that took the place of a removed line, or
+    // Try again while the error stays (the close button once it is gone).
     _restorePendingFocus() {
         const pending = this._pendingFocus;
         if (!pending) return;
         this._pendingFocus = null;
-        const item = this.shadowRoot?.querySelector(`${ITEM_SELECTOR}[data-item-id="${pending.itemId}"]`);
+        const root = this.shadowRoot;
+        if (!root) return;
+        const closeButton = root.querySelector('[part="close"]');
+        if (pending.retry) {
+            (root.querySelector('[data-hyperion-minicart-retry]') || closeButton)?.focus();
+            return;
+        }
+        if (pending.removeIndex !== undefined) {
+            const removes = Array.from(root.querySelectorAll(REMOVE_SELECTOR));
+            (removes[pending.removeIndex] || removes[pending.removeIndex - 1] || closeButton)?.focus();
+            return;
+        }
+        const item = root.querySelector(`${ITEM_SELECTOR}[data-item-id="${pending.itemId}"]`);
         if (!item) return;
         const control = item.querySelector(pending.selector);
         const target = control && !control.disabled ? control : item.querySelector(QTY_INPUT_SELECTOR);
@@ -657,14 +971,21 @@ export class HyperionMiniCart extends LitElement {
             this._refetchQueued = true;
             return this._fetching;
         }
+        if (!this._hasSession()) {
+            // No cart without a session: the empty state, no request.
+            this._parts = null;
+            this._error = null;
+            this._stale = false;
+            return Promise.resolve();
+        }
         this._fetching = this._fetchFragmentOnce().finally(() => {
             this._fetching = null;
             if (this._refetchQueued) {
                 this._refetchQueued = false;
                 return this._fetchFragment();
             }
-            // The last render of the sequence (the body replaced the loading
-            // slot): the control that was used gets the focus back.
+            // The last render of the sequence: the control that was used gets
+            // the focus back.
             return this.updateComplete.then(() => {
                 this._repaintPendingQty();
                 this._restorePendingFocus();
@@ -681,24 +1002,35 @@ export class HyperionMiniCart extends LitElement {
                 headers: { Accept: 'text/html, */*;q=0.8', 'HX-Request': 'true' },
             });
             if (!res.ok) {
-                this.dispatchEvent(new CustomEvent('hyperion-mini-cart-error', {
-                    bubbles: true,
-                    composed: true,
-                    detail: { status: res.status },
-                }));
+                this._fail(res.status);
                 return;
             }
-            this._bodyHtml = await res.text();
+            this._parts = splitFragment(await res.text());
             this._stale = false;
-        } catch {
-            this.dispatchEvent(new CustomEvent('hyperion-mini-cart-error', {
-                bubbles: true,
-                composed: true,
-                detail: { status: 0 },
-            }));
+            this._error = null;
+        } catch (_e) {
+            this._fail(0);
         } finally {
             this._loading = false;
         }
+    }
+
+    // A failed fetch never reads as an empty cart: the error row (with the
+    // previous body under it when there is one) stays until a fetch succeeds.
+    // `hyperion-mini-cart-error` is kept for integrators.
+    _fail(status) {
+        this._error = { status };
+        this.dispatchEvent(new CustomEvent('hyperion-mini-cart-error', {
+            bubbles: true,
+            composed: true,
+            detail: { status },
+        }));
+    }
+
+    _retry() {
+        this._pendingFocus = { retry: true };
+        this._stale = true;
+        this._fetchFragment();
     }
 
     async openPanel(event) {
@@ -707,15 +1039,17 @@ export class HyperionMiniCart extends LitElement {
         dismissAllNotifications();
         this._open = true;
         // The theme utilities reach the drawer body only through the adopted
-        // sheet (adopted at upgrade, cached): wait for it alongside the
+        // sheets (adopted at upgrade, cached): wait for them alongside the
         // fragment so the body never paints unstyled.
         const adopted = this._adoptSharedTailwind();
-        if (this.fragmentUrl && (!this._bodyHtml || this._stale)) {
-            await this._fetchFragment();
+        if (this.fragmentUrl) {
+            // A prefetch on intent still on its way is the fetch of the open.
+            if (this._fetching) await this._fetching;
+            if (!this._parts || this._stale) await this._fetchFragment();
         }
         await adopted;
         requestAnimationFrame(() => {
-            this.shadowRoot?.querySelector('[part="panel"] header button')?.focus();
+            this.shadowRoot?.querySelector('[part="close"]')?.focus();
         });
     }
 
@@ -725,12 +1059,21 @@ export class HyperionMiniCart extends LitElement {
     // the focus return never needs to scroll.
     close() {
         this._open = false;
-        this.shadowRoot?.querySelector('[part="trigger"]')?.focus({ preventScroll: true });
+        this._notice = '';
+        this._returningFocus = true;
+        try {
+            this.shadowRoot?.querySelector('[part="trigger"]')?.focus({ preventScroll: true });
+        } finally {
+            this._returningFocus = false;
+        }
     }
 
     _onKeyDown(e) {
         if (!this._open) return;
         if (e.key === 'Escape') {
+            // Escape inside a dialog over the drawer (the Remove
+            // confirmation) closes that dialog only.
+            if (isEscapeForADialog(e)) return;
             this.close();
             return;
         }
@@ -745,17 +1088,26 @@ export class HyperionMiniCart extends LitElement {
 
     connectedCallback() {
         super.connectedCallback();
-        // The theme sheet is adopted at upgrade on purpose: deferring it to the
-        // first open leaves the shadow trigger without the preflight for a
+        // The theme sheets are adopted at upgrade on purpose: deferring them to
+        // the first open leaves the shadow trigger without the preflight for a
         // frame and moves the whole header by a few pixels under throttling
-        // (CLS 0.003 on warm reloads). The parsed sheet is
-        // cached module wide, so the cost is one fetch per page, no refetch
-        // for a second instance or the open.
+        // (CLS 0.003 on warm reloads). The parsed sheets are cached module
+        // wide, so the cost is one fetch per page, no refetch for a second
+        // instance or the open.
         this._adoptSharedTailwind();
         this._neutralizeTriggerLink();
         this.addEventListener('keydown', this._onKeyDown);
         document.addEventListener('keydown', this._onKeyDown);
         document.addEventListener('hyperion:cart-changed', this._onCartChanged);
+        document.addEventListener('hyperion:cart-added', this._onCartAdded);
+        if (typeof BroadcastChannel === 'function' && !this._channel) {
+            try {
+                this._channel = new BroadcastChannel(CHANNEL_NAME);
+                this._channel.addEventListener('message', this._onChannelMessage);
+            } catch (_e) {
+                this._channel = null;
+            }
+        }
         this._observeBadge();
         this.updateComplete.then(() => {
             this.shadowRoot?.addEventListener('click', this._onShadowClick);
@@ -765,12 +1117,29 @@ export class HyperionMiniCart extends LitElement {
 
     async _adoptSharedTailwind() {
         if (!this.shadowRoot || this._tailwindAdopted) return;
-        const sheet = await _loadSharedTailwindSheet();
-        if (!sheet || !this.shadowRoot) return;
-        const current = this.shadowRoot.adoptedStyleSheets || [];
-        if (current.includes(sheet)) return;
-        this.shadowRoot.adoptedStyleSheets = [...current, sheet];
-        this._tailwindAdopted = true;
+        if (this._adopting) return this._adopting;
+        this._adopting = (async () => {
+            const entries = await _loadSharedThemeSheets();
+            const root = this.shadowRoot;
+            if (!root || this._tailwindAdopted) return;
+            const current = root.adoptedStyleSheets || [];
+            const sheets = entries.map((entry) => entry.sheet).filter((sheet) => sheet && !current.includes(sheet));
+            if (sheets.length) root.adoptedStyleSheets = [...current, ...sheets];
+            for (const entry of entries) {
+                if (!entry.href) continue;
+                const copies = Array.from(root.querySelectorAll('link[data-hyperion-theme-copy]'));
+                if (copies.some((copy) => copy.getAttribute('href') === entry.href)) continue;
+                const link = document.createElement('link');
+                link.rel = 'stylesheet';
+                link.href = entry.href;
+                link.setAttribute('data-hyperion-theme-copy', '');
+                root.appendChild(link);
+            }
+            this._tailwindAdopted = entries.length > 0;
+        })().finally(() => {
+            this._adopting = null;
+        });
+        return this._adopting;
     }
 
     disconnectedCallback() {
@@ -778,6 +1147,12 @@ export class HyperionMiniCart extends LitElement {
         this.removeEventListener('keydown', this._onKeyDown);
         document.removeEventListener('keydown', this._onKeyDown);
         document.removeEventListener('hyperion:cart-changed', this._onCartChanged);
+        document.removeEventListener('hyperion:cart-added', this._onCartAdded);
+        if (this._channel) {
+            this._channel.removeEventListener('message', this._onChannelMessage);
+            this._channel.close();
+            this._channel = null;
+        }
         this.shadowRoot?.removeEventListener('click', this._onShadowClick);
         this.shadowRoot?.removeEventListener('change', this._onShadowChange);
         for (const line of this._qtyLines.values()) clearTimeout(line.timer);
@@ -786,8 +1161,74 @@ export class HyperionMiniCart extends LitElement {
             this._badgeObserver.disconnect();
             this._badgeObserver = null;
         }
-        if (this._open) unlockBodyScroll();
+        if (this._open) {
+            unlockBodyScroll();
+            setPageInert(false, this);
+        }
         this._restoreTriggerLink();
+    }
+
+    // The error of the last fetch: what happened, Try again and the cart
+    // page, which works without the drawer.
+    _renderError() {
+        return html`
+            <div role="alert" part="error" data-hyperion-minicart-error
+                 class="m-4 rounded border border-error/40 bg-error/10 px-3 py-2 text-sm text-error-strong">
+                <p class="font-medium">${this.errorLabel}</p>
+                <div class="mt-2 flex flex-wrap items-center gap-3">
+                    <button type="button" data-hyperion-minicart-retry @click=${this._retry}
+                            class="inline-flex min-h-11 items-center justify-center rounded border border-subtle bg-surface px-4
+                                   font-medium text-secondary hover:border-primary hover:text-primary
+                                   focus:outline-none focus:ring-2 focus:ring-primary">
+                        ${this.retryLabel}
+                    </button>
+                    ${this.triggerUrl && this.triggerLabel ? html`
+                        <a href="${this.triggerUrl}"
+                           class="inline-flex min-h-11 items-center font-medium text-error-strong underline underline-offset-2
+                                  focus:outline-none focus:ring-2 focus:ring-primary rounded">
+                            ${this.triggerLabel}
+                        </a>` : nothing}
+                </div>
+            </div>`;
+    }
+
+    // The message of a refused cart action (the page toast is under the
+    // drawer).
+    _renderNotice() {
+        return html`
+            <p role="alert" part="notice" data-hyperion-minicart-notice
+               class="m-4 mb-0 rounded border border-error/40 bg-error/10 px-3 py-2 text-sm font-medium text-error-strong">
+                ${this._notice}
+            </p>`;
+    }
+
+    // The empty cart: the same markup the fragment prints for it.
+    _renderEmpty() {
+        return html`
+            <div class="flex flex-col items-center gap-4 px-6 py-10 text-center" data-hyperion-minicart-empty>
+                <svg class="w-12 h-12 text-muted" fill="none" stroke="currentColor" stroke-width="1.5"
+                     viewBox="0 0 24 24" aria-hidden="true">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M3 3h2l.4 2M7 13h10l4-8H5.4M7 13L5.4 5M7 13l-2.293 2.293c-.63.63-.184 1.707.707 1.707H17m0 0a2 2 0 100 4 2 2 0 000-4zm-8 2a2 2 0 11-4 0 2 2 0 014 0z"/>
+                </svg>
+                <p class="text-sm text-muted"><slot name="empty-message">${this.emptyLabel || this.emptyMessage || 'Your cart is empty.'}</slot></p>
+                <button type="button" data-hyperion-minicart-continue
+                        class="inline-flex min-h-11 items-center justify-center rounded bg-primary px-5 text-sm font-medium
+                               text-on-primary hover:bg-primary-hover
+                               focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-2">
+                    ${this.continueLabel}
+                </button>
+            </div>`;
+    }
+
+    _renderBody() {
+        const notice = this._notice ? this._renderNotice() : nothing;
+        const error = this._error ? this._renderError() : nothing;
+        // Keyed on the fetch: an answer identical to the previous one still
+        // replaces the optimistic state painted into the old nodes.
+        if (this._parts) return html`${notice}${error}${keyed(this._parts, unsafeHTML(this._parts.list))}`;
+        if (this._error) return error;
+        if (this._loading) return html`<slot name="loading"></slot>`;
+        return this._renderEmpty();
     }
 
     render() {
@@ -799,6 +1240,9 @@ export class HyperionMiniCart extends LitElement {
                 aria-expanded="${this._open}"
                 aria-controls="hyperion-mini-cart-panel"
                 @click=${this.openPanel}
+                @pointerenter=${this._intentOptions}
+                @focusin=${this._intentOptions}
+                @touchstart=${this._intentOptions}
             >
                 <slot name="trigger" @slotchange=${this._onTriggerSlotChange}></slot>
             </button>
@@ -812,25 +1256,24 @@ export class HyperionMiniCart extends LitElement {
                 id="hyperion-mini-cart-panel"
                 role="dialog"
                 aria-modal="true"
-                aria-label="${this.triggerLabel}"
+                aria-labelledby="hyperion-mini-cart-title"
                 aria-hidden="${!this._open}"
                 ?inert=${!this._open}
             >
                 <header part="header">
-                    <slot name="title"></slot>
-                    <button aria-label="${this.closeLabel}" @click=${this.close}>
-                        &#x2715;
+                    <p part="title" id="hyperion-mini-cart-title" data-hyperion-minicart-title>${this._titleText()}</p>
+                    <button type="button" part="close" aria-label="${this.closeLabel}" @click=${this.close}>
+                        <svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"
+                             viewBox="0 0 24 24" aria-hidden="true">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/>
+                        </svg>
                     </button>
                 </header>
-                <div part="item-list">
-                    ${this._loading
-                        ? html`<slot name="loading"></slot>`
-                        : this._bodyHtml
-                            ? html`${unsafeHTML(this._bodyHtml)}`
-                            : html`<slot name="empty-message">${this.emptyMessage}</slot>`
-                    }
+                <div part="item-list" data-hyperion-minicart-list>
+                    ${this._renderBody()}
                 </div>
                 <footer part="footer">
+                    ${this._parts?.footer ? keyed(this._parts, unsafeHTML(this._parts.footer)) : nothing}
                     <slot name="footer"></slot>
                 </footer>
             </aside>

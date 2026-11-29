@@ -268,3 +268,4 @@ Qty,Cant.
 "and %1 more","și încă %1"
 "Hyperion Checkout: %1 active payment method(s) have no checkout renderer and are hidden from shoppers: %2. Details: Stores > Configuration > Hyperion Theme > Checkout.","Hyperion Checkout: metode de plată active fără renderer pentru finalizarea comenzii, ascunse cumpărătorilor (%1): %2. Detalii: Magazine > Configurare > Hyperion Theme > Finalizare comandă."
 "Order summary updated. {total}","Sumarul comenzii a fost actualizat. {total}"
+"Express checkout","Plată expresă"

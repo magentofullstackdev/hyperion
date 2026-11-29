@@ -13,13 +13,43 @@
  * <hyperion-confirm> dialog (`data-hyperion-confirm`, entry.js).
  *
  * Attributes: compare-url, remove-url, clear-url, heading, compare-label,
- * clear-label, remove-label, confirm-label.
+ * clear-label, remove-label, confirm-label, count-labels (the count line per
+ * plural category, `%1` for the number).
  */
 import { html, nothing } from 'lit';
 import { HyperionLightElement } from '@magentofullstackdev/hyperion-shared/lit';
 import { subscribe } from '../lib/list-state.js';
 import { ensureFormKey, getCachedFormKey } from '../lib/form-key.js';
 import { formKeyInput, toastForm } from '../lib/product-card.js';
+
+/** `count-labels`: a JSON map of plural categories to labels; anything else is no map. */
+const LABELS_CONVERTER = {
+    fromAttribute(value) {
+        try {
+            const labels = JSON.parse(value ?? '');
+            return labels && typeof labels === 'object' ? labels : null;
+        } catch {
+            return null;
+        }
+    },
+};
+
+/**
+ * The count line of the list: the label of the count's plural category in
+ * the document language (`one`, `few`, `many`, ...), `other` when the
+ * catalog gave that category no label of its own, the bare number without
+ * labels.
+ */
+function countText(labels, count) {
+    let category = 'other';
+    try {
+        category = new Intl.PluralRules(document.documentElement.lang || undefined).select(count);
+    } catch {
+        // An unknown language tag: the `other` form.
+    }
+    const label = labels?.[category] ?? labels?.other;
+    return typeof label === 'string' ? label.replace('%1', String(count)) : String(count);
+}
 
 export class HyperionCompareSidebar extends HyperionLightElement {
     static properties = {
@@ -31,6 +61,7 @@ export class HyperionCompareSidebar extends HyperionLightElement {
         clearLabel: { type: String, attribute: 'clear-label' },
         removeLabel: { type: String, attribute: 'remove-label' },
         confirmLabel: { type: String, attribute: 'confirm-label' },
+        countLabels: { attribute: 'count-labels', converter: LABELS_CONVERTER },
         items: { state: true },
     };
 
@@ -44,6 +75,7 @@ export class HyperionCompareSidebar extends HyperionLightElement {
         this.clearLabel = 'Clear All';
         this.removeLabel = 'Remove This Item';
         this.confirmLabel = '';
+        this.countLabels = null;
         this.items = [];
         this._onState = this._onState.bind(this);
     }
@@ -74,7 +106,7 @@ export class HyperionCompareSidebar extends HyperionLightElement {
         const formKey = getCachedFormKey() || '';
         return html`<section class="bg-surface rounded-xl border border-subtle p-4 mb-6" aria-labelledby="hyperion-compare-sidebar-heading" data-hyperion-compare-sidebar>
             <h2 id="hyperion-compare-sidebar-heading" class="text-base font-semibold text-secondary mb-1">${this.heading}</h2>
-            <p class="text-xs text-muted mb-2">${this.items.length} ${this.items.length === 1 ? 'item' : 'items'}</p>
+            <p class="text-xs text-muted mb-2">${countText(this.countLabels, this.items.length)}</p>
             <ol class="divide-y divide-subtle">
                 ${this.items.map((item) => html`<li class="flex items-center justify-between gap-2 py-2" data-hyperion-product-id=${item.id}>
                     <a href=${item.url} class="text-sm font-medium text-secondary hover:text-primary line-clamp-2">${item.name}</a>

@@ -22,6 +22,16 @@ declare(strict_types=1);
 if (!$viewModels->require(\Magentofullstackdev\HyperionCatalog\ViewModel\ProductList::class)->isCompareEnabled()) {
     return;
 }
+// The count line of the list per plural category of the store language
+// (`count-labels`, chosen in the browser with Intl.PluralRules): one and
+// other always; few and many only where the store's catalog translates
+// them (Polish, Romanian, Ukrainian), otherwise the browser uses other.
+$countLabels = ['one' => __('%1 item')->render(), 'other' => __('%1 items')->render()];
+foreach (['few' => __('%1 items (few)'), 'many' => __('%1 items (many)')] as $category => $phrase) {
+    if ($phrase->render() !== $phrase->getText()) {
+        $countLabels[$category] = $phrase->render();
+    }
+}
 ?>
 <hyperion-compare-sidebar class="block"
                           compare-url="<?= $escaper->escapeUrl($block->getUrl('catalog/product_compare')) ?>"
@@ -32,4 +42,5 @@ if (!$viewModels->require(\Magentofullstackdev\HyperionCatalog\ViewModel\Product
                           clear-label="<?= $escaper->escapeHtmlAttr(__('Clear All')) ?>"
                           remove-label="<?= $escaper->escapeHtmlAttr(__('Remove This Item')) ?>"
                           confirm-label="<?= $escaper->escapeHtmlAttr(__('Are you sure you want to remove all items from your Compare Products list?')) ?>"
+                          count-labels="<?= $escaper->escapeHtmlAttr((string) json_encode($countLabels, JSON_UNESCAPED_UNICODE)) ?>"
                           hidden></hyperion-compare-sidebar>

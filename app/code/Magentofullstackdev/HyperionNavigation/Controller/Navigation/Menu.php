@@ -6,11 +6,11 @@ declare(strict_types=1);
 namespace Magentofullstackdev\HyperionNavigation\Controller\Navigation;
 
 use Magentofullstackdev\HyperionCore\Model\CacheHeaders;
+use Magentofullstackdev\HyperionCore\Model\Htmx\FragmentLayoutFactory;
 use Magento\Framework\App\Action\HttpGetActionInterface;
 use Magento\Framework\Controller\Result\Raw;
 use Magento\Framework\Controller\Result\RawFactory;
 use Magento\Framework\DataObject\IdentityInterface;
-use Magento\Framework\View\Result\PageFactory;
 use Psr\Log\LoggerInterface;
 
 /**
@@ -28,6 +28,9 @@ use Psr\Log\LoggerInterface;
  *
  * The route is whitelisted in HyperionCore's PublicRouteRegistry, which
  * stops PHP's session cache limiter from adding no-cache headers.
+ *
+ * The block comes from the fragment layout of its handle (FragmentLayoutFactory):
+ * no `default`, no page layout.
  */
 class Menu implements HttpGetActionInterface
 {
@@ -37,7 +40,7 @@ class Menu implements HttpGetActionInterface
     private const BLOCK = 'hyperion.navigation.menu';
 
     public function __construct(
-        private readonly PageFactory $pageFactory,
+        private readonly FragmentLayoutFactory $fragmentLayoutFactory,
         private readonly RawFactory $rawFactory,
         private readonly CacheHeaders $cacheHeaders,
         private readonly LoggerInterface $logger
@@ -51,11 +54,7 @@ class Menu implements HttpGetActionInterface
         $response->setHeader('X-Hyperion-Fragment', 'navigation-menu', true);
 
         try {
-            $page = $this->pageFactory->create(false, ['load_default' => false]);
-            $page->addHandle(self::HANDLE);
-            $page->initLayout();
-
-            $block = $page->getLayout()->getBlock(self::BLOCK);
+            $block = $this->fragmentLayoutFactory->get(self::HANDLE)->getBlock(self::BLOCK);
             if (!$block) {
                 $this->logger->warning('Hyperion Navigation\Menu: block ' . self::BLOCK . ' not found in layout.');
                 return $this->cacheHeaders->applyPrivate($response->setContents(''));

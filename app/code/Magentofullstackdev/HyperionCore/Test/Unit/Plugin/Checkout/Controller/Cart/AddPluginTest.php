@@ -11,13 +11,17 @@ use Magento\Framework\App\Config\ScopeConfigInterface;
 use Magento\Framework\App\Request\Http as HttpRequest;
 use Magento\Framework\Controller\Result\Raw;
 use Magento\Framework\Controller\Result\RawFactory;
+use Magento\Framework\Escaper;
 use Magento\Framework\UrlInterface;
 use Magento\Framework\View\Element\BlockFactory;
 use Magento\Framework\View\Element\Template;
+use Magento\Quote\Model\Quote;
+use Magento\Quote\Model\Quote\Item as QuoteItem;
 use Magento\Store\Model\ScopeInterface;
 use Magentofullstackdev\HyperionCore\Model\CacheHeadersInterface;
 use Magentofullstackdev\HyperionCore\Model\Htmx\ActionResponse;
 use Magentofullstackdev\HyperionCore\Model\Htmx\MessageCollector;
+use Magentofullstackdev\HyperionCore\Model\Htmx\NotificationRendererInterface;
 use Magentofullstackdev\HyperionCore\Plugin\Checkout\Controller\Cart\AddPlugin;
 use Magentofullstackdev\HyperionCore\ViewModel\GoogleGtag;
 use PHPUnit\Framework\MockObject\MockObject;
@@ -28,12 +32,21 @@ use Psr\Log\LoggerInterface;
 /**
  * The htmx answer of the cart add action: the toast and the mini-cart count,
  * or an `HX-Redirect` to the cart after a successful add when the store sends
- * the shopper to the cart, except for an add an express button made.
+ * the shopper to the cart, except for an add an express button made. A
+ * successful add carries the `hyperion:cart-added` trigger and a toast with
+ * the "View cart" action.
  */
 class AddPluginTest extends TestCase
 {
     private const CART_URL = 'https://shop.test/checkout/cart/';
     private const TOAST = '<div id="hyperion-notification">Added</div>';
+    private const TRIGGER = '{"hyperion:cart-added":{"productId":42}}';
+
+    /** @var array<string, string> */
+    private array $headers = [];
+
+    /** @var array<int, array{0: string, 1: string, 2: array<string, string>|null}> The toasts asked of the renderer. */
+    private array $toasts = [];
 
     public function testAStandardFormPostKeepsTheNativeResult(): void
     {
@@ -60,15 +73,50 @@ class AddPluginTest extends TestCase
 
         $raw = $this->createMock(Raw::class);
         $raw->expects(self::once())->method('setHttpResponseCode')->with(200)->willReturnSelf();
-        $raw->expects(self::once())
-            ->method('setHeader')
-            ->with('Content-Type', 'text/html; charset=UTF-8', true)
-            ->willReturnSelf();
+        $raw->method('setHeader')->willReturnCallback($this->headerCollector($raw));
         $raw->expects(self::once())->method('setContents')->with(self::TOAST)->willReturnSelf();
 
         $plugin = $this->plugin($this->rawFactory($raw), $collector, false, $this->toastBlockFactory(self::once()));
 
         self::assertSame($raw, $plugin->afterExecute($this->createStub(Add::class), null));
+        self::assertSame(
+            ['Content-Type' => 'text/html; charset=UTF-8', 'HX-Trigger' => self::TRIGGER],
+            $this->headers
+        );
+        self::assertSame(
+            [['Added', NotificationRendererInterface::TONE_SUCCESS, ['label' => 'View cart', 'url' => self::CART_URL]]],
+            $this->toasts
+        );
+    }
+
+    public function testASuccessWithoutAQueuedMessageSaysTheProductWasAdded(): void
+    {
+        $collector = $this->createStub(MessageCollector::class);
+        $collector->method('collect')->willReturn(['html' => '', 'has_error' => false]);
+        $raw = $this->createStub(Raw::class);
+        $raw->method('setHttpResponseCode')->willReturnSelf();
+        $raw->method('setHeader')->willReturnCallback($this->headerCollector($raw));
+        $raw->method('setContents')->willReturnSelf();
+
+        $this->plugin($this->rawFactory($raw), $collector, false, $this->toastBlockFactory(self::once()))
+            ->afterExecute($this->createStub(Add::class), null);
+
+        self::assertSame('Added to your cart.', $this->toasts[0][0]);
+    }
+
+    public function testTheTriggerFallsBackToTheProductParameter(): void
+    {
+        $collector = $this->createStub(MessageCollector::class);
+        $collector->method('collect')->willReturn(['html' => 'Added', 'has_error' => false]);
+        $raw = $this->createStub(Raw::class);
+        $raw->method('setHttpResponseCode')->willReturnSelf();
+        $raw->method('setHeader')->willReturnCallback($this->headerCollector($raw));
+        $raw->method('setContents')->willReturnSelf();
+
+        $this->plugin($this->rawFactory($raw), $collector, false, $this->toastBlockFactory(self::once()), true, null, 0)
+            ->afterExecute($this->createStub(Add::class), null);
+
+        self::assertSame('{"hyperion:cart-added":{"productId":7}}', $this->headers['HX-Trigger']);
     }
 
     public function testWithTheRedirectSettingASuccessAnswersARedirectToTheCartWithoutABody(): void
@@ -107,10 +155,7 @@ class AddPluginTest extends TestCase
 
         $raw = $this->createMock(Raw::class);
         $raw->expects(self::once())->method('setHttpResponseCode')->with(200)->willReturnSelf();
-        $raw->expects(self::once())
-            ->method('setHeader')
-            ->with('Content-Type', 'text/html; charset=UTF-8', true)
-            ->willReturnSelf();
+        $raw->method('setHeader')->willReturnCallback($this->headerCollector($raw));
         $raw->expects(self::once())->method('setContents')->with(self::TOAST)->willReturnSelf();
 
         $plugin = $this->plugin(
@@ -123,6 +168,7 @@ class AddPluginTest extends TestCase
         );
 
         self::assertSame($raw, $plugin->afterExecute($this->createStub(Add::class), null));
+        self::assertSame(['Content-Type' => 'text/html; charset=UTF-8'], $this->headers);
     }
 
     public function testWithTheRedirectSettingAnEmptyExpressHeaderStillRedirectsToTheCart(): void
@@ -158,15 +204,108 @@ class AddPluginTest extends TestCase
 
         $raw = $this->createMock(Raw::class);
         $raw->expects(self::once())->method('setHttpResponseCode')->with(422)->willReturnSelf();
-        $raw->expects(self::once())
-            ->method('setHeader')
-            ->with('Content-Type', 'text/html; charset=UTF-8', true)
-            ->willReturnSelf();
+        $raw->method('setHeader')->willReturnCallback($this->headerCollector($raw));
         $raw->expects(self::once())->method('setContents')->with(self::TOAST)->willReturnSelf();
 
         $plugin = $this->plugin($this->rawFactory($raw), $collector, true, $this->toastBlockFactory(self::once()));
 
         self::assertSame($raw, $plugin->afterExecute($this->createStub(Add::class), null));
+        self::assertSame(['Content-Type' => 'text/html; charset=UTF-8'], $this->headers);
+        self::assertSame(
+            [['You need to choose options for your item.', NotificationRendererInterface::TONE_ERROR, null]],
+            $this->toasts
+        );
+    }
+
+    public function testARenderFailureIsLoggedAndAnswersAnEmptyPrivate500(): void
+    {
+        $collector = $this->createStub(MessageCollector::class);
+        $collector->method('collect')->willReturn(['html' => 'Added', 'has_error' => false]);
+        $blockFactory = $this->createStub(BlockFactory::class);
+        $blockFactory->method('createBlock')->willThrowException(new \RuntimeException('template not found'));
+
+        $raw = $this->createMock(Raw::class);
+        $raw->expects(self::once())->method('setHttpResponseCode')->with(500)->willReturnSelf();
+        $raw->method('setHeader')->willReturnCallback($this->headerCollector($raw));
+        $raw->expects(self::once())->method('setContents')->with('')->willReturnSelf();
+        $logger = $this->createMock(LoggerInterface::class);
+        $logger->expects(self::once())->method('error')->with(self::stringContains('template not found'));
+        $cacheHeaders = $this->createMock(CacheHeadersInterface::class);
+        $cacheHeaders->expects(self::once())->method('applyPrivate')->with($raw)->willReturnArgument(0);
+
+        $plugin = $this->plugin($this->rawFactory($raw), $collector, false, $blockFactory, true, null, 42, $logger, null, $cacheHeaders);
+
+        self::assertSame($raw, $plugin->afterExecute($this->createStub(Add::class), null));
+        self::assertArrayNotHasKey('HX-Trigger', $this->headers, 'a failed answer announces no add');
+    }
+
+    public function testASuccessfulAddCarriesTheAddToCartRecordOfTheAddedLine(): void
+    {
+        $data = $this->renderedBlockData(false);
+
+        self::assertSame('{"event":"add_to_cart","qty":1}', $data['gtag_event_json']);
+        self::assertFalse($data['is_error']);
+    }
+
+    public function testARefusedAddCarriesNoAddToCartRecord(): void
+    {
+        $data = $this->renderedBlockData(true);
+
+        self::assertSame('', $data['gtag_event_json']);
+        self::assertTrue($data['is_error']);
+    }
+
+    /**
+     * The data the plugin hands to the response template for an add of product 42 with
+     * tracking on, the quote holding a line of product 7 and a line of product 42.
+     *
+     * @return array<string, mixed>
+     */
+    private function renderedBlockData(bool $refused): array
+    {
+        $collector = $this->createStub(MessageCollector::class);
+        $collector->method('collect')->willReturn(['html' => $refused ? 'Out of stock' : 'Added', 'has_error' => $refused]);
+
+        $data = [];
+        $block = $this->createStub(Template::class);
+        $block->method('setData')->willReturnCallback(function ($key, $value = null) use (&$data, $block) {
+            $data[$key] = $value;
+            return $block;
+        });
+        $block->method('toHtml')->willReturn(self::TOAST);
+        $blockFactory = $this->createStub(BlockFactory::class);
+        $blockFactory->method('createBlock')->willReturn($block);
+
+        $lines = [];
+        foreach ([7, 42] as $productId) {
+            $line = $this->createStub(QuoteItem::class);
+            $line->method('getData')->willReturnCallback(
+                static fn ($key = '') => $key === 'product_id' ? (string) $productId : null
+            );
+            $lines[$productId] = $line;
+        }
+        $quote = $this->createStub(Quote::class);
+        $quote->method('getAllVisibleItems')->willReturn(array_values($lines));
+        $quote->method('getItemsQty')->willReturn(2);
+
+        $gtag = $this->createStub(GoogleGtag::class);
+        $gtag->method('isEnabled')->willReturn(true);
+        $gtag->method('addToCart')->willReturnCallback(
+            static fn (QuoteItem $item, float $qty): array => $item === $lines[42]
+                ? ['event' => 'add_to_cart', 'qty' => (int) $qty]
+                : ['event' => 'wrong_line']
+        );
+        $gtag->method('toJson')->willReturnCallback(static fn (array $payload): string => (string) json_encode($payload));
+
+        $raw = $this->createStub(Raw::class);
+        $raw->method('setHttpResponseCode')->willReturnSelf();
+        $raw->method('setHeader')->willReturnSelf();
+        $raw->method('setContents')->willReturnSelf();
+
+        $this->plugin($this->rawFactory($raw), $collector, false, $blockFactory, true, null, 42, null, $gtag, null, $quote)
+            ->afterExecute($this->createStub(Add::class), null);
+
+        return $data;
     }
 
     /**
@@ -176,6 +315,11 @@ class AddPluginTest extends TestCase
      * @param BlockFactory $blockFactory
      * @param bool $htmx whether the request carries `HX-Request`
      * @param string|null $express the `X-Hyperion-Express` value, null when the header is absent
+     * @param int $lastAddedProductId the `last_added_product_id` of the checkout session
+     * @param LoggerInterface|null $logger
+     * @param GoogleGtag|null $gtag
+     * @param CacheHeadersInterface|null $cacheHeaders
+     * @param Quote|null $quote the quote of the checkout session
      */
     private function plugin(
         RawFactory $rawFactory,
@@ -183,9 +327,31 @@ class AddPluginTest extends TestCase
         bool $redirectToCart,
         BlockFactory $blockFactory,
         bool $htmx = true,
-        ?string $express = null
+        ?string $express = null,
+        int $lastAddedProductId = 42,
+        ?LoggerInterface $logger = null,
+        ?GoogleGtag $gtag = null,
+        ?CacheHeadersInterface $cacheHeaders = null,
+        ?Quote $quote = null
     ): AddPlugin {
         $request = $this->createStub(HttpRequest::class);
+        $request->method('getParam')->willReturnCallback(
+            static fn (string $name) => $name === 'product' ? '7' : null
+        );
+        $checkoutSession = $this->createStub(CheckoutSession::class);
+        $checkoutSession->method('getData')->willReturnCallback(
+            static fn ($key = '') => $key === 'last_added_product_id' ? $lastAddedProductId : null
+        );
+        if ($quote !== null) {
+            $checkoutSession->method('getQuote')->willReturn($quote);
+        }
+        $notifications = $this->createStub(NotificationRendererInterface::class);
+        $notifications->method('render')->willReturnCallback(
+            function (string $html, string $tone = 'success', bool $oob = false, ?array $action = null): string {
+                $this->toasts[] = [$html, $tone, $action];
+                return '<toast>';
+            }
+        );
         $request->method('getHeader')->willReturnCallback(
             static fn (string $name): string|false => match ($name) {
                 'HX-Request' => $htmx ? 'true' : false,
@@ -194,8 +360,10 @@ class AddPluginTest extends TestCase
             }
         );
 
-        $cacheHeaders = $this->createStub(CacheHeadersInterface::class);
-        $cacheHeaders->method('applyPrivate')->willReturnArgument(0);
+        if ($cacheHeaders === null) {
+            $cacheHeaders = $this->createStub(CacheHeadersInterface::class);
+            $cacheHeaders->method('applyPrivate')->willReturnArgument(0);
+        }
 
         $scopeConfig = $this->createStub(ScopeConfigInterface::class);
         $scopeConfig->method('isSetFlag')->willReturnCallback(
@@ -217,14 +385,27 @@ class AddPluginTest extends TestCase
             $rawFactory,
             $blockFactory,
             $collector,
-            $this->createStub(CheckoutSession::class),
+            $checkoutSession,
             $cacheHeaders,
-            $this->createStub(LoggerInterface::class),
-            $this->createStub(GoogleGtag::class),
+            $logger ?? $this->createStub(LoggerInterface::class),
+            $gtag ?? $this->createStub(GoogleGtag::class),
             $actionResponse,
             $scopeConfig,
-            $urlBuilder
+            $urlBuilder,
+            $notifications,
+            new Escaper()
         );
+    }
+
+    /**
+     * A setHeader callback that records the headers in `$this->headers`.
+     */
+    private function headerCollector(Raw $raw): \Closure
+    {
+        return function (string $name, string $value) use ($raw): Raw {
+            $this->headers[$name] = $value;
+            return $raw;
+        };
     }
 
     private function rawFactory(Raw $raw): RawFactory

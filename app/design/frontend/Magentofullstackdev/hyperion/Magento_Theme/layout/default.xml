@@ -292,6 +292,18 @@
                            as="inline"
                            template="Magento_Theme::html/topmenu.phtml"/>
                 </block>
+                <!-- Store settings the header prints for every visitor (Magento_Theme::html/header.phtml
+                     asks whether the child exists): `data-hyperion-header-autohide` on the header,
+                     read by lib/header-scroll.js, and `data-open-after-add` on the mini-cart. A
+                     child exists only while its configuration flag is on; it renders nothing. -->
+                <block class="Magento\Framework\View\Element\Text"
+                       name="hyperion.header.autohide"
+                       as="header_autohide"
+                       ifconfig="hyperion/design/header_autohide"/>
+                <block class="Magento\Framework\View\Element\Text"
+                       name="hyperion.header.minicart_open_after_add"
+                       as="minicart_open_after_add"
+                       ifconfig="hyperion/cart/open_minicart_after_add"/>
                 <!-- Mobile drawer navigation tree -->
                 <block class="Magentofullstackdev\HyperionNavigation\Block\Topmenu"
                        name="hyperion.topmenu.mobile"
@@ -311,13 +323,39 @@
             <referenceBlock name="top.search" remove="true"/>
         </referenceContainer>
 
+        <!-- The page wrapper is a column at least as tall as the viewport and the footer takes
+             the space left above it (margin-top: auto), so a short page (404, empty cart, a
+             sign in form) ends with the footer at the bottom of the screen, not with a band of
+             the body color under it. The wrapper grows to fill the body, which is a flex column
+             at least as tall as the viewport (`min-h-screen flex flex-col` above): no viewport
+             unit on the wrapper itself, so no browser loses the footer position.
+
+             Announcement bar: the CMS block `hyperion_announcement` (Content > Blocks), one line
+             above the sticky header that scrolls away with the page. A missing or disabled
+             block renders nothing, the container then prints no element at all. Styled by
+             `.hyperion-announcement` (_header.css, part of the critical sheets: its height is
+             in the first paint). -->
+        <referenceContainer name="page.wrapper" htmlClass="page-wrapper flex flex-col grow">
+            <container name="hyperion.header.announcement"
+                       label="Announcement Bar"
+                       htmlTag="div"
+                       htmlClass="hyperion-announcement"
+                       after="global.notices">
+                <block class="Magento\Cms\Block\Block" name="hyperion.header.announcement.block">
+                    <arguments>
+                        <argument name="block_id" xsi:type="string">hyperion_announcement</argument>
+                    </arguments>
+                </block>
+            </container>
+        </referenceContainer>
+
         <!-- ===========================================================
              Footer - Magentofullstackdev\HyperionNavigation\Block\Footer replaces the Luma
              footer assembly. Unused Luma footer children are removed.
              =========================================================== -->
         <!-- Same for the footer: core's <footer class="page-footer"> wrapper becomes a div, the
              template's <footer role="contentinfo"> is the one contentinfo landmark. -->
-        <referenceContainer name="footer-container" htmlTag="div">
+        <referenceContainer name="footer-container" htmlTag="div" htmlClass="page-footer mt-auto">
             <block class="Magentofullstackdev\HyperionNavigation\Block\Footer"
                    name="hyperion.footer"
                    template="Magento_Theme::html/footer.phtml"

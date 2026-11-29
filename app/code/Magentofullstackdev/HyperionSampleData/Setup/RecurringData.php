@@ -5,7 +5,6 @@ declare(strict_types=1);
 
 namespace Magentofullstackdev\HyperionSampleData\Setup;
 
-use Magentofullstackdev\HyperionSampleData\Model\LumaStylesheetLinkRemover;
 use Magentofullstackdev\HyperionSampleData\Model\LumaStylesheetReplacer;
 use Magentofullstackdev\HyperionSampleData\Model\SampleProducts;
 use Magentofullstackdev\HyperionSampleData\Model\WidgetThemeRebinder;
@@ -30,7 +29,6 @@ class RecurringData implements InstallDataInterface
     public function __construct(
         private readonly WidgetThemeRebinder $rebinder,
         private readonly LumaStylesheetReplacer $stylesheetReplacer,
-        private readonly LumaStylesheetLinkRemover $stylesheetLinkRemover,
         private readonly LoggerInterface $logger,
         private readonly SampleProducts $sampleProducts
     ) {
@@ -47,22 +45,13 @@ class RecurringData implements InstallDataInterface
             $this->logger->error('HyperionSampleData: widgets not rebound -- ' . $e->getMessage());
         }
         try {
-            // The Luma sample data stylesheet fights the theme (Model\LumaStylesheetReplacer);
+            // pub/media/styles.css carries the module's sample content sheet (Model\LumaStylesheetReplacer);
             // a media directory problem must never abort setup:upgrade for it.
             if ($this->stylesheetReplacer->replace()) {
-                $this->logger->info('HyperionSampleData: replaced the Luma sample data pub/media/styles.css.');
+                $this->logger->info('HyperionSampleData: wrote the sample content stylesheet to pub/media/styles.css.');
             }
         } catch (\Throwable $e) {
             $this->logger->error('HyperionSampleData: styles.css not replaced -- ' . $e->getMessage());
-        }
-        try {
-            // The link to that file in design/head/includes is a render blocking request for nothing.
-            $rows = $this->stylesheetLinkRemover->remove();
-            if ($rows > 0) {
-                $this->logger->info('HyperionSampleData: removed the Luma styles.css link from design/head/includes (' . $rows . ' scope rows).');
-            }
-        } catch (\Throwable $e) {
-            $this->logger->error('HyperionSampleData: styles.css link not removed -- ' . $e->getMessage());
         }
         // Completes the sample products when the sample catalog arrived after the data patches ran.
         $this->sampleProducts->create();

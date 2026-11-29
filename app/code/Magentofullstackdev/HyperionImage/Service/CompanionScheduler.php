@@ -8,6 +8,7 @@ namespace Magentofullstackdev\HyperionImage\Service;
 use Magento\Framework\App\CacheInterface;
 use Magentofullstackdev\HyperionImage\Model\Config;
 use Magentofullstackdev\HyperionImage\Model\PathResolver;
+use Magentofullstackdev\HyperionImage\Model\Storage\MediaStorage;
 use Magentofullstackdev\HyperionImage\Model\Variants;
 use Psr\Log\LoggerInterface;
 use Throwable;
@@ -31,7 +32,7 @@ use Throwable;
  *     `skip_if_larger`, an encoder failure) costs one attempt a day, not
  *     one per render.
  *
- * Both honour the module switch, the path allow-list of `PathResolver`
+ * Both honor the module switch, the path allow-list of `PathResolver`
  * and the existence of the source, and dispatch through
  * `ConversionService::dispatch()` (queue or sync per the admin mode).
  */
@@ -53,14 +54,16 @@ class CompanionScheduler
         private readonly ConversionService $conversionService,
         private readonly CacheInterface $cache,
         private readonly LoggerInterface $logger,
-        private readonly Variants $variants
+        private readonly Variants $variants,
+        private readonly MediaStorage $mediaStorage
     ) {
     }
 
     /**
      * Companion paths of the enabled formats that do not exist for the
-     * given source. Empty when the module is off, the path is not a
-     * convertible media image, the source itself is missing or every
+     * given source, or are older than it. Empty when the module is off, the path is not a
+     * convertible media image, the media directory is on remote storage
+     * (nothing converts there), the source itself is missing or every
      * enabled companion is in place.
      *
      * @return string[]
@@ -70,24 +73,48 @@ class CompanionScheduler
         if (!$this->config->isEnabled() || !$this->pathResolver->isConvertibleSource($sourcePath)) {
             return [];
         }
-        if (!is_file($sourcePath)) {
+        if ($this->mediaStorage->isRemote() || !$this->mediaStorage->isFile($sourcePath)) {
             return [];
         }
 
+        $sourceMtime = $this->mediaStorage->stat($sourcePath)['mtime'] ?? null;
+        $expected = [];
+        if ($this->config->isWebpEnabled()) {
+            $expected[] = $sourcePath . '.webp';
+        }
+        if ($this->config->isAvifEnabled()) {
+            $expected[] = $sourcePath . '.avif';
+        }
         $missing = [];
-        if ($this->config->isWebpEnabled() && !is_file($sourcePath . '.webp')) {
-            $missing[] = $sourcePath . '.webp';
-        }
-        if ($this->config->isAvifEnabled() && !is_file($sourcePath . '.avif')) {
-            $missing[] = $sourcePath . '.avif';
-        }
-        foreach ($this->variants->pathsFor($sourcePath) as $variant) {
-            if (!is_file($variant)) {
-                $missing[] = $variant;
+        foreach (array_merge($expected, $this->variants->pathsFor($sourcePath)) as $companion) {
+            if (!$this->isCurrent($companion, $sourceMtime)) {
+                $missing[] = $companion;
             }
         }
 
         return $missing;
+    }
+
+    /**
+     * A companion counts as present when it is a file not older than its
+     * source; a stale one (the source was replaced under the same name)
+     * counts as missing, so it is converted again. The skip marker of a
+     * companion `skip_if_larger` discarded stands for the companion.
+     */
+    private function isCurrent(string $companion, ?int $sourceMtime): bool
+    {
+        if (!$this->mediaStorage->isFile($companion)) {
+            $companion = $this->pathResolver->skipMarker($companion);
+            if (!$this->mediaStorage->isFile($companion)) {
+                return false;
+            }
+        }
+        if ($sourceMtime === null) {
+            return true;
+        }
+        $mtime = $this->mediaStorage->stat($companion)['mtime'] ?? null;
+
+        return $mtime === null || $mtime >= $sourceMtime;
     }
 
     /**
@@ -101,6 +128,44 @@ class CompanionScheduler
         }
         $this->conversionService->dispatch($sourcePath);
         $this->handled[$sourcePath] = true;
+
+        return true;
+    }
+
+    /**
+     * Encode the missing companions inline, whatever the admin mode (a
+     * command or a queue consumer, where waiting is fine). Returns true
+     * when a conversion ran.
+     */
+    public function convertIfMissing(string $sourcePath): bool
+    {
+        if ($this->getMissingCompanions($sourcePath) === []) {
+            return false;
+        }
+        $this->conversionService->convertSync($sourcePath);
+        $this->handled[$sourcePath] = true;
+
+        return true;
+    }
+
+    /**
+     * Dispatch the cache files of one product image together (one queue
+     * message) when at least one of them misses a companion. Returns true
+     * when something was dispatched.
+     *
+     * @param string $imageName gallery value, `/m/b/mb01-blue-0.jpg`
+     * @param string[] $paths absolute paths of its cache files
+     */
+    public function scheduleProductImageIfMissing(string $imageName, array $paths): bool
+    {
+        $missing = array_values(array_filter(
+            $paths,
+            fn (string $path): bool => $this->getMissingCompanions($path) !== []
+        ));
+        if ($missing === []) {
+            return false;
+        }
+        $this->conversionService->dispatchProductImage($imageName, $missing);
 
         return true;
     }

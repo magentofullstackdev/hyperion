@@ -10,6 +10,12 @@ use Magento\Framework\UrlInterface;
 use Magento\Framework\View\Element\Block\ArgumentInterface;
 use Psr\Log\LoggerInterface;
 
+/**
+ * The visitor's compare list for the header fragment and the sidebar.
+ *
+ * The item count is kept in the catalog session by core's compare helper, so
+ * an empty list answers without loading the item collection.
+ */
 class CompareData implements ArgumentInterface
 {
     /**
@@ -32,6 +38,9 @@ class CompareData implements ArgumentInterface
     public function getCompareProductIds(): array
     {
         try {
+            if ($this->isListEmpty()) {
+                return [];
+            }
             $ids = [];
             foreach ($this->compareHelper->getItemCollection() as $item) {
                 $ids[] = (int) $item->getId();
@@ -53,6 +62,9 @@ class CompareData implements ArgumentInterface
     public function getCompareItems(): array
     {
         try {
+            if ($this->isListEmpty()) {
+                return [];
+            }
             $items = [];
             foreach ($this->compareHelper->getItemCollection() as $product) {
                 $items[] = [
@@ -129,5 +141,15 @@ class CompareData implements ArgumentInterface
             $this->logger->error('CompareData::getAddCompareUrl -- ' . $e->getMessage());
             return '/catalog/product_compare/add';
         }
+    }
+
+    /**
+     * Whether the compare list holds no item (the count core keeps in the session).
+     *
+     * @return bool
+     */
+    private function isListEmpty(): bool
+    {
+        return (int) $this->compareHelper->getItemCount() === 0;
     }
 }

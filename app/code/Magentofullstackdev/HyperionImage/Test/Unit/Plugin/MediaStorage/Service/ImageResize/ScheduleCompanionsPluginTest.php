@@ -9,7 +9,9 @@ use Generator;
 use Magento\Framework\Filesystem;
 use Magento\Framework\Filesystem\Directory\ReadInterface;
 use Magento\MediaStorage\Service\ImageResize;
+use Magentofullstackdev\HyperionImage\Cache\BatchInvalidator;
 use Magentofullstackdev\HyperionImage\Model\Config;
+use Magentofullstackdev\HyperionImage\Model\ProductImageCache;
 use Magentofullstackdev\HyperionImage\Plugin\MediaStorage\Service\ImageResize\ScheduleCompanionsPlugin;
 use Magentofullstackdev\HyperionImage\Service\CompanionScheduler;
 use PHPUnit\Framework\MockObject\MockObject;
@@ -17,12 +19,15 @@ use PHPUnit\Framework\MockObject\Stub;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
 use RuntimeException;
+use Magentofullstackdev\HyperionImage\Test\Unit\LocalMediaStorageTrait;
 
 /**
  * @covers \Magentofullstackdev\HyperionImage\Plugin\MediaStorage\Service\ImageResize\ScheduleCompanionsPlugin
  */
 class ScheduleCompanionsPluginTest extends TestCase
 {
+    use LocalMediaStorageTrait;
+
     private const MEDIA = '/var/www/html/pub/media/';
     private const CACHE = 'catalog/product/cache';
     private const IMAGE = '/m/b/mb01-blue-0.jpg';
@@ -47,6 +52,7 @@ class ScheduleCompanionsPluginTest extends TestCase
     private Config $config;
     /** @var ImageResize&Stub */
     private ImageResize $subject;
+    private ?BatchInvalidator $invalidator = null;
 
     protected function setUp(): void
     {
@@ -78,13 +84,19 @@ class ScheduleCompanionsPluginTest extends TestCase
         return $filesystem;
     }
 
-    private function makePlugin(CompanionScheduler $scheduler, ?LoggerInterface $logger = null): ScheduleCompanionsPlugin
-    {
+    private function makePlugin(
+        CompanionScheduler $scheduler,
+        ?LoggerInterface $logger = null,
+        bool $commandLine = true
+    ): ScheduleCompanionsPlugin {
         return new ScheduleCompanionsPlugin(
             $this->config,
-            $this->mediaDirectory(),
             $scheduler,
-            $logger ?? $this->createStub(LoggerInterface::class)
+            $logger ?? $this->createStub(LoggerInterface::class),
+            $this->localMediaStorage(self::MEDIA),
+            new ProductImageCache($this->mediaDirectory()),
+            $this->invalidator ?? $this->createStub(BatchInvalidator::class),
+            $commandLine
         );
     }
 
@@ -94,7 +106,8 @@ class ScheduleCompanionsPluginTest extends TestCase
     private function schedulerAskedForEveryCacheFile(): CompanionScheduler
     {
         $scheduler = $this->createMock(CompanionScheduler::class);
-        $scheduler->expects(self::exactly(2))->method('scheduleIfMissing')->with(
+        $scheduler->expects(self::never())->method('scheduleProductImageIfMissing');
+        $scheduler->expects(self::exactly(2))->method('convertIfMissing')->with(
             self::callback(static fn (string $path): bool => in_array(
                 $path,
                 [self::MEDIA . self::FILES[0], self::MEDIA . self::FILES[1]],
@@ -111,19 +124,34 @@ class ScheduleCompanionsPluginTest extends TestCase
     private function schedulerNeverAsked(): CompanionScheduler
     {
         $scheduler = $this->createMock(CompanionScheduler::class);
-        $scheduler->expects(self::never())->method('scheduleIfMissing');
+        $scheduler->expects(self::never())->method('convertIfMissing');
+        $scheduler->expects(self::never())->method('scheduleProductImageIfMissing');
 
         return $scheduler;
     }
 
-    public function testAfterResizeFromImageNameSchedulesEveryCacheFileOfTheImage(): void
+    public function testAWebRequestPublishesOneMessageForAllTheCacheFilesOfTheImage(): void
     {
+        $scheduler = $this->createMock(CompanionScheduler::class);
+        $scheduler->expects(self::never())->method('convertIfMissing');
+        $scheduler->expects(self::once())->method('scheduleProductImageIfMissing')->with(
+            self::IMAGE,
+            [self::MEDIA . self::FILES[0], self::MEDIA . self::FILES[1]]
+        )->willReturn(true);
+
+        $this->makePlugin($scheduler, null, false)->afterResizeFromImageName($this->subject, null, self::IMAGE);
+    }
+
+    public function testTheCommandLineConvertsEveryCacheFileOfTheImageInTheSameLoop(): void
+    {
+        $this->invalidator = $this->createMock(BatchInvalidator::class);
+        $this->invalidator->expects(self::exactly(2))->method('recordConversion');
         $plugin = $this->makePlugin($this->schedulerAskedForEveryCacheFile());
 
         self::assertNull($plugin->afterResizeFromImageName($this->subject, null, self::IMAGE));
     }
 
-    public function testImageNameWithoutLeadingSlashIsNormalised(): void
+    public function testImageNameWithoutLeadingSlashIsNormalized(): void
     {
         $plugin = $this->makePlugin($this->schedulerAskedForEveryCacheFile());
 
@@ -154,7 +182,7 @@ class ScheduleCompanionsPluginTest extends TestCase
     public function testAfterResizeFromThemesYieldsTheEntriesUnchangedAndSchedulesTheResizedOnes(): void
     {
         $scheduler = $this->createMock(CompanionScheduler::class);
-        $scheduler->expects(self::exactly(2))->method('scheduleIfMissing')->willReturn(true);
+        $scheduler->expects(self::exactly(2))->method('convertIfMissing')->willReturn(true);
         $plugin = $this->makePlugin($scheduler);
 
         $inner = (static function (): Generator {
@@ -182,7 +210,7 @@ class ScheduleCompanionsPluginTest extends TestCase
     public function testASchedulingFailureIsLoggedAndTheResultStillReturned(): void
     {
         $scheduler = $this->createStub(CompanionScheduler::class);
-        $scheduler->method('scheduleIfMissing')->willThrowException(new RuntimeException('queue gone'));
+        $scheduler->method('convertIfMissing')->willThrowException(new RuntimeException('queue gone'));
         $logger = $this->createMock(LoggerInterface::class);
         $logger->expects(self::once())->method('warning')->with(self::stringContains('queue gone'));
 

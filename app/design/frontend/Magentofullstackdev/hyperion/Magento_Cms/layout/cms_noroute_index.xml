@@ -1,0 +1,27 @@
+<?xml version="1.0"?>
+<!--
+  SPDX-License-Identifier: MIT
+  Copyright (c) 2026 Sergiu Ro - magentofullstackdev
+-->
+<!--
+    "Page not found" (cms_noroute_index handle).
+
+    Core renders the store's no-route CMS page through the cms_page_view
+    handle (Magento\Cms\Helper\Page::prepareResultPage adds it), so this page
+    shares the CMS page layout, the cms critical sheet and the content
+    typography. Magento_Cms::noroute.phtml prints the page heading and the
+    ways onward above that content; the CMS content heading would be a second
+    h1, so page.main.title goes.
+-->
+<page xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+      xsi:noNamespaceSchemaLocation="urn:magento:framework:View/Layout/etc/page_configuration.xsd">
+    <body>
+        <referenceBlock name="page.main.title" remove="true"/>
+        <referenceContainer name="content">
+            <block class="Magento\Framework\View\Element\Template"
+                   name="hyperion.cms.noroute"
+                   template="Magento_Cms::noroute.phtml"
+                   before="-"/>
+        </referenceContainer>
+    </body>
+</page>

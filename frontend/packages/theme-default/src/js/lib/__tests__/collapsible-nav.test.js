@@ -113,4 +113,12 @@ describe('collapsible-nav', () => {
         click(title());
         expect(title().classList.contains('active')).toBe(false);
     });
+
+    test('a second install on the same root toggles once per click', () => {
+        mediaStub(true);
+        uninstall = installCollapsibleNav(document);
+        expect(installCollapsibleNav(document)).toBe(uninstall);
+        click(title());
+        expect(title().classList.contains('active')).toBe(true);
+    });
 });

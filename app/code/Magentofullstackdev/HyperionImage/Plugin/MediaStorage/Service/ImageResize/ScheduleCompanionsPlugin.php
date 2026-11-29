@@ -6,10 +6,11 @@ declare(strict_types=1);
 namespace Magentofullstackdev\HyperionImage\Plugin\MediaStorage\Service\ImageResize;
 
 use Generator;
-use Magento\Framework\App\Filesystem\DirectoryList;
-use Magento\Framework\Filesystem;
 use Magento\MediaStorage\Service\ImageResize;
+use Magentofullstackdev\HyperionImage\Cache\BatchInvalidator;
 use Magentofullstackdev\HyperionImage\Model\Config;
+use Magentofullstackdev\HyperionImage\Model\ProductImageCache;
+use Magentofullstackdev\HyperionImage\Model\Storage\MediaStorage;
 use Magentofullstackdev\HyperionImage\Service\CompanionScheduler;
 use Psr\Log\LoggerInterface;
 use Throwable;
@@ -29,29 +30,51 @@ use Throwable;
  *
  * The service exposes no list of the files it wrote: `resizeFromImageName`
  * returns nothing and `resizeFromThemes` yields the original image name
- * per product image. Both plugins therefore look the resized sizes up
- * the way the cache is laid out, `catalog/product/cache/<hash><image
- * name>` for every hash directory, and hand every file that lacks an
- * enabled companion to `CompanionScheduler`. A file that already has
- * its companions is skipped (the service does not rewrite an existing
- * cache file, so an existing companion is current), which keeps a
- * second run of the command free of duplicate messages.
+ * per product image. The cache files of the image are found the way the
+ * cache is laid out (`ProductImageCache`), and only the files that lack
+ * an enabled companion are handled (the service does not rewrite an
+ * existing cache file, so an existing companion is current), which keeps
+ * a second run of the command free of work:
+ *
+ *   - on the command line (the resize command, the resize consumer) the
+ *     companions are encoded in the same loop, right after the sizes were
+ *     written, and the cached pages of the products behind them are
+ *     invalidated once when the process ends (`BatchInvalidator`), so they
+ *     render again with complete `<source>` sets;
+ *   - in a web request (`get.php`, a product save) ONE message names the
+ *     image and the conversion consumer finds its cache files again, so a
+ *     product with twenty sizes costs one queue row, not twenty.
  *
  * The generator of `resizeFromThemes` is wrapped lazily: each image is
- * scheduled when the command consumes its entry, right after its sizes
- * were written, and the entries are yielded unchanged (the command
- * reads `current()` for the total before iterating).
+ * handled when the command consumes its entry, and the entries are
+ * yielded unchanged (the command reads `current()` for the total before
+ * iterating).
  */
 class ScheduleCompanionsPlugin
 {
-    private const CACHE_PATH = 'catalog/product/cache';
+    private readonly bool $commandLine;
 
+    private bool $flushRegistered = false;
+
+    /**
+     * @param Config $config
+     * @param CompanionScheduler $scheduler
+     * @param LoggerInterface $logger
+     * @param MediaStorage $mediaStorage
+     * @param ProductImageCache $productImageCache
+     * @param BatchInvalidator $batchInvalidator
+     * @param bool|null $commandLine null: detected from the PHP SAPI
+     */
     public function __construct(
         private readonly Config $config,
-        private readonly Filesystem $filesystem,
         private readonly CompanionScheduler $scheduler,
-        private readonly LoggerInterface $logger
+        private readonly LoggerInterface $logger,
+        private readonly MediaStorage $mediaStorage,
+        private readonly ProductImageCache $productImageCache,
+        private readonly BatchInvalidator $batchInvalidator,
+        ?bool $commandLine = null
     ) {
+        $this->commandLine = $commandLine ?? PHP_SAPI === 'cli';
     }
 
     /**
@@ -71,7 +94,7 @@ class ScheduleCompanionsPlugin
     /**
      * @param ImageResize $subject
      * @param Generator $result
-     * @return Generator the same entries, each scheduled before it is yielded
+     * @return Generator the same entries, each handled before it is yielded
      * @SuppressWarnings(PHPMD.UnusedFormalParameter)
      */
     public function afterResizeFromThemes(ImageResize $subject, Generator $result): Generator
@@ -90,42 +113,65 @@ class ScheduleCompanionsPlugin
     }
 
     /**
-     * Schedule the companions of every cache file of the given image.
-     * Returns the number of files dispatched; never throws.
+     * Convert or schedule the companions of every cache file of the image.
+     * Returns the number of files converted inline, or 1 for the message
+     * of a web request; never throws.
      */
     private function scheduleFor(string $originalImageName): int
     {
-        if (!$this->config->isEnabled()) {
+        if (!$this->config->isEnabled() || $this->mediaStorage->isRemote()) {
             return 0;
         }
-        $imageName = '/' . ltrim($originalImageName, '/');
-        if ($imageName === '/' || str_contains($imageName, '..')) {
+        $imageName = $this->productImageCache->normalize($originalImageName);
+        if ($imageName === null) {
             return 0;
         }
 
-        $dispatched = 0;
+        $handled = 0;
         try {
-            $mediaDir = $this->filesystem->getDirectoryRead(DirectoryList::MEDIA);
-            if (!$mediaDir->isDirectory(self::CACHE_PATH)) {
+            $files = $this->productImageCache->filesFor($imageName);
+            if ($files === []) {
                 return 0;
             }
-            foreach ($mediaDir->read(self::CACHE_PATH) as $entry) {
-                $relative = rtrim((string) $entry, '/') . $imageName;
-                if (!$mediaDir->isFile($relative)) {
-                    continue;
-                }
-                if ($this->scheduler->scheduleIfMissing($mediaDir->getAbsolutePath($relative))) {
-                    $dispatched++;
+            if (!$this->commandLine) {
+                return $this->scheduler->scheduleProductImageIfMissing($imageName, $files) ? 1 : 0;
+            }
+            foreach ($files as $file) {
+                if ($this->scheduler->convertIfMissing($file)) {
+                    $handled++;
+                    $this->batchInvalidator->recordConversion($file);
+                    $this->registerFlush();
                 }
             }
         } catch (Throwable $e) {
-            // The resize succeeded; a scheduling problem must not fail the command, the observer or get.php.
+            // The resize succeeded; a conversion problem must not fail the command, the observer or get.php.
             $this->logger->warning(
                 'HyperionImage: scheduling companions after resize failed for ' . $originalImageName
                 . ': ' . $e->getMessage()
             );
         }
 
-        return $dispatched;
+        return $handled;
+    }
+
+    /**
+     * Shutdown handler of a command line run that converted files. Public
+     * so PHP can call it; not part of the plugin contract.
+     */
+    public function flushOnShutdown(): void
+    {
+        try {
+            $this->batchInvalidator->flushIfDirty();
+        } catch (Throwable $e) {
+            $this->logger->warning('HyperionImage: invalidation after resize failed: ' . $e->getMessage());
+        }
+    }
+
+    private function registerFlush(): void
+    {
+        if (!$this->flushRegistered) {
+            $this->flushRegistered = true;
+            register_shutdown_function([$this, 'flushOnShutdown']);
+        }
     }
 }

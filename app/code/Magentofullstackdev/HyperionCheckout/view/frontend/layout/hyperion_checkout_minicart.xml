@@ -41,6 +41,15 @@
                 <referenceContainer name="hyperion.express.minicart"> in its own
                 hyperion_checkout_minicart.xml. No htmlTag: an empty container prints nothing.
             -->
+            <!--
+                Cross-sell row of the drawer (at most three products of core's cart cross-sell
+                selection), printed in the scrolling list. Store setting hyperion/cart/minicart_crosssell.
+            -->
+            <block class="Magento\Checkout\Block\Cart\Crosssell"
+                   name="hyperion.minicart.crosssell"
+                   as="crosssell"
+                   template="Magento_Checkout::minicart/crosssell.phtml"
+                   ifconfig="hyperion/cart/minicart_crosssell"/>
             <container name="hyperion.express.minicart" as="express" label="Mini-cart: Express Checkout">
                 <block class="Magento\Framework\View\Element\Template"
                        name="hyperion.express.minicart.slot"

@@ -9,7 +9,11 @@
  *
  *   * reflects membership as the `active` attribute (styled by
  *     `_components.css`), sets `aria-pressed` + `title` on the button and
- *     swaps the visible label (`add-label` / `remove-label`);
+ *     swaps the visible label (`add-label` / `remove-label`), when the
+ *     button has one; the accessible name of an icon button (its
+ *     `aria-label`) stays, `aria-pressed` carries the state, which also
+ *     keeps the selected look in forced colors (an outline on
+ *     `[aria-pressed="true"]`, where the tint and the fill are gone);
  *   * turns the same click into a REMOVE when the product is already in
  *     the list, by rewriting the outgoing HTMX request in
  *     `htmx:configRequest` (`remove-url`, plus `remove-param` = the
@@ -25,8 +29,9 @@
  *   remove-url    POST URL of the remove controller
  *   remove-param  optional request param carrying the list item id
  *                 (wishlist: "item")
- *   add-label     visible label when NOT in the list
- *   remove-label  visible label when in the list
+ *   add-label     label and title when NOT in the list (optional: the
+ *                 button's server-rendered title and label are kept)
+ *   remove-label  label and title when in the list
  */
 
 import { LitElement, nothing } from 'lit';
@@ -62,6 +67,7 @@ export class HyperionListToggle extends LitElement {
         this._onAfterRequest = this._onAfterRequest.bind(this);
         this._onBeforeRequest = this._onBeforeRequest.bind(this);
         this._wasActive = false;
+        this._initial = null;
     }
 
     // Light DOM: the server markup (form, inputs, button, svg) stays as is
@@ -137,13 +143,21 @@ export class HyperionListToggle extends LitElement {
 
     _paint() {
         const button = this.querySelector('button[type="submit"], button');
+        const label = this.querySelector(LABEL_SELECTOR);
+        // What the server rendered for the "add" state, restored when the
+        // product leaves the list and no add-label is given.
+        if (this._initial === null) {
+            this._initial = {
+                title: button?.getAttribute('title') || '',
+                label: label ? label.textContent.trim() : '',
+            };
+        }
         if (button) {
             button.setAttribute('aria-pressed', this.active ? 'true' : 'false');
-            const title = this.active ? this.removeLabel : this.addLabel;
+            const title = this.active ? this.removeLabel : this.addLabel || this._initial.title;
             if (title) button.setAttribute('title', title);
         }
-        const label = this.querySelector(LABEL_SELECTOR);
-        const text = this.active ? this.removeLabel : this.addLabel;
+        const text = this.active ? this.removeLabel : this.addLabel || this._initial.label;
         if (label && text) label.textContent = text;
     }
 }

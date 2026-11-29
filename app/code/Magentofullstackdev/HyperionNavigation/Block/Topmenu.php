@@ -14,6 +14,7 @@ use Magento\Framework\Data\Tree\NodeFactory;
 use Magento\Framework\Data\TreeFactory;
 use Magento\Theme\Block\Html\Topmenu as BaseTopmenu;
 use Magento\Framework\View\Element\Template\Context;
+use Magento\Store\Model\ScopeInterface;
 use Magentofullstackdev\HyperionCore\ViewModel\Icon;
 use Magentofullstackdev\HyperionNavigation\Model\Menu\SourceInterface;
 use Magentofullstackdev\HyperionNavigation\Model\Menu\SourcePool;
@@ -25,9 +26,16 @@ use Psr\Log\LoggerInterface;
  * store and the device (`device` block argument: `desktop` by default,
  * `mobile` for the drawer tree) renders instead, with its own identities
  * and cache key parts.
+ *
+ * The category tree stops at `hyperion/navigation/max_depth` levels (0: no
+ * limit). In the drawer tree (`mobile`) a category with children is a
+ * disclosure button carrying its name, and its list starts with a
+ * "Shop all <name>" link to the category itself.
  */
 class Topmenu extends BaseTopmenu
 {
+    public const XML_PATH_MAX_DEPTH = 'hyperion/navigation/max_depth';
+
     private ?Node $menuCache = null;
     private ?SourceInterface $source = null;
     private bool $sourceResolved = false;
@@ -119,6 +127,7 @@ class Topmenu extends BaseTopmenu
                 'store_' . $storeId,
                 'group_' . $this->getCustomerGroupId(),
                 'device_' . $this->getDevice(),
+                'depth_' . $this->getMaxDepth(),
             ]
         );
         $source = $this->getSource();
@@ -142,6 +151,14 @@ class Topmenu extends BaseTopmenu
             (array) parent::getIdentities(),
             $this->sourcePool->getIdentities($this->getDevice())
         )));
+    }
+
+    /**
+     * Number of category levels rendered, counted from the top level categories (0: every level).
+     */
+    public function getMaxDepth(): int
+    {
+        return max(0, (int) $this->_scopeConfig->getValue(self::XML_PATH_MAX_DEPTH, ScopeInterface::SCOPE_STORE));
     }
 
     private function getSource(): ?SourceInterface
@@ -212,21 +229,26 @@ class Topmenu extends BaseTopmenu
      */
     private function renderItem(Node $item, int $depth): string
     {
-        $hasChildren = $item->hasChildren();
+        $maxDepth = $this->getMaxDepth();
+        $hasChildren = $item->hasChildren() && ($maxDepth === 0 || $depth < $maxDepth);
         $liClass = $this->liClass($depth, $hasChildren);
+        $mobileBranch = $hasChildren && $this->getDevice() === SourceInterface::DEVICE_MOBILE;
 
         $html = '<li class="' . $liClass . '">';
         $html .= '<div class="' . $this->rowClass($depth) . '">';
-        $html .= $this->renderLink($item, $depth);
-
-        if ($hasChildren) {
-            $html .= $this->renderToggleButton($item, $depth);
+        if ($mobileBranch) {
+            $html .= $this->renderBranchToggle($item, $depth);
+        } else {
+            $html .= $this->renderLink($item, $depth);
+            if ($hasChildren) {
+                $html .= $this->renderToggleButton($item, $depth);
+            }
         }
 
         $html .= '</div>';
 
         if ($hasChildren) {
-            $html .= $this->renderSubMenu($item->getChildren(), $depth + 1);
+            $html .= $this->renderSubMenu($item->getChildren(), $depth + 1, $mobileBranch ? $item : null);
         }
 
         $html .= '</li>';
@@ -236,11 +258,17 @@ class Topmenu extends BaseTopmenu
 
     /**
      * Render a submenu at the given depth (>= 2). Recurses via renderItem().
+     * A drawer branch (`$parent` given) is indented behind a start border and
+     * opens with the "Shop all" link of its parent.
      */
-    private function renderSubMenu(NodeCollection $children, int $depth): string
+    private function renderSubMenu(NodeCollection $children, int $depth, ?Node $parent = null): string
     {
-        $ulClass = $this->subMenuClass($depth);
-        $html = '<ul class="' . $ulClass . '" data-hyperion-submenu>';
+        if ($parent !== null) {
+            $html = '<ul class="hidden ms-4 border-s border-subtle" data-hyperion-submenu>'
+                . $this->renderShopAllItem($parent);
+        } else {
+            $html = '<ul class="' . $this->subMenuClass($depth) . '" data-hyperion-submenu>';
+        }
 
         foreach ($children as $child) {
             $html .= $this->renderItem($child, $depth);
@@ -318,10 +346,43 @@ class Topmenu extends BaseTopmenu
     private function linkClass(int $depth): string
     {
         if ($depth === 1) {
-            return 'flex-1 px-4 py-3 lg:py-2 text-primary font-medium hover:text-accent focus:outline-none focus:ring-2 focus:ring-primary rounded';
+            return 'flex-1 px-4 py-3 lg:py-2 text-secondary font-medium hover:text-primary focus:outline-none focus:ring-2 focus:ring-primary rounded';
         }
 
         return 'flex-1 block px-4 py-3 lg:py-2 text-secondary hover:text-primary hover:bg-surface focus:outline-none focus:ring-2 focus:ring-primary rounded whitespace-nowrap';
+    }
+
+    /**
+     * The row of a drawer branch: the whole row is the disclosure button, named by
+     * the visible category name (its state is `aria-expanded`), at least 44 px high.
+     * The category link itself is the "Shop all" row of the list it opens.
+     */
+    private function renderBranchToggle(Node $item, int $depth): string
+    {
+        $class = $depth === 1
+            ? 'flex-1 inline-flex items-center justify-between gap-2 min-h-11 px-4 py-3 text-start text-secondary font-medium hover:text-primary focus:outline-none focus:ring-2 focus:ring-primary rounded'
+            : 'flex-1 inline-flex items-center justify-between gap-2 min-h-11 px-4 py-3 text-start text-secondary hover:text-primary focus:outline-none focus:ring-2 focus:ring-primary rounded';
+
+        return sprintf(
+            '<button type="button" class="%s" aria-expanded="false" data-hyperion-submenu-toggle data-hyperion-branch-toggle>'
+            . '<span>%s</span>%s</button>',
+            $class,
+            $this->escapeHtml((string) $item->getName()),
+            $this->icon->render('chevron-down', 'w-4 h-4 shrink-0 transition-transform')
+        );
+    }
+
+    /**
+     * First row of a drawer branch: the link to the parent category, named after it.
+     */
+    private function renderShopAllItem(Node $parent): string
+    {
+        return sprintf(
+            '<li><a href="%s" class="block px-4 py-3 text-secondary font-semibold hover:text-primary'
+            . ' focus:outline-none focus:ring-2 focus:ring-primary rounded" data-hyperion-shop-all>%s</a></li>',
+            $this->escapeUrl((string) $parent->getData('url')),
+            $this->escapeHtml((string) __('Shop all %1', (string) $parent->getName()))
+        );
     }
 
     /**

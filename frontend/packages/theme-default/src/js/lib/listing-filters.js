@@ -110,3 +110,92 @@ export function installListingFilters(root = document) {
         root.removeEventListener(ROBOTS_EVENT, onRobots);
     };
 }
+
+// The focus across a grid swap started from inside the grid.
+//
+// The toolbar, the pager and the phone chips row are part of the grid the
+// answer replaces, so the control that started the request is gone once the
+// swap is done and the focus would fall to the body:
+//
+//   * a toolbar control (a select by its `name`, any other control by its
+//     `data-hyperion-toolbar-control` key) gives the focus to the control
+//     with the same key in the new toolbar;
+//   * a pager link gives it to the grid root (made focusable with
+//     `tabindex="-1"`), which also scrolls into view: the shopper was at the
+//     bottom of the old page and the new one starts at the top;
+//   * a chip of the phone chips row gives it to the chip of the same filter
+//     in the new row, else to the Filters button (the filter was the last
+//     one, or Clear all was used).
+//
+// Only a request started by the focused control moves the focus (pointer
+// users are unaffected), except the pager, whose scroll serves everyone.
+// The focus moves once the NEW grid is in the document: a settle of another
+// swap in between leaves the pending move alone.
+const GRID = '[data-hyperion-product-grid]';
+const TOOLBAR = '[data-hyperion-toolbar]';
+const TOOLBAR_KEY = 'data-hyperion-toolbar-control';
+const PAGER = '[data-hyperion-pager]';
+const CHIP_ROW = '[data-hyperion-filter-chips]';
+const FILTER_OPEN = '[data-hyperion-filter-open]';
+
+export function installListingFocus(root = document, { scrollBehavior = () => 'auto' } = {}) {
+    let pending = null;
+
+    const keyOf = (elt) => {
+        if (elt.matches('select[name]')) return `select[name="${escapeKey(elt.getAttribute('name'))}"]`;
+        const key = elt.closest(`[${TOOLBAR_KEY}]`)?.getAttribute(TOOLBAR_KEY);
+        return key ? `[${TOOLBAR_KEY}="${escapeKey(key)}"]` : null;
+    };
+
+    const onBeforeRequest = (event) => {
+        const elt = event.detail?.elt;
+        if (!(elt instanceof Element)) return;
+        const grid = root.querySelector(GRID);
+        if (!grid || !grid.contains(elt)) return;
+        const focused = root.activeElement === elt || (root.activeElement instanceof Element && elt.contains(root.activeElement));
+        if (elt.closest(PAGER)) {
+            pending = { grid, kind: 'pager' };
+            return;
+        }
+        if (!focused) {
+            pending = null;
+            return;
+        }
+        // The chips row is printed inside the toolbar: it is asked first.
+        if (elt.closest(CHIP_ROW)) {
+            pending = { grid, kind: 'chip', key: elt.getAttribute('data-hyperion-filter') };
+            return;
+        }
+        const key = elt.closest(TOOLBAR) ? keyOf(elt) : null;
+        pending = key ? { grid, kind: 'toolbar', key } : null;
+    };
+
+    const onAfterSettle = () => {
+        if (!pending) return;
+        const grid = root.querySelector(GRID);
+        // The old grid is still there: this settle belongs to another swap.
+        if (!grid || grid === pending.grid) return;
+        const { kind, key } = pending;
+        pending = null;
+        if (kind === 'pager') {
+            if (!grid.hasAttribute('tabindex')) grid.setAttribute('tabindex', '-1');
+            grid.focus({ preventScroll: true });
+            grid.scrollIntoView?.({ block: 'start', behavior: scrollBehavior() });
+            return;
+        }
+        if (kind === 'toolbar') {
+            grid.querySelector(`${TOOLBAR} ${key}`)?.focus({ preventScroll: true });
+            return;
+        }
+        const chip = key ? grid.querySelector(`${CHIP_ROW} [data-hyperion-filter="${escapeKey(key)}"]`) : null;
+        (chip || grid.querySelector(FILTER_OPEN))?.focus({ preventScroll: true });
+    };
+
+    root.addEventListener('htmx:beforeRequest', onBeforeRequest);
+    root.addEventListener('htmx:afterSettle', onAfterSettle);
+
+    return () => {
+        root.removeEventListener('htmx:beforeRequest', onBeforeRequest);
+        root.removeEventListener('htmx:afterSettle', onAfterSettle);
+    };
+}

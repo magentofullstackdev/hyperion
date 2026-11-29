@@ -2,30 +2,55 @@
 // Copyright (c) 2026 Sergiu Ro -- magentofullstackdev
 
 import { LitElement, html, css, nothing } from 'lit';
-import { focusFirst, trapTabKey } from '../lib/focus-trap.js';
-import { dismissAllNotifications, lockBodyScroll, unlockBodyScroll } from '../lib/scroll-lock.js';
+import { deepActiveElement, focusFirst, trapTabKey } from '../lib/focus-trap.js';
+import { dismissAllNotifications, lockBodyScroll, setPageInert, unlockBodyScroll } from '../lib/scroll-lock.js';
 import { reducedMotion } from '../lib/motion-styles.js';
 
-// Hyperion dropdown -- supports two placement modes:
-//   placement="inline" (default): absolute flyout below the trigger. Used
-//     for in-page menus such as account switchers where a small panel is
-//     acceptable.
-//   placement="drawer":           fixed off-canvas drawer sliding in from
-//     the right edge with a dark backdrop. Used for the mobile navigation
-//     menu in the header (the `bottom-end` Luma-era value is also treated
-//     as drawer for backwards compatibility).
+// Hyperion dropdown -- two placement modes:
+//   placement="inline" (default) and the popover placements (`bottom-end`,
+//     `bottom-start`, ...): an absolute panel below the trigger, for in-page
+//     menus such as the account menu. It closes on Escape, on a click outside
+//     and when the focus leaves it.
+//   placement="drawer": a modal off-canvas drawer sliding in from the right
+//     edge over a dark backdrop, with a header holding the title
+//     (`menu-label`) and a close button (`close-label`). While it is open the
+//     body does not scroll, the page behind it is inert and the toasts are
+//     dismissed.
+//
+// `drawer-below="sm|md|lg|xl"` limits the drawer to viewports narrower than
+// that breakpoint. From the breakpoint up the element is a plain block: its
+// content shows in place, without a panel, a backdrop or a built-in trigger,
+// and `show()` does nothing. A resize across the breakpoint while the drawer
+// is open closes it. Such a drawer is opened from elsewhere on the page
+// through `show()` and gives the focus back to the element that held it.
+//
+// Public API: `show()`, `close()`; events `hyperion-dropdown-open` and
+// `hyperion-dropdown-close` (bubbling, composed, detail `{ open }`), plus
+// `hyperion-dropdown-toggle` on both.
 //
 // Custom properties of the drawer: `--dropdown-background` (the panel),
 // `--dropdown-overshoot-color` (the strip that covers the gap the entering
 // curve opens past the right edge: a plain color, keep it the panel's color
 // when the background is a gradient or an image), `--drawer-width`,
 // `--drawer-shadow`, `--backdrop-color`.
+
+/** Viewports narrower than each Tailwind breakpoint of the theme. */
+const BELOW = {
+    sm: '(max-width: 639.98px)',
+    md: '(max-width: 767.98px)',
+    lg: '(max-width: 1023.98px)',
+    xl: '(max-width: 1279.98px)',
+};
+
 export class HyperionDropdown extends LitElement {
     static properties = {
         label: { type: String, reflect: true },
         menuLabel: { type: String, attribute: 'menu-label', reflect: true },
+        closeLabel: { type: String, attribute: 'close-label' },
         placement: { type: String, reflect: true },
+        drawerBelow: { type: String, attribute: 'drawer-below', reflect: true },
         _open: { state: true },
+        _below: { state: true },
     };
 
     static styles = [css`
@@ -48,6 +73,12 @@ export class HyperionDropdown extends LitElement {
             position: relative;
         }
 
+        /* A drawer limited to small viewports is a block of the page above
+           its breakpoint, and its panel is fixed below it. */
+        :host([drawer-below]) {
+            display: block;
+        }
+
         [part="trigger"] {
             display: inline-flex;
             align-items: center;
@@ -60,7 +91,8 @@ export class HyperionDropdown extends LitElement {
             border-radius: var(--dropdown-border-radius);
         }
 
-        [part="trigger"]:focus-visible {
+        [part="trigger"]:focus-visible,
+        [part="close"]:focus-visible {
             outline: 2px solid var(--dropdown-focus-ring-color);
             outline-offset: 2px;
         }
@@ -72,7 +104,8 @@ export class HyperionDropdown extends LitElement {
             display: none;
         }
 
-        /* Inline (default) placement -- unchanged legacy behavior. */
+        /* Inline and popover placements: a panel below the trigger that
+           fades in with a slight scale (exit on the next shorter token). */
         [part="panel"] {
             position: absolute;
             top: calc(100% + 4px);
@@ -89,8 +122,80 @@ export class HyperionDropdown extends LitElement {
             display: none;
         }
 
+        :host(:not([placement="drawer"])) [part="panel"] {
+            transform-origin: top;
+            transition: opacity var(--hyperion-motion-fast) var(--hyperion-ease-in), scale var(--hyperion-motion-fast) var(--hyperion-ease-in), display var(--hyperion-motion-fast) allow-discrete;
+        }
+
+        :host(:not([placement="drawer"])) [part="panel"][hidden] {
+            opacity: 0;
+            scale: 0.98;
+        }
+
+        :host([open]:not([placement="drawer"])) [part="panel"] {
+            opacity: 1;
+            scale: 1;
+            transition: opacity var(--hyperion-motion-base) var(--hyperion-ease-out), scale var(--hyperion-motion-base) var(--hyperion-ease-out), display var(--hyperion-motion-base) allow-discrete;
+        }
+
+        @starting-style {
+            :host([open]:not([placement="drawer"])) [part="panel"] {
+                opacity: 0;
+                scale: 0.98;
+            }
+        }
+
         [part="backdrop"] {
             display: none;
+        }
+
+        [part="header"] {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 0.5rem;
+            flex: none;
+            padding-block: 0.25rem;
+            padding-inline: 1rem 0.25rem;
+            border-bottom: 1px solid var(--dropdown-border-color);
+            background: var(--dropdown-background);
+        }
+
+        [part="title"] {
+            margin: 0;
+            min-width: 0;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+            font-size: 1rem;
+            font-weight: 600;
+            line-height: 1.5rem;
+            color: var(--dropdown-text-color);
+        }
+
+        /* 44 px target, the size the theme keeps for primary controls on phones. */
+        [part="close"] {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            flex: none;
+            width: 2.75rem;
+            height: 2.75rem;
+            padding: 0;
+            border: none;
+            border-radius: var(--dropdown-border-radius);
+            background: transparent;
+            color: var(--dropdown-text-color);
+            cursor: pointer;
+        }
+
+        [part="close"]:hover {
+            background: var(--dropdown-surface-raised);
+        }
+
+        [part="close"] svg {
+            width: 1.25rem;
+            height: 1.25rem;
         }
 
         /* Drawer placement -- fixed off-canvas sidebar from the right edge.
@@ -123,6 +228,9 @@ export class HyperionDropdown extends LitElement {
             right: 0;
             bottom: 0;
             left: auto;
+            /* The header stays at the top, the content below it scrolls. */
+            display: flex;
+            flex-direction: column;
             /* 100% of the viewport minus the scrollbar: a viewport unit
                includes the scrollbar and, with the root's stable gutter,
                overflows the page by its width. */
@@ -140,26 +248,47 @@ export class HyperionDropdown extends LitElement {
             box-shadow: 1rem 0 0 var(--dropdown-overshoot-color), var(--drawer-shadow);
             padding: 0;
             transform: translateX(100%);
-            /* Hidden while closed: the panel sits just past the right edge and
-               its shadow would otherwise shade the page along that edge.
-               visibility flips at the end of the closing slide (this rule's
-               transition) and at once when opening (the open rule's 0s
-               transition): the first control is focused in the same frame
-               the drawer opens, and a hidden element cannot take the focus. */
-            visibility: hidden;
-            transition: transform var(--transition-exit-duration) var(--hyperion-ease-in), visibility var(--transition-exit-duration);
+            transition: transform var(--transition-exit-duration) var(--hyperion-ease-in), display var(--transition-exit-duration) allow-discrete;
             z-index: 9999;
-            overflow-y: auto;
+            overflow: hidden;
         }
 
+        /* Closed, the panel takes no box at all. Parked past the right edge
+           it would still be layout: when an ancestor becomes its containing
+           block (the header translated away on scroll), it widens the page,
+           and a phone zooms the whole layout viewport out to show it.
+           display switches at the end of the closing slide and at once
+           when opening (allow-discrete), so the first control can take the
+           focus in the frame the drawer opens; @starting-style gives the
+           entering panel its off-screen first frame. A browser without them
+           shows and hides the drawer at once. */
         :host([placement="drawer"]) [part="panel"][hidden] {
-            display: flex;
+            display: none;
         }
 
         :host([placement="drawer"][open]) [part="panel"] {
             transform: translateX(0);
-            visibility: visible;
-            transition: transform var(--transition-duration) var(--hyperion-ease-drawer), visibility 0s;
+            transition: transform var(--transition-duration) var(--hyperion-ease-drawer), display var(--transition-duration) allow-discrete;
+        }
+
+        @starting-style {
+            :host([placement="drawer"][open]) [part="panel"] {
+                transform: translateX(100%);
+            }
+        }
+
+        :host([placement="drawer"]) [part="body"] {
+            flex: 1 1 auto;
+            min-height: 0;
+            overflow-y: auto;
+            overscroll-behavior: contain;
+        }
+
+        /* A phone narrower than 360px: the drawer takes the whole width. */
+        @media (max-width: 359.98px) {
+            :host([placement="drawer"]) [part="panel"] {
+                max-width: 100%;
+            }
         }
 
         /* Anchor the panel to the right edge of the trigger for bottom-end. */
@@ -171,22 +300,48 @@ export class HyperionDropdown extends LitElement {
 
     constructor() {
         super();
-        this.label     = '';
-        this.menuLabel = '';
-        this.placement = 'inline';
-        this._open     = false;
+        this.label       = '';
+        this.menuLabel   = '';
+        this.closeLabel  = 'Close';
+        this.placement   = 'inline';
+        this.drawerBelow = '';
+        this._open       = false;
+        this._below      = true;
+        this._locked     = false;
+        this._returnTo   = null;
+        this._media      = null;
+        this._watchedQuery = undefined;
         this._onOutsideClick = this._onOutsideClick.bind(this);
+        this._onFocusOut     = this._onFocusOut.bind(this);
+        this._onMediaChange  = this._onMediaChange.bind(this);
     }
 
     connectedCallback() {
         super.connectedCallback();
         document.addEventListener('click', this._onOutsideClick);
+        this.addEventListener('focusout', this._onFocusOut);
+        this._watchBreakpoint();
     }
 
+    // A host moved in the DOM (a swap, a child theme re-parenting it)
+    // disconnects and connects again: it comes back closed, with its scroll
+    // lock and inert page released and its listeners attached again.
     disconnectedCallback() {
         super.disconnectedCallback();
         document.removeEventListener('click', this._onOutsideClick);
-        if (this._open && this._isDrawer()) unlockBodyScroll();
+        this.removeEventListener('focusout', this._onFocusOut);
+        this._unwatchBreakpoint();
+        this._release();
+        if (this._open) {
+            this._open = false;
+            this.removeAttribute('open');
+        }
+    }
+
+    willUpdate(changed) {
+        if (changed.has('drawerBelow') && this.isConnected && this._watchedQuery !== (BELOW[this.drawerBelow] ?? null)) {
+            this._watchBreakpoint();
+        }
     }
 
     updated(changed) {
@@ -197,23 +352,80 @@ export class HyperionDropdown extends LitElement {
             if (this._open) {
                 this.setAttribute('open', '');
                 if (this._isDrawer()) {
-                    lockBodyScroll();
+                    this._hold();
                     dismissAllNotifications();
                     // A modal drawer takes the focus with it; the opener
-                    // gets it back in _close(). Never on a text field: the
+                    // gets it back on close. Never on a text field: the
                     // mobile menu starts with the search box and a phone
                     // would raise its keyboard over the menu on every open
-                    // (a tap on the box is what starts a search).
+                    // (a tap on the box is what starts a search). The close
+                    // button takes it when the content has no control.
                     requestAnimationFrame(() => {
-                        const panel = this.shadowRoot?.querySelector('[part="panel"]');
-                        if (panel && this._open) focusFirst(panel, { avoidTextEntry: true });
+                        if (!this._open) return;
+                        const body = this.shadowRoot?.querySelector('[part="body"]');
+                        if (body && focusFirst(body, { avoidTextEntry: true })) return;
+                        this.shadowRoot?.querySelector('[part="close"]')?.focus({ preventScroll: true });
                     });
                 }
             } else {
                 this.removeAttribute('open');
-                if (this._isDrawer() && changed.get('_open') === true) unlockBodyScroll();
+                this._release();
             }
         }
+    }
+
+    /** Open the dropdown; a no-op for a `drawer-below` element above its breakpoint. */
+    show() {
+        if (this._open || this._isStatic()) return;
+        const active = deepActiveElement();
+        this._returnTo = active && active !== document.body && !this.contains(active) ? active : null;
+        this._setOpen(true);
+    }
+
+    /** Close the dropdown and give the focus back to its opener. */
+    close() {
+        this._close();
+    }
+
+    _hold() {
+        if (this._locked) return;
+        this._locked = true;
+        lockBodyScroll();
+        setPageInert(true, this);
+    }
+
+    _release() {
+        if (!this._locked) return;
+        this._locked = false;
+        unlockBodyScroll();
+        setPageInert(false, this);
+    }
+
+    _watchBreakpoint() {
+        this._unwatchBreakpoint();
+        const query = BELOW[this.drawerBelow] ?? null;
+        this._watchedQuery = query;
+        if (!query || typeof window.matchMedia !== 'function') {
+            this._below = true;
+            return;
+        }
+        this._media = window.matchMedia(query);
+        this._below = this._media.matches === true;
+        this._media.addEventListener?.('change', this._onMediaChange);
+    }
+
+    _unwatchBreakpoint() {
+        this._media?.removeEventListener?.('change', this._onMediaChange);
+        this._media = null;
+        this._watchedQuery = undefined;
+    }
+
+    // Across the breakpoint the open drawer closes (its lock and the inert
+    // page are released in updated()); the focus stays where it is, the
+    // content it may be in is now part of the page.
+    _onMediaChange(event) {
+        this._below = event.matches === true;
+        if (!this._below && this._open) this._setOpen(false);
     }
 
     // The element that opened the panel: the slotted trigger when the
@@ -222,18 +434,36 @@ export class HyperionDropdown extends LitElement {
         return this.querySelector('[slot="trigger"]') ?? this.shadowRoot?.querySelector('[part="trigger"]');
     }
 
+    // A built-in or slotted trigger, against a drawer opened from elsewhere.
+    _hasTrigger() {
+        return this.querySelector('[slot="trigger"]') !== null || !this.drawerBelow;
+    }
+
     // `drawer` is the only placement that renders as a full-viewport
-    // right-edge side panel. `bottom-end` / `bottom-start` / etc. are
-    // popover placements anchored under the trigger: rendering them
-    // as drawers would turn the header Account button into a side-menu
-    // overlay instead of the compact popup the design calls for.
+    // right-edge side panel, and only below its breakpoint when it has one.
+    // `bottom-end` / `bottom-start` / etc. are popover placements anchored
+    // under the trigger.
     _isDrawer() {
-        return this.placement === 'drawer';
+        return this.placement === 'drawer' && !this._isStatic();
+    }
+
+    _isStatic() {
+        return Boolean(this.drawerBelow) && !this._below;
+    }
+
+    _setOpen(open) {
+        if (this._open === open) return;
+        this._open = open;
+        // Released at once, not at the next render: the focus return that
+        // follows a close needs an opener that is no longer inert.
+        if (!open) this._release();
+        this._emitToggle();
     }
 
     _toggle() {
-        this._open = !this._open;
-        this._emitToggle();
+        if (this._isStatic()) return;
+        this._returnTo = null;
+        this._setOpen(!this._open);
     }
 
     // The opener is a header control inside the sticky wrapper: a plain
@@ -242,25 +472,34 @@ export class HyperionDropdown extends LitElement {
     // never needs to scroll.
     _close() {
         if (!this._open) return;
-        this._open = false;
-        this._emitToggle();
-        this._opener()?.focus({ preventScroll: true });
+        const target = this._hasTrigger() ? this._opener() : this._returnTo;
+        this._returnTo = null;
+        this._setOpen(false);
+        if (target?.isConnected) target.focus({ preventScroll: true });
     }
 
     _emitToggle() {
-        this.dispatchEvent(new CustomEvent('hyperion-dropdown-toggle', {
+        const detail = { open: this._open };
+        this.dispatchEvent(new CustomEvent('hyperion-dropdown-toggle', { bubbles: true, composed: true, detail }));
+        this.dispatchEvent(new CustomEvent(this._open ? 'hyperion-dropdown-open' : 'hyperion-dropdown-close', {
             bubbles: true,
             composed: true,
-            detail: { open: this._open },
+            detail,
         }));
     }
 
+    // A drawer is modal: only its backdrop is outside it, and the click that
+    // opened a drawer from elsewhere on the page must not close it again.
     _onOutsideClick(e) {
-        if (!this._open) return;
-        if (!e.composedPath().includes(this)) {
-            this._open = false;
-            this._emitToggle();
-        }
+        if (!this._open || this._isDrawer()) return;
+        if (!e.composedPath().includes(this)) this._setOpen(false);
+    }
+
+    // An inline panel closes when the focus moves to a control outside it.
+    _onFocusOut(e) {
+        if (!this._open || this._isDrawer()) return;
+        const next = e.relatedTarget;
+        if (next instanceof Node && !this.contains(next) && !this.shadowRoot?.contains(next)) this._setOpen(false);
     }
 
     _onBackdropClick() {
@@ -282,10 +521,7 @@ export class HyperionDropdown extends LitElement {
                 break;
             case 'ArrowDown':
                 e.preventDefault();
-                if (!this._open) {
-                    this._open = true;
-                    this._emitToggle();
-                }
+                this._setOpen(true);
                 this.updateComplete.then(() => this._focusFirstItem());
                 break;
             case 'Escape':
@@ -337,7 +573,23 @@ export class HyperionDropdown extends LitElement {
         items[next]?.focus({ preventScroll: true });
     }
 
+    _renderHeader() {
+        return html`
+            <div part="header">
+                <h2 part="title">${this.menuLabel}</h2>
+                <button part="close" type="button" aria-label="${this.closeLabel || 'Close'}" @click=${this._close}>
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                         stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M6 18L18 6M6 6l12 12"></path>
+                    </svg>
+                </button>
+            </div>
+        `;
+    }
+
     render() {
+        // Above its breakpoint a `drawer-below` element is its content.
+        if (this._isStatic()) return html`<slot></slot>`;
         const drawer = this._isDrawer();
         return html`
             <slot name="trigger" @click=${this._toggle} @keydown=${this._onTriggerKey}></slot>
@@ -347,7 +599,7 @@ export class HyperionDropdown extends LitElement {
                 aria-expanded="${this._open}"
                 @click=${this._toggle}
                 @keydown=${this._onTriggerKey}
-                ?hidden=${this.querySelector('[slot="trigger"]') !== null}
+                ?hidden=${this.querySelector('[slot="trigger"]') !== null || Boolean(this.drawerBelow)}
             >
                 <slot name="trigger-icon"></slot>
                 <span>${this.label}</span>
@@ -367,7 +619,8 @@ export class HyperionDropdown extends LitElement {
                 ?inert=${!this._open}
                 @keydown=${this._onPanelKey}
             >
-                <slot></slot>
+                ${drawer ? this._renderHeader() : nothing}
+                <div part="body"><slot></slot></div>
             </div>
         `;
     }

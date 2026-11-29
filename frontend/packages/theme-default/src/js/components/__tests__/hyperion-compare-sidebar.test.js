@@ -20,12 +20,16 @@ function sidebar() {
     el.setAttribute('remove-url', '/catalog/product_compare/remove/');
     el.setAttribute('clear-url', '/catalog/product_compare/clear/');
     el.setAttribute('heading', 'Compare Products');
+    el.setAttribute('count-labels', JSON.stringify({ one: '%1 item', other: '%1 items' }));
     return el;
 }
+
+const countLine = (el) => el.querySelector('[data-hyperion-compare-sidebar] p').textContent.trim();
 
 describe('<hyperion-compare-sidebar>', () => {
     beforeEach(() => {
         document.body.innerHTML = '';
+        document.documentElement.lang = 'en';
     });
 
     test('stays hidden while nothing is compared', async () => {
@@ -47,5 +51,20 @@ describe('<hyperion-compare-sidebar>', () => {
         const clear = el.querySelector('form[action="/catalog/product_compare/clear/"]');
         expect(clear.getAttribute('method')).toBe('post');
         expect(clear.querySelector('input[name="form_key"]')).not.toBeNull();
+    });
+
+    test('words the count with the labels of the store language', async () => {
+        anchor([{ id: 1, name: 'Joust Duffle Bag', url: '/joust.html' }]);
+        const el = await mount(sidebar());
+        expect(countLine(el)).toBe('1 item');
+    });
+
+    test('picks the few form of a language that has one', async () => {
+        document.documentElement.lang = 'ro';
+        anchor([{ id: 1, name: 'A', url: '/a.html' }, { id: 2, name: 'B', url: '/b.html' }, { id: 3, name: 'C', url: '/c.html' }]);
+        const el = sidebar();
+        el.setAttribute('count-labels', JSON.stringify({ one: '%1 produs', few: '%1 produse', other: '%1 de produse' }));
+        await mount(el);
+        expect(countLine(el)).toBe('3 produse');
     });
 });

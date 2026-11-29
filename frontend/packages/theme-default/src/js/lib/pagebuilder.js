@@ -27,9 +27,23 @@ const READY = 'data-hyperion-ready';
 // --- Tabs ------------------------------------------------------------------
 
 // Direct children only: tabs can be nested inside a tab item.
+function tabNavigation(tabs) {
+    return [...tabs.children].find((child) => child.dataset.element === 'navigation') ?? null;
+}
+
 function tabHeaders(tabs) {
-    const navigation = [...tabs.children].find((child) => child.dataset.element === 'navigation');
+    const navigation = tabNavigation(tabs);
     return navigation ? [...navigation.children].filter((child) => child.classList.contains('tab-header')) : [];
+}
+
+// A location hash is percent-encoded text the visitor or a link controls:
+// a malformed sequence (`#%E0%A4%A`) makes decodeURIComponent() throw.
+function safeDecode(value) {
+    try {
+        return decodeURIComponent(value);
+    } catch {
+        return value;
+    }
 }
 
 function tabPanel(tabs, header) {
@@ -54,6 +68,10 @@ function activateTab(tabs, index, { focus = false } = {}) {
 function initTabs(tabs) {
     const headers = tabHeaders(tabs);
     if (!headers.length) return;
+
+    // The stored list is a plain <ul>: its items are the tabs themselves
+    // (role="tab" on each <li> below), so the list is the tablist.
+    tabNavigation(tabs)?.setAttribute('role', 'tablist');
 
     headers.forEach((header, index) => {
         const link = header.querySelector('a');
@@ -87,7 +105,7 @@ function initTabs(tabs) {
 
     const configured = parseInt(tabs.dataset.activeTab ?? '', 10);
     const hashTarget = window.location.hash.length > 1
-        ? document.getElementById(decodeURIComponent(window.location.hash.slice(1)))
+        ? document.getElementById(safeDecode(window.location.hash.slice(1)))
         : null;
     const fromHash = hashTarget
         ? headers.findIndex((header) => tabPanel(tabs, header)?.contains(hashTarget))
@@ -195,7 +213,9 @@ function loadGoogleMaps(key) {
     return googleMapsPromise;
 }
 
-function infoWindowContent(location) {
+// Labels come from the map element (HyperionCms' Map renderer prints them
+// translated): `data-hyperion-maps-phone-label` with `%1` for the number.
+function infoWindowContent(location, labels = {}) {
     const box = document.createElement('div');
     const title = document.createElement('h3');
     title.style.fontWeight = '700';
@@ -209,11 +229,19 @@ function infoWindowContent(location) {
         box.append(p);
     };
     line(location.comment);
-    line(location.phone ? `Phone: ${location.phone}` : '');
+    const phoneLabel = labels.phone || '%1';
+    line(location.phone ? phoneLabel.replace('%1', location.phone) : '');
     const cityLine = [location.city, [location.state, location.zipcode].filter(Boolean).join(' ')]
         .filter(Boolean).join(', ');
     line([location.address, cityLine, location.country].filter(Boolean).join('\n'));
     return box;
+}
+
+function mapLabels(element) {
+    return {
+        phone: element.dataset.hyperionMapsPhoneLabel ?? '',
+        title: element.dataset.hyperionMapsTitle ?? '',
+    };
 }
 
 function drawGoogleMap(element, locations, maps) {
@@ -240,7 +268,7 @@ function drawGoogleMap(element, locations, maps) {
         const marker = new maps.Marker({ map, position, title: location.location_name ?? '' });
         bounds.extend(position);
         if (!location.location_name) return;
-        const infoWindow = new maps.InfoWindow({ content: infoWindowContent(location), maxWidth: 350 });
+        const infoWindow = new maps.InfoWindow({ content: infoWindowContent(location, mapLabels(element)), maxWidth: 350 });
         marker.addListener('click', () => {
             openWindow?.close();
             infoWindow.open(map, marker);
@@ -264,7 +292,7 @@ function drawEmbeddedMap(element, locations) {
     frame.src = `https://www.google.com/maps?q=${latitude},${longitude}&z=12&output=embed`;
     frame.loading = 'lazy';
     frame.referrerPolicy = 'no-referrer-when-downgrade';
-    frame.title = locations[0].location_name ?? 'Map';
+    frame.title = locations[0].location_name || mapLabels(element).title;
     element.replaceChildren(frame);
 }
 
@@ -320,7 +348,13 @@ export function initPageBuilder(root = document) {
         root.querySelectorAll(selector).forEach((element) => {
             if (element.hasAttribute(READY)) return;
             element.setAttribute(READY, '');
-            init(element);
+            // One broken element (unexpected stored markup) must not leave
+            // every element after it without its behavior.
+            try {
+                init(element);
+            } catch (err) {
+                console.error('[hyperion] PageBuilder element failed to initialize', element, err);
+            }
         });
     });
     equalizeButtons(root);

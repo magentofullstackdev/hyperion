@@ -5,6 +5,7 @@ declare(strict_types=1);
 
 namespace Magentofullstackdev\HyperionCore\Test\Unit\Block;
 
+use Magento\Framework\App\CacheInterface;
 use Magento\Framework\Component\ComponentRegistrarInterface;
 use Magento\Framework\Filesystem\Driver\File as FileDriver;
 use Magento\Framework\UrlInterface;
@@ -20,7 +21,8 @@ use Psr\Log\LoggerInterface;
  * The critical CSS reader: the tokens sheet without a type, the page type
  * sheet with one, nothing (and one warning) for a type the manifest does
  * not list, one read per entry and request. The inline asset reader on the
- * same path, the sprite's symbol list and the static import preloads.
+ * same path, the sprite's symbol list and the static import preloads. The
+ * manifest and its lookup index in the application cache, per build.
  *
  * @covers \Magentofullstackdev\HyperionCore\Block\AssetManifest
  */
@@ -197,8 +199,94 @@ class AssetManifestTest extends TestCase
         self::assertSame([], $block->getStaticImportUrls('missing-entry'));
     }
 
+    public function testEveryKindOfNameResolvesTheSameWithAColdAndAWarmCache(): void
+    {
+        $cache = $this->memoryCache();
+        $names = [
+            'src/js/entry.js' => 'assets/entry.C.js',
+            'entry' => 'assets/entry.C.js',
+            'hyperion-tabs.js' => 'assets/hyperion-tabs.H.js',
+            '/components/hyperion-tabs.js' => 'assets/hyperion-tabs.H.js',
+            'hyperion-tabs' => 'assets/hyperion-tabs.H.js',
+            'critical' => 'assets/critical.A.css',
+            'critical-category' => 'assets/critical-category.B.css',
+            'critical-category.B' => 'assets/critical-category.B.css',
+        ];
+
+        foreach ([$this->block($this->fileDriver(), null, $cache), $this->block($this->fileDriver(), null, $cache)] as $block) {
+            foreach ($names as $name => $file) {
+                self::assertSame(self::STATIC_PREFIX . $file, $block->getAssetUrl($name), $name);
+            }
+            self::assertSame([self::STATIC_PREFIX . 'assets/entry.D.css'], $block->getEntryCssUrls('entry'));
+        }
+    }
+
+    public function testASecondRequestOnAWarmCacheReadsNoFileToResolveEntries(): void
+    {
+        $cache = $this->memoryCache();
+        $first = $this->block($this->fileDriver(), null, $cache);
+        $expected = [
+            $first->getAssetUrl('entry'),
+            $first->getEntryCssUrls('entry'),
+            $first->getStaticImportUrls('entry'),
+            $first->getIconSymbols(),
+        ];
+
+        $driver = $this->createMock(FileDriver::class);
+        $driver->method('isExists')
+            ->willReturnCallback(static fn (string $path): bool => array_key_exists($path, self::FILES));
+        $driver->method('stat')->willReturn(['mtime' => 1700000000, 'size' => 100]);
+        $driver->expects(self::never())->method('fileGetContents');
+        $second = $this->block($driver, null, $cache);
+
+        self::assertSame($expected, [
+            $second->getAssetUrl('entry'),
+            $second->getEntryCssUrls('entry'),
+            $second->getStaticImportUrls('entry'),
+            $second->getIconSymbols(),
+        ]);
+    }
+
+    public function testANewBuildOfTheManifestIsReadAgain(): void
+    {
+        $cache = $this->memoryCache();
+        $this->block($this->fileDriver(), null, $cache)->getAssetUrl('entry');
+
+        $manifest = self::MANIFEST;
+        $manifest['src/js/entry.js']['file'] = 'assets/entry.Z.js';
+        $driver = $this->createMock(FileDriver::class);
+        $driver->method('isExists')
+            ->willReturnCallback(static fn (string $path): bool => array_key_exists($path, self::FILES));
+        $driver->method('stat')->willReturn(['mtime' => 1700000600, 'size' => 100]);
+        $driver->expects(self::once())
+            ->method('fileGetContents')
+            ->willReturnCallback(static fn (string $path): string => self::contents($path, $manifest));
+
+        self::assertSame(
+            self::STATIC_PREFIX . 'assets/entry.Z.js',
+            $this->block($driver, null, $cache)->getAssetUrl('entry')
+        );
+    }
+
+    public function testResetStateForgetsWhatTheRequestRead(): void
+    {
+        $driver = $this->createMock(FileDriver::class);
+        $driver->method('isExists')
+            ->willReturnCallback(static fn (string $path): bool => array_key_exists($path, self::FILES));
+        $driver->method('stat')->willReturn(['mtime' => 1700000000, 'size' => 100]);
+        // The manifest once (then from the application cache), the sheet once per request.
+        $driver->expects(self::exactly(3))
+            ->method('fileGetContents')
+            ->willReturnCallback(static fn (string $path): string => self::contents($path));
+        $block = $this->block($driver, null, $this->memoryCache());
+
+        self::assertSame('.page-header{position:sticky}', $block->getCriticalCss('category'));
+        $block->_resetState();
+        self::assertSame('.page-header{position:sticky}', $block->getCriticalCss('category'));
+    }
+
     /**
-     * A driver that only answers: the read-count test builds its own mock.
+     * A driver that only answers: the read-count tests build their own mock.
      *
      * @param array<string, mixed> $manifest
      */
@@ -207,9 +295,33 @@ class AssetManifestTest extends TestCase
         $driver = $this->createStub(FileDriver::class);
         $driver->method('isExists')
             ->willReturnCallback(static fn (string $path): bool => array_key_exists($path, self::FILES));
+        $driver->method('stat')->willReturn(['mtime' => 1700000000, 'size' => 100]);
         $driver->method('fileGetContents')
             ->willReturnCallback(static fn (string $path): string => self::contents($path, $manifest));
         return $driver;
+    }
+
+    /**
+     * An application cache that keeps what is saved, shared by the blocks of one test.
+     */
+    private function memoryCache(): CacheInterface
+    {
+        /** @var array<string, string> $store */
+        $store = [];
+        $cache = $this->createStub(CacheInterface::class);
+        $cache->method('load')->willReturnCallback(
+            static function (string $id) use (&$store): string|false {
+                return $store[$id] ?? false;
+            }
+        );
+        $cache->method('save')->willReturnCallback(
+            static function (string $data, string $id) use (&$store): bool {
+                $store[$id] = $data;
+                return true;
+            }
+        );
+
+        return $cache;
     }
 
     /**
@@ -223,8 +335,11 @@ class AssetManifestTest extends TestCase
         return self::FILES[$path] ?? '';
     }
 
-    private function block(FileDriver $driver, ?LoggerInterface $logger = null): AssetManifest
-    {
+    private function block(
+        FileDriver $driver,
+        ?LoggerInterface $logger = null,
+        ?CacheInterface $cache = null
+    ): AssetManifest {
         $registrar = $this->createStub(ComponentRegistrarInterface::class);
         $registrar->method('getPath')->willReturn(self::THEME_PATH);
 
@@ -232,7 +347,8 @@ class AssetManifestTest extends TestCase
             $this->templateContext(),
             $registrar,
             $driver,
-            $logger ?? $this->createStub(LoggerInterface::class)
+            $logger ?? $this->createStub(LoggerInterface::class),
+            $cache ?? $this->createStub(CacheInterface::class)
         );
     }
 

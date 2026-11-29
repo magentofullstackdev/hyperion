@@ -35,8 +35,15 @@ import { LitElement, html, css, nothing } from 'lit';
  * the code where it was typed. The error state ends at the first edit of
  * the field. The toast of the same answer is not touched.
  *
+ * An empty code is not sent: the submit is stopped before HTMX sees it,
+ * the field is marked invalid and keeps the focus, and `required-label`
+ * shows in the message line until the next edit.
+ *
  * The message line under the field is always rendered, empty without a
- * message: the open form reserves its height (two text-sm lines on a
+ * message, and is a polite live region (a message written into it while the
+ * form stays in place, the required-field one, is announced; the refusal of
+ * an answer arrives with a fresh form and is announced by its toast): the
+ * open form reserves its height (two text-sm lines on a
  * phone, where core's refusal with a typical code wraps, one line from
  * `sm`), so a message that arrives with an answer, or goes at the first
  * edit, moves nothing around the form. Hidden with the closed disclosure,
@@ -79,7 +86,8 @@ import { LitElement, html, css, nothing } from 'lit';
  * - `attempted-code`, `error-message` -- the refused code and the reason;
  *   ignored while a coupon is applied.
  * - `heading-label`, `placeholder-label`, `apply-label`, `cancel-label`,
- *   `input-label` -- translated copy; the English strings are the defaults.
+ *   `input-label`, `required-label` -- translated copy; the English strings
+ *   are the defaults.
  */
 export class HyperionCouponForm extends LitElement {
     static properties = {
@@ -94,6 +102,8 @@ export class HyperionCouponForm extends LitElement {
         applyLabel: { type: String, attribute: 'apply-label' },
         cancelLabel: { type: String, attribute: 'cancel-label' },
         inputLabel: { type: String, attribute: 'input-label' },
+        requiredLabel: { type: String, attribute: 'required-label' },
+        _required: { state: true },
         _loading: { state: true },
         _edited: { state: true },
         _open: { state: true },
@@ -121,6 +131,8 @@ export class HyperionCouponForm extends LitElement {
         this.applyLabel = 'Apply Discount';
         this.cancelLabel = 'Cancel Coupon';
         this.inputLabel = 'Discount code';
+        this.requiredLabel = 'This is a required field.';
+        this._required = false;
         this._loading = false;
         this._edited = false;
         this._open = false;
@@ -128,6 +140,9 @@ export class HyperionCouponForm extends LitElement {
         this._carried = null;
         this._onBefore = this._onBefore.bind(this);
         this._onAfter  = this._onAfter.bind(this);
+        // Capture: at the form itself it runs before the submit listener HTMX
+        // adds when it processes the form.
+        this._onSubmit = { handleEvent: (event) => this._checkCode(event), capture: true };
     }
 
     connectedCallback() {
@@ -202,6 +217,17 @@ export class HyperionCouponForm extends LitElement {
 
     _onCodeInput() {
         this._edited = true;
+        this._required = false;
+    }
+
+    /** An apply request without a code is stopped here (cancel sends the applied one). */
+    _checkCode(event) {
+        const field = event.currentTarget?.querySelector('input[name="coupon_code"]');
+        if (!field || field.readOnly || field.value.trim() !== '') return;
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        this._required = true;
+        field.focus({ preventScroll: true });
     }
 
     updated() {
@@ -258,8 +284,11 @@ export class HyperionCouponForm extends LitElement {
         const applied  = (this.appliedCoupon || '').trim();
         const isCancel = applied !== '';
         const failedCode = this._failedCode();
-        const error = failedCode !== '' && !this._edited ? (this.errorMessage || '').trim() : '';
-        const invalid = failedCode !== '' && !this._edited;
+        const refused = failedCode !== '' && !this._edited;
+        const error = this._required && !isCancel
+            ? (this.requiredLabel || '').trim()
+            : (refused ? (this.errorMessage || '').trim() : '');
+        const invalid = (this._required && !isCancel) || refused;
         const submitLabel = isCancel ? this.cancelLabel : this.applyLabel;
         // shrink-0 + nowrap: the label never breaks ("Applica sconto" wrapped and pushed the row
         // 4px past a 375px viewport); the input gives way (min-w-0) instead. While a request
@@ -275,10 +304,10 @@ export class HyperionCouponForm extends LitElement {
         const btnClass = isCancel ? cancelBtn : applyBtn;
 
         return html`
-            <section class="bg-surface rounded-xl border border-subtle p-4"
+            <section class="border-t border-subtle pt-2"
                      aria-label=${this.headingLabel}>
                 <details class="group" .open=${this._open} @toggle=${this._onToggle}>
-                    <summary class="flex cursor-pointer items-center justify-between select-none">
+                    <summary class="flex min-h-11 cursor-pointer items-center justify-between select-none">
                         <span class="text-sm font-semibold text-primary hover:text-primary-hover transition-colors">
                             ${this.headingLabel}
                         </span>
@@ -293,7 +322,8 @@ export class HyperionCouponForm extends LitElement {
                           class="mt-3 flex flex-col gap-2"
                           hx-post=${this.actionUrl}
                           hx-target="#hyperion-coupon-form"
-                          hx-swap="outerHTML">
+                          hx-swap="outerHTML"
+                          @submit=${this._onSubmit}>
                         <input type="hidden" name="form_key" .value=${this.formKey}>
                         ${isCancel
                             ? html`<input type="hidden" name="remove" value="1" data-coupon-remove-flag>`
@@ -321,6 +351,7 @@ export class HyperionCouponForm extends LitElement {
                         </div>
                         <p id=${error !== '' ? 'hyperion-coupon-error' : nothing}
                            class="min-h-10 text-sm text-error sm:min-h-5"
+                           aria-live="polite"
                            data-hyperion-coupon-message
                            ?data-hyperion-coupon-error=${error !== ''}>${error}</p>
                         <div data-coupon-extra-slot class="empty:hidden"></div>

@@ -1,0 +1,59 @@
+<?php
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 Sergiu Ro -- magentofullstackdev
+/**
+ * Head of the "page not found" page, printed above the store's no-route CMS
+ * content (which stays editable in the admin and takes the content
+ * typography). The page heading, the way back to the home page, the opener
+ * of the header search panel and, when the navigation module provides them,
+ * up to six top level categories. No product query: this page is the one
+ * crawlers request most.
+ *
+ * `not-prose`: the CMS typography of the main column does not apply here.
+ *
+ * @var \Magento\Framework\View\Element\Template $block
+ * @var \Magento\Framework\Escaper $escaper
+ * @var \Magentofullstackdev\HyperionCore\Model\ViewModelRegistry $viewModels
+ */
+$icons = $viewModels->require(\Magentofullstackdev\HyperionCore\ViewModel\Icon::class);
+
+// Optional provider of the category links: absent, the block shows none.
+$topCategoriesClass = 'Magentofullstackdev\HyperionNavigation\ViewModel\TopCategories';
+$topCategories = class_exists($topCategoriesClass) ? $viewModels->optional($topCategoriesClass) : null;
+/** @var array<int, array{label: string, url: string}> $categoryLinks */
+$categoryLinks = $topCategories !== null && method_exists($topCategories, 'getLinks')
+    ? $topCategories->getLinks(6)
+    : [];
+?>
+<section class="not-prose mb-8 rounded-card border border-subtle bg-surface-raised px-6 py-10 text-center"
+         aria-labelledby="hyperion-noroute-title"
+         data-hyperion-noroute>
+    <h1 id="hyperion-noroute-title" class="text-3xl font-bold text-heading">
+        <?= $escaper->escapeHtml(__('We could not find that page')) ?>
+    </h1>
+    <div class="mt-6 flex flex-wrap items-center justify-center gap-3">
+        <a href="<?= $escaper->escapeUrl($block->getBaseUrl()) ?>" class="btn-primary">
+            <?= $escaper->escapeHtml(__('Go to the home page')) ?>
+        </a>
+        <button type="button"
+                class="btn-secondary"
+                data-hyperion-search-toggle
+                aria-controls="search-panel">
+            <?= /* @noEscape */ $icons->render('search', 'h-4 w-4') ?>
+            <?= $escaper->escapeHtml(__('Search')) ?>
+        </button>
+    </div>
+    <?php if ($categoryLinks !== []): ?>
+        <nav class="mt-8" aria-label="<?= $escaper->escapeHtmlAttr(__('Popular categories')) ?>">
+            <ul class="flex flex-wrap items-center justify-center gap-x-6 gap-y-3 text-sm">
+                <?php foreach (array_slice($categoryLinks, 0, 6) as $link): ?>
+                    <li>
+                        <a href="<?= $escaper->escapeUrl($link['url']) ?>" class="btn-link">
+                            <?= $escaper->escapeHtml($link['label']) ?>
+                        </a>
+                    </li>
+                <?php endforeach; ?>
+            </ul>
+        </nav>
+    <?php endif; ?>
+</section>

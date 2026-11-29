@@ -13,6 +13,7 @@ use Magento\Framework\View\Design\ThemeInterface;
 use Magento\Framework\View\DesignInterface;
 use Magentofullstackdev\HyperionCms\PageBuilder\ContentTypePool;
 use Magentofullstackdev\HyperionCms\PageBuilder\Filter\TemplateFilterPlugin;
+use Magentofullstackdev\HyperionCms\PageBuilder\Renderer\RendererInterface;
 use Magentofullstackdev\HyperionCms\PageBuilder\Renderer\Slider;
 use Magentofullstackdev\HyperionCore\Model\Design\ThemeScope;
 use PHPUnit\Framework\MockObject\Stub;
@@ -30,6 +31,24 @@ class TemplateFilterPluginTest extends TestCase
         . '<div class="pagebuilder-slide-wrapper" data-element="wrapper" data-pb-style="W1">'
         . '<p>Caf&eacute;&nbsp;<br><img src="a.jpg" alt="A"></p></div></div>'
         . '</div></div>';
+
+    /**
+     * The leading style block the admin editor writes in front of the rows.
+     */
+    private const STORED_STYLE = '<style>#html-body [data-pb-style=A1]{justify-content:flex-start;display:flex}'
+        . '@media only screen and (max-width: 767px){#html-body [data-pb-style=A1]{display:block}}</style>';
+
+    /**
+     * A text row with a picture, entities and a query string link: no handled content type inside.
+     */
+    private const STORED_TEXT_ROW = '<div data-content-type="row" data-appearance="contained" data-element="main">'
+        . '<div data-enable-parallax="0" data-parallax-speed="0.5" data-background-images="{}"'
+        . ' data-background-type="image" data-element="inner" data-pb-style="A1">'
+        . '<div data-content-type="text" data-appearance="default" data-element="main">'
+        . '<p>Fresh&nbsp;picks &amp; more, <a href="/sale?a=1&amp;b=2">see the sale</a></p>'
+        . '<picture><source srcset="/media/wysiwyg/a.webp" type="image/webp">'
+        . '<img src="/media/wysiwyg/a.jpg" alt="Spring" width="640" height="320"></picture>'
+        . '</div></div></div>';
 
     private FrameworkTemplateFilter $filter;
 
@@ -156,10 +175,253 @@ class TemplateFilterPluginTest extends TestCase
         $this->assertSame(self::SLIDER_HTML, $this->plugin()->afterFilter($this->filter, self::SLIDER_HTML));
     }
 
+    public function testMultiRootContentKeepsItsRootsAndTheTextOutsideTheRewrittenElement(): void
+    {
+        $this->activeDesign(Area::AREA_FRONTEND, ['Magentofullstackdev/hyperion']);
+        $html = self::STORED_STYLE . self::STORED_TEXT_ROW . self::SLIDER_HTML;
+
+        $result = $this->plugin()->afterFilter($this->filter, $html);
+
+        $this->assertStringStartsWith(self::STORED_STYLE . self::STORED_TEXT_ROW, $result);
+        $this->assertSame(['style', 'div', 'div'], $this->topLevelTags($result));
+        $this->assertStringContainsString('<hyperion-slider', $result);
+        $this->assertStringNotContainsString('</source>', $result);
+        $this->assertStringEndsWith('</hyperion-slider></div>', $result);
+    }
+
+    public function testASecondPassOverRewrittenContentChangesNothing(): void
+    {
+        $this->activeDesign(Area::AREA_FRONTEND, ['Magentofullstackdev/hyperion']);
+        $html = self::STORED_STYLE . self::STORED_TEXT_ROW . self::SLIDER_HTML;
+        $plugin = $this->plugin();
+
+        $once = $plugin->afterFilter($this->filter, $html);
+
+        $this->assertSame($once, $plugin->afterFilter($this->filter, $once));
+    }
+
+    public function testTheRewrittenRootIsMarked(): void
+    {
+        $this->activeDesign(Area::AREA_FRONTEND, ['Magentofullstackdev/hyperion']);
+
+        $result = $this->plugin()->afterFilter($this->filter, self::SLIDER_HTML);
+
+        $this->assertMatchesRegularExpression('/<hyperion-slider [^>]*data-hyperion-pb="1"[^>]*>/', $result);
+        $this->assertSame(1, substr_count($result, 'data-hyperion-pb='));
+    }
+
+    public function testRewrittenContentEmbeddedInAnotherPassIsLeftAsItIs(): void
+    {
+        $this->activeDesign(Area::AREA_FRONTEND, ['Magentofullstackdev/hyperion']);
+        $plugin = $this->plugin();
+        $block = $plugin->afterFilter($this->filter, self::SLIDER_HTML);
+        $page = self::STORED_STYLE . self::STORED_TEXT_ROW . '<div class="widget block block-static-block">'
+            . $block . '</div>' . self::SLIDER_HTML;
+
+        $result = $plugin->afterFilter($this->filter, $page);
+
+        $this->assertStringStartsWith(
+            self::STORED_STYLE . self::STORED_TEXT_ROW . '<div class="widget block block-static-block">' . $block,
+            $result
+        );
+        $this->assertSame(2, substr_count($result, '<hyperion-slider '));
+        $this->assertSame(2, substr_count($result, 'data-hyperion-pb='));
+    }
+
+    public function testHandledContentInsideAMarkedElementIsNotRewritten(): void
+    {
+        $this->activeDesign(Area::AREA_FRONTEND, ['Magentofullstackdev/hyperion']);
+        $html = '<div data-content-type="row" data-hyperion-pb="1"><div data-content-type="slider">'
+            . '<div data-content-type="slide"><p>One</p></div></div></div>';
+
+        $this->assertSame($html, $this->plugin()->afterFilter($this->filter, $html));
+    }
+
+    public function testAFailingRendererKeepsTheOriginalBytes(): void
+    {
+        $this->activeDesign(Area::AREA_FRONTEND, ['Magentofullstackdev/hyperion']);
+        $logger = $this->createStub(LoggerInterface::class);
+        $renderer = $this->createStub(RendererInterface::class);
+        $renderer->method('getContentType')->willReturn('slider');
+        $renderer->method('render')->willThrowException(new \RuntimeException('broken'));
+        $plugin = new TemplateFilterPlugin(
+            new ContentTypePool($logger, [$renderer]),
+            $logger,
+            new ThemeScope($this->design, $this->appState, $logger),
+            ['Magentofullstackdev/hyperion']
+        );
+        $html = self::STORED_STYLE . self::STORED_TEXT_ROW . self::SLIDER_HTML;
+
+        $this->assertSame($html, $plugin->afterFilter($this->filter, $html));
+    }
+
+    public function testAHandledElementInsideAnElementWhoseRendererDeclinesIsRewritten(): void
+    {
+        $this->activeDesign(Area::AREA_FRONTEND, ['Magentofullstackdev/hyperion']);
+        $logger = $this->createStub(LoggerInterface::class);
+        $row = $this->createStub(RendererInterface::class);
+        $row->method('getContentType')->willReturn('row');
+        $row->method('render')->willReturnCallback(
+            static fn (\DOMElement $element): string => (string) $element->ownerDocument?->saveHTML($element)
+        );
+        $plugin = $this->pluginWith($logger, [$row, new Slider($logger)]);
+
+        $result = $plugin->afterFilter($this->filter, self::SLIDER_HTML);
+
+        $this->assertStringStartsWith(
+            '<div data-content-type="row" data-appearance="contained" data-element="main"><hyperion-slider ',
+            $result
+        );
+        $this->assertStringEndsWith('</hyperion-slider></div>', $result);
+        $this->assertSame(1, substr_count($result, 'data-hyperion-pb='));
+    }
+
+    /**
+     * @return array<string, array{string}>
+     */
+    public static function segmentsTheParserClosesEarly(): array
+    {
+        return [
+            'a block inside a paragraph' => ['<p data-content-type="quote">One<div>Two</div>Three</p>'],
+            'a link inside a link' => ['<a data-content-type="quote" href="/a">One<a href="/b">Two</a>Three</a>'],
+            'a stray end tag of the wrapper' => ['<span data-content-type="quote">One</div>Two</span>'],
+        ];
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('segmentsTheParserClosesEarly')]
+    public function testASegmentTheParserClosesEarlyKeepsTheStoredBytes(string $segment): void
+    {
+        $this->activeDesign(Area::AREA_FRONTEND, ['Magentofullstackdev/hyperion']);
+        $logger = $this->createStub(LoggerInterface::class);
+        $quote = $this->quoteRenderer();
+        $plugin = $this->pluginWith($logger, [$quote]);
+        $html = '<div data-content-type="row">' . $segment . '</div>';
+
+        $this->assertSame($html, $plugin->afterFilter($this->filter, $html));
+    }
+
+    public function testAWellFormedSegmentOfTheSameRendererIsRewritten(): void
+    {
+        $this->activeDesign(Area::AREA_FRONTEND, ['Magentofullstackdev/hyperion']);
+        $logger = $this->createStub(LoggerInterface::class);
+        $quote = $this->quoteRenderer();
+        $plugin = $this->pluginWith($logger, [$quote]);
+
+        $result = $plugin->afterFilter(
+            $this->filter,
+            '<div data-content-type="row"><p data-content-type="quote">One <b>Two</b></p></div>'
+        );
+
+        $this->assertSame(
+            '<div data-content-type="row"><blockquote data-hyperion-pb="1">One Two</blockquote></div>',
+            $result
+        );
+    }
+
+    public function testTagsInsideCommentsScriptsAndAttributeValuesAreNotTakenForMarkup(): void
+    {
+        $this->activeDesign(Area::AREA_FRONTEND, ['Magentofullstackdev/hyperion']);
+        $html = '<!-- <div data-content-type="slider"> -->'
+            . '<script type="text/x-template"><div data-content-type="slider"></script>'
+            . '<div data-content-type="row" data-note="a > b"><div data-content-type="slider" data-x=\'</div>\'>'
+            . '<div data-content-type="slide"><p>One</p></div></div><p>After</p></div>';
+
+        $result = $this->plugin()->afterFilter($this->filter, $html);
+
+        $this->assertStringStartsWith(
+            '<!-- <div data-content-type="slider"> -->'
+            . '<script type="text/x-template"><div data-content-type="slider"></script>'
+            . '<div data-content-type="row" data-note="a > b"><hyperion-slider ',
+            $result
+        );
+        $this->assertStringEndsWith('</hyperion-slider><p>After</p></div>', $result);
+        $this->assertStringContainsString(
+            '<hyperion-slide data-content-type="slide"><p>One</p></hyperion-slide>',
+            $result
+        );
+    }
+
+    public function testSingleQuotedAndUnquotedContentTypesAreRecognized(): void
+    {
+        $this->activeDesign(Area::AREA_FRONTEND, ['Magentofullstackdev/hyperion']);
+        $html = "<div data-content-type='slider'><div data-content-type='slide'><p>One</p></div></div>"
+            . '<DIV DATA-CONTENT-TYPE=slider><div data-content-type=slide><p>Two</p></div></DIV>';
+
+        $result = $this->plugin()->afterFilter($this->filter, $html);
+
+        $this->assertSame(2, substr_count($result, '<hyperion-slider '));
+        $this->assertSame(2, substr_count($result, '</hyperion-slider>'));
+    }
+
+    public function testAnElementThatIsNeverClosedIsLeftAsItIs(): void
+    {
+        $this->activeDesign(Area::AREA_FRONTEND, ['Magentofullstackdev/hyperion']);
+        $html = '<div data-content-type="row"><div data-content-type="slider"><div data-content-type="slide">'
+            . '<p>One</p></div>';
+
+        $this->assertSame($html, $this->plugin()->afterFilter($this->filter, $html));
+    }
+
     public function testUnsetAreaIsLeftAlone(): void
     {
         $this->activeDesign('', ['Magentofullstackdev/hyperion']);
 
         $this->assertSame(self::SLIDER_HTML, $this->plugin()->afterFilter($this->filter, self::SLIDER_HTML));
+    }
+
+    /**
+     * @param LoggerInterface $logger
+     * @param RendererInterface[] $renderers
+     */
+    private function pluginWith(LoggerInterface $logger, array $renderers): TemplateFilterPlugin
+    {
+        return new TemplateFilterPlugin(
+            new ContentTypePool($logger, $renderers),
+            $logger,
+            new ThemeScope($this->design, $this->appState, $logger),
+            ['Magentofullstackdev/hyperion']
+        );
+    }
+
+    /**
+     * A renderer of a `quote` content type that prints the element's text in a blockquote.
+     */
+    private function quoteRenderer(): RendererInterface
+    {
+        $quote = $this->createStub(RendererInterface::class);
+        $quote->method('getContentType')->willReturn('quote');
+        $quote->method('render')->willReturnCallback(
+            static fn (\DOMElement $element): string => '<blockquote>' . $element->textContent . '</blockquote>'
+        );
+
+        return $quote;
+    }
+
+    /**
+     * Tag names of the top level elements of an HTML fragment.
+     *
+     * @param string $html
+     * @return string[]
+     */
+    private function topLevelTags(string $html): array
+    {
+        $doc = new \DOMDocument('1.0', 'UTF-8');
+        $previous = libxml_use_internal_errors(true);
+        $doc->loadHTML(
+            '<?xml encoding="UTF-8"><div id="fragment-root">' . $html . '</div>',
+            LIBXML_HTML_NOIMPLIED | LIBXML_HTML_NODEFDTD
+        );
+        libxml_clear_errors();
+        libxml_use_internal_errors($previous);
+
+        $root = $doc->getElementById('fragment-root');
+        $this->assertNotNull($root);
+        $tags = [];
+        foreach ($root->childNodes as $child) {
+            if ($child instanceof \DOMElement) {
+                $tags[] = $child->tagName;
+            }
+        }
+        return $tags;
     }
 }

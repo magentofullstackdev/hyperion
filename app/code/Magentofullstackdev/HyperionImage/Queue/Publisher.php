@@ -16,7 +16,7 @@ use Throwable;
  * topic.
  *
  * Why a wrapper rather than calling `PublisherInterface` directly:
- *   - Centralises the topic name; renaming is one-file.
+ *   - Centralizes the topic name; renaming is one-file.
  *   - Catches publish failures (dead exchange, full DB queue) and
  *     logs without bubbling -- the catalog cache write succeeded,
  *     image generation just won't fire this round (the lazy
@@ -38,7 +38,8 @@ class Publisher
             $this->publisher->publish(self::TOPIC, $request);
         } catch (Throwable $e) {
             $this->logger->warning(
-                'HyperionImage: queue publish failed for ' . $request->getSourcePath()
+                'HyperionImage: queue publish failed for '
+                . ($request->getProductImage() !== '' ? $request->getProductImage() : $request->getSourcePath())
                 . ' -- ' . $e->getMessage()
             );
         }

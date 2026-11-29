@@ -26,11 +26,14 @@
         "magento/module-message-queue": "*",
         "magento/module-backend": "*",
         "magento/module-cms": "*",
+        "magento/module-email": "*",
         "magento/module-config": "*",
         "magento/module-store": "*",
         "magentofullstackdev/module-hyperion-core": "self.version"
     },
     "suggest": {
+        "ext-exif": "Turns camera photos upright (EXIF orientation) when GD encodes them.",
+        "magento/module-media-gallery-api": "Removes the WebP and AVIF companions of images deleted from the media gallery.",
         "ext-imagick": "Imagick is faster than GD for batch image conversion. Recommended for catalogs with 1000+ products."
     },
     "autoload": {

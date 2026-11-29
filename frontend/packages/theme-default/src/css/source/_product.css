@@ -1,0 +1,169 @@
+/* SPDX-License-Identifier: MIT */
+/* Copyright (c) 2026 Sergiu Ro -- magentofullstackdev */
+
+/*
+ * Product page rules that the utilities of the templates cannot express:
+ * the phone add bar (product/view/sticky-bar.phtml), the express checkout
+ * box and the phone skeleton of the details accordion. Part of the critical
+ * product sheet: the reserved space of the bar is in the first paint.
+ */
+
+/* --- Phone add bar -------------------------------------------------- */
+/* Fixed to the bottom of the viewport below md (the template hides it from
+   md), under the sticky header (z-index 30) and every drawer. Its height is
+   fixed: name and variant truncate, so nothing in it wraps. The bottom
+   padding clears the home indicator once the viewport covers the unsafe
+   areas (`env()` is 0 until then). The phone checkout bar of the cart
+   (cart/sticky-bar.phtml) shares the position and the reveal below; its
+   space is reserved in _components.css. */
+:is([data-hyperion-sticky-atc], [data-hyperion-checkout-bar]) {
+    position: fixed;
+    inset-inline: 0;
+    inset-block-end: 0;
+    z-index: 25;
+    box-sizing: border-box;
+    block-size: calc(4.5rem + env(safe-area-inset-bottom, 0px));
+    padding-block: 0.75rem calc(0.75rem + env(safe-area-inset-bottom, 0px));
+}
+
+/* The page reserves the bar's height at its end from the first paint, so the
+   last rows of the footer are never covered and nothing moves when the bar
+   appears; a focused element is scrolled clear of it. */
+@media (max-width: 767.98px) {
+    body.catalog-product-view {
+        padding-block-end: calc(4.5rem + env(safe-area-inset-bottom, 0px));
+    }
+
+    html:has(body.catalog-product-view) {
+        scroll-padding-block-end: calc(4.5rem + env(safe-area-inset-bottom, 0px));
+    }
+}
+
+/* One line of price: the compact price box without the "As low as" line. */
+[data-hyperion-sticky-price] .price-box {
+    flex-wrap: nowrap;
+    gap: 0.375rem;
+}
+
+[data-hyperion-sticky-price] .minimal-price-link {
+    display: none;
+}
+
+/* The bar's button sits outside the form (`form` attribute), so the busy
+   state of _components.css (`form.htmx-request [data-hyperion-atc]`) does not
+   reach it: the same switch, keyed on the form of the product view. */
+[data-hyperion-product-view]:has(#product_addtocart_form.htmx-request) [data-hyperion-sticky-atc] [data-hyperion-atc] {
+    cursor: progress;
+}
+
+[data-hyperion-product-view]:has(#product_addtocart_form.htmx-request) [data-hyperion-sticky-atc] [data-hyperion-atc] > [data-hyperion-atc-label] {
+    visibility: hidden;
+}
+
+[data-hyperion-product-view]:has(#product_addtocart_form.htmx-request) [data-hyperion-sticky-atc] [data-hyperion-atc] > [data-hyperion-atc-busy] {
+    visibility: visible;
+}
+
+/* Hidden from the first paint: `visibility: hidden` takes the bar and its
+   controls out of the tab order, the accessibility tree and the hit test, in
+   the server markup, before any script runs and with scripting off.
+   lib/sticky-atc.js sets `data-visible` while the button the bar stands in
+   for is out of the viewport (an IntersectionObserver), and moves the focus
+   to that button when the bar hides with the focus inside. One switch for
+   every browser: a scroll-driven animation would leave the bar visible, and
+   reachable, over the whole range of its fade (a discrete `visibility` value
+   between a visible and a hidden keyframe is `visible`).
+   The bar slides in on the base token with the ease-out curve and out on the
+   next shorter token with the ease-in curve; `visibility` is a discrete
+   value a transition can hold: it turns visible at the start of the enter
+   and hidden at the end of the exit. */
+:is([data-hyperion-sticky-atc], [data-hyperion-checkout-bar]) {
+    visibility: hidden;
+    opacity: 0;
+    translate: 0 100%;
+    transition:
+        translate var(--hyperion-motion-fast) var(--hyperion-ease-in),
+        opacity var(--hyperion-motion-fast) var(--hyperion-ease-in),
+        visibility 0s linear var(--hyperion-motion-fast);
+}
+
+:is([data-hyperion-sticky-atc], [data-hyperion-checkout-bar])[data-visible] {
+    visibility: visible;
+    opacity: 1;
+    translate: 0 0;
+    transition:
+        translate var(--hyperion-motion-base) var(--hyperion-ease-out),
+        opacity var(--hyperion-motion-base) var(--hyperion-ease-out),
+        visibility 0s;
+}
+
+/* Reduced motion: the bar does not slide; the universal rule of _motion.css
+   shortens the fade to nothing and drops the delay of `visibility`, so the
+   bar is hidden in the same frame as it fades. */
+@media (prefers-reduced-motion: reduce) {
+    :is([data-hyperion-sticky-atc], [data-hyperion-checkout-bar]),
+    :is([data-hyperion-sticky-atc], [data-hyperion-checkout-bar])[data-visible] {
+        translate: 0 0;
+    }
+}
+
+@media (forced-colors: active) {
+    :is([data-hyperion-sticky-atc], [data-hyperion-checkout-bar]) {
+        border-block-start-color: CanvasText;
+    }
+}
+
+/* --- Express checkout box ------------------------------------------- */
+/* The express slot of the product page reserves the height of its buttons
+   from the first paint; until the button renders, the reserved box shows a
+   quiet bar with its label (`[data-hyperion-express-skeleton]`, printed by
+   express/slot.phtml). The bar lies over the box, so it takes no room of
+   its own, and goes once the express slot marks the box ready. */
+hyperion-express-slot[placement="product"] > [data-hyperion-express-button] {
+    position: relative;
+}
+
+hyperion-express-slot[placement="product"] > [data-hyperion-express-button] > [data-hyperion-express-skeleton] {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 0.375rem;
+    background-color: rgb(var(--color-surface-raised));
+    color: rgb(var(--color-muted));
+    font-size: 0.875rem;
+    line-height: 1.25rem;
+    pointer-events: none;
+}
+
+hyperion-express-slot > [data-hyperion-express-button][data-hyperion-express-ready] > [data-hyperion-express-skeleton] {
+    display: none;
+}
+
+/* --- Details tabs before the upgrade (CLS) -------------------------- */
+/* The strip: the upgraded component lays the active tab out in its
+   `[part="panel"]` (1rem above and below) and gives the slotted tab its own
+   1rem at the end (`::slotted(hyperion-tab:not([hidden]))`, components/tabs.js),
+   so the first panel of the skeleton holds 1rem above and 2rem below. More
+   specific than the strip rule of _components.css, which comes earlier. */
+hyperion-tabs:not(:defined) > hyperion-tab:first-of-type {
+    padding-block: 1rem 2rem;
+}
+
+/* Below md <hyperion-tabs accordion-below="md"> renders an accordion: the
+   first item open (header, panel ending with 1rem, rule), the others closed
+   (header, rule). The skeleton of product/view.phtml prints the first header
+   before the first panel and the others after the panels; the first panel
+   gets the accordion's padding and rule instead of the strip's padding of
+   _components.css. Once defined the component renders the headers itself. */
+@media (max-width: 767.98px) {
+    hyperion-tabs[accordion-below="md"]:not(:defined) > hyperion-tab:first-of-type {
+        padding-block: 0 1rem;
+        border-block-end: 1px solid rgb(var(--color-subtle));
+    }
+}
+
+hyperion-tabs:defined > [data-hyperion-accordion-skeleton] {
+    display: none;
+}

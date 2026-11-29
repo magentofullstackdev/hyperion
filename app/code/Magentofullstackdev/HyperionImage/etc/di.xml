@@ -44,6 +44,23 @@
     </type>
 
     <!--
+        Companions follow the files of the WYSIWYG library and of the media
+        gallery: a deleted image loses them, an uploaded one is scheduled.
+        The media gallery modules are optional (composer `suggest`): the
+        plugin on its interface only runs when they are installed.
+    -->
+    <type name="Magento\Cms\Model\Wysiwyg\Images\Storage">
+        <plugin name="hyperion_image_wysiwyg_companions"
+                type="Magentofullstackdev\HyperionImage\Plugin\Cms\Wysiwyg\Images\StoragePlugin"
+                sortOrder="100"/>
+    </type>
+    <type name="Magento\MediaGalleryApi\Api\DeleteAssetsByPathsInterface">
+        <plugin name="hyperion_image_media_gallery_companions"
+                type="Magentofullstackdev\HyperionImage\Plugin\MediaGallery\DeleteAssetsByPathsPlugin"
+                sortOrder="100"/>
+    </type>
+
+    <!--
         Register the bulk CLI command (`bin/magento hyperion:image:convert`).
     -->
     <type name="Magento\Framework\Console\CommandList">
@@ -54,29 +71,5 @@
                 </item>
             </argument>
         </arguments>
-    </type>
-
-    <!--
-        Rewrite <img> tags inside CMS-block / CMS-page / widget HTML to
-        <picture> wrappers with WebP/AVIF <source> siblings. The rewrite
-        is post-render (afterToHtml), so any {{media url=...}} directives
-        have already resolved. Only emits <source> when companion files
-        actually exist on disk - see HtmlImageRewriter docblock for the
-        anti-double-wrap and 404-avoidance reasoning.
-    -->
-    <type name="Magento\Cms\Block\Block">
-        <plugin name="hyperion_image_rewrite_cms_block"
-                type="Magentofullstackdev\HyperionImage\Plugin\Cms\RewriteImagesPlugin"
-                sortOrder="100"/>
-    </type>
-    <type name="Magento\Cms\Block\Widget\Block">
-        <plugin name="hyperion_image_rewrite_cms_widget"
-                type="Magentofullstackdev\HyperionImage\Plugin\Cms\RewriteImagesPlugin"
-                sortOrder="100"/>
-    </type>
-    <type name="Magento\Cms\Block\Page">
-        <plugin name="hyperion_image_rewrite_cms_page"
-                type="Magentofullstackdev\HyperionImage\Plugin\Cms\RewriteImagesPlugin"
-                sortOrder="100"/>
     </type>
 </config>

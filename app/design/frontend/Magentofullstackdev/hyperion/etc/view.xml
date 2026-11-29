@@ -7,17 +7,69 @@
       xsi:noNamespaceSchemaLocation="urn:magento:framework:Config/etc/view.xsd">
     <media>
         <images module="Magento_Catalog">
-            <!-- Category page -->
+            <!--
+                Category page tiles, 4:5 like the product page stage. The three
+                widths are the `srcset` candidates of a tile: 240 for the phone
+                grid, 400 for the default `src`, 600 for dense screens and wide
+                columns. A changed size needs `bin/magento catalog:images:resize`.
+            -->
+            <image id="category_page_grid_240" type="small_image">
+                <width>240</width>
+                <height>300</height>
+            </image>
             <image id="category_page_grid" type="small_image">
                 <width>400</width>
-                <height>400</height>
+                <height>500</height>
+            </image>
+            <image id="category_page_grid_600" type="small_image">
+                <width>600</width>
+                <height>750</height>
             </image>
             <image id="category_page_list" type="small_image">
                 <width>240</width>
                 <height>300</height>
             </image>
 
-            <!-- Product detail page -->
+            <!--
+                Product page gallery stage: the four `srcset` candidates of every
+                slide (HyperionCatalog ProductView::getGalleryImages()). All four
+                share the stage ratio, which the stage reads from the first entry
+                (ProductView::getGalleryRatio()): a child theme changes the ratio
+                by changing the four boxes together. `frame` pads each picture
+                into the box on a white background, so the stage never shows
+                bars around a picture of another shape. New or changed sizes
+                need `bin/magento catalog:images:resize` once.
+            -->
+            <image id="hyperion_gallery_400" type="image">
+                <width>400</width>
+                <height>500</height>
+                <frame>true</frame>
+                <background>[255, 255, 255]</background>
+            </image>
+            <image id="hyperion_gallery_600" type="image">
+                <width>600</width>
+                <height>750</height>
+                <frame>true</frame>
+                <background>[255, 255, 255]</background>
+            </image>
+            <image id="hyperion_gallery_800" type="image">
+                <width>800</width>
+                <height>1000</height>
+                <frame>true</frame>
+                <background>[255, 255, 255]</background>
+            </image>
+            <image id="hyperion_gallery_1200" type="image">
+                <width>1200</width>
+                <height>1500</height>
+                <frame>true</frame>
+                <background>[255, 255, 255]</background>
+            </image>
+
+            <!--
+                Product detail page: thumbnails (small), the variant images of
+                configurable products (medium) and the lightbox / hover zoom
+                image (large).
+            -->
             <image id="product_page_image_large" type="image">
                 <width>1200</width>
                 <height>1800</height>

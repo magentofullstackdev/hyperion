@@ -5,9 +5,10 @@
 -->
 <config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:noNamespaceSchemaLocation="urn:magento:framework:Event/etc/events.xsd">
-    <event name="controller_action_predispatch_checkout_index_index">
-        <observer name="hyperion_core_checkout_empty_cart_redirect"
-                  instance="Magentofullstackdev\HyperionCore\Observer\CheckoutEmptyCartRedirect"/>
+    <!-- Remembered toolbar values counted the same way in every answer (Model\Http\RememberedToolbar). -->
+    <event name="controller_front_send_response_before">
+        <observer name="hyperion_core_normalize_toolbar_vary"
+                  instance="Magentofullstackdev\HyperionCore\Observer\NormalizeToolbarVary"/>
     </event>
     <event name="layout_generate_blocks_after">
         <observer name="hyperion_core_populate_breadcrumbs"

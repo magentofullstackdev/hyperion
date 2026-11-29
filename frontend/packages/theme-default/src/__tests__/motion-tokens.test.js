@@ -222,8 +222,8 @@ describe('drawer enter and exit', () => {
         expect(css).toMatch(/--transition-duration:\s*var\(--hyperion-motion-slow\);/);
         expect(css).toMatch(/--transition-exit-duration:\s*var\(--hyperion-motion-base\);/);
         const prefix = closed ? `${closed} ` : '';
-        expect(rule(css, `${prefix}[part="panel"]`)).toMatch(/transition: transform var\(--transition-exit-duration\) var\(--hyperion-ease-in\), visibility var\(--transition-exit-duration\);/);
-        expect(rule(css, `${open} [part="panel"]`)).toMatch(/transition: transform var\(--transition-duration\) var\(--hyperion-ease-drawer\), visibility 0s;/);
+        expect(rule(css, `${prefix}[part="panel"]`)).toMatch(/transition: transform var\(--transition-exit-duration\) var\(--hyperion-ease-in\), display var\(--transition-exit-duration\) allow-discrete;/);
+        expect(rule(css, `${open} [part="panel"]`)).toMatch(/transition: transform var\(--transition-duration\) var\(--hyperion-ease-drawer\), display var\(--transition-duration\) allow-discrete;/);
         expect(rule(css, `${prefix}[part="backdrop"]`)).toMatch(/transition: opacity var\(--transition-exit-duration\) var\(--hyperion-ease-in\), visibility var\(--transition-exit-duration\);/);
         expect(rule(css, `${open} [part="backdrop"]`)).toMatch(/transition: opacity var\(--transition-duration\) var\(--hyperion-ease-out\), visibility 0s;/);
     });

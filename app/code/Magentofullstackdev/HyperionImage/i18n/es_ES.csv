@@ -7,3 +7,4 @@
 "Queue (recommended) -- async via cron consumer","Cola (recomendado) -- asíncrono mediante el consumidor de cron"
 "Sync -- immediate (slow first render; only for envs without cron)","Sincrónico -- inmediato (primer renderizado lento; solo para entornos sin cron)"
 "WebP","WebP"
+"Responsive variants","Variantes adaptables"

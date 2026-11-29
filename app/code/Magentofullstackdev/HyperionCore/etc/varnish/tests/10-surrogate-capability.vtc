@@ -1,0 +1,34 @@
+varnishtest "Surrogate-Capability comes from Varnish, never from the client"
+
+server s1 {
+    rxreq
+    expect req.http.Surrogate-Capability == "varnish=ESI/1.0"
+    txresp -hdr "Cache-Control: no-store" -body "a"
+    rxreq
+    expect req.http.Surrogate-Capability == "varnish=ESI/1.0"
+    txresp -hdr "Cache-Control: no-store" -body "b"
+    rxreq
+    expect req.method == "POST"
+    expect req.http.Surrogate-Capability == "varnish=ESI/1.0"
+    txresp -body "c"
+} -start
+
+varnish v1 -vcl+backend {
+    include "${hyperion_vcl}";
+} -start
+
+client c1 {
+    txreq -url "/one"
+    rxresp
+    expect resp.body == "a"
+
+    txreq -url "/two" -hdr "Surrogate-Capability: visitor=ESI/1.0, other=ESI/1.0"
+    rxresp
+    expect resp.body == "b"
+
+    txreq -method POST -url "/three" -hdr "Surrogate-Capability: visitor=ESI/1.0" -body "x"
+    rxresp
+    expect resp.body == "c"
+} -run
+
+server s1 -wait

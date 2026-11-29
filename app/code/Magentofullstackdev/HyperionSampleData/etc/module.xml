@@ -16,12 +16,20 @@
         type and title, while Magento_WidgetSampleData is enabled) and
         their layout links to Magentofullstackdev/hyperion; any other
         widget or layout update bound to Luma is not touched;
-      - replaces the sample data pub/media/styles.css (recognized by its
-        selectors, the original is kept as styles.css.luma.bak) and
-        removes its link from design/head/includes for the store views
-        that run Hyperion or a child theme of it;
+      - writes its sample content stylesheet
+        (view/frontend/web/css/source/luma-sample.css: promo grid, content
+        headings, category menus, the sample privacy policy page) over the
+        sample data pub/media/styles.css (recognized by its selectors, the
+        original is kept as styles.css.luma.bak), which the sample data
+        links from design/head/includes; the theme itself does not style
+        the sample content;
       - adds three sample products (bundle, virtual, customizable
         options) when the Luma sample catalog is present.
+
+    Data patches, applied once: the store name, the footer about block,
+    the product page blocks hyperion_pdp_buybox and hyperion_size_guide
+    (each only when no block with its identifier exists), and the
+    styles.css link for the Hyperion store views that lack it.
 
     Every step is idempotent and logs instead of failing the upgrade.
 

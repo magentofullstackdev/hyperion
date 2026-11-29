@@ -5,6 +5,8 @@ declare(strict_types=1);
 
 namespace Magentofullstackdev\HyperionCore\Model\Cache;
 
+use Magento\Framework\ObjectManager\ResetAfterRequestInterface;
+
 /**
  * This request printed a fallback instead of essential data (a price that
  * failed to render), so what it produces must not be stored.
@@ -22,7 +24,7 @@ namespace Magentofullstackdev\HyperionCore\Model\Cache;
  * @api
  * @since 0.9.0
  */
-class DegradedResponse
+class DegradedResponse implements ResetAfterRequestInterface
 {
     private bool $degraded = false;
 
@@ -44,5 +46,15 @@ class DegradedResponse
     public function isDegraded(): bool
     {
         return $this->degraded;
+    }
+
+    /**
+     * A new request starts undegraded (application servers that keep shared instances).
+     *
+     * @return void
+     */
+    public function _resetState(): void
+    {
+        $this->degraded = false;
     }
 }

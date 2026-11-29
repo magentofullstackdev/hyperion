@@ -1,0 +1,210 @@
+/* SPDX-License-Identifier: MIT */
+/* Copyright (c) 2026 Sergiu Ro -- magentofullstackdev */
+
+/*
+ * Hyperion motion patterns: how things enter and leave after an interaction.
+ *
+ * Imported by entry.css only (never by a critical sheet): nothing here is
+ * part of the first paint. Durations and curves are the motion tokens; an
+ * exit runs on the next shorter token than its enter with the ease-in curve.
+ * Every pattern animates `opacity`, `translate` or `scale` only; `display`
+ * and the top layer (`overlay`) switch discretely at the end of an exit
+ * (`transition-behavior: allow-discrete`) and `@starting-style` gives an
+ * entering element its first frame. A browser without them shows and hides
+ * at once. Everything is inside `prefers-reduced-motion: no-preference`; the
+ * reduced motion block of `_motion.css` covers the rest.
+ */
+
+@media (prefers-reduced-motion: no-preference) {
+    /* --- Dialogs (confirm, MSRP, order cancel, quick add, size guide) --- */
+    dialog {
+        opacity: 0;
+        translate: 0 var(--hyperion-motion-distance-md);
+        transition:
+            opacity var(--hyperion-motion-fast) var(--hyperion-ease-in),
+            translate var(--hyperion-motion-fast) var(--hyperion-ease-in),
+            overlay var(--hyperion-motion-fast) allow-discrete,
+            display var(--hyperion-motion-fast) allow-discrete;
+    }
+
+    dialog[open] {
+        opacity: 1;
+        translate: 0 0;
+        transition:
+            opacity var(--hyperion-motion-base) var(--hyperion-ease-out),
+            translate var(--hyperion-motion-base) var(--hyperion-ease-out),
+            overlay var(--hyperion-motion-base) allow-discrete,
+            display var(--hyperion-motion-base) allow-discrete;
+    }
+
+    dialog::backdrop {
+        opacity: 0;
+        transition:
+            opacity var(--hyperion-motion-fast) var(--hyperion-ease-in),
+            overlay var(--hyperion-motion-fast) allow-discrete,
+            display var(--hyperion-motion-fast) allow-discrete;
+    }
+
+    dialog[open]::backdrop {
+        opacity: 1;
+        transition:
+            opacity var(--hyperion-motion-base) var(--hyperion-ease-out),
+            overlay var(--hyperion-motion-base) allow-discrete,
+            display var(--hyperion-motion-base) allow-discrete;
+    }
+
+    @starting-style {
+        dialog[open] {
+            opacity: 0;
+            translate: 0 var(--hyperion-motion-distance-md);
+        }
+
+        dialog[open]::backdrop {
+            opacity: 0;
+        }
+    }
+
+    /* The quick add sheet of phones rises from the bottom edge. */
+    @media (max-width: 639.98px) {
+        dialog[data-hyperion-quick-add-dialog] {
+            translate: 0 100%;
+        }
+
+        dialog[data-hyperion-quick-add-dialog][open] {
+            translate: 0 0;
+        }
+
+        @starting-style {
+            dialog[data-hyperion-quick-add-dialog][open] {
+                translate: 0 100%;
+            }
+        }
+    }
+
+    /* --- Toast ------------------------------------------------------------ */
+    /* The host toggles `hidden` (its shadow sheet makes that `display: none`):
+       it slides into place and fades in, and fades out when dismissed. Where
+       it is a popover, `overlay` keeps it in the top layer while it fades. */
+    hyperion-notification {
+        transition:
+            opacity var(--hyperion-motion-fast) var(--hyperion-ease-in),
+            overlay var(--hyperion-motion-fast) allow-discrete,
+            display var(--hyperion-motion-fast) allow-discrete;
+    }
+
+    hyperion-notification:not([hidden]) {
+        opacity: 1;
+        translate: 0 0;
+        transition:
+            opacity var(--hyperion-motion-base) var(--hyperion-ease-out),
+            translate var(--hyperion-motion-base) var(--hyperion-ease-out),
+            overlay var(--hyperion-motion-base) allow-discrete,
+            display var(--hyperion-motion-base) allow-discrete;
+    }
+
+    hyperion-notification[hidden] {
+        opacity: 0;
+    }
+
+    @starting-style {
+        hyperion-notification:not([hidden]) {
+            opacity: 0;
+            translate: 0 calc(-1 * var(--hyperion-motion-distance-md));
+        }
+    }
+
+    /* Phones show the toast at the bottom: it rises from below. */
+    @media (max-width: 639.98px) {
+        @starting-style {
+            hyperion-notification:not([hidden]) {
+                translate: 0 var(--hyperion-motion-distance-md);
+            }
+        }
+    }
+
+    /* --- Search panel ------------------------------------------------------ */
+    /* Under the header from lg, the full screen sheet below lg (_header.css):
+       both fade and rise into place. */
+    [data-hyperion-search-panel] {
+        transition:
+            opacity var(--hyperion-motion-fast) var(--hyperion-ease-in),
+            translate var(--hyperion-motion-fast) var(--hyperion-ease-in),
+            display var(--hyperion-motion-fast) allow-discrete;
+    }
+
+    [data-hyperion-search-panel]:not([hidden]) {
+        opacity: 1;
+        translate: 0 0;
+        transition:
+            opacity var(--hyperion-motion-base) var(--hyperion-ease-out),
+            translate var(--hyperion-motion-base) var(--hyperion-ease-out),
+            display var(--hyperion-motion-base) allow-discrete;
+    }
+
+    [data-hyperion-search-panel][hidden] {
+        opacity: 0;
+        translate: 0 var(--hyperion-motion-distance-sm);
+    }
+
+    @starting-style {
+        [data-hyperion-search-panel]:not([hidden]) {
+            opacity: 0;
+            translate: 0 var(--hyperion-motion-distance-sm);
+        }
+    }
+
+    /* --- Disclosures: the filter cards and the CMS accordions -------------- */
+    /* Their content grows to its height and shrinks back (`interpolate-size`
+       lets `height: auto` take part in a transition). The inline filter
+       dropdowns of the one column listings are absolute panels: they keep
+       opening at once. */
+    @supports (interpolate-size: allow-keywords) {
+        :root {
+            interpolate-size: allow-keywords;
+        }
+
+        #hyperion-layered-nav details::details-content,
+        .cms-content details::details-content {
+            height: 0;
+            overflow: clip;
+            transition:
+                height var(--hyperion-motion-base) var(--hyperion-ease-standard),
+                content-visibility var(--hyperion-motion-base) allow-discrete;
+        }
+
+        #hyperion-layered-nav details[open]::details-content,
+        .cms-content details[open]::details-content {
+            height: auto;
+        }
+
+        [data-hyperion-inline-filters] details::details-content {
+            height: auto;
+            overflow: visible;
+            transition: none;
+        }
+    }
+
+    /* --- Press feedback ---------------------------------------------------- */
+    /* The button component classes shrink a little while pressed. The
+       `scale` property composes with any transform of the button and does
+       not touch the layout; the transitions of the classes stay theirs. */
+    .btn-primary:active,
+    .btn-secondary:active,
+    .btn-icon:active {
+        scale: 0.98;
+    }
+
+    /* --- Cart badge ---------------------------------------------------------- */
+    /* Each new count swapped into the header (out of band) arrives a little
+       larger and settles to its size: htmx keeps `htmx-added` on new content
+       for the settle delay, then removes it, and the transition below runs. */
+    #hyperion-mini-cart-count {
+        transition:
+            opacity var(--hyperion-motion-fast) var(--hyperion-ease-out),
+            scale var(--hyperion-motion-base) var(--hyperion-ease-drawer);
+    }
+
+    #hyperion-mini-cart-count.htmx-added {
+        scale: 1.25;
+    }
+}

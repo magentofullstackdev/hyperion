@@ -1,0 +1,94 @@
+varnishtest "Expired objects are served in grace, a failed refresh keeps them"
+
+server s1 {
+    rxreq
+    expect req.url == "/refresh"
+    txresp -hdr "Cache-Control: public, max-age=1, s-maxage=1" -body "refresh-1"
+
+    # The background fetch started by the stale delivery fails.
+    rxreq
+    expect req.url == "/refresh"
+    txresp -status 503 -hdr "Cache-Control: no-store" -body "down"
+    # An abandoned fetch closes its backend connection.
+    accept
+
+    # The next stale delivery starts another background fetch.
+    rxreq
+    expect req.url == "/refresh"
+    txresp -status 429 -hdr "Cache-Control: no-store" -body "slow down"
+    accept
+
+    rxreq
+    expect req.url == "/refresh"
+    txresp -hdr "Cache-Control: public, max-age=60, s-maxage=60" -body "refresh-2"
+
+    rxreq
+    expect req.url == "/sick"
+    txresp -hdr "Cache-Control: public, max-age=1, s-maxage=1" -body "sick-1"
+} -start
+
+varnish v1 -vcl+backend {
+    include "${hyperion_vcl}";
+} -start
+
+client c1 {
+    txreq -url "/refresh"
+    rxresp
+    expect resp.body == "refresh-1"
+
+    delay 1.5
+
+    # Past the TTL, backend healthy: the stale copy, and a background fetch.
+    txreq -url "/refresh" -hdr "X-Magento-Debug: 1"
+    rxresp
+    expect resp.body == "refresh-1"
+    expect resp.http.Grace == "normal (healthy server)"
+
+    delay 0.5
+
+    # The 503 of the background fetch was abandoned: still the stale copy.
+    txreq -url "/refresh"
+    rxresp
+    expect resp.body == "refresh-1"
+
+    delay 0.5
+
+    # So was the 429.
+    txreq -url "/refresh"
+    rxresp
+    expect resp.body == "refresh-1"
+
+    delay 0.5
+
+    # A successful refresh replaces it.
+    txreq -url "/refresh"
+    rxresp
+    expect resp.body == "refresh-2"
+} -run
+
+client c2 {
+    txreq -url "/sick"
+    rxresp
+    expect resp.body == "sick-1"
+} -run
+
+delay 1.5
+varnish v1 -cliok "backend.set_health s1 sick"
+
+# Sick backend: the stale copy, past the TTL and whatever its age.
+client c3 {
+    txreq -url "/sick" -hdr "X-Magento-Debug: 1"
+    rxresp
+    expect resp.status == 200
+    expect resp.body == "sick-1"
+    expect resp.http.Grace == "unlimited (unhealthy server)"
+
+    delay 0.5
+
+    txreq -url "/sick" -hdr "X-Magento-Debug: 1"
+    rxresp
+    expect resp.status == 200
+    expect resp.body == "sick-1"
+} -run
+
+server s1 -wait

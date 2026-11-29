@@ -1,0 +1,147 @@
+<?php
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 Sergiu Ro -- magentofullstackdev
+/**
+ * The Filter and Sort bar of the listings, printed by product/list/toolbar.phtml
+ * (fetched with the toolbar block, which hands over its values in the
+ * `hyperion_filter_bar` data key).
+ *
+ * Below `md` it is the first row of the grid: a sticky bar under the sticky
+ * header with the Filters button (it opens `<hyperion-dropdown
+ * id="hyperion-filter-drawer">`, the layered navigation as a drawer, through
+ * lib/listing.js) and the sort select, then a row of the active filter chips
+ * that scrolls sideways. Without scripting the Filters button is hidden
+ * (`_listing.css`): the layered navigation is then in the flow of the page and
+ * there is no drawer to open. From `md` the bar is `display: contents` (only the
+ * sort control is left, the first item of the toolbar row, at its start) and
+ * the chips row is hidden: the layered navigation is the rail there. The
+ * source order is the visual order at every width.
+ *
+ * Both rows are inside the grid, so every fragment answer renders them again
+ * with the new count and chips. The bar has a fixed height and the chips row
+ * keeps one line of a fixed height whatever the number of chips: neither
+ * moves the tiles when the chunk upgrades or a filter is added. Every link is
+ * built like the chips of layer/state.phtml (public href, fragment hx-get).
+ *
+ * @var \Magento\Catalog\Block\Product\ProductList\Toolbar $block
+ * @var \Magento\Framework\Escaper $escaper
+ * @var \Magentofullstackdev\HyperionCore\Model\ViewModelRegistry $viewModels
+ */
+$icons = $viewModels->require(\Magentofullstackdev\HyperionCore\ViewModel\Icon::class);
+$bar = (array) $block->getData('hyperion_filter_bar');
+/** @var \Magentofullstackdev\HyperionCatalog\ViewModel\Listing $listing */
+$listing = $bar['listing'];
+/** @var \Magento\Framework\View\Element\AbstractBlock|null $listProduct */
+$listProduct = $bar['list_block'] ?? null;
+$gridId = (string) ($bar['grid_id'] ?? '');
+$fragmentUrl = (string) ($bar['fragment_url'] ?? '');
+$sortOptions = (array) ($bar['sort_options'] ?? []);
+$currentSort = (string) ($bar['current_sort'] ?? '');
+$currentDir = (string) ($bar['current_dir'] ?? '');
+$nextDir = (string) ($bar['next_dir'] ?? '');
+
+// The Filters button exists where the page has a layered navigation (the drawer it opens).
+$layout = $block->getLayout();
+$hasNavigation = $layout->getBlock('catalog.leftnav') !== false || $layout->getBlock('hyperion.search.layered.nav') !== false;
+
+// The active filters of the layer (the count of the button, the chips).
+$activeFilters = [];
+if ($listProduct !== null && method_exists($listProduct, 'getLayer')) {
+    try {
+        $activeFilters = (array) $listProduct->getLayer()->getState()->getFilters();
+    } catch (\Throwable $e) {
+        $viewModels->require(\Magentofullstackdev\HyperionCore\ViewModel\TemplateLogger::class)->warning('product/list/filter-bar.phtml: layer state', $e);
+    }
+}
+$activeCount = count($activeFilters);
+?>
+<div class="sticky top-[var(--hyperion-header-height)] z-20 flex h-14 items-center justify-between gap-3 border-b border-subtle bg-surface
+            md:contents"
+     data-hyperion-listing-bar>
+    <?php if ($hasNavigation): ?>
+        <button type="button"
+                class="inline-flex h-11 shrink-0 items-center rounded-lg border border-subtle bg-surface px-4 font-semibold text-secondary
+                       hover:border-primary hover:text-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-primary
+                       md:hidden"
+                data-hyperion-filter-open
+                data-hyperion-toolbar-control="filters"
+                aria-controls="hyperion-filter-drawer"
+                aria-haspopup="dialog"
+                aria-expanded="false">
+            <?= $escaper->escapeHtml($activeCount > 0 ? __('Filters (%1)', $activeCount) : __('Filters')) ?>
+        </button>
+    <?php endif; ?>
+
+    <?php if (!empty($sortOptions)): ?>
+        <label class="flex items-center gap-2 max-md:min-w-0">
+            <span class="text-muted whitespace-nowrap">
+                <?= $escaper->escapeHtml(__('Sort by')) ?>
+            </span>
+            <select name="product_list_order"
+                    hx-get="<?= $escaper->escapeUrl($fragmentUrl) ?>"
+                    hx-trigger="change"
+                    hx-target="#<?= $escaper->escapeHtmlAttr($gridId) ?>"
+                    hx-indicator="#<?= $escaper->escapeHtmlAttr($gridId) ?>"
+                    hx-swap="outerHTML"
+                    hx-include="<?= $escaper->escapeHtmlAttr((string) ($bar['hx_include'] ?? '')) ?>"
+                    class="bg-surface border border-subtle rounded px-2 py-1 max-md:h-11 max-md:min-w-0
+                           focus:outline-none focus:ring-2 focus:ring-primary">
+                <?php foreach ($sortOptions as $key => $label): ?>
+                    <option value="<?= $escaper->escapeHtmlAttr($key) ?>"
+                            <?= $key === $currentSort ? 'selected' : '' ?>>
+                        <?= $escaper->escapeHtml($label) ?>
+                    </option>
+                <?php endforeach; ?>
+            </select>
+
+            <?php /* Direction toggle: a standard GET link to the page (degrades gracefully),
+                     swapping the grid through the fragment URL like the sort select. */ ?>
+            <a href="<?= $escaper->escapeUrl((string) ($bar['direction_url'] ?? '')) ?>"
+               <?php if ($fragmentUrl !== ''): ?>
+               hx-get="<?= $escaper->escapeUrl($listing->getStateFragmentUrl($listProduct, ['product_list_dir' => $nextDir])) ?>"
+               hx-target="#<?= $escaper->escapeHtmlAttr($gridId) ?>"
+               hx-indicator="#<?= $escaper->escapeHtmlAttr($gridId) ?>"
+               hx-swap="outerHTML"
+               hx-include="<?= $escaper->escapeHtmlAttr((string) ($bar['hx_include_direction'] ?? '')) ?>"
+               <?php endif; ?>
+               class="flex-shrink-0 text-muted hover:text-primary focus:outline-none
+                      focus:ring-2 focus:ring-primary rounded
+                      max-md:inline-flex max-md:h-11 max-md:w-8 max-md:items-center max-md:justify-center"
+               data-hyperion-sort-direction="<?= $escaper->escapeHtmlAttr($nextDir) ?>"
+               data-hyperion-toolbar-control="direction"
+               aria-label="<?= $escaper->escapeHtmlAttr(
+                   $currentDir === 'asc' ? __('Sort Descending') : __('Sort Ascending')
+               ) ?>">
+                <?php if ($currentDir === 'desc'): ?>
+                    <?= /* @noEscape */ $icons->render('sort', 'w-4 h-4 rotate-180') ?>
+                <?php else: ?>
+                    <?= /* @noEscape */ $icons->render('sort', 'w-4 h-4') ?>
+                <?php endif; ?>
+            </a>
+        </label>
+    <?php endif; ?>
+</div>
+
+<?php if ($activeCount > 0): ?>
+    <?php /* One line of a fixed height that scrolls sideways (no scrollbar drawn); each chip is a link, so the
+             keyboard scrolls the row by moving through it. `data-hyperion-filter` names the filter a chip removes:
+             lib/listing-filters.js gives the focus back to the chip of the same filter after the swap. The chips
+             inherit the grid target and the swap from this row, and the fragment answer names the public URL in its
+             HX-Push-Url header, so a chip carries only its href and its hx-get. */ ?>
+    <div class="flex h-10 items-center gap-2 overflow-x-auto whitespace-nowrap [scrollbar-width:none] md:hidden"
+         data-hyperion-filter-chips<?php if ($fragmentUrl !== ''): ?> hx-target="#<?= $escaper->escapeHtmlAttr($gridId) ?>" hx-swap="outerHTML"<?php endif; ?>>
+<?php foreach ($activeFilters as $filter): ?>
+<?php
+try {
+    $requestVar = (string) $filter->getFilter()->getRequestVar();
+    $removeUrl = (string) $filter->getRemoveUrl();
+} catch (\Throwable $e) {
+    $viewModels->require(\Magentofullstackdev\HyperionCore\ViewModel\TemplateLogger::class)->warning('product/list/filter-bar.phtml: filter chip', $e);
+    continue;
+}
+$publicHref = $listing->toPublicUrl($listProduct, $removeUrl);
+?>
+<a href="<?= $escaper->escapeUrl($publicHref) ?>"<?php if ($fragmentUrl !== ''): ?> hx-get="<?= $escaper->escapeUrl($listing->toFragmentUrl($listProduct, $removeUrl)) ?>"<?php endif; ?> data-hyperion-filter="<?= $escaper->escapeHtmlAttr($requestVar) ?>" class="inline-flex h-8 shrink-0 items-center gap-1 rounded-full bg-primary/10 px-3 text-sm text-primary hover:bg-primary/20 transition-colors focus:outline-none focus:ring-2 focus:ring-primary" title="<?= $escaper->escapeHtmlAttr(__('Remove %1', $filter->getName())) ?>"><?= $escaper->escapeHtml($filter->getName()) ?>: <?= $escaper->escapeHtml($block->stripTags((string) $filter->getLabel())) ?> <?= /* @noEscape */ $icons->render('close', 'w-3.5 h-3.5') ?></a>
+<?php endforeach; ?>
+    </div>
+<?php endif; ?>

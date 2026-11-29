@@ -27,13 +27,9 @@ class ProductList implements ArgumentInterface
 {
     private const XML_PATH_ADD_TO_CART_FROM_LISTING = 'hyperion/catalog/add_to_cart_from_listing';
     private const XML_PATH_SHOW_SWATCHES_IN_LIST = 'catalog/frontend/show_swatches_in_product_list';
-
-    /**
-     * Set once a price failed to render in this request (the tile then
-     * carries the `--` fallback). The list block reads it to keep that
-     * degraded HTML out of the block cache; see `Block\Product\ListProduct::_saveCache()`.
-     */
-    private bool $priceRenderFailed = false;
+    private const XML_PATH_QUICK_ADD = 'hyperion/catalog/quick_add';
+    private const XML_PATH_VIEWED_LIFETIME = 'catalog/recently_products/recently_viewed_lifetime';
+    private const XML_PATH_COMPARED_LIFETIME = 'catalog/recently_products/recently_compared_lifetime';
 
     public function __construct(
         private readonly ImageHelper $imageHelper,
@@ -68,9 +64,90 @@ class ProductList implements ArgumentInterface
                 && $this->scopeConfig->isSetFlag(self::XML_PATH_ADD_TO_CART_FROM_LISTING, ScopeInterface::SCOPE_STORE);
         } catch (\Throwable $e) {
             $this->logger->error(
-                'Magentofullstackdev\Catalog ProductList: listing add-to-cart check failed -- ' . $e->getMessage()
+                'HyperionCatalog ProductList: listing add-to-cart check failed -- ' . $e->getMessage()
             );
             return true;
+        }
+    }
+
+    /**
+     * Whether tiles use the quick add: color dots and a dialog for the
+     * products that need a choice, instead of the option pickers on every
+     * tile (`hyperion/catalog/quick_add`). Only while tiles may add to the
+     * cart at all (canAddToCartFromListing()).
+     */
+    public function isQuickAddEnabled(): bool
+    {
+        try {
+            return $this->scopeConfig->isSetFlag(self::XML_PATH_QUICK_ADD, ScopeInterface::SCOPE_STORE)
+                && $this->canAddToCartFromListing();
+        } catch (\Throwable $e) {
+            $this->logger->error('HyperionCatalog ProductList: quick add check failed -- ' . $e->getMessage());
+
+            return false;
+        }
+    }
+
+    /**
+     * The image a tile shows on hover: the product's second enabled gallery
+     * image (by position, the tile's own image excluded) at $imageId, null
+     * when there is none. It reads only the gallery the product already
+     * carries (`media_gallery`, present when the collection loaded it):
+     * a product without it costs no query and gets no hover image.
+     */
+    public function getHoverImageUrl(Product $product, string $imageId = 'category_page_grid'): ?string
+    {
+        try {
+            $gallery = $product->getData('media_gallery');
+            $images = is_array($gallery) && is_array($gallery['images'] ?? null) ? $gallery['images'] : [];
+            if ($images === []) {
+                return null;
+            }
+            $main = (string) $product->getData('small_image');
+            $candidates = [];
+            foreach ($images as $image) {
+                $file = is_array($image) ? (string) ($image['file'] ?? '') : '';
+                if ($file === ''
+                    || $file === $main
+                    || !empty($image['disabled'])
+                    || ($image['media_type'] ?? 'image') !== 'image'
+                ) {
+                    continue;
+                }
+                $candidates[] = ['file' => $file, 'position' => (int) ($image['position'] ?? 0)];
+            }
+            if ($candidates === [] || $main === '' || $main === 'no_selection') {
+                return null;
+            }
+            usort($candidates, static fn (array $a, array $b): int => $a['position'] <=> $b['position']);
+            $url = (string) $this->imageHelper->init($product, $imageId)->setImageFile($candidates[0]['file'])->getUrl();
+
+            return $url === '' ? null : $url;
+        } catch (\Throwable $e) {
+            $this->logger->error('HyperionCatalog ProductList: hover image failed -- ' . $e->getMessage());
+
+            return null;
+        }
+    }
+
+    /**
+     * Lifetime in seconds of a recently viewed ($kind `viewed`) or recently
+     * compared ($kind `compared`) record of the client side history: core's
+     * `catalog/recently_products/recently_viewed_lifetime` /
+     * `recently_compared_lifetime`, the setting core's own widgets honor
+     * (`Magento\Catalog\Model\Widget\RecentlyViewedStorageConfiguration`).
+     * It is a default scope setting, read as core reads it. 0 when it is not
+     * a positive number: the widget then applies its own default.
+     */
+    public function getHistoryLifetime(string $kind): int
+    {
+        $path = $kind === 'compared' ? self::XML_PATH_COMPARED_LIFETIME : self::XML_PATH_VIEWED_LIFETIME;
+        try {
+            return max(0, (int) $this->scopeConfig->getValue($path));
+        } catch (\Throwable $e) {
+            $this->logger->error('HyperionCatalog ProductList: history lifetime failed -- ' . $e->getMessage());
+
+            return 0;
         }
     }
 
@@ -84,7 +161,7 @@ class ProductList implements ArgumentInterface
         try {
             return (string) $this->imageHelper->init($product, $imageId)->getUrl();
         } catch (\Throwable $e) {
-            $this->logger->error('Magentofullstackdev\Catalog ProductList: image URL failed -- ' . $e->getMessage());
+            $this->logger->error('HyperionCatalog ProductList: image URL failed -- ' . $e->getMessage());
             return '';
         }
     }
@@ -98,7 +175,7 @@ class ProductList implements ArgumentInterface
         try {
             return $this->escaper->escapeHtml((string) $product->getName());
         } catch (\Throwable $e) {
-            $this->logger->error('Magentofullstackdev\Catalog ProductList: product name failed -- ' . $e->getMessage());
+            $this->logger->error('HyperionCatalog ProductList: product name failed -- ' . $e->getMessage());
             return '';
         }
     }
@@ -112,7 +189,7 @@ class ProductList implements ArgumentInterface
         try {
             return (string) $product->getProductUrl();
         } catch (\Throwable $e) {
-            $this->logger->error('Magentofullstackdev\Catalog ProductList: product URL failed -- ' . $e->getMessage());
+            $this->logger->error('HyperionCatalog ProductList: product URL failed -- ' . $e->getMessage());
             return '#';
         }
     }
@@ -134,22 +211,10 @@ class ProductList implements ArgumentInterface
                 ]
             );
         } catch (\Throwable $e) {
-            $this->priceRenderFailed = true;
-            $this->logger->error('Magentofullstackdev\Catalog ProductList: price render failed -- ' . $e->getMessage());
+            $this->logger->error('HyperionCatalog ProductList: price render failed -- ' . $e->getMessage());
             $this->degradedResponse->mark();
             return '<span class="price">--</span>';
         }
-    }
-
-    /**
-     * Whether `getPriceHtml()` returned the `--` fallback at least once in
-     * this request.
-     *
-     * @return bool
-     */
-    public function hasPriceRenderFailed(): bool
-    {
-        return $this->priceRenderFailed;
     }
 
     /**
@@ -161,7 +226,7 @@ class ProductList implements ArgumentInterface
         try {
             return (string) $this->cartHelper->getAddUrl($product);
         } catch (\Throwable $e) {
-            $this->logger->error('Magentofullstackdev\Catalog ProductList: add-to-cart URL failed -- ' . $e->getMessage());
+            $this->logger->error('HyperionCatalog ProductList: add-to-cart URL failed -- ' . $e->getMessage());
             return '';
         }
     }
@@ -179,29 +244,7 @@ class ProductList implements ArgumentInterface
             );
         } catch (\Throwable $e) {
             $this->logger->error(
-                'Magentofullstackdev\Catalog ProductList: add-to-cart POST data failed -- ' . $e->getMessage()
-            );
-            return '';
-        }
-    }
-
-    /**
-     * @param Product $product
-     * @return string
-     */
-    public function getHtmxAttributes(Product $product): string
-    {
-        try {
-            $url = $this->escaper->escapeHtmlAttr($this->getAddToCartUrl($product));
-            return implode(' ', [
-                'hx-post="' . $url . '"',
-                'hx-target="#hyperion-notification"',
-                'hx-swap="outerHTML"',
-                'hx-include="[name=form_key]"',
-            ]);
-        } catch (\Throwable $e) {
-            $this->logger->error(
-                'Magentofullstackdev\Catalog ProductList: HTMX attributes build failed -- ' . $e->getMessage()
+                'HyperionCatalog ProductList: add-to-cart POST data failed -- ' . $e->getMessage()
             );
             return '';
         }
@@ -216,7 +259,7 @@ class ProductList implements ArgumentInterface
         try {
             return (bool) $product->isSaleable();
         } catch (\Throwable $e) {
-            $this->logger->error('Magentofullstackdev\Catalog ProductList: isSaleable failed -- ' . $e->getMessage());
+            $this->logger->error('HyperionCatalog ProductList: isSaleable failed -- ' . $e->getMessage());
             return false;
         }
     }
@@ -239,10 +282,20 @@ class ProductList implements ArgumentInterface
             return $this->swatchConfig->isConfigurableWithSwatches($product);
         } catch (\Throwable $e) {
             $this->logger->error(
-                'Magentofullstackdev\Catalog ProductList: swatch check failed -- ' . $e->getMessage()
+                'HyperionCatalog ProductList: swatch check failed -- ' . $e->getMessage()
             );
             return false;
         }
+    }
+
+    /**
+     * Server side skeleton rows of the tile's swatches (SwatchConfig::getSkeletonRows, compact).
+     *
+     * @return array<int, array{label: string, options: array<int, array{text: string, visual: bool}>, messageLine: bool}>
+     */
+    public function getSwatchSkeletonRows(Product $product): array
+    {
+        return $this->swatchConfig->getSkeletonRows($product, true);
     }
 
     /**
@@ -251,23 +304,13 @@ class ProductList implements ArgumentInterface
      * @param Product $product
      * @return string
      */
-    /**
-     * Server side skeleton rows of the tile's swatches (SwatchConfig::getSkeletonRows, compact).
-     *
-     * @return array<int, array{label: string, options: array<int, array{text: string, visual: bool}>}>
-     */
-    public function getSwatchSkeletonRows(Product $product): array
-    {
-        return $this->swatchConfig->getSkeletonRows($product, true);
-    }
-
     public function getSwatchConfigAttribute(Product $product): string
     {
         try {
             return $this->swatchConfig->getEncodedConfigAttribute($product, true);
         } catch (\Throwable $e) {
             $this->logger->error(
-                'Magentofullstackdev\Catalog ProductList: swatch config failed -- ' . $e->getMessage()
+                'HyperionCatalog ProductList: swatch config failed -- ' . $e->getMessage()
             );
             return '{}';
         }
@@ -292,7 +335,7 @@ class ProductList implements ArgumentInterface
             );
         } catch (\Throwable $e) {
             $this->logger->error(
-                'Magentofullstackdev\Catalog ProductList: super attribute ids failed -- ' . $e->getMessage()
+                'HyperionCatalog ProductList: super attribute ids failed -- ' . $e->getMessage()
             );
             return [];
         }
@@ -311,7 +354,7 @@ class ProductList implements ArgumentInterface
             return (string) $this->urlBuilder->getUrl('wishlist/index/add');
         } catch (\Throwable $e) {
             $this->logger->error(
-                'Magentofullstackdev\Catalog ProductList: wishlist URL failed -- ' . $e->getMessage()
+                'HyperionCatalog ProductList: wishlist URL failed -- ' . $e->getMessage()
             );
             return '/wishlist/index/add';
         }
@@ -329,7 +372,7 @@ class ProductList implements ArgumentInterface
             return (string) $this->compareHelper->getAddUrl();
         } catch (\Throwable $e) {
             $this->logger->error(
-                'Magentofullstackdev\Catalog ProductList: compare URL failed -- ' . $e->getMessage()
+                'HyperionCatalog ProductList: compare URL failed -- ' . $e->getMessage()
             );
             return '/catalog/product_compare/add';
         }
@@ -347,29 +390,21 @@ class ProductList implements ArgumentInterface
             return (bool) $this->wishlistHelper->isAllow();
         } catch (\Throwable $e) {
             $this->logger->error(
-                'Magentofullstackdev\Catalog ProductList: wishlist enable check failed -- ' . $e->getMessage()
+                'HyperionCatalog ProductList: wishlist enable check failed -- ' . $e->getMessage()
             );
             return false;
         }
     }
 
     /**
-     * Returns true when the compare feature is enabled for the current store.
+     * Whether tiles and widgets offer Add to Compare. Core has no setting
+     * that turns product compare off, so it is always offered; the method
+     * stays as the one place a child theme or plugin can switch it off.
      *
      * @return bool
      */
     public function isCompareEnabled(): bool
     {
-        try {
-            return (bool) $this->compareHelper->getAllowUsedFlat();
-        } catch (\Throwable $e) {
-            // getAllowUsedFlat is a flat-table optimization toggle, not a
-            // feature switch -- fall through and assume compare is available
-            // since Magento ships it enabled by default.
-            $this->logger->error(
-                'Magentofullstackdev\Catalog ProductList: compare enable check failed -- ' . $e->getMessage()
-            );
-            return true;
-        }
+        return true;
     }
 }

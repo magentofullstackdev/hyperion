@@ -23,6 +23,11 @@
         <remove src="mage/gallery/gallery.css"/>
     </head>
     <body>
+        <!-- The product is described by a JSON-LD document, not microdata: an empty value
+             unsets the body attributes the catalog module adds, so the page carries no
+             second, empty Product item. -->
+        <attribute name="itemtype" value=""/>
+        <attribute name="itemscope" value=""/>
         <!-- The fold of this page type is painted by its own inline critical sheet, so the theme
              stylesheet loads without blocking (HyperionCore::head/scripts.phtml). -->
         <referenceBlock name="hyperion.head.scripts">
@@ -30,9 +35,6 @@
                 <argument name="critical_css_type" xsi:type="string">product</argument>
             </arguments>
         </referenceBlock>
-
-        <attribute name="itemtype" value="http://schema.org/Product"/>
-        <attribute name="itemscope" value="itemscope"/>
 
         <!-- Use Magento_Theme breadcrumbs (server-rendered), not the Luma Knockout one. -->
         <referenceBlock name="breadcrumbs" template="Magento_Theme::html/breadcrumbs.phtml"/>
@@ -45,8 +47,8 @@
 
         <!--
             Retire the generic page title block. Hyperion's view.phtml renders
-            its own SEO h1 with itemprop="name" - leaving page.main.title in
-            place duplicates the product name above the main column.
+            its own h1 - leaving page.main.title in place duplicates the
+            product name above the main column.
         -->
         <referenceBlock name="page.main.title" remove="true"/>
 
@@ -138,9 +140,28 @@
                 </block>
             </container>
             <container name="hyperion.product.info.after_addtocart" as="info_after_addtocart" label="Product Page: Under Add to Cart"/>
+            <!-- The phone add bar (fixed to the bottom of the viewport below md), printed by view.phtml
+                 after info_after_addtocart when the visitor may buy the product. -->
+            <block class="Magento\Framework\View\Element\Template"
+                   name="hyperion.product.sticky_atc"
+                   as="sticky_atc"
+                   template="Magento_Catalog::product/view/sticky-bar.phtml"/>
             <container name="hyperion.product.info.extra" as="info_extra" label="Product Page: End of the Info Column"/>
             <container name="hyperion.product.tabs" as="tabs" label="Product Page: Extra Tabs"/>
         </referenceBlock>
+
+        <!--
+            Buy box content under the Add to Cart button: the static CMS block `hyperion_pdp_buybox`
+            (returns line, payment icons, secure checkout note). Store content, the same for every
+            visitor, part of the cached product view; a missing or disabled block prints nothing.
+        -->
+        <referenceContainer name="hyperion.product.info.after_addtocart">
+            <block class="Magento\Cms\Block\Block" name="hyperion.product.buybox.cms">
+                <arguments>
+                    <argument name="block_id" xsi:type="string">hyperion_pdp_buybox</argument>
+                </arguments>
+            </block>
+        </referenceContainer>
 
         <!--
             Declare the Related + Upsell carousels inside the Hyperion

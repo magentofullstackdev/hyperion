@@ -132,6 +132,29 @@ describe('hyperion-paypal-buttons', () => {
         expect(paypal.buttonRenders[0]).toBe(first.querySelector('[data-hyperion-paypal-container]'));
     });
 
+    test('the product page renders the PayPal button alone, the cart every funding source', async () => {
+        const product = element('product');
+        const cart = element('cart');
+        await mount(product);
+        await mount(cart);
+        observers.triggerAll(true);
+        await settle();
+        const paypal = fakePaypal();
+        paypal.FUNDING = { PAYPAL: 'paypal', PAYLATER: 'paylater' };
+        finishSdkLoad(paypal);
+        await settle();
+        expect(paypal.buttonOptions).toHaveLength(2);
+        const [productOptions, cartOptions] = paypal.buttonOptions;
+        expect(productOptions.fundingSource).toBe('paypal');
+        expect(cartOptions).not.toHaveProperty('fundingSource');
+    });
+
+    test('an SDK without funding constants still renders the product button', async () => {
+        const paypal = await render(element('product'));
+        expect(paypal.buttonOptions).toHaveLength(1);
+        expect(paypal.buttonOptions[0]).not.toHaveProperty('fundingSource');
+    });
+
     test('declares the extension API major it was written for', () => {
         expect(customElements.get('hyperion-paypal-buttons').hyperionApi).toBe('1');
     });

@@ -22,7 +22,6 @@
         "magento/framework": "^103.0.8",
         "magento/module-theme": "*",
         "magento/module-page-cache": "*",
-        "magento/module-re-captcha-ui": "*",
         "magento/module-backend": "*",
         "magento/module-catalog": "*",
         "magento/module-checkout": "*",
@@ -30,12 +29,17 @@
         "magento/module-config": "*",
         "magento/module-configurable-product": "*",
         "magento/module-customer": "*",
+        "magento/module-directory": "*",
         "magento/module-quote": "*",
-        "magento/module-review": "*",
         "magento/module-sales": "*",
         "magento/module-store": "*",
         "magento/module-swatches": "*",
-        "magento/module-wishlist": "*"
+        "symfony/http-foundation": "^6.4 || ^7.0 || ^8.0"
+    },
+    "suggest": {
+        "magento/module-re-captcha-ui": "reCAPTCHA on the storefront forms and the checkout",
+        "magento/module-review": "Paged product reviews on the product page",
+        "magento/module-wishlist": "Wish list add, remove and move from cart without a page reload"
     },
     "autoload": {
         "files": [

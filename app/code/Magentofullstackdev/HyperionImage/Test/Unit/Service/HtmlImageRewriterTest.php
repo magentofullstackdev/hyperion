@@ -29,13 +29,13 @@ class HtmlImageRewriterTest extends TestCase
 
     public function testEmptyHtmlReturnsUnchanged(): void
     {
-        self::assertSame('', $this->rewriter->rewrite(''));
+        self::assertSame('', $this->rewriter->rewrite('', true));
     }
 
     public function testHtmlWithoutImgReturnsUnchanged(): void
     {
         $html = '<div class="banner">No images here</div>';
-        self::assertSame($html, $this->rewriter->rewrite($html));
+        self::assertSame($html, $this->rewriter->rewrite($html, true));
     }
 
     public function testReturnsUnchangedWhenAllFormatsDisabled(): void
@@ -46,7 +46,7 @@ class HtmlImageRewriterTest extends TestCase
         $html = '<img src="https://example.com/media/wysiwyg/banner.jpg" alt="">';
         self::assertSame(
             '<img src="https://example.com/media/wysiwyg/banner.jpg" alt="" fetchpriority="high">',
-            $this->rewriter->rewrite($html),
+            $this->rewriter->rewrite($html, true),
             'no picture wrap, only the priority hint of the first image'
         );
     }
@@ -61,7 +61,7 @@ class HtmlImageRewriterTest extends TestCase
         $this->imageConfig->method('hasAvifCompanion')->willReturn(false);
 
         $html = '<img src="https://example.com/media/wysiwyg/banner.jpg" alt="">';
-        $result = $this->rewriter->rewrite($html);
+        $result = $this->rewriter->rewrite($html, true);
 
         self::assertStringContainsString('<picture>', $result);
         self::assertStringContainsString(
@@ -81,7 +81,7 @@ class HtmlImageRewriterTest extends TestCase
         $this->imageConfig->method('getAvifUrl')->willReturn('https://x.test/a.jpg.avif');
         $this->imageConfig->method('getWebpUrl')->willReturn('https://x.test/a.jpg.webp');
 
-        $result = $this->rewriter->rewrite('<img src="https://x.test/a.jpg" alt="">');
+        $result = $this->rewriter->rewrite('<img src="https://x.test/a.jpg" alt="">', true);
 
         // AVIF must come BEFORE WebP -- browser picks the first matching <source>.
         $avifPos = strpos($result, 'image/avif');
@@ -99,7 +99,7 @@ class HtmlImageRewriterTest extends TestCase
         $this->imageConfig->method('hasAvifCompanion')->willReturn(false);
 
         $html = '<img src="https://x.test/missing.jpg">';
-        $result = $this->rewriter->rewrite($html);
+        $result = $this->rewriter->rewrite($html, true);
 
         // No companions exist -> don't wrap (no point in <picture> with no <source>).
         self::assertStringNotContainsString('<picture>', $result);
@@ -115,7 +115,7 @@ class HtmlImageRewriterTest extends TestCase
         $this->imageConfig->method('hasAvifCompanion')->willReturn(false);
 
         $html = '<picture><source type="image/webp" srcset="x.webp"><img src="https://x.test/a.jpg"></picture>';
-        $result = $this->rewriter->rewrite($html);
+        $result = $this->rewriter->rewrite($html, true);
 
         // Pre-existing <picture> stays at exactly one wrapping.
         self::assertSame(1, substr_count($result, '<picture>'));
@@ -132,7 +132,7 @@ class HtmlImageRewriterTest extends TestCase
         $this->imageConfig->method('hasAvifCompanion')->willReturn(false);
 
         $html = "<img src='https://x.test/single.jpg' alt='banner'>";
-        $result = $this->rewriter->rewrite($html);
+        $result = $this->rewriter->rewrite($html, true);
 
         self::assertStringContainsString('<picture>', $result);
         self::assertStringContainsString('image/webp', $result);
@@ -152,7 +152,7 @@ class HtmlImageRewriterTest extends TestCase
             . '<img src="https://x.test/a.jpg">'
             . '<img src="https://x.test/b.jpg">'
             . '</div>';
-        $result = $this->rewriter->rewrite($html);
+        $result = $this->rewriter->rewrite($html, true);
 
         self::assertSame(2, substr_count($result, '<picture>'));
         self::assertSame(2, substr_count($result, '</picture>'));
@@ -160,22 +160,27 @@ class HtmlImageRewriterTest extends TestCase
         self::assertStringContainsString('b.jpg.webp', $result);
     }
 
-    public function testTheFirstContentImageOfTheRequestGetsThePriorityHint(): void
+    public function testOnlyTheFirstImageOfAPageRenderGetsThePriorityHint(): void
     {
         $this->imageConfig->method('isWebpEnabled')->willReturn(false);
         $this->imageConfig->method('isAvifEnabled')->willReturn(false);
         $this->imageConfig->method('getIntrinsicSize')->willReturn(null);
 
-        $first = $this->rewriter->rewrite('<p><img src="/media/a.jpg" alt="" width="10" height="5" /><img src="/media/b.jpg"></p>');
+        $first = $this->rewriter->rewrite('<p><img src="/media/a.jpg" alt="" width="10" height="5" /><img src="/media/b.jpg"></p>', true);
         self::assertSame(
             '<p><img src="/media/a.jpg" alt="" width="10" height="5" fetchpriority="high" /><img src="/media/b.jpg"></p>',
             $first,
-            'the first image of the first block gets the hint, the second image does not'
+            'the first image of the page gets the hint, the second image does not'
         );
         self::assertSame(
             '<img src="/media/c.jpg">',
             $this->rewriter->rewrite('<img src="/media/c.jpg">'),
-            'a later block of the same request renders unchanged'
+            'a block or a widget never gets the hint'
+        );
+        self::assertSame(
+            '<img src="/media/d.jpg" fetchpriority="high">',
+            $this->rewriter->rewrite('<img src="/media/d.jpg">', true),
+            'the next page render starts again'
         );
     }
 
@@ -186,11 +191,47 @@ class HtmlImageRewriterTest extends TestCase
         $this->imageConfig->method('getIntrinsicSize')->willReturn(null);
 
         $html = '<img src="/media/a.jpg" loading="lazy"><img src="/media/b.jpg">';
-        self::assertSame($html, $this->rewriter->rewrite($html), 'lazy first image: no hint anywhere');
+        self::assertSame($html, $this->rewriter->rewrite($html, true), 'lazy first image: no hint anywhere');
 
         $rewriter = new HtmlImageRewriter($this->imageConfig, new WebpFormat(), new AvifFormat());
         $html = '<img src="/media/a.jpg" fetchpriority="low">';
-        self::assertSame($html, $rewriter->rewrite($html), 'an explicit priority is kept');
+        self::assertSame($html, $rewriter->rewrite($html, true), 'an explicit priority is kept');
+    }
+
+    public function testAFirstImageAlreadyInsideAPictureGetsTheHintOnce(): void
+    {
+        $this->imageConfig->method('isWebpEnabled')->willReturn(true);
+        $this->imageConfig->method('isAvifEnabled')->willReturn(false);
+        $this->imageConfig->method('hasWebpCompanion')->willReturn(true);
+        $this->imageConfig->method('hasAvifCompanion')->willReturn(false);
+        $this->imageConfig->method('getWebpUrl')->willReturn('/media/b.jpg.webp');
+        $this->imageConfig->method('getIntrinsicSize')->willReturn(null);
+        $html = '<div class="widget"><picture><source type="image/webp" srcset="/media/a.jpg.webp">'
+            . '<img src="/media/a.jpg" alt="" width="10" height="5" /></picture>'
+            . '<picture><source type="image/webp" srcset="/media/b.jpg.webp">'
+            . '<img src="/media/b.jpg" alt=""></picture></div>';
+
+        $result = $this->rewriter->rewrite($html, true);
+
+        self::assertSame(
+            '<div class="widget"><picture><source type="image/webp" srcset="/media/a.jpg.webp">'
+            . '<img src="/media/a.jpg" alt="" width="10" height="5" fetchpriority="high" /></picture>'
+            . '<picture><source type="image/webp" srcset="/media/b.jpg.webp">'
+            . '<img src="/media/b.jpg" alt=""></picture></div>',
+            $result
+        );
+        self::assertSame($result, $this->rewriter->rewrite($result, true), 'a second page pass adds nothing');
+        self::assertSame($html, $this->rewriter->rewrite($html), 'a block or widget pass gives no hint');
+    }
+
+    public function testContentWhereAnyImageSetsItsOwnPriorityGetsNoHint(): void
+    {
+        $this->imageConfig->method('isWebpEnabled')->willReturn(false);
+        $this->imageConfig->method('isAvifEnabled')->willReturn(false);
+        $this->imageConfig->method('getIntrinsicSize')->willReturn(null);
+        $html = '<picture><img src="/media/a.jpg" alt=""></picture><img src="/media/b.jpg" fetchpriority="high">';
+
+        self::assertSame($html, $this->rewriter->rewrite($html, true));
     }
 
     public function testThePriorityHintAndThePictureWrapTogether(): void
@@ -205,7 +246,7 @@ class HtmlImageRewriterTest extends TestCase
         self::assertSame(
             '<picture><source type="image/webp" srcset="/media/hero.jpg.webp">'
             . '<img src="/media/hero.jpg" alt="" width="1280" height="460" fetchpriority="high"></picture>',
-            $this->rewriter->rewrite('<img src="/media/hero.jpg" alt="">')
+            $this->rewriter->rewrite('<img src="/media/hero.jpg" alt="">', true)
         );
     }
 
@@ -227,7 +268,7 @@ class HtmlImageRewriterTest extends TestCase
             . '/media/wysiwyg/hero.jpg.w960.webp 960w, /media/wysiwyg/hero.jpg.webp 1280w" '
             . 'sizes="(min-width: 1280px) 1280px, 100vw">'
             . '<img src="/media/wysiwyg/hero.jpg" alt="" width="1280" height="460" fetchpriority="high"></picture>',
-            $this->rewriter->rewrite('<img src="/media/wysiwyg/hero.jpg" alt="">')
+            $this->rewriter->rewrite('<img src="/media/wysiwyg/hero.jpg" alt="">', true)
         );
     }
 
@@ -242,7 +283,7 @@ class HtmlImageRewriterTest extends TestCase
 
         self::assertSame(
             '<p><img src="https://shop.test/media/wysiwyg/a.jpg" alt="" width="640" height="480" fetchpriority="high" /> <img src="https://cdn.other/b.jpg" alt="b"></p>',
-            $this->rewriter->rewrite($html)
+            $this->rewriter->rewrite($html, true)
         );
     }
 
@@ -256,7 +297,7 @@ class HtmlImageRewriterTest extends TestCase
 
         self::assertSame(
             '<img src="https://shop.test/media/wysiwyg/a.jpg" width="100" fetchpriority="high"><img height="20" src="https://shop.test/media/wysiwyg/b.jpg">',
-            (new HtmlImageRewriter($imageConfig, new WebpFormat(), new AvifFormat()))->rewrite($html)
+            (new HtmlImageRewriter($imageConfig, new WebpFormat(), new AvifFormat()))->rewrite($html, true)
         );
     }
 
@@ -270,7 +311,7 @@ class HtmlImageRewriterTest extends TestCase
 
         self::assertSame(
             '<picture><source type="image/webp" srcset="https://shop.test/media/wysiwyg/a.jpg.webp"><img src="https://shop.test/media/wysiwyg/a.jpg" width="10" height="20" fetchpriority="high"></picture>',
-            $this->rewriter->rewrite('<img src="https://shop.test/media/wysiwyg/a.jpg">')
+            $this->rewriter->rewrite('<img src="https://shop.test/media/wysiwyg/a.jpg">', true)
         );
     }
 }

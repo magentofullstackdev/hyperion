@@ -62,7 +62,63 @@ describe('semantic text tokens', () => {
         expect(contrast(ink, tint(token('error')))).toBeGreaterThanOrEqual(4.5);
     });
 
-    test('the warning tone itself is NOT a text colour on the tint (what the gate used to miss)', () => {
+    test('the warning tone itself is NOT a text color on the tint (what the gate used to miss)', () => {
         expect(contrast(token('warning'), tint(token('warning')))).toBeLessThan(4.5);
+    });
+});
+
+describe('headings and content typography', () => {
+    test('the heading color reaches 4.5:1 on every light surface', () => {
+        for (const surface of ['surface', 'surface-raised', 'surface-sunken']) {
+            expect(contrast(token('heading'), token(surface))).toBeGreaterThanOrEqual(4.5);
+        }
+    });
+
+    test('the heading color is darker than the secondary slate it replaces', () => {
+        expect(contrast(token('heading'), token('surface'))).toBeGreaterThan(contrast(token('secondary'), token('surface')));
+    });
+
+    test('prose body text (text-secondary) and muted captions reach 4.5:1 on white', () => {
+        expect(contrast(token('text-secondary'), token('surface'))).toBeGreaterThanOrEqual(4.5);
+        expect(contrast(token('muted'), token('surface'))).toBeGreaterThanOrEqual(4.5);
+    });
+
+    test('links (primary) reach 4.5:1 on white and on the raised surface', () => {
+        expect(contrast(token('primary'), token('surface'))).toBeGreaterThanOrEqual(4.5);
+        expect(contrast(token('primary'), token('surface-raised'))).toBeGreaterThanOrEqual(4.5);
+    });
+});
+
+describe('component classes', () => {
+    test('btn-primary label reaches 4.5:1 on the primary fill and its hover', () => {
+        expect(contrast(token('on-primary'), token('primary'))).toBeGreaterThanOrEqual(4.5);
+        expect(contrast(token('on-primary'), token('primary-hover'))).toBeGreaterThanOrEqual(4.5);
+    });
+
+    test('btn-secondary border (muted) reaches 3:1 against the surface, as a control boundary must', () => {
+        expect(contrast(token('muted'), token('surface'))).toBeGreaterThanOrEqual(3);
+        expect(contrast(token('muted'), token('surface-raised'))).toBeGreaterThanOrEqual(3);
+    });
+
+    test('the destructive hover is a distinct, darker step of the error fill', () => {
+        expect(token('error-hover')).not.toEqual(token('error'));
+        expect(contrast(token('on-error'), token('error-hover'))).toBeGreaterThan(contrast(token('on-error'), token('error')));
+    });
+});
+
+describe('filled toasts', () => {
+    // hyperion-notification paints its tone as a fill with the tone's on-token
+    // (_components.css); the warning toast fills with the strong amber.
+    test.each([
+        ['success', 'on-success'],
+        ['error', 'on-error'],
+        ['warning-strong', 'on-warning'],
+        ['info', 'on-info'],
+    ])('the %s fill carries %s text at 4.5:1', (fill, ink) => {
+        expect(contrast(token(ink), token(fill))).toBeGreaterThanOrEqual(4.5);
+    });
+
+    test('the plain warning amber would fail as a toast fill', () => {
+        expect(contrast(token('on-warning'), token('warning'))).toBeLessThan(4.5);
     });
 });

@@ -22,6 +22,9 @@ $resultCount = (int) $block->getResultCount();
 </div>
 
 <?php if ($resultCount): ?>
+    <?php /* The one live region of the listing, outside the grid every swap replaces:
+             lib/listing.js writes the product count of the new grid into it. */ ?>
+    <p class="sr-only" role="status" data-hyperion-listing-status></p>
     <?php foreach ($block->getNoteMessages() as $message): ?>
         <div class="mb-4 p-3 rounded-lg bg-accent/10 border border-accent/30 text-accent text-sm" role="status">
             <?= /* @noEscape */ $message ?>

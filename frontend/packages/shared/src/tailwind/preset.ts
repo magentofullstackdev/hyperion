@@ -85,6 +85,19 @@ const preset: Partial<Config> = {
                 control: 'var(--radius-control)',
                 card: 'var(--radius-card)',
             },
+            // Font stack of `tokens/typography.css`: `font-sans` and the
+            // document font (preflight reads `fontFamily.sans`) follow the
+            // token, so a child theme swaps the font in one declaration. A
+            // package that maps `sans` to a token of its own (the checkout)
+            // keeps its mapping: its config extends after the preset.
+            fontFamily: {
+                sans: ['var(--font-family-base)'],
+            },
+            // `tracking-heading`: the tighter tracking of page and section
+            // headings (h1 and h2 carry it by default, _theme.css).
+            letterSpacing: {
+                heading: '-0.01em',
+            },
             // Motion tokens of `tokens/motion.css`. Extended, not replaced:
             // Tailwind's numeric durations (`duration-300`) and `ease-linear`
             // / `ease-in-out` keep resolving. `DEFAULT` is what the plain
@@ -106,18 +119,20 @@ const preset: Partial<Config> = {
             typography: () => ({
                 DEFAULT: {
                     css: {
-                        '--tw-prose-body':          'rgb(var(--color-secondary))',
-                        '--tw-prose-headings':      'rgb(var(--color-secondary))',
+                        '--tw-prose-body':          'rgb(var(--color-text-secondary))',
+                        '--tw-prose-headings':      'rgb(var(--color-heading))',
                         '--tw-prose-lead':          'rgb(var(--color-muted))',
                         '--tw-prose-links':         'rgb(var(--color-primary))',
-                        '--tw-prose-bold':          'rgb(var(--color-secondary))',
+                        '--tw-prose-bold':          'rgb(var(--color-text-default))',
                         '--tw-prose-counters':      'rgb(var(--color-muted))',
-                        '--tw-prose-bullets':       'rgb(var(--color-subtle))',
+                        '--tw-prose-bullets':       'rgb(var(--color-muted))',
                         '--tw-prose-hr':            'rgb(var(--color-subtle))',
-                        '--tw-prose-quotes':        'rgb(var(--color-secondary))',
+                        '--tw-prose-quotes':        'rgb(var(--color-text-secondary))',
                         '--tw-prose-quote-borders': 'rgb(var(--color-primary))',
                         '--tw-prose-captions':      'rgb(var(--color-muted))',
-                        '--tw-prose-code':          'rgb(var(--color-secondary))',
+                        '--tw-prose-kbd':           'rgb(var(--color-text-default))',
+                        '--tw-prose-kbd-shadows':   'rgb(var(--color-text-default) / 10%)',
+                        '--tw-prose-code':          'rgb(var(--color-text-default))',
                         '--tw-prose-pre-code':      'rgb(var(--color-on-inverted))',
                         '--tw-prose-pre-bg':        'rgb(var(--color-surface-inverted))',
                         '--tw-prose-th-borders':    'rgb(var(--color-subtle))',

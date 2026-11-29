@@ -52,10 +52,13 @@ function entry(overrides = {}) {
     };
 }
 
+const SKELETON = '<span data-hyperion-express-skeleton aria-hidden="true">Express checkout</span>';
+
 function slotMarkup(entries, placement = 'cart') {
     const total = entries.reduce((sum, item) => sum + item.reservedHeight, 0) + 8 * (entries.length - 1);
+    const inner = placement === 'product' ? SKELETON : '';
     const boxes = entries
-        .map((item) => `<div data-hyperion-express-button="${item.id}" style="min-height: ${item.reservedHeight}px"></div>`)
+        .map((item) => `<div data-hyperion-express-button="${item.id}" style="min-height: ${item.reservedHeight}px">${inner}</div>`)
         .join('');
     const json = JSON.stringify(entries).replace(/&/g, '&amp;').replace(/"/g, '&quot;');
     return `<hyperion-express-slot class="block mt-3 space-y-2" placement="${placement}" style="min-height: ${total}px" data-hyperion-express="${json}">${boxes}</hyperion-express-slot>`;
@@ -269,6 +272,59 @@ describe('hyperion-express-slot', () => {
         expect(slot.querySelector('[data-hyperion-express-button="two"]').hidden).toBe(true);
         expect(slot.style.minHeight).toBe('45px');
         expect(slot.style.display).toBe('');
+    });
+
+    describe('the placeholder of the product page', () => {
+        test('stays in the box next to the button until the button is ready', async () => {
+            const tag = freshTag();
+            importer = vi.fn(async () => customElements.define(tag, class extends RecordingButton {}));
+            const slot = await mountSlot([entry({ tag })], 'product');
+            const box = slot.querySelector('[data-hyperion-express-button]');
+            const skeleton = box.querySelector('[data-hyperion-express-skeleton]');
+            expect(skeleton.getAttribute('aria-hidden')).toBe('true');
+
+            observers.triggerAll(true);
+            await settle();
+            expect(box.querySelector('[data-hyperion-express-skeleton]')).toBe(skeleton);
+            expect(box.querySelector(tag)).toBe(seen[0].element);
+            expect(box.hasAttribute('data-hyperion-express-ready')).toBe(false);
+
+            seen[0].element.dispatchEvent(new CustomEvent('hyperion-express:ready', { bubbles: true, composed: true }));
+            expect(box.hasAttribute('data-hyperion-express-ready')).toBe(true);
+        });
+
+        test('a new connection keeps it and drops the old button', async () => {
+            const tag = freshTag();
+            importer = vi.fn(async () => customElements.define(tag, class extends RecordingButton {}));
+            const slot = await mountSlot([entry({ tag })], 'product');
+            const box = slot.querySelector('[data-hyperion-express-button]');
+            observers.triggerAll(true);
+            await settle();
+            seen[0].element.dispatchEvent(new CustomEvent('hyperion-express:ready', { bubbles: true, composed: true }));
+
+            const parent = slot.parentElement;
+            slot.remove();
+            parent.appendChild(slot);
+            await Promise.resolve();
+
+            expect(box.hasAttribute('data-hyperion-express-ready')).toBe(false);
+            expect(box.querySelector(tag)).toBeNull();
+            expect(box.querySelectorAll('[data-hyperion-express-skeleton]')).toHaveLength(1);
+        });
+
+        test('goes with a collapsed box', async () => {
+            vi.spyOn(console, 'error').mockImplementation(() => {});
+            importer = vi.fn(async () => { throw new Error('network'); });
+            const slot = await mountSlot([entry({ tag: freshTag() })], 'product');
+            const box = slot.querySelector('[data-hyperion-express-button]');
+            placeBox(box, false);
+            observers.triggerAll(true);
+            await settle();
+
+            expect(box.hidden).toBe(true);
+            expect(box.querySelector('[data-hyperion-express-skeleton]')).toBeNull();
+            expect(slot.style.display).toBe('none');
+        });
     });
 
     test('a slot swapped in by htmx starts again with new elements', async () => {

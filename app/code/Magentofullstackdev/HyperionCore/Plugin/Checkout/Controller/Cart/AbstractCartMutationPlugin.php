@@ -12,6 +12,7 @@ use Magentofullstackdev\HyperionCore\Model\Htmx\MessageCollector;
 use Magentofullstackdev\HyperionCore\Model\Htmx\NotificationRendererInterface;
 use Magento\Framework\App\Request\Http as HttpRequest;
 use Magento\Framework\Controller\Result\RawFactory;
+use Magento\Framework\Data\Form\FormKey\Validator as FormKeyValidator;
 
 /**
  * Shared body of the cart mutation HTMX plugins (item delete, qty update).
@@ -28,6 +29,11 @@ use Magento\Framework\Controller\Result\RawFactory;
  *      right after a removal and, through the badge observer in
  *      hyperion-mini-cart.js, refreshes an open drawer.
  *   3. OOB `#hyperion-notification` toast.
+ *
+ * A request whose form key does not validate (an expired session, a form
+ * left open in another tab) changed nothing: core's action refused it
+ * silently. It gets the same body with the error toast "Your session has
+ * expired" and status 422, so the page shows why nothing happened.
  *
  * The body goes through ActionResponse (event `hyperion_htmx_action_response`).
  *
@@ -49,6 +55,8 @@ abstract class AbstractCartMutationPlugin
      * @param NotificationRendererInterface $notificationRenderer
      * @param FragmentRendererInterface $fragmentRenderer
      * @param ActionResponse $actionResponse
+     * @param FormKeyValidator|null $formKeyValidator Wired in di.xml for every subclass;
+     *        without it the form key is not checked here (core's action still refuses it).
      */
     public function __construct(
         private readonly HttpRequest $request,
@@ -57,7 +65,8 @@ abstract class AbstractCartMutationPlugin
         private readonly MessageCollector $messageCollector,
         private readonly NotificationRendererInterface $notificationRenderer,
         private readonly FragmentRendererInterface $fragmentRenderer,
-        private readonly ActionResponse $actionResponse
+        private readonly ActionResponse $actionResponse,
+        private readonly ?FormKeyValidator $formKeyValidator = null
     ) {
     }
 
@@ -78,17 +87,25 @@ abstract class AbstractCartMutationPlugin
             return $result;
         }
 
-        $messages = $this->messageCollector->collect();
-        $errors = $this->additionalErrors();
-        if ($errors !== []) {
-            $messages['html'] = trim($messages['html'] . ' ' . implode(' ', $errors));
-            $messages['has_error'] = true;
+        $formKeyValid = $this->formKeyValidator === null || $this->formKeyValidator->validate($this->request);
+        if ($formKeyValid) {
+            $messages = $this->messageCollector->collect();
+            $errors = $this->additionalErrors();
+            if ($errors !== []) {
+                $messages['html'] = trim($messages['html'] . ' ' . implode(' ', $errors));
+                $messages['has_error'] = true;
+            }
+        } else {
+            $messages = $this->messageCollector->collectFailure((string) __('Your session has expired'));
         }
         $tone = $messages['has_error']
             ? NotificationRendererInterface::TONE_ERROR
             : NotificationRendererInterface::TONE_SUCCESS;
 
         $response = $this->resultRawFactory->create();
+        if (!$formKeyValid) {
+            $response->setHttpResponseCode(422);
+        }
         $response->setHeader('Content-Type', 'text/html; charset=UTF-8', true);
         $response->setContents($this->actionResponse->build(
             $this->actionName(),

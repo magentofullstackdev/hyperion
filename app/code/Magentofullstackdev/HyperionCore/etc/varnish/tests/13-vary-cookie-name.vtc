@@ -1,0 +1,78 @@
+varnishtest "Only a cookie named X-Magento-Vary selects a cache bucket"
+
+# PHP reads a cookie by its exact name (the first one when the header repeats
+# it). A name that only ends with X-Magento-Vary, or a value that contains it,
+# is no vary cookie: such a request shares the object of the cookieless one
+# and is never stored as a request without a vary cookie would not be.
+server s1 {
+    rxreq
+    expect req.url == "/c"
+    expect req.http.Cookie == <undef>
+    txresp -hdr "Cache-Control: public, max-age=3600, s-maxage=3600" -body "default"
+
+    rxreq
+    expect req.url == "/c"
+    expect req.http.Cookie == "a=1; X-Magento-Vary=aaa"
+    txresp -hdr "Cache-Control: public, max-age=3600, s-maxage=3600" -body "bucket-aaa"
+
+    rxreq
+    expect req.url == "/c"
+    expect req.http.Cookie == "X-Magento-Vary=bbb; X-Magento-Vary=aaa"
+    txresp -hdr "Cache-Control: public, max-age=3600, s-maxage=3600" -body "bucket-bbb"
+
+    rxreq
+    expect req.url == "/new"
+    expect req.http.Cookie == "zX-Magento-Vary=aaa"
+    txresp -hdr "Cache-Control: public, max-age=3600, s-maxage=3600" \
+        -hdr "Set-Cookie: X-Magento-Vary=ccc; path=/" \
+        -body "new-1"
+
+    rxreq
+    expect req.url == "/new"
+    txresp -hdr "Cache-Control: public, max-age=3600, s-maxage=3600" -body "new-2"
+} -start
+
+varnish v1 -vcl+backend {
+    include "${hyperion_vcl}";
+} -start
+
+client c1 {
+    txreq -url "/c"
+    rxresp
+    expect resp.body == "default"
+
+    # A suffixed name and a value that embeds the name: the cookieless object.
+    txreq -url "/c" -hdr "Cookie: zX-Magento-Vary=aaa"
+    rxresp
+    expect resp.body == "default"
+
+    txreq -url "/c" -hdr "Cookie: foo=X-Magento-Vary=aaa"
+    rxresp
+    expect resp.body == "default"
+
+    # A real vary cookie, anywhere in the header, selects its own bucket.
+    txreq -url "/c" -hdr "Cookie: a=1; X-Magento-Vary=aaa"
+    rxresp
+    expect resp.body == "bucket-aaa"
+
+    txreq -url "/c" -hdr "Cookie: X-Magento-Vary=aaa; z=1"
+    rxresp
+    expect resp.body == "bucket-aaa"
+
+    # The first of two vary cookies selects the bucket, as in PHP.
+    txreq -url "/c" -hdr "Cookie: X-Magento-Vary=bbb; X-Magento-Vary=aaa"
+    rxresp
+    expect resp.body == "bucket-bbb"
+
+    # An answer that introduces the vary cookie to a request carrying only a
+    # suffixed name is not stored, as for a cookieless request.
+    txreq -url "/new" -hdr "Cookie: zX-Magento-Vary=aaa"
+    rxresp
+    expect resp.body == "new-1"
+
+    txreq -url "/new" -hdr "Cookie: zX-Magento-Vary=aaa"
+    rxresp
+    expect resp.body == "new-2"
+} -run
+
+server s1 -wait

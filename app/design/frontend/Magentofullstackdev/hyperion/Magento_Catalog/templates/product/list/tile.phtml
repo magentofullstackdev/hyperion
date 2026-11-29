@@ -1,0 +1,330 @@
+<?php
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 Sergiu Ro -- magentofullstackdev
+/**
+ * One product tile, shared by the category and search grids (product/list.phtml) and the
+ * CatalogWidget grid (home page product widgets), rendered per product through fetchView().
+ *
+ * The caller sets on the block, per product, `hyperion_tile`:
+ *   product  the product
+ *   index    its position on the page (eager images and the fetch priority of the first one)
+ *   mode     `grid` or `list`
+ * and once per render `hyperion_tile_options`:
+ *   eager    how many tiles load their image eagerly (the first row; 0 for widgets)
+ *   pickers  whether `<hyperion-swatches>` may render while the quick add is off
+ *   price    callable(Product): string, the price box (a guarded price view model)
+ *   details  callable(Product): string, the product type details renderers (list block only)
+ *   addto    callable(Product): string, the children of the list block's `addto` container
+ * The state every tile shares (flags, URLs, image sizes) is computed by the first tile and
+ * kept on the block as `hyperion_tile_state`.
+ *
+ * Two paths, from `ProductList::isQuickAddEnabled()`:
+ *   on   up to five color dots (links to the product page that preselect the color), a direct
+ *        Add to Cart form only for a product that needs no choice, a "Choose options" link
+ *        for every other one; no swatch component and no swatch JSON on the tile.
+ *   off  the option pickers (`<hyperion-swatches compact>` with its skeleton) for configurables
+ *        with swatches and the Add to Cart form they fill; a "Select Options" link for a
+ *        product that needs the product page.
+ *
+ * Geometry (CLS 0, mirrored by the listing skeleton): the image box has the ratio of the
+ * `category_page_grid` image id; the name always takes two lines (min-h-10), the rating row is
+ * h-4, the price row min-h-5, the dots row h-5, the cart control min-h-11, whether or not a
+ * rating, dots or badges exist. Badges and the wish list / compare buttons sit on the image.
+ *
+ * Attribute values are written with escapeHtml() (htmlspecialchars with ENT_QUOTES; every value
+ * sits in double quotes): escapeHtmlAttr() writes each space and punctuation mark as a six
+ * character entity, which doubled the size of the product record of every tile.
+ *
+ * @var \Magento\Catalog\Block\Product\AbstractProduct $block
+ * @var \Magento\Framework\Escaper $escaper
+ * @var \Magentofullstackdev\HyperionCore\Model\ViewModelRegistry $viewModels
+ */
+$tile = $block->getData('hyperion_tile');
+$product = is_array($tile) ? ($tile['product'] ?? null) : null;
+if (!$product instanceof \Magento\Catalog\Model\Product) {
+    return;
+}
+$opts = (array) $block->getData('hyperion_tile_options');
+$s = $block->getData('hyperion_tile_state');
+if (!is_array($s)) {
+    $vm = $viewModels->require(\Magentofullstackdev\HyperionCatalog\ViewModel\ProductList::class);
+    $logger = $viewModels->require(\Magentofullstackdev\HyperionCore\ViewModel\TemplateLogger::class);
+    $imageHelper = $this->helper(\Magento\Catalog\Helper\Image::class);
+    // Width and height of an image id of view.xml; [0, 0] for an id the theme does not declare.
+    $sizeOf = static function (string $imageId) use ($imageHelper, $product, $logger): array {
+        try {
+            $imageHelper->init($product, $imageId);
+            $width = (int) $imageHelper->getWidth();
+
+            return [$width, $width > 0 ? (int) ($imageHelper->getHeight() ?: $width) : 0];
+        } catch (\Throwable $e) {
+            $logger->error('product/list/tile.phtml: image size of ' . $imageId, $e);
+
+            return [0, 0];
+        }
+    };
+    $grid = $sizeOf('category_page_grid');
+    if ($grid[0] === 0) {
+        $grid = [400, 400];
+    }
+    // The srcset candidates by width: the grid image and its smaller and larger siblings.
+    $candidates = [$grid[0] => 'category_page_grid'];
+    foreach (['category_page_grid_240', 'category_page_grid_600'] as $imageId) {
+        $width = $sizeOf($imageId)[0];
+        if ($width > 0 && !isset($candidates[$width])) {
+            $candidates[$width] = $imageId;
+        }
+    }
+    ksort($candidates);
+    $list = $sizeOf('category_page_list');
+    $quickAdd = $vm->isQuickAddEnabled();
+    $s = [
+        'vm' => $vm,
+        'logger' => $logger,
+        'icons' => $viewModels->require(\Magentofullstackdev\HyperionCore\ViewModel\Icon::class),
+        'summary' => $viewModels->require(\Magentofullstackdev\HyperionCore\ViewModel\Catalog\ProductSummary::class),
+        'badges' => $viewModels->require(\Magentofullstackdev\HyperionCatalog\ViewModel\TileBadges::class),
+        'swatches' => $quickAdd
+            ? $viewModels->require(\Magentofullstackdev\HyperionCatalog\ViewModel\SwatchConfig::class)
+            : null,
+        'imageCfg' => $viewModels->optional(\Magentofullstackdev\HyperionImage\ViewModel\ImageConfig::class),
+        'grid' => $grid,
+        'candidates' => $candidates,
+        'list' => $list[0] > 0 ? $list : [240, 300],
+        'ratio' => match (true) {
+            $grid[0] === $grid[1] => 'aspect-square',
+            $grid[0] * 5 === $grid[1] * 4 => 'aspect-[4/5]',
+            default => '',
+        },
+        'formKey' => (string) $block->getBlockHtml('formkey'),
+        'showCart' => $vm->canAddToCartFromListing(),
+        'quickAdd' => $quickAdd,
+        'showWish' => $vm->isWishlistEnabled(),
+        'showComp' => $vm->isCompareEnabled(),
+        'wishUrl' => $escaper->escapeUrl($vm->getAddToWishlistUrl()),
+        'compUrl' => $escaper->escapeUrl($vm->getAddToCompareUrl()),
+        'wishRemoveUrl' => $escaper->escapeUrl($block->getUrl('wishlist/index/remove')),
+        'compRemoveUrl' => $escaper->escapeUrl($block->getUrl('catalog/product_compare/remove')),
+    ];
+    $block->setData('hyperion_tile_state', $s);
+}
+/** @var \Magentofullstackdev\HyperionCatalog\ViewModel\ProductList $vm */
+$vm = $s['vm'];
+/** @var \Magentofullstackdev\HyperionImage\ViewModel\ImageConfig|null $imageCfg */
+$imageCfg = $s['imageCfg'];
+$index = (int) ($tile['index'] ?? 0);
+$isList = ($tile['mode'] ?? 'grid') === 'list';
+$productId = (int) $product->getId();
+$url = (string) $product->getProductUrl();
+$urlHtml = $escaper->escapeUrl($url);
+$name = (string) $product->getName();
+$nameHtml = $escaper->escapeHtml($name);
+$saleable = $vm->isSaleable($product);
+// A plain POST is enough: no composite type, no required option (downloadable links count as one).
+$buyFromList = !$product->canConfigure() && $product->getTypeInstance()->isPossibleBuyFromList($product);
+$pickers = !$s['quickAdd'] && !empty($opts['pickers']) && $vm->isConfigurableWithSwatches($product);
+$swatchCfg = $pickers ? $vm->getSwatchConfigAttribute($product) : '';
+$pickers = $pickers && $swatchCfg !== '' && $swatchCfg !== '{}';
+$colors = $s['swatches'] !== null ? $s['swatches']->getTileColors($product) : [];
+$badges = $s['badges']->getBadges($product);
+$badgeClass = [
+    'new' => 'bg-primary text-on-primary',
+    'sale' => 'bg-error-strong text-on-error',
+    'low_stock' => 'bg-warning-strong text-on-warning',
+];
+$call = static function (string $key) use ($opts, $product, $s): string {
+    if (!isset($opts[$key]) || !is_callable($opts[$key])) {
+        return '';
+    }
+    try {
+        return trim((string) $opts[$key]($product));
+    } catch (\Throwable $e) {
+        $s['logger']->error('product/list/tile.phtml: ' . $key, $e);
+
+        return '';
+    }
+};
+$reviewsHtml = trim((string) $block->getReviewsSummaryHtml(
+    $product,
+    \Magento\Catalog\Block\Product\ReviewRendererInterface::SHORT_VIEW
+));
+
+// Image: the grid image with its siblings as srcset candidates, each companion format only when
+// every candidate has its companion file (a <source> URL that 404s shows a broken image, and a
+// partial set serves its narrowest file to a wide slot).
+$imageIds = $isList ? [$s['list'][0] => 'category_page_list'] : $s['candidates'];
+$byWidth = [];
+foreach ($imageIds as $width => $imageId) {
+    $candidateUrl = $vm->getProductImageUrl($product, $imageId);
+    if ($candidateUrl !== '') {
+        $byWidth[$width] = $candidateUrl;
+    }
+}
+[$imgW, $imgH] = $isList ? $s['list'] : $s['grid'];
+$src = $byWidth[$imgW] ?? (string) reset($byWidth);
+$srcset = static function (array $urls, callable $map): string {
+    $parts = [];
+    foreach ($urls as $width => $candidateUrl) {
+        $mapped = $map($candidateUrl);
+        if ($mapped !== '') {
+            $parts[] = count($urls) > 1 ? $mapped . ' ' . $width . 'w' : $mapped;
+        }
+    }
+
+    return implode(', ', $parts);
+};
+$sizes = '(min-width: 1024px) 222px, (min-width: 768px) 30vw, 45vw';
+$sources = [];
+if ($imageCfg !== null && $src !== '') {
+    foreach (['image/avif' => 'avif', 'image/webp' => 'webp'] as $type => $format) {
+        // Every width or none: a partial set would serve its narrowest file to a wide slot.
+        $companions = $imageCfg->getCompanionUrls($byWidth, $format);
+        if ($companions !== []) {
+            $sources[$type] = $srcset($companions, static fn (string $u): string => $u);
+        }
+    }
+}
+$imgSrcset = count($byWidth) > 1 ? $srcset($byWidth, static fn (string $u): string => $u) : '';
+$hover = $isList ? null : $vm->getHoverImageUrl($product);
+$hoverSet = [];
+if ($hover !== null && count($s['candidates']) > 1) {
+    foreach ($s['candidates'] as $width => $imageId) {
+        $hoverUrl = $imageId === 'category_page_grid' ? $hover : $vm->getHoverImageUrl($product, $imageId);
+        if ($hoverUrl !== null) {
+            $hoverSet[] = $hoverUrl . ' ' . $width . 'w';
+        }
+    }
+}
+// The optional attributes of the <img>, each followed by a space.
+$imgExtra = '';
+if ($imgSrcset !== '') {
+    $imgExtra .= 'srcset="' . $escaper->escapeUrl($imgSrcset) . '" sizes="' . $sizes . '" ';
+}
+if ($hover !== null) {
+    $imgExtra .= 'data-hover-src="' . $escaper->escapeUrl($hover) . '" ';
+    if (count($hoverSet) > 1) {
+        $imgExtra .= 'data-hover-srcset="' . $escaper->escapeUrl(implode(', ', $hoverSet)) . '" ';
+    }
+}
+$eager = $index < (int) ($opts['eager'] ?? 0);
+?>
+<article class="card group relative flex w-full <?= $isList ? 'flex-row items-stretch' : 'flex-col' ?> overflow-hidden transition-shadow duration-base hover:shadow-lg"
+data-hyperion-tile
+data-product-id="<?= (int) $productId ?>"
+data-hyperion-product-meta="<?= $escaper->escapeHtml($s['summary']->toJson($s['summary']->fromProduct($product, 'product_small_image'))) ?>">
+<div class="relative <?= $isList ? 'w-32 shrink-0 sm:w-48' : '' ?>">
+<a href="<?= /* @noEscape */ $urlHtml ?>" tabindex="-1" aria-hidden="true" class="block <?= /* @noEscape -- a literal class */ $isList ? 'h-full' : $s['ratio'] ?> overflow-hidden bg-surface-raised">
+<?php if ($sources !== []): ?>
+<picture>
+<?php foreach ($sources as $type => $set): ?>
+<source type="<?= /* @noEscape */ $type ?>" srcset="<?= $escaper->escapeUrl($set) ?>"<?php if ($imgSrcset !== ''): ?> sizes="<?= /* @noEscape */ $sizes ?>"<?php endif; ?>>
+<?php endforeach; ?>
+<?php endif; ?>
+<img src="<?= $escaper->escapeUrl($src) ?>" alt="<?= /* @noEscape */ $nameHtml ?>" width="<?= (int) $imgW ?>" height="<?= (int) $imgH ?>"
+<?= /* @noEscape -- escaped above */ $imgExtra ?>loading="<?= $eager ? 'eager' : 'lazy' ?>"<?= $eager && $index === 0 ? ' fetchpriority="high"' : '' ?> decoding="async" data-tile-image
+class="h-full w-full object-cover transition-transform duration-slow ease-out group-hover:scale-105">
+<?php if ($sources !== []): ?>
+</picture>
+<?php endif; ?>
+</a>
+<?php if ($badges !== []): ?>
+<div class="pointer-events-none absolute start-2 top-2 flex flex-col items-start gap-1">
+<?php foreach ($badges as $badge): ?>
+<span class="rounded px-1.5 py-0.5 text-xs font-semibold leading-4 <?= /* @noEscape */ $badgeClass[$badge['type']] ?? 'bg-primary text-on-primary' ?>" data-hyperion-tile-badge="<?= $escaper->escapeHtml($badge['type']) ?>"><?= $escaper->escapeHtml($badge['label']) ?></span>
+<?php endforeach; ?>
+</div>
+<?php endif; ?>
+</div>
+<div class="flex min-w-0 flex-1 flex-col gap-1 p-3">
+<h2 class="line-clamp-2 min-h-10 text-sm font-medium leading-5 text-secondary">
+<a href="<?= /* @noEscape */ $urlHtml ?>" class="rounded-sm transition-colors hover:text-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"><?= /* @noEscape */ $nameHtml ?></a>
+</h2>
+<div class="h-4"><?= /* @noEscape -- rendered template */ $reviewsHtml ?></div>
+<?php if ($isList): ?>
+<?php
+// The short description, or an excerpt of the description when there is none.
+$description = trim((string) $viewModels->require(\Magentofullstackdev\HyperionCatalog\ViewModel\ProductView::class)->getShortDescription($product));
+if ($description === '' && (string) $product->getData('description') !== '') {
+    $excerpt = trim(preg_replace('/\s+/u', ' ', strip_tags((string) $product->getData('description'))) ?? '');
+    $description = $escaper->escapeHtml(mb_strlen($excerpt) > 200 ? mb_substr($excerpt, 0, 200) . '...' : $excerpt);
+}
+?>
+<?php if ($description !== ''): ?>
+<div class="line-clamp-3 text-sm text-muted" data-hyperion-tile-description><?= /* @noEscape -- rendered through the catalog output helper */ $description ?></div>
+<?php endif; ?>
+<?php endif; ?>
+<div class="min-h-5" data-hyperion-tile-price<?= /* @noEscape */ $pickers ? ' id="hyperion-tile-price-' . (int) $productId . '"' : '' ?>><?= /* @noEscape -- guarded price view model */ $call('price') ?></div>
+<?php $detailsHtml = $call('details'); ?>
+<?php if ($detailsHtml !== ''): ?>
+<div data-hyperion-tile-details><?= /* @noEscape -- rendered blocks */ $detailsHtml ?></div>
+<?php endif; ?>
+<?php if ($s['quickAdd']): ?>
+<ul class="flex h-5 items-center gap-1">
+<?php foreach ($colors as $color): ?>
+<?php $colorStyle = $color['swatchType'] === 'color' ? ' style="background-color: ' . $escaper->escapeHtml($color['swatch']) . '"' : ''; ?>
+<li><a href="<?= $escaper->escapeUrl($url . '#' . (int) $color['attributeId'] . '=' . (int) $color['optionId']) ?>" class="block h-5 w-5 overflow-hidden rounded-full border border-subtle"<?= /* @noEscape -- escaped above */ $colorStyle ?> title="<?= $escaper->escapeHtml($color['label']) ?>" data-hyperion-tile-color<?php if ($color['image'] !== ''): ?> data-image="<?= $escaper->escapeUrl($color['image']) ?>"<?php endif; ?>>
+<?php if ($color['swatchType'] === 'image'): ?><img src="<?= $escaper->escapeUrl($color['swatch']) ?>" alt="" width="20" height="20" loading="lazy" class="h-full w-full object-cover"><?php endif; ?></a></li>
+<?php endforeach; ?>
+<?php $hiddenColors = $colors !== [] ? (int) $colors[0]['hidden'] : 0; ?>
+<?php if ($hiddenColors > 0): ?>
+<li><a href="<?= /* @noEscape */ $urlHtml ?>" class="text-xs text-muted hover:text-primary" aria-label="<?= $escaper->escapeHtml(__('%1 more colors', $hiddenColors)) ?>">+<?= (int) $hiddenColors ?></a></li>
+<?php endif; ?>
+</ul>
+<?php elseif ($pickers): ?>
+<?php /* The option pickers mirror super_attribute[*] into the form and swap the tile price; the
+         skeleton has the final height of their rows. */ ?>
+<hyperion-swatches id="hyperion-swatches-<?= (int) $productId ?>" compact form-id="hyperion-atc-<?= (int) $productId ?>"
+price-target="#hyperion-tile-price-<?= (int) $productId ?>" class="block pt-1"
+config="<?= /* @noEscape -- htmlspecialchars in SwatchConfig::getEncodedConfigAttribute() */ $swatchCfg ?>">
+<?= /* @noEscape -- a rendered template */ $block->setData('skeleton_rows', $vm->getSwatchSkeletonRows($product))->setData('skeleton_compact', true)->fetchView($block->getTemplateFile('Magento_Catalog::product/swatches/skeleton.phtml')) ?>
+</hyperion-swatches>
+<?php endif; ?>
+<?php if ($s['showWish'] || $s['showComp']): ?>
+<div class="<?= $isList ? 'flex gap-2' : 'absolute end-1 top-1 flex gap-1' ?>">
+<?php if ($s['showWish']): ?>
+<hyperion-list-toggle kind="wishlist" product-id="<?= (int) $productId ?>" remove-url="<?= /* @noEscape */ $s['wishRemoveUrl'] ?>" remove-param="item" remove-label="<?= $escaper->escapeHtml(__('In Wish List')) ?>">
+<form action="<?= /* @noEscape */ $s['wishUrl'] ?>" method="post" hx-post="<?= /* @noEscape */ $s['wishUrl'] ?>" hx-target="#hyperion-notification" hx-swap="outerHTML"
+hx-select="#hyperion-notification" hx-sync="this:drop" class="flex">
+<?= /* @noEscape */ $s['formKey'] ?><input type="hidden" name="product" value="<?= (int) $productId ?>">
+<button type="submit" class="btn-icon inline-flex h-11 w-11 items-center justify-center rounded-full bg-surface/90 text-secondary shadow-sm hover:text-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-primary md:h-9 md:w-9"
+aria-label="<?= $escaper->escapeHtml(__('Add %1 to Wish List', $name)) ?>" title="<?= $escaper->escapeHtml(__('Add to Wish List')) ?>"><?= /* @noEscape */ $s['icons']->render('heart', 'h-5 w-5', ['fill' => 'none']) ?></button>
+</form>
+</hyperion-list-toggle>
+<?php endif; ?>
+<?php if ($s['showComp']): ?>
+<?php /* Below md the header and the product page offer compare: the tile keeps one corner button. */ ?>
+<hyperion-list-toggle kind="compare" product-id="<?= (int) $productId ?>" remove-url="<?= /* @noEscape */ $s['compRemoveUrl'] ?>" remove-label="<?= $escaper->escapeHtml(__('In Compare')) ?>">
+<form action="<?= /* @noEscape */ $s['compUrl'] ?>" method="post" hx-post="<?= /* @noEscape */ $s['compUrl'] ?>" hx-target="#hyperion-notification" hx-swap="outerHTML"
+hx-select="#hyperion-notification" hx-sync="this:drop" class="hidden md:flex">
+<?= /* @noEscape */ $s['formKey'] ?><input type="hidden" name="product" value="<?= (int) $productId ?>">
+<button type="submit" class="btn-icon inline-flex h-11 w-11 items-center justify-center rounded-full bg-surface/90 text-secondary shadow-sm hover:text-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-primary md:h-9 md:w-9"
+aria-label="<?= $escaper->escapeHtml(__('Add %1 to Compare', $name)) ?>" title="<?= $escaper->escapeHtml(__('Add to Compare')) ?>"><?= /* @noEscape */ $s['icons']->render('arrows-right-left', 'h-5 w-5') ?></button>
+</form>
+</hyperion-list-toggle>
+<?php endif; ?>
+</div>
+<?php endif; ?>
+<?php /* A size container (`_components.css`): the cart label and its icon follow the width of the
+         tile, so a translated label never wraps where the English one fits. */ ?>
+<div class="mt-auto flex flex-col gap-2 pt-1" data-hyperion-tile-actions>
+<?php if ($s['showCart'] && $saleable && ($pickers || $buyFromList)): ?>
+<?php $cartUrl = $escaper->escapeUrl($vm->getAddToCartUrl($product)); ?>
+<form<?= /* @noEscape */ $pickers ? ' id="hyperion-atc-' . (int) $productId . '"' : '' ?> action="<?= /* @noEscape */ $cartUrl ?>" method="post" hx-post="<?= /* @noEscape */ $cartUrl ?>"
+hx-target="#hyperion-notification" hx-swap="outerHTML" hx-select="#hyperion-notification" hx-sync="this:drop" class="flex">
+<?= /* @noEscape */ $s['formKey'] ?><input type="hidden" name="product" value="<?= (int) $productId ?>">
+<?php foreach ($pickers ? $vm->getSuperAttributeIds($product) : [] as $attrId): ?>
+<input type="hidden" name="super_attribute[<?= (int) $attrId ?>]" value="" data-hyperion-super="<?= (int) $attrId ?>">
+<?php endforeach; ?>
+<button type="submit" data-hyperion-tile-cart data-hyperion-atc class="btn-primary w-full min-h-11 gap-2 px-3 py-2 text-sm leading-tight">
+<?= /* @noEscape */ $s['icons']->render('cart', 'h-4 w-4 shrink-0', ['data-hyperion-tile-cart-icon' => '']) ?><span data-hyperion-atc-label><?= $escaper->escapeHtml(__('Add to Cart')) ?></span><span data-hyperion-atc-busy aria-hidden="true"><?= $escaper->escapeHtml(__('Adding to cart...')) ?></span>
+</button>
+</form>
+<?php elseif ($s['showCart'] && $saleable): ?>
+<a href="<?= /* @noEscape */ $urlHtml ?>" data-hyperion-tile-cart class="btn-secondary flex w-full min-h-11 items-center justify-center px-3 py-2 text-center text-sm leading-tight"><?= $escaper->escapeHtml($s['quickAdd'] ? __('Choose options') : __('Select Options')) ?></a>
+<?php elseif ($s['showCart']): ?>
+<p class="flex min-h-11 items-center justify-center rounded-control border border-subtle text-sm font-medium text-muted"><?= $escaper->escapeHtml(__('Out of stock')) ?></p>
+<?php endif; ?>
+<?= /* @noEscape -- rendered blocks */ $call('addto') ?>
+</div>
+</div>
+</article>

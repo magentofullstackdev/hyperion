@@ -1,0 +1,2 @@
+const a="button[data-hyperion-print], a[data-hyperion-print]";function c(t){return t.target instanceof Element?t.target.closest(a):null}function l(t=document){const i=t.defaultView||window,r=e=>{const n=c(e);!n||e.defaultPrevented||n.matches(":disabled")||n.getAttribute("aria-disabled")==="true"||(e.preventDefault(),i.print())};return t.addEventListener("click",r),()=>t.removeEventListener("click",r)}export{l as installPrint};
+//# sourceMappingURL=print.C3iKASsx.js.map

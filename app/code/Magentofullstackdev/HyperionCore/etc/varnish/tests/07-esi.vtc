@@ -1,0 +1,50 @@
+varnishtest "Only responses flagged X-Esi are parsed for ESI includes"
+
+server s1 {
+    rxreq
+    expect req.url == "/page"
+    txresp -hdr "Content-Type: text/html; charset=UTF-8" -hdr "X-Esi: 1" \
+        -hdr "Cache-Control: public, max-age=3600, s-maxage=3600" \
+        -body {<nav><esi:include src="/hyperion/navigation/menu/" onerror="continue"/></nav>}
+
+    rxreq
+    expect req.url == "/hyperion/navigation/menu/"
+    txresp -hdr "Content-Type: text/html; charset=UTF-8" \
+        -hdr "Cache-Control: public, max-age=3600, s-maxage=3600" -body "MENU"
+
+    rxreq
+    expect req.url == "/data.json"
+    txresp -hdr "Content-Type: application/json" \
+        -hdr "Cache-Control: public, max-age=3600, s-maxage=3600" \
+        -body {{"html":"<esi:include src=\"/hyperion/navigation/menu/\"/>"}}
+
+    rxreq
+    expect req.url == "/plain"
+    txresp -hdr "Content-Type: text/html; charset=UTF-8" \
+        -hdr "Cache-Control: public, max-age=3600, s-maxage=3600" \
+        -body {<p><esi:include src="/hyperion/navigation/menu/"/></p>}
+} -start
+
+varnish v1 -vcl+backend {
+    include "${hyperion_vcl}";
+} -start
+
+client c1 {
+    # The page is assembled; the fragment is cached on its own (no second
+    # backend request for it below) and the marker is not delivered.
+    txreq -url "/page"
+    rxresp
+    expect resp.body == "<nav>MENU</nav>"
+    expect resp.http.X-Esi == <undef>
+
+    txreq -url "/data.json"
+    rxresp
+    expect resp.body == {{"html":"<esi:include src=\"/hyperion/navigation/menu/\"/>"}}
+
+    # A text response without the marker is not parsed.
+    txreq -url "/plain"
+    rxresp
+    expect resp.body == {<p><esi:include src="/hyperion/navigation/menu/"/></p>}
+} -run
+
+server s1 -wait

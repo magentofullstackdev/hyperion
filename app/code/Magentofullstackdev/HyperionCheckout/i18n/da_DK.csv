@@ -268,3 +268,4 @@ Qty,Antal
 "and %1 more","og %1 mere"
 "Hyperion Checkout: %1 active payment method(s) have no checkout renderer and are hidden from shoppers: %2. Details: Stores > Configuration > Hyperion Theme > Checkout.","Hyperion Checkout: %1 aktive betalingsmetode(r) uden renderer i kassen er skjult for kunderne: %2. Detaljer: Butikker > Konfiguration > Hyperion Theme > Kasse."
 "Order summary updated. {total}","Ordreoversigt opdateret. {total}"
+"Express checkout","Ekspresbetaling"

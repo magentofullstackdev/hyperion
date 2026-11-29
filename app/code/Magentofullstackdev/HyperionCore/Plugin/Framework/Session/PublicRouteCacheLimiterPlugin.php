@@ -14,20 +14,22 @@ use Psr\Log\LoggerInterface;
  * Suppresses PHP's default session cache_limiter=nocache headers for
  * Hyperion public HTMX endpoints.
  *
- * PHP's session_start() emits three headers the moment the session opens:
- *   Pragma: no-cache
- *   Cache-Control: no-store, no-cache, must-revalidate, max-age=0
- *   Expires: -1
+ * With the default `nocache` limiter, PHP's session_start() writes
+ * `Expires`, `Cache-Control: no-store, no-cache, must-revalidate` and
+ * `Pragma: no-cache` into PHP's own header() buffer the moment the session
+ * opens. Magento's response keeps its headers in the separate Laminas
+ * collection, so without help a public fragment would reach the wire with
+ * both sets.
  *
- * These are written via PHP's internal header() buffer and survive
- * Magento's Response->setHeader(..., true) because Magento iterates the
- * Laminas header collection which is a SEPARATE buffer -- the runtime
- * ends up emitting both, and the last write (PHP's session headers) wins
- * on the wire.
- *
- * The canonical fix is to call session_cache_limiter('') BEFORE
- * session_start() runs. That tells PHP to emit nothing, leaving our
- * Response Cache-Control as the authoritative value.
+ * This plugin calls session_cache_limiter('') before the session starts, so
+ * PHP emits nothing. It is a first line only: when `session/cache_limiter` is
+ * set in env.php, Magento\Framework\Session\Config carries it as an ini
+ * option and SessionManager::start() applies it again (initIniOptions())
+ * right before session_start(), after this plugin ran. The guarantee is the
+ * send-time plugin
+ * Magentofullstackdev\HyperionCore\Plugin\Framework\App\Response\PublicRouteCacheHeadersPlugin,
+ * which clears the competing values of both buffers and writes the one
+ * `Cache-Control` of a public fragment.
  *
  * The plugin is scoped to paths registered in PublicRouteRegistry so
  * session-specific routes (cart, customer, checkout) keep the strict

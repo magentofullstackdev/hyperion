@@ -102,6 +102,173 @@ describe('hyperion-tabs: active-index semantics', () => {
     });
 });
 
+// A media query list whose answer the test changes.
+function fakeMedia(matches) {
+    const listeners = new Set();
+    const list = {
+        matches,
+        media: '',
+        addEventListener: (_type, fn) => listeners.add(fn),
+        removeEventListener: (_type, fn) => listeners.delete(fn),
+        set(value) {
+            list.matches = value;
+            listeners.forEach((fn) => fn({ matches: value }));
+        },
+        listeners,
+    };
+    return list;
+}
+
+async function settle(host) {
+    await host.updateComplete;
+    for (const child of host.children) {
+        if (typeof child.updateComplete?.then === 'function') await child.updateComplete;
+    }
+}
+
+async function createAccordion(labels, { matches = true } = {}) {
+    const media = fakeMedia(matches);
+    const spy = vi.spyOn(window, 'matchMedia').mockImplementation((query) => {
+        media.media = query;
+        return media;
+    });
+    const host = document.createElement('hyperion-tabs');
+    host.setAttribute('accordion-below', 'md');
+    host.innerHTML = labels
+        .map((label, i) => `<hyperion-tab label="${label}"><p id="body-${i}">Panel ${i} body</p></hyperion-tab>`)
+        .join('');
+    await mount(host);
+    await settle(host);
+    return { host, media, spy };
+}
+
+const headers = (host) => [...host.shadowRoot.querySelectorAll('[part="accordion-header"]')];
+const openFlags = (host) => [...host.querySelectorAll('hyperion-tab')].map((tab) => !tab.hasAttribute('hidden'));
+
+describe('hyperion-tabs: accordion below a breakpoint', () => {
+    afterEach(() => {
+        vi.restoreAllMocks();
+        window.location.hash = '';
+    });
+
+    test('below the breakpoint every tab is a disclosure and only the first is open', async () => {
+        const { host, media } = await createAccordion(['Details', 'More', 'Reviews']);
+        expect(media.media).toBe('(max-width: 767.98px)');
+        expect(host.shadowRoot.querySelector('[role="tablist"]')).toBeNull();
+        const buttons = headers(host);
+        expect(buttons.map((b) => b.textContent.trim())).toEqual(['Details', 'More', 'Reviews']);
+        expect(buttons.map((b) => b.getAttribute('aria-expanded'))).toEqual(['true', 'false', 'false']);
+        buttons.forEach((button) => {
+            expect(button.getAttribute('type')).toBe('button');
+            const panel = host.shadowRoot.getElementById(button.getAttribute('aria-controls'));
+            expect(panel?.getAttribute('part')).toBe('accordion-panel');
+            expect(button.closest('[role="heading"]')?.getAttribute('aria-level')).toBe('2');
+        });
+        expect(openFlags(host)).toEqual([true, false, false]);
+        // Each panel is placed under its own header.
+        expect([...host.querySelectorAll('hyperion-tab')].map((tab) => tab.slot)).toEqual(['tab-0', 'tab-1', 'tab-2']);
+        expect(host.shadowRoot.querySelectorAll('[part="accordion-panel"] slot[name]').length).toBe(3);
+    });
+
+    test('more than one item may be open and an open one closes again', async () => {
+        const { host } = await createAccordion(['Details', 'More', 'Reviews']);
+        headers(host)[2].click();
+        await settle(host);
+        expect(openFlags(host)).toEqual([true, false, true]);
+        expect(headers(host).map((b) => b.getAttribute('aria-expanded'))).toEqual(['true', 'false', 'true']);
+        headers(host)[0].click();
+        await settle(host);
+        expect(openFlags(host)).toEqual([false, false, true]);
+        expect(headers(host)[0].getAttribute('aria-expanded')).toBe('false');
+    });
+
+    test('from the breakpoint up the tab strip comes back with the open item selected', async () => {
+        const { host, media } = await createAccordion(['Details', 'More', 'Reviews']);
+        headers(host)[1].click();
+        await settle(host);
+        media.set(false);
+        await settle(host);
+        const tabs = [...host.shadowRoot.querySelectorAll('[role="tab"]')];
+        expect(tabs.map((t) => t.getAttribute('aria-selected'))).toEqual(['false', 'true', 'false']);
+        expect(openFlags(host)).toEqual([false, true, false]);
+        media.set(true);
+        await settle(host);
+        expect(headers(host).map((b) => b.getAttribute('aria-expanded'))).toEqual(['false', 'true', 'false']);
+    });
+
+    test('above the breakpoint the strip renders and the media listener goes with the element', async () => {
+        const { host, media } = await createAccordion(['Details', 'Reviews'], { matches: false });
+        expect(host.shadowRoot.querySelectorAll('[role="tab"]').length).toBe(2);
+        expect(headers(host).length).toBe(0);
+        expect(media.listeners.size).toBe(1);
+        host.remove();
+        expect(media.listeners.size).toBe(0);
+    });
+
+    test('a closed panel that find in page reveals opens its item', async () => {
+        const { host } = await createAccordion(['Details', 'More', 'Reviews']);
+        const tab = host.querySelectorAll('hyperion-tab')[2];
+        tab.removeAttribute('hidden');
+        tab.dispatchEvent(new Event('beforematch', { bubbles: true }));
+        await settle(host);
+        expect(openFlags(host)).toEqual([true, false, true]);
+        expect(headers(host)[2].getAttribute('aria-expanded')).toBe('true');
+    });
+
+    test('a hash that targets an element of a closed item opens that item and keeps the first open', async () => {
+        window.location.hash = '#body-2';
+        const scroll = vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(() => {});
+        const { host } = await createAccordion(['Details', 'More', 'Reviews']);
+        await settle(host);
+        expect(openFlags(host)).toEqual([true, false, true]);
+        expect(scroll).toHaveBeenCalled();
+    });
+});
+
+describe('hyperion-tabs: hidden panels and the address', () => {
+    afterEach(() => {
+        vi.restoreAllMocks();
+        window.location.hash = '';
+    });
+
+    test('the inactive tabs are hidden through the hidden attribute, not removed', async () => {
+        const host = await createTabs(['One', 'Two', 'Three']);
+        const tabs = [...host.querySelectorAll('hyperion-tab')];
+        expect(tabs.map((tab) => tab.hasAttribute('hidden'))).toEqual([false, true, true]);
+        const value = tabs[1].getAttribute('hidden');
+        expect(['', 'until-found']).toContain(value);
+    });
+
+    test('find in page in an inactive tab selects that tab', async () => {
+        const host = await createTabs(['One', 'Two', 'Three']);
+        const tab = host.querySelectorAll('hyperion-tab')[1];
+        tab.dispatchEvent(new Event('beforematch', { bubbles: true }));
+        await settle(host);
+        const selected = [...host.shadowRoot.querySelectorAll('[role="tab"]')].map((t) => t.getAttribute('aria-selected'));
+        expect(selected).toEqual(['false', 'true', 'false']);
+        expect(tab.hasAttribute('hidden')).toBe(false);
+    });
+
+    test('a malformed hash neither throws nor changes the tab', async () => {
+        window.location.hash = '#%E0%A4%A';
+        const errors = [];
+        const onError = (event) => errors.push(event.error ?? event.message);
+        window.addEventListener('error', onError);
+        const host = await createTabs(['One', 'Two']);
+        window.dispatchEvent(new HashChangeEvent('hashchange'));
+        await settle(host);
+        window.removeEventListener('error', onError);
+        expect(errors).toEqual([]);
+        expect(host.querySelectorAll('hyperion-tab')[0].hasAttribute('hidden')).toBe(false);
+    });
+
+    test('without the accordion attribute no media query is asked', async () => {
+        const spy = vi.spyOn(window, 'matchMedia');
+        await createTabs(['One', 'Two']);
+        expect(spy).not.toHaveBeenCalled();
+    });
+});
+
 describe('hyperion-tabs -- source invariants', () => {
     test('no forbidden absolute Tailwind palette classes', () => {
         expect(SOURCE).not.toMatch(FORBIDDEN_PALETTE_REGEX);

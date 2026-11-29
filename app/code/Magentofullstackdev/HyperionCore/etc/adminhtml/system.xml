@@ -21,6 +21,19 @@
                     <comment>Show the Add to Cart button on the product tiles of category listings, search results and product widgets. When disabled the tiles only link to the product page; the product page keeps its own button.</comment>
                 </field>
             </group>
+            <group id="cart" translate="label" sortOrder="7" showInDefault="1" showInWebsite="1" showInStore="1">
+                <label>Cart</label>
+                <field id="open_minicart_after_add" translate="label comment" type="select" sortOrder="10" showInDefault="1" showInWebsite="1" showInStore="1">
+                    <label>Open the mini-cart after adding a product</label>
+                    <source_model>Magento\Config\Model\Config\Source\Yesno</source_model>
+                    <comment>A successful Add to Cart opens the mini-cart drawer instead of showing the confirmation message.</comment>
+                </field>
+                <field id="minicart_crosssell" translate="label comment" type="select" sortOrder="20" showInDefault="1" showInWebsite="1" showInStore="1">
+                    <label>Show cross-sell products in the mini-cart</label>
+                    <source_model>Magento\Config\Model\Config\Source\Yesno</source_model>
+                    <comment>Up to three cross-sell products of the cart items, rendered when the mini-cart opens.</comment>
+                </field>
+            </group>
             <group id="footer" translate="label" sortOrder="10" showInDefault="1" showInWebsite="1" showInStore="1">
                 <label>Footer</label>
                 <field id="terms_cms_identifier" translate="label comment" type="text" sortOrder="10" showInDefault="1" showInWebsite="1" showInStore="1">
@@ -32,12 +45,78 @@
                     <comment>CMS page identifier for the Privacy Policy link in the footer.</comment>
                 </field>
             </group>
+            <group id="design" translate="label" sortOrder="12" showInDefault="1" showInWebsite="1" showInStore="1">
+                <label>Design</label>
+                <field id="header_autohide" translate="label comment" type="select" sortOrder="10" showInDefault="1" showInWebsite="1" showInStore="1">
+                    <label>Hide the header while scrolling down</label>
+                    <source_model>Magento\Config\Model\Config\Source\Yesno</source_model>
+                    <comment>The sticky header slides out of view while the page scrolls down and comes back on the first scroll up. When disabled the header stays visible.</comment>
+                </field>
+            </group>
+            <group id="navigation" translate="label" sortOrder="13" showInDefault="1" showInWebsite="1" showInStore="1">
+                <label>Navigation</label>
+                <field id="max_depth" translate="label comment" type="text" sortOrder="10" showInDefault="1" showInWebsite="1" showInStore="1">
+                    <label>Category Menu Depth</label>
+                    <validate>validate-zero-or-greater validate-digits</validate>
+                    <comment>Number of category levels the top menu and the mobile menu show, counted from the top level categories. 0 shows every level. A menu built in Content &gt; Menu sets its own depth per item.</comment>
+                </field>
+            </group>
             <group id="seo" translate="label" sortOrder="15" showInDefault="1" showInWebsite="1" showInStore="1">
                 <label>SEO</label>
                 <field id="meta_description_fallback" translate="label comment" type="select" sortOrder="10" showInDefault="1" showInWebsite="1" showInStore="1">
                     <label>Generate a missing meta description</label>
                     <source_model>Magento\Config\Model\Config\Source\Yesno</source_model>
                     <comment>A category, product or CMS page without a meta description (and no store default) gets one made from its own description, short description or content: tags removed, cut at a word boundary within 160 characters. A value typed in the admin is never replaced.</comment>
+                </field>
+                <field id="brand_attribute" translate="label comment" type="text" sortOrder="20" showInDefault="1" showInWebsite="1" showInStore="1">
+                    <label>Brand Attribute Code</label>
+                    <comment>Product attribute whose value is the brand in the product structured data (for example manufacturer). Empty: no brand is emitted.</comment>
+                </field>
+                <field id="gtin_attribute" translate="label comment" type="text" sortOrder="30" showInDefault="1" showInWebsite="1" showInStore="1">
+                    <label>GTIN Attribute Code</label>
+                    <comment>Product attribute holding the GTIN (EAN, UPC or ISBN) for the product structured data. Empty: no GTIN is emitted.</comment>
+                </field>
+                <field id="return_days" translate="label comment" type="text" sortOrder="40" showInDefault="1" showInWebsite="1" showInStore="1">
+                    <label>Return Window in Days</label>
+                    <validate>validate-zero-or-greater validate-digits</validate>
+                    <comment>Days a customer has to return a product, published as the merchant return policy of the product structured data. Empty: no return policy is emitted.</comment>
+                </field>
+                <field id="return_fees" translate="label comment" type="select" sortOrder="50" showInDefault="1" showInWebsite="1" showInStore="1">
+                    <label>Return Fees</label>
+                    <options>
+                        <option label="-- Please Select --"></option>
+                        <option label="Free return">free</option>
+                        <option label="Paid by the customer">customer</option>
+                    </options>
+                    <comment>Who pays for a return, published with the return window above.</comment>
+                </field>
+                <field id="shipping_rate" translate="label comment" type="text" sortOrder="60" showInDefault="1" showInWebsite="1" showInStore="1">
+                    <label>Shipping Rate for Structured Data</label>
+                    <validate>validate-zero-or-greater validate-number</validate>
+                    <comment>Standard shipping cost in the store currency, published as the shipping details of the product structured data together with the shipping country below. It is not read from the carriers. Empty: no shipping details are emitted.</comment>
+                </field>
+                <field id="shipping_country" translate="label comment" type="select" sortOrder="70" showInDefault="1" showInWebsite="1" showInStore="1">
+                    <label>Shipping Country for Structured Data</label>
+                    <source_model>Magento\Directory\Model\Config\Source\Country</source_model>
+                    <comment>Destination country of the shipping rate above. Empty: no shipping details are emitted.</comment>
+                </field>
+            </group>
+            <group id="performance" translate="label" sortOrder="18" showInDefault="1" showInWebsite="1" showInStore="1">
+                <label>Performance</label>
+                <field id="speculation_prefetch" translate="label comment" type="select" sortOrder="10" showInDefault="1" showInWebsite="1" showInStore="1">
+                    <label>Prefetch Pages on Hover</label>
+                    <source_model>Magento\Config\Model\Config\Source\Yesno</source_model>
+                    <comment>Prints speculation rules that let Chromium browsers fetch a catalog or content page while the pointer rests on its link, so the click opens it from memory. Checkout, account, cart, search, the store and currency switchers and links that change state are never prefetched. Other browsers ignore the rules.</comment>
+                </field>
+                <field id="speculation_prerender" translate="label comment" type="select" sortOrder="20" showInDefault="1" showInWebsite="1" showInStore="1">
+                    <label>Prerender Pages on Hover</label>
+                    <source_model>Magento\Config\Model\Config\Source\Yesno</source_model>
+                    <comment>Experimental: measure Varnish load and analytics before enabling. The same links are rendered in the background, scripts included; analytics and session requests wait until the page is shown.</comment>
+                </field>
+                <field id="product_transition" translate="label comment" type="select" sortOrder="30" showInDefault="1" showInWebsite="1" showInStore="1">
+                    <label>Animate the Product Image from Listings to the Product Page</label>
+                    <source_model>Magento\Config\Model\Config\Source\Yesno</source_model>
+                    <comment>In browsers with cross-document view transitions, the tile image moves into the product page gallery on navigation. Off under reduced motion.</comment>
                 </field>
             </group>
             <group id="security" translate="label" sortOrder="20" showInDefault="1" showInWebsite="1" showInStore="1">
@@ -59,9 +138,19 @@
                     <comment>Budget of one client for layered navigation requests (hyperion/category/filter and category pages with filter or unknown parameters). 0 disables the limit.</comment>
                     <depends><field id="rate_limit_enabled">1</field></depends>
                 </field>
+                <field id="review_list_limit" translate="label comment" type="text" sortOrder="35" showInDefault="1" showInWebsite="1" showInStore="1">
+                    <label>Review List Requests per 10 Seconds</label>
+                    <validate>validate-zero-or-greater validate-digits</validate>
+                    <comment>Budget of one client for the product review list pages loaded on the product page. 0 disables the limit.</comment>
+                    <depends><field id="rate_limit_enabled">1</field></depends>
+                </field>
                 <field id="trusted_proxies" translate="label comment" type="textarea" sortOrder="40" showInDefault="1" showInWebsite="0" showInStore="0">
                     <label>Trusted Proxy Addresses</label>
-                    <comment>Addresses of the reverse proxies in front of PHP (Varnish, the TLS terminator), one per line or comma separated. The client address is then read from X-Forwarded-For (rightmost address that is not a proxy). Leave empty when PHP sees the clients directly: the header is then ignored. Empty behind a proxy on a private network, the client is the forwarded address left after skipping the http_cache_hosts of env.php and at most one more hop in the proxy's subnet: a best effort that guesses the topology, so set the proxies in production.</comment>
+                    <comment>Addresses or CIDR ranges (192.0.2.0/24, 2001:db8::/64) of the reverse proxies in front of PHP (Varnish, the TLS terminator), one per line or comma separated. The client address is then read from X-Forwarded-For (rightmost address that is not a proxy). Leave empty when PHP sees the clients directly: the header is then ignored. Empty behind a proxy on a private network, the client is the forwarded address left after skipping the http_cache_hosts of env.php and at most one more hop in the proxy's subnet: a best effort that guesses the topology, so set the proxies in production. Check the result with bin/magento hyperion:shield:whoami --peer=ADDRESS --xff="X-Forwarded-For value".</comment>
+                </field>
+                <field id="debug_token" translate="label comment" type="text" sortOrder="50" showInDefault="1" showInWebsite="0" showInStore="0">
+                    <label>Cache Debug Token</label>
+                    <comment>Reference value for the cache debug headers of the Hyperion Varnish configuration (default.vcl): Varnish shows its cache verdict only to the clients of its debug access list, and the token is documented next to that list. PHP does not read it.</comment>
                 </field>
             </group>
         </section>

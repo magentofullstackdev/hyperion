@@ -1,0 +1,130 @@
+/* SPDX-License-Identifier: MIT */
+/* Copyright (c) 2026 Sergiu Ro -- magentofullstackdev */
+
+/*
+ * Interaction states of the components of _components.css: hover and focus
+ * of the shared component classes, the larger hit areas of small controls on
+ * touch screens (invisible, they only catch a tap), and what shows while an
+ * htmx request runs (the request indicator, the Load more link, the Add to
+ * Cart button).
+ *
+ * Imported by entry.css right after _components.css, so the rules keep the
+ * cascade of a single file. The critical sheets leave this file out: nothing
+ * is hovered, focused or waiting for an answer when the first paint happens,
+ * and a control focused before the theme stylesheet applies shows the
+ * browser's own focus ring.
+ */
+@layer components {
+    .btn-primary {
+        @apply hover:bg-primary-hover hover:shadow-md
+            focus:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2;
+    }
+
+    .btn-secondary {
+        @apply hover:border-primary hover:text-primary
+            focus:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2;
+    }
+
+    .btn-icon {
+        @apply focus:outline-none focus-visible:ring-2 focus-visible:ring-primary;
+    }
+
+    .btn-link {
+        @apply hover:text-primary-hover focus:outline-none focus-visible:ring-2 focus-visible:ring-primary;
+    }
+}
+
+/* --- Hit areas on touch screens --------------------------------------
+ * Small controls get a 44 x 44px target where the pointer is coarse,
+ * without growing the box they paint: an invisible `::after` centered on
+ * the control, at least 44px and 8px larger than the control on each
+ * side. Percentages of the inset resolve against the control itself, the
+ * containing block of the pseudo element. A tap on it is a tap on the
+ * control. */
+@media (pointer: coarse) {
+    .btn-icon,
+    .btn-link,
+    [data-hyperion-breadcrumbs] a,
+    [data-hyperion-review-link],
+    a[data-hyperion-filter],
+    form[action*='/checkout/cart/delete'] > button,
+    a[href*='/customer/account/forgotpassword'],
+    label:has(> input[type='checkbox']),
+    [data-hyperion-tile-color] {
+        position: relative;
+    }
+
+    .btn-icon::after,
+    .btn-link::after,
+    [data-hyperion-breadcrumbs] a::after,
+    [data-hyperion-review-link]::after,
+    a[data-hyperion-filter]::after,
+    form[action*='/checkout/cart/delete'] > button::after,
+    a[href*='/customer/account/forgotpassword']::after,
+    label:has(> input[type='checkbox'])::after {
+        content: '';
+        position: absolute;
+        inset-block: min(-8px, calc((100% - 44px) / 2));
+        inset-inline: min(-8px, calc((100% - 44px) / 2));
+    }
+
+    /* The color dots of a tile sit a few pixels apart: each gets a 24 x 24px
+       target, the minimum with spacing, so neighbors do not overlap. The dot
+       clips an image swatch with its own radius instead of `overflow:
+       hidden`, which would clip the target as well. */
+    a[data-hyperion-tile-color] {
+        overflow: visible;
+    }
+
+    a[data-hyperion-tile-color] > img {
+        border-radius: inherit;
+    }
+
+    [data-hyperion-tile-color]::after {
+        content: '';
+        position: absolute;
+        inset-block: min(-2px, calc((100% - 24px) / 2));
+        inset-inline: min(-2px, calc((100% - 24px) / 2));
+    }
+}
+
+/* --- htmx request indicator --------------------------------------- */
+.htmx-request .htmx-indicator,
+.htmx-request.htmx-indicator {
+    opacity: 1;
+    visibility: visible;
+    transition: opacity var(--hyperion-motion-base) var(--hyperion-ease-in);
+}
+
+/* --- Infinite loading of the listings ------------------------------ */
+/* htmx puts `htmx-request` on the hx-indicator (the load more container)
+   while the next page is on its way: the link shows its loading label. */
+[data-hyperion-load-more].htmx-request [data-hyperion-load-more-label] {
+    display: none;
+}
+
+[data-hyperion-load-more].htmx-request [data-hyperion-load-more-loading][hidden] {
+    display: inline;
+}
+
+[data-hyperion-load-more].htmx-request [data-hyperion-load-more-button] {
+    pointer-events: none;
+    opacity: 0.7;
+}
+
+/* --- Add to Cart busy state ---------------------------------------- */
+/* htmx puts `htmx-request` on the form while its request runs. The button
+   stays enabled and clickable, so it keeps the focus under the keyboard and
+   under a double click; a second submit is dropped by the form's `hx-sync`. */
+form.htmx-request [data-hyperion-atc] {
+    cursor: progress;
+}
+
+form.htmx-request [data-hyperion-atc] > svg,
+form.htmx-request [data-hyperion-atc] > [data-hyperion-atc-label] {
+    visibility: hidden;
+}
+
+form.htmx-request [data-hyperion-atc] > [data-hyperion-atc-busy] {
+    visibility: visible;
+}

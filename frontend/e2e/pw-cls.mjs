@@ -18,9 +18,22 @@
 // a successful Cancel and open after a refused code (the htmx answers); no
 // state may shift the layout, and the Apply button keeps its width while its
 // request runs.
-// node e2e/pw-cls.mjs <baseUrl> [--only=<parts>] [--viewport=desktop|phone] [--dump=<file>] [--customer=<email>:<password>] [--coupon=<code>:<product path>]
-//   --only      comma separated: pages, skeletons, motion, coupon, checkout-flow,
-//               checkout-parity, checkout-customer (default: all of them)
+// The interactions join, each measured with the layout shift observer: the
+// phone add bar and its reveal, the Add to Cart morph and the toast, the
+// confirm dialog, the search panel while typing, the filter drawer, the
+// toolbar summary row, the quick add dialog; the drawers on a phone (closed
+// panels take no box, a drawer opened while the header is hidden is laid
+// out against the viewport, no sideways scrolling, also right to left); the
+// checkout typed on a phone until the header hides, without the page ever
+// growing wider than the screen; and, with the Magento install directory,
+// the Load previous prepend of a listing (infinite loading switched to the
+// button for the run and put back as found).
+// node e2e/pw-cls.mjs <baseUrl> [<slotDir>] [--only=<parts>] [--viewport=desktop|phone] [--dump=<file>] [--customer=<email>:<password>] [--coupon=<code>:<product path>]
+//   <slotDir>   the Magento install directory (Docker Compose project): only
+//               the prepend part needs it, and it is skipped without it
+//   --only      comma separated: pages, skeletons, motion, coupon, interactions,
+//               drawers, overflow, prepend, checkout-flow, checkout-parity,
+//               checkout-customer (default: all of them)
 //   --coupon    a valid coupon code and the product its rule applies to
 //               (default: the Luma sample data coupon H20 on the Affirm Water
 //               Bottle, /affirm-water-bottle.html)
@@ -31,8 +44,12 @@
 //   --customer  an existing customer WITHOUT saved addresses for the customer
 //               run; by default the script registers a new one
 import { writeFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
+import path from 'node:path';
 import { makeUrl, resolveUrlSuffix } from './lib/url-suffix.mjs';
+import { makeRunConfig } from './lib/run-config.mjs';
+import { drawerPanels, horizontalOverflow, noSidewaysScroll } from './lib/page-probes.mjs';
 
 const require = createRequire(import.meta.url);
 const { chromium } = require('@playwright/test');
@@ -44,7 +61,17 @@ if (!/^https?:\/\//.test(base)) {
 }
 // Options are written --name=value.
 const option = (name) => (process.argv.find((a) => a.startsWith(name + '=')) ?? '').slice(name.length + 1);
-const PARTS = ['pages', 'skeletons', 'motion', 'coupon', 'checkout-flow', 'checkout-parity', 'checkout-customer'];
+const PARTS = ['pages', 'skeletons', 'motion', 'coupon', 'interactions', 'drawers', 'overflow', 'prepend', 'checkout-flow', 'checkout-parity', 'checkout-customer'];
+// The install, for the prepend part only.
+const slotArg = process.argv.slice(3).find((a) => !a.startsWith('--'));
+const slotDir = slotArg ? path.resolve(slotArg) : '';
+const compose = (service, cmd, user) => execFileSync('docker', ['compose', '--project-directory', slotDir, 'exec', '-T', ...(user ? ['-u', user] : []), service, 'bash', '-c', cmd], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+const sql = (query) => compose('db', `C=$(command -v mariadb || command -v mysql); $C -u"$MYSQL_USER" -p"$MYSQL_PASSWORD" "$MYSQL_DATABASE" -N -e ${JSON.stringify(query)} 2>/dev/null`).trim();
+const flushCaches = () => {
+    compose('php-fpm', 'cd /var/www/html && bin/magento cache:flush > /dev/null', 'www-data');
+    try { compose('varnish', "varnishadm ban 'req.url ~ .' > /dev/null"); } catch { /* no Varnish on this install */ }
+};
+const runConfig = slotDir ? makeRunConfig(sql, flushCaches) : null;
 const only = option('--only') ? option('--only').split(',').map((p) => p.trim()) : PARTS;
 if (only.some((p) => !PARTS.includes(p))) {
     console.error('--only takes: ' + PARTS.join(', '));
@@ -176,6 +203,7 @@ const takeShifts = (page) => page.evaluate(() => {
     window.__inputShifts.length = 0;
     return taken;
 });
+const sumShifts = (list) => list.reduce((a, s) => a + s.value, 0);
 const shiftSummary = (shifts) => shifts.map((s) => `${s.value.toFixed(4)} ${s.detail.slice(0, 2).map((d) => `${d.tag}${d.classes ? '.' + d.classes.split(/\s+/).slice(0, 2).join('.') : ''} y ${d.previous?.y}>${d.current?.y} h ${d.previous?.h}>${d.current?.h}`).join(' | ')}`).join('; ');
 
 // Every rectangle of the checkout the skeleton models, in page coordinates, from the
@@ -422,29 +450,92 @@ try {
 
     if (want('skeletons')) {
         // ---- skeleton parity: swatches on tiles and on the product page, gallery thumbnails
-        const measure = async (url, block) => {
-            const ctx = await context(false);
+        // `block` aborts the registration chunks of the swatches, the gallery and the tabs: the server skeletons stay.
+        const measure = async (url, block, mobile = false) => {
+            const ctx = await context(mobile);
             const page = await ctx.newPage();
-            if (block) await page.route(/hyperion-(swatches|gallery)[^/]*\.js/, (r) => r.abort());
+            const chunks = [];
+            page.on('request', (r) => { const m = r.url().match(/\/(hyperion-[a-z-]+)\.[A-Za-z0-9_-]{8}\.js(\?|$)/); if (m) chunks.push(m[1]); });
+            if (block) await page.route(/\/hyperion-(swatches|gallery|tabs)\.[^/]*\.js/, (r) => r.abort());
             await page.goto(base + url, { waitUntil: 'networkidle' });
             await sleep(1500);
-            const data = await page.evaluate(() => ({
-                swatches: [...document.querySelectorAll('hyperion-swatches')].slice(0, 8).map((el) => Math.round(el.getBoundingClientRect().height)),
-                tiles: [...document.querySelectorAll('[data-hyperion-tile]')].slice(0, 8).map((el) => Math.round(el.getBoundingClientRect().height)),
-                gallery: Math.round(document.querySelector('hyperion-gallery')?.getBoundingClientRect().height || 0),
-                column: Math.round(document.querySelector('[data-product-gallery] ~ div')?.getBoundingClientRect().height || 0),
-                skeletons: document.querySelectorAll('[data-hyperion-swatch-skeleton], [data-hyperion-gallery-skeleton]').length,
-                defined: !!customElements.get('hyperion-swatches'),
-            }));
+            const data = await page.evaluate(() => {
+                const height = (el) => Math.round(el?.getBoundingClientRect().height || 0);
+                const tabs = document.querySelector('hyperion-tabs');
+                return {
+                    swatches: [...document.querySelectorAll('hyperion-swatches')].slice(0, 8).map(height),
+                    tileSwatches: document.querySelectorAll('[data-hyperion-tile] hyperion-swatches').length,
+                    tileColors: document.querySelectorAll('[data-hyperion-tile]:has([data-hyperion-tile-color])').length,
+                    tiles: [...document.querySelectorAll('[data-hyperion-tile]')].slice(0, 8).map(height),
+                    gallery: height(document.querySelector('hyperion-gallery')),
+                    galleryWidth: Math.round(document.querySelector('hyperion-gallery')?.getBoundingClientRect().width || 0),
+                    column: height(document.querySelector('[data-product-gallery] ~ div')),
+                    tabs: height(tabs),
+                    accordionHeaders: tabs?.shadowRoot?.querySelectorAll('[part="accordion-header"]').length ?? 0,
+                    tablist: !!tabs?.shadowRoot?.querySelector('[role="tablist"]'),
+                    skeletons: document.querySelectorAll('[data-hyperion-swatch-skeleton], [data-hyperion-gallery-skeleton]').length,
+                    defined: !!customElements.get('hyperion-swatches'),
+                    galleryDefined: !!customElements.get('hyperion-gallery'),
+                    tabsDefined: !!customElements.get('hyperion-tabs'),
+                };
+            });
             await ctx.close();
-            return data;
+            return { ...data, chunks };
         };
         const tilesBefore = await measure(CATEGORY, true);
         const tilesAfter = await measure(CATEGORY, false);
-        check('skeleton: the tile swatches skeleton has the height of the upgraded component (first 8 tiles)', tilesBefore.swatches.length > 0 && !tilesBefore.defined && tilesAfter.defined && tilesBefore.swatches.join() === tilesAfter.swatches.join() && tilesBefore.tiles.join() === tilesAfter.tiles.join() && tilesBefore.skeletons > 0, `swatches ${tilesBefore.swatches.join(',')} -> ${tilesAfter.swatches.join(',')}; tiles ${tilesBefore.tiles.join(',')} -> ${tilesAfter.tiles.join(',')}`);
+        if (tilesAfter.tileSwatches > 0) {
+            // The quick add is off on this store: the tiles carry the option pickers and their skeleton.
+            check('skeleton: the tile swatches skeleton has the height of the upgraded component (first 8 tiles)', tilesBefore.swatches.length > 0 && !tilesBefore.defined && tilesAfter.defined && tilesBefore.swatches.join() === tilesAfter.swatches.join() && tilesBefore.tiles.join() === tilesAfter.tiles.join() && tilesBefore.skeletons > 0, `swatches ${tilesBefore.swatches.join(',')} -> ${tilesAfter.swatches.join(',')}; tiles ${tilesBefore.tiles.join(',')} -> ${tilesAfter.tiles.join(',')}`);
+        } else {
+            check('skeleton: the tiles carry color links instead of option pickers, the swatches chunk is not requested, and the first 8 tiles keep their heights when the component chunks load',
+                tilesAfter.tileColors > 0 && !tilesAfter.chunks.includes('hyperion-swatches') && tilesBefore.tiles.length > 0 && tilesBefore.tiles.join() === tilesAfter.tiles.join(),
+                `color tiles ${tilesAfter.tileColors}, chunks ${tilesAfter.chunks.join(',')}; tiles ${tilesBefore.tiles.join(',')} -> ${tilesAfter.tiles.join(',')}`);
+        }
         const pdpBefore = await measure(PDP, true);
         const pdpAfter = await measure(PDP, false);
         check('skeleton: the product page swatches and the gallery thumbnails hold the final heights', pdpBefore.swatches[0] > 0 && pdpBefore.swatches[0] === pdpAfter.swatches[0] && pdpBefore.gallery > 0 && pdpBefore.gallery === pdpAfter.gallery && pdpBefore.column === pdpAfter.column, `swatches ${pdpBefore.swatches[0]} -> ${pdpAfter.swatches[0]}, gallery ${pdpBefore.gallery} -> ${pdpAfter.gallery}, column ${pdpBefore.column} -> ${pdpAfter.column}`);
+        // Phone: the gallery is a 4:5 stage plus the 44 px row of dots, skeleton and component alike.
+        const phoneBefore = await measure(PDP, true, true);
+        const phoneAfter = await measure(PDP, false, true);
+        const stageFits = (m) => m.galleryWidth > 0 && Math.abs(m.gallery - (m.galleryWidth * 1.25 + 44)) <= 2;
+        check('skeleton (phone): the product gallery skeleton is the 4:5 stage plus the 44 px dots row, as tall as the upgraded gallery, and the swatches keep their height',
+            !phoneBefore.galleryDefined && phoneAfter.galleryDefined && phoneBefore.gallery > 0 && phoneBefore.gallery === phoneAfter.gallery && stageFits(phoneBefore) && phoneBefore.swatches[0] === phoneAfter.swatches[0],
+            `gallery ${phoneBefore.gallery} -> ${phoneAfter.gallery} at width ${phoneAfter.galleryWidth} (4:5 + 44 = ${Math.round(phoneAfter.galleryWidth * 1.25 + 44)}), swatches ${phoneBefore.swatches[0]} -> ${phoneAfter.swatches[0]}`);
+        // The details tabs: a strip from md, an accordion below it; the server markup reserves both footprints.
+        const TABS_PDP = u('/joust-duffle-bag.html');
+        for (const mobile of [false, true]) {
+            const tabsBefore = await measure(TABS_PDP, true, mobile);
+            const tabsAfter = await measure(TABS_PDP, false, mobile);
+            const shape = mobile ? tabsAfter.accordionHeaders > 1 && !tabsAfter.tablist : tabsAfter.tablist;
+            check(`skeleton (${viewportName(mobile)}): the details ${mobile ? 'accordion' : 'tab strip'} before the tabs component upgrades has the height of the upgraded one`,
+                !tabsBefore.tabsDefined && tabsAfter.tabsDefined && tabsBefore.tabs > 0 && tabsBefore.tabs === tabsAfter.tabs && shape,
+                `tabs ${tabsBefore.tabs} -> ${tabsAfter.tabs}, accordion headers ${tabsAfter.accordionHeaders}, tablist ${tabsAfter.tablist}`);
+        }
+        // Desktop: the filter rail is plain markup inside the drawer element: visible before the dropdown component
+        // defines (its chunk held back 2 s), and nothing moves when it does.
+        {
+            const ctx = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1440, height: 900 } });
+            const page = await ctx.newPage();
+            await observeShifts(page);
+            await page.route(/\/hyperion-dropdown\.[^/]*\.js/, async (route) => { await sleep(2000); await route.continue(); });
+            await page.goto(base + CATEGORY, { waitUntil: 'domcontentloaded' });
+            await sleep(300);
+            const rail = () => page.evaluate(() => {
+                const box = (el) => { const r = el?.getBoundingClientRect(); return r ? [Math.round(r.x), Math.round(r.y), Math.round(r.width), Math.round(r.height)] : null; };
+                const nav = document.querySelector('#hyperion-layered-nav');
+                return { rail: box(nav), visible: !!nav && nav.getBoundingClientRect().height > 0 && nav.checkVisibility(), grid: box(document.querySelector('#hyperion-product-grid')), defined: !!customElements.get('hyperion-dropdown') };
+            });
+            const early = await rail();
+            await page.waitForFunction(() => !!customElements.get('hyperion-dropdown'), null, { timeout: 20000 }).catch(() => {});
+            await sleep(800);
+            const late = await rail();
+            const shifts = await page.evaluate(() => window.__shifts);
+            check('skeleton (desktop 1440): the filter rail is visible before the dropdown component defines (chunk held 2 s), and the rail and the grid keep their boxes when it does',
+                !early.defined && early.visible && late.defined && JSON.stringify(early.rail) === JSON.stringify(late.rail) && JSON.stringify(early.grid) === JSON.stringify(late.grid) && shifts.length === 0,
+                JSON.stringify({ early, late, shifts: shiftSummary(shifts) }));
+            await ctx.close();
+        }
     }
 
     if (want('motion')) {
@@ -610,6 +701,424 @@ try {
             check(`cls: coupon states (${name}): no page errors, no HTTP 5xx`, problems.length === 0, problems.slice(0, 4).join(' | '));
             check(`coupon form (${name}): a click on the summary opens the form and it stays open`, !lostClicks.includes(name), lostClicks.includes(name) ? 'the form was closed again, see the NOTE lines' : '');
             await ctx.close();
+        }
+    }
+
+    // ---- interactions: each one measured from a settled page; shifts within 500 ms of an input are kept apart
+    if (want('interactions')) {
+        const viewportBox = (page, selector) => page.evaluate((sel) => {
+            const r = document.querySelector(sel)?.getBoundingClientRect();
+            return r ? [Math.round(r.x), Math.round(r.y), Math.round(r.width), Math.round(r.height)].join(',') : '';
+        }, selector);
+
+        // Product page on a phone: the add bar, the Add to Cart morph, the toast, the confirm dialog.
+        {
+            const ctx = await context(true);
+            const page = await ctx.newPage();
+            const problems = [];
+            watch(page, problems);
+            await observeShifts(page);
+            await page.goto(base + u('/joust-duffle-bag.html'), { waitUntil: 'networkidle' });
+            await sleep(1500);
+            await takeShifts(page);
+            const ATC = '#product-addtocart-button';
+            const barFacts = () => page.evaluate(() => {
+                const bar = document.querySelector('[data-hyperion-sticky-atc]');
+                const r = bar?.getBoundingClientRect();
+                return { present: !!bar, visibility: bar ? getComputedStyle(bar).visibility : '', height: Math.round(r?.height ?? 0), bottom: Math.round(r?.bottom ?? 0), screen: window.innerHeight, padding: Math.round(parseFloat(getComputedStyle(document.body).paddingBlockEnd) || 0) };
+            });
+            const scrollAndWait = async (fn) => { await page.evaluate(fn); await sleep(500); };
+            await scrollAndWait(() => document.querySelector('#product-addtocart-button')?.scrollIntoView({ block: 'center' }));
+            const mainOnScreen = await barFacts();
+            await scrollAndWait(() => window.scrollTo(0, document.documentElement.scrollHeight));
+            const pastMain = await barFacts();
+            await scrollAndWait(() => window.scrollTo(0, 0));
+            const barShifts = await takeShifts(page);
+            check('sticky add bar (phone): hidden while the main Add to Cart button is on screen, shown past it at the bottom of the screen, its height reserved by the page, no layout shift',
+                mainOnScreen.present && mainOnScreen.visibility === 'hidden' && pastMain.visibility === 'visible' && Math.abs(pastMain.bottom - pastMain.screen) <= 1 && pastMain.height > 0 && Math.abs(pastMain.padding - pastMain.height) <= 1 && sumShifts(barShifts.counted) === 0,
+                JSON.stringify({ mainOnScreen, pastMain, shifts: shiftSummary(barShifts.counted) }));
+
+            // The morph: busy while the request runs (held 600 ms), "Added" after it, the label again; the toast.
+            await scrollAndWait(() => document.querySelector('#product-addtocart-button')?.scrollIntoView({ block: 'center' }));
+            await takeShifts(page);
+            const morph = () => Promise.all([viewportBox(page, ATC), page.evaluate((sel) => {
+                const r = document.querySelector(sel)?.parentElement?.getBoundingClientRect();
+                return r ? [Math.round(r.x), Math.round(r.y), Math.round(r.width), Math.round(r.height)].join(',') : '';
+            }, ATC)]);
+            const holdAdd = async (route) => { await sleep(600); await route.continue(); };
+            await page.route(/\/checkout\/cart\/add(\/|\?|$)/, holdAdd);
+            const idle = await morph();
+            await page.click(ATC);
+            await sleep(80);
+            const busy = await morph();
+            const addedState = await page.waitForFunction((sel) => document.querySelector(sel)?.hasAttribute('data-hyperion-added'), ATC, { timeout: 30000 }).then(() => true).catch(() => false);
+            await sleep(250);
+            const added = await morph();
+            const toastBox = await page.evaluate(() => {
+                const n = document.querySelector('#hyperion-notification');
+                const r = n?.getBoundingClientRect();
+                return n && !n.hidden && r && r.width > 0 ? { bottom: Math.round(r.bottom), startGap: Math.round(r.left), endGap: Math.round(window.innerWidth - r.right), screen: window.innerHeight } : null;
+            });
+            await sleep(1500);
+            const back = await morph();
+            await page.unroute(/\/checkout\/cart\/add(\/|\?|$)/, holdAdd);
+            const morphShifts = await takeShifts(page);
+            const steady = [busy, added, back].every(([b, row]) => b === idle[0] && row === idle[1]);
+            check('add to cart morph (phone): the button and its row keep their boxes through busy, "Added" and back, no layout shift',
+                idle[0] !== '' && addedState && steady && sumShifts(morphShifts.counted) === 0,
+                JSON.stringify({ idle, busy, added, back, shifts: shiftSummary(morphShifts.counted) }));
+            check('toast (phone): the success toast shows at least 5.5rem above the bottom edge, centered',
+                !!toastBox && toastBox.bottom <= toastBox.screen - 88 + 1 && Math.abs(toastBox.startGap - toastBox.endGap) <= 1, JSON.stringify(toastBox));
+
+            // The confirm dialog of an hx-confirm control (a fixed trigger added for the check: no box in the flow).
+            await page.evaluate(() => {
+                const b = document.createElement('button');
+                b.type = 'button';
+                b.id = 'hyperion-e2e-confirm';
+                b.textContent = 'Confirm';
+                b.setAttribute('hx-get', location.pathname);
+                b.setAttribute('hx-swap', 'none');
+                b.setAttribute('hx-confirm', 'Layout check');
+                b.style.cssText = 'position: fixed; inset-block-start: 0; inset-inline-start: 0;';
+                document.body.appendChild(b);
+                window.htmx?.process(b);
+            });
+            await sleep(300);
+            await takeShifts(page);
+            const rootWidth = () => page.evaluate(() => document.documentElement.getBoundingClientRect().width);
+            const widthClosed = await rootWidth();
+            await page.evaluate(() => document.getElementById('hyperion-e2e-confirm').click());
+            const asked = await page.waitForSelector('hyperion-confirm dialog[open]', { timeout: 5000 }).then(() => true).catch(() => false);
+            await sleep(400);
+            const widthOpen = await rootWidth();
+            await page.evaluate(() => document.querySelector('hyperion-confirm dialog[open] [data-hyperion-confirm-cancel]')?.click());
+            await sleep(400);
+            const confirmShifts = await takeShifts(page);
+            check('confirm dialog (phone): opening and canceling it shifts nothing and keeps the page width',
+                asked && widthOpen === widthClosed && sumShifts(confirmShifts.counted) === 0, JSON.stringify({ asked, widthClosed, widthOpen, shifts: shiftSummary(confirmShifts.counted) }));
+            check('interactions (phone product page): no page errors, no HTTP 5xx', problems.length === 0, problems.slice(0, 4).join(' | '));
+            await ctx.close();
+        }
+
+        // Listing on a phone: the toolbar summary row, the filter drawer.
+        {
+            const ctx = await context(true);
+            const page = await ctx.newPage();
+            const problems = [];
+            watch(page, problems);
+            await observeShifts(page);
+            await page.goto(base + CATEGORY, { waitUntil: 'networkidle' });
+            await sleep(1500);
+            await takeShifts(page);
+            // The row relative to the grid: scripting off adds the plain navigation to the header.
+            const summaryBox = (p) => p.evaluate(() => {
+                const row = document.querySelector('[data-hyperion-toolbar-summary]')?.getBoundingClientRect();
+                const grid = document.querySelector('#hyperion-product-grid')?.getBoundingClientRect();
+                return row && grid ? { dy: Math.round(row.top - grid.top), x: Math.round(row.x), w: Math.round(row.width), h: Math.round(row.height) } : null;
+            });
+            const upgraded = await summaryBox(page);
+            const plainCtx = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, javaScriptEnabled: false });
+            const plain = await plainCtx.newPage();
+            await plain.goto(base + CATEGORY, { waitUntil: 'load' });
+            const plainRow = await summaryBox(plain);
+            await plainCtx.close();
+            check('toolbar summary row (phone): at least 48 px high, the same box in the grid with scripting off and after the components upgrade',
+                !!upgraded && upgraded.h >= 48 && JSON.stringify(upgraded) === JSON.stringify(plainRow), JSON.stringify({ upgraded, plain: plainRow }));
+
+            const widthAt = [await horizontalOverflow(page)];
+            await page.click('[data-hyperion-filter-open]');
+            const opened = await page.waitForFunction(() => document.querySelector('#hyperion-filter-drawer')?.hasAttribute('open'), null, { timeout: 10000 }).then(() => true).catch(() => false);
+            await sleep(600);
+            widthAt.push(await horizontalOverflow(page));
+            await page.keyboard.press('Escape');
+            const closed = await page.waitForFunction(() => !document.querySelector('#hyperion-filter-drawer')?.hasAttribute('open'), null, { timeout: 10000 }).then(() => true).catch(() => false);
+            await sleep(600);
+            widthAt.push(await horizontalOverflow(page));
+            const panels = await drawerPanels(page);
+            const drawerShifts = await takeShifts(page);
+            check('filter drawer (phone): opens and closes (Escape) without a layout shift, the page never scrolls sideways, the closed panel computes display none',
+                opened && closed && sumShifts(drawerShifts.counted) === 0 && widthAt.every((w) => noSidewaysScroll(w, 390)) && panels.filters?.display === 'none',
+                JSON.stringify({ opened, closed, widths: widthAt.map((w) => `${w.scrollWidth}/${w.clientWidth}/${w.innerWidth}`), filters: panels.filters, shifts: shiftSummary(drawerShifts.counted) }));
+            check('interactions (phone listing): no page errors, no HTTP 5xx', problems.length === 0, problems.slice(0, 4).join(' | '));
+            await ctx.close();
+        }
+
+        // Desktop: the search panel while typing; the quick add dialog of a listing.
+        {
+            const ctx = await context(false);
+            const page = await ctx.newPage();
+            const problems = [];
+            watch(page, problems);
+            await observeShifts(page);
+            await page.goto(base + '/', { waitUntil: 'networkidle' });
+            await sleep(1000);
+            await takeShifts(page);
+            await page.click('#search-toggle');
+            const shown = await page.waitForSelector('[data-hyperion-search-panel]:not([hidden])', { timeout: 10000 }).then(() => true).catch(() => false);
+            await page.locator('#header-search-input').pressSequentially('bag', { delay: 60 });
+            const suggested = await page.waitForFunction(() => [...document.querySelectorAll('#hyperion-suggest-listbox [role="option"]')].some((o) => o.checkVisibility()), null, { timeout: 15000 }).then(() => true).catch(() => false);
+            await sleep(1200);
+            const searchShifts = await takeShifts(page);
+            await page.keyboard.press('Escape');
+            check('search panel (desktop): opening it and typing until the suggestions show produces no layout shift',
+                shown && suggested && sumShifts(searchShifts.counted) === 0, JSON.stringify({ shown, suggested, shifts: shiftSummary(searchShifts.counted) }));
+
+            await page.goto(base + CATEGORY, { waitUntil: 'networkidle' });
+            await sleep(1000);
+            const host = await page.evaluate(() => ({
+                hosts: document.querySelectorAll('hyperion-quick-add').length,
+                open: !!document.querySelector('dialog#hyperion-quick-add')?.open,
+                productId: document.querySelector('[data-hyperion-tile]:has([data-hyperion-tile-color])')?.getAttribute('data-product-id') ?? '',
+                definedAtLoad: !!customElements.get('hyperion-quick-add'),
+            }));
+            if (host.hosts === 0) {
+                console.log('SKIP  quick add: the dialog opens without a layout shift  -- the listing prints no quick add dialog (the quick add is off)');
+            } else {
+                check('quick add: one dialog host per page, closed and not yet defined at load (its chunk loads on intent)', host.hosts === 1 && !host.open && !host.definedAtLoad, JSON.stringify(host));
+                // A trigger of the tile contract, fixed in a corner for the check (no box in the flow).
+                await page.evaluate((id) => {
+                    const b = document.createElement('button');
+                    b.type = 'button';
+                    b.id = 'hyperion-e2e-quick-add';
+                    b.textContent = 'Quick add';
+                    b.setAttribute('data-hyperion-quick-add', id);
+                    b.style.cssText = 'position: fixed; inset-block-end: 8px; inset-inline-start: 8px; z-index: 2147483000;';
+                    document.body.appendChild(b);
+                }, host.productId);
+                await sleep(300);
+                await takeShifts(page);
+                await page.hover('#hyperion-e2e-quick-add');
+                await page.click('#hyperion-e2e-quick-add');
+                const opened = await page.waitForSelector('dialog#hyperion-quick-add[open]', { timeout: 15000 }).then(() => true).catch(() => false);
+                const loaded = await page.waitForFunction(() => {
+                    const content = document.querySelector('dialog#hyperion-quick-add [data-hyperion-quick-add-content]');
+                    return !!content && content.checkVisibility();
+                }, null, { timeout: 20000 }).then(() => true).catch(() => false);
+                await sleep(1000);
+                const quickShifts = await takeShifts(page);
+                const definedAfter = await page.evaluate(() => !!customElements.get('hyperion-quick-add'));
+                check('quick add: the element is defined once its trigger was used', definedAfter);
+                await page.keyboard.press('Escape');
+                check('quick add: the dialog opens on a tile trigger, shows the options of the product and its body causes no layout shift when they arrive',
+                    host.productId !== '' && opened && loaded && sumShifts(quickShifts.counted) === 0, JSON.stringify({ productId: host.productId, opened, loaded, shifts: shiftSummary(quickShifts.counted) }));
+            }
+            check('interactions (desktop): no page errors, no HTTP 5xx', problems.length === 0, problems.slice(0, 4).join(' | '));
+            await ctx.close();
+        }
+    }
+
+    // ---- drawers on a phone: closed panels take no box; one opened while the header is hidden is laid out against the viewport
+    if (want('drawers')) {
+        const ctx = await context(true);
+        const page = await ctx.newPage();
+        const problems = [];
+        watch(page, problems);
+        await observeShifts(page);
+        try {
+            await page.goto(base + CATEGORY, { waitUntil: 'networkidle' });
+            await sleep(1500);
+            await takeShifts(page);
+            const autohide = await page.evaluate(() => !!document.querySelector('[data-hyperion-header-autohide]'));
+            // The header never hides while the focus is inside it: a drawer that closed gave the focus back to its trigger.
+            const scrollDown = async () => {
+                await page.evaluate(() => document.activeElement?.blur?.());
+                for (let i = 0; i < 8; i++) {
+                    await page.evaluate(() => window.scrollBy(0, 60));
+                    await sleep(60);
+                }
+                await sleep(400);
+                return (await horizontalOverflow(page)).headerHidden;
+            };
+            const MENU = '.page-header hyperion-dropdown[placement="drawer"], header hyperion-dropdown[placement="drawer"]';
+            const closedFacts = async () => ({ facts: await horizontalOverflow(page), panels: await drawerPanels(page) });
+            const allClosed = (panels) => ['menu', 'filters', 'minicart'].every((k) => panels[k] === null || panels[k].display === 'none');
+            const hidden = await scrollDown();
+            const closed = await closedFacts();
+            check('drawers (phone): with the header hidden by the scroll, every closed drawer panel computes display none and the page does not scroll sideways',
+                (!autohide || hidden) && closed.panels.menu !== null && closed.panels.minicart !== null && allClosed(closed.panels) && noSidewaysScroll(closed.facts, 390),
+                JSON.stringify({ autohide, hidden, ...closed }));
+            const fitsViewport = (p) => !!p && p.display !== 'none' && Math.abs(p.rect.top) <= 1 && Math.abs(p.rect.bottom - 844) <= 1 && Math.abs(p.rect.right - 390) <= 1 && p.rect.left >= -1;
+            const openWhileHidden = async (open, close, key) => {
+                const wasHidden = await scrollDown();
+                await page.evaluate(open, MENU);
+                await sleep(600);
+                const facts = await horizontalOverflow(page);
+                const panel = (await drawerPanels(page))[key];
+                const translate = await page.evaluate(() => getComputedStyle(document.querySelector('.page-header') ?? document.body).translate);
+                await page.evaluate(close, MENU);
+                await sleep(600);
+                const after = await closedFacts();
+                return { wasHidden, facts, panel, translate, closedAfter: after.panels[key]?.display ?? null, sidewaysAfter: !noSidewaysScroll(after.facts, 390) };
+            };
+            for (const [label, key, open, close] of [
+                ['the mini-cart', 'minicart', () => document.querySelector('hyperion-mini-cart').openPanel(), () => document.querySelector('hyperion-mini-cart').close()],
+                ['the navigation drawer', 'menu', (sel) => document.querySelector(sel).show(), (sel) => document.querySelector(sel).close()],
+            ]) {
+                const run = await openWhileHidden(open, close, key);
+                check(`drawers (phone): ${label} opened while the header was hidden is laid out against the viewport (top 0, bottom 844, inline end 390), the header carries no translate, and closed again it takes no box`,
+                    (!autohide || run.wasHidden) && fitsViewport(run.panel) && run.translate === 'none' && noSidewaysScroll(run.facts, 390) && run.closedAfter === 'none' && !run.sidewaysAfter,
+                    JSON.stringify(run));
+            }
+            const sheetHidden = await scrollDown();
+            await page.keyboard.press('Control+k');
+            await sleep(600);
+            const sheet = await page.evaluate(() => {
+                const p = document.querySelector('[data-hyperion-search-panel]');
+                const r = p?.getBoundingClientRect();
+                return p && !p.hidden && r ? { top: Math.round(r.top), bottom: Math.round(r.bottom), left: Math.round(r.left), right: Math.round(r.right) } : null;
+            });
+            const sheetFacts = await horizontalOverflow(page);
+            await page.keyboard.press('Escape');
+            await sleep(500);
+            check('drawers (phone): the search sheet opened with Ctrl+K while the header was hidden covers the viewport (0..390 x 0..844) and the page does not scroll sideways',
+                (!autohide || sheetHidden) && !!sheet && Math.abs(sheet.top) <= 1 && Math.abs(sheet.bottom - 844) <= 1 && Math.abs(sheet.left) <= 1 && Math.abs(sheet.right - 390) <= 1 && noSidewaysScroll(sheetFacts, 390),
+                JSON.stringify({ sheetHidden, sheet, sheetFacts }));
+            const passShifts = await takeShifts(page);
+            check('drawers (phone): no layout shift across the header hide, the drawers and the search sheet', sumShifts(passShifts.counted) === 0, shiftSummary(passShifts.counted) || 'none');
+            // Right to left (no store view needs it here: the direction is set on the root for the check).
+            const dir = await page.evaluate(() => { const before = document.documentElement.getAttribute('dir'); document.documentElement.setAttribute('dir', 'rtl'); window.scrollTo(0, 0); return before; });
+            await sleep(400);
+            await scrollDown();
+            const rtl = await closedFacts();
+            await page.evaluate((before) => { if (before === null) document.documentElement.removeAttribute('dir'); else document.documentElement.setAttribute('dir', before); }, dir);
+            check('drawers (phone, right to left): the closed panels take no box and the page does not scroll sideways', allClosed(rtl.panels) && noSidewaysScroll(rtl.facts, 390), JSON.stringify(rtl));
+        } catch (e) {
+            check('drawers run completed (phone)', false, e.message);
+        } finally {
+            check('drawers (phone): no page errors, no HTTP 5xx', problems.length === 0, problems.slice(0, 4).join(' | '));
+            await ctx.close();
+        }
+    }
+
+    // ---- the checkout typed on a phone until the header hides: the page must never grow wider than the screen
+    if (want('overflow')) {
+        const problems = [];
+        let ctx;
+        try {
+            ctx = await checkoutContext(true);
+            const page = await ctx.newPage();
+            watch(page, problems);
+            await addToCart(page);
+            await openCheckout(page);
+            const autohide = await page.evaluate(() => !!document.querySelector('[data-hyperion-header-autohide]'));
+            const samples = [];
+            const sample = async (label) => samples.push({ label, ...(await horizontalOverflow(page)) });
+            await sample('load');
+            // Each field gets the focus (the browser scrolls it into view, clear of the fixed Place Order bar) and is
+            // typed into, as a shopper moving from field to field does.
+            const type = async (selector, text) => {
+                const field = page.locator(selector);
+                await field.focus();
+                await sleep(150);
+                await field.pressSequentially(text, { delay: 30 });
+            };
+            await type('#hc-contact-email', `hyperion.overflow.${Date.now()}@example.com`);
+            await sample('email');
+            await type('#hc-shipping-firstname', ADDRESS_US.firstname);
+            await type('#hc-shipping-lastname', ADDRESS_US.lastname);
+            await page.locator('#hc-shipping-country_id').selectOption(ADDRESS_US.country_id);
+            await sample('name and country');
+            await type('#hc-shipping-street_0', ADDRESS_US.street_0);
+            await sample('street');
+            await type('#hc-shipping-city', ADDRESS_US.city);
+            if (await page.locator('#hc-shipping-region_id').count()) await page.locator('#hc-shipping-region_id').selectOption({ label: ADDRESS_US.region }).catch(() => {});
+            await sample('city and region');
+            await type('#hc-shipping-postcode', ADDRESS_US.postcode);
+            await sample('postcode');
+            await type('#hc-shipping-telephone', ADDRESS_US.telephone);
+            await page.locator('#hc-shipping-telephone').blur();
+            await sample('telephone');
+            if (!samples.some((s) => s.headerHidden)) {
+                // The fields fit above the fold of this store: scroll on until the header hides.
+                for (let i = 0; i < 6; i++) {
+                    await page.evaluate(() => window.scrollBy(0, 80));
+                    await sleep(80);
+                }
+                await sleep(400);
+                await sample('scrolled');
+            }
+            const rates = await waitForRates(page);
+            await sleep(800);
+            await sample('rates');
+            const radios = methodRadios(page);
+            const count = await radios.count();
+            let picked = false;
+            let error = '';
+            if (count > 0) {
+                try {
+                    await radios.nth(count - 1).check({ timeout: 10000 });
+                    picked = true;
+                } catch (e) {
+                    error = String(e.message).split('\n')[0];
+                }
+            }
+            await sleep(800);
+            await sample('method chosen');
+            const wider = samples.filter((s) => !noSidewaysScroll(s, 390));
+            check('checkout on a phone: the page never scrolls sideways while the address is typed, after the header hid and after the rates arrived (scroll width equals client width, layout viewport 390 px)',
+                (!autohide || samples.some((s) => s.headerHidden)) && wider.length === 0,
+                JSON.stringify({ autohide, wider, samples: samples.map((s) => `${s.label} ${s.scrollWidth}/${s.clientWidth}/${s.innerWidth}${s.headerHidden ? ' hidden' : ''}`) }));
+            check('checkout on a phone: a shipping method below the first screen is chosen with a plain check (nothing intercepts the tap)', rates && picked, error || `${count} methods`);
+            const panels = await drawerPanels(page);
+            check('checkout on a phone: the closed navigation drawer and mini-cart panels compute display none', [panels.menu, panels.minicart].every((p) => p === null || p.display === 'none'), JSON.stringify(panels));
+        } catch (e) {
+            check('checkout overflow run completed (phone)', false, e.message);
+        } finally {
+            check('checkout overflow (phone): no page errors, no HTTP 5xx', problems.length === 0, problems.slice(0, 4).join(' | '));
+            await ctx?.close();
+        }
+    }
+
+    // ---- Load previous: page 2 prepended above the tiles, the view anchored (infinite loading on the button for the run)
+    if (want('prepend')) {
+        if (!runConfig) {
+            console.log('SKIP  prepend: Load previous keeps the first visible tile in place  -- no <slotDir> argument (the check switches infinite loading to the button)');
+        } else {
+            const problems = [];
+            let ctx;
+            try {
+                runConfig.set('hyperion/catalog/infinite_scroll', 'button');
+                flushCaches();
+                ctx = await context(false);
+                const page = await ctx.newPage();
+                watch(page, problems);
+                await observeShifts(page);
+                await page.goto(base + CATEGORY + (CATEGORY.includes('?') ? '&' : '?') + 'p=3', { waitUntil: 'networkidle' });
+                await sleep(1500);
+                const hasPrevious = await page.locator('[data-hyperion-load-previous-button]').count() > 0;
+                check('prepend: landing on page 3 of a listing with the Load more button shows "Load previous products"', hasPrevious);
+                if (hasPrevious) {
+                    await page.evaluate(() => document.querySelector('[data-hyperion-load-previous-button]').scrollIntoView({ block: 'center' }));
+                    await sleep(600);
+                    const anchor = (id) => page.evaluate((wanted) => {
+                        const list = [...document.querySelectorAll('[data-hyperion-tile]')];
+                        const tile = wanted ? list.find((t) => t.getAttribute('data-product-id') === wanted) : list.find((t) => { const r = t.getBoundingClientRect(); return r.top >= 0 && r.top < window.innerHeight; });
+                        return { id: tile?.getAttribute('data-product-id') ?? '', top: Math.round((tile?.getBoundingClientRect().top ?? 0) * 10) / 10, tiles: list.length, url: location.href };
+                    }, id);
+                    const before = await anchor(null);
+                    await takeShifts(page);
+                    // Every shift from the click until the grid settled counts, the ones inside the input window too.
+                    await Promise.all([
+                        page.waitForResponse((r) => /[?&]append=prev(&|$)/.test(r.url()), { timeout: 30000 }).catch(() => null),
+                        page.click('[data-hyperion-load-previous-button]'),
+                    ]);
+                    await page.waitForFunction(() => !document.querySelector('#hyperion-product-grid .htmx-request, #hyperion-product-grid.htmx-request, #hyperion-load-previous.htmx-request, .htmx-settling, .htmx-swapping'), null, { timeout: 15000 }).catch(() => {});
+                    await page.waitForLoadState('networkidle').catch(() => {});
+                    await sleep(500);
+                    const after = await anchor(before.id);
+                    const prependShifts = await takeShifts(page);
+                    check('prepend (desktop): Load previous puts page 2 before the tiles, the first visible tile keeps its place within 2 px, the address stays on page 3 and nothing shifts',
+                        before.id !== '' && after.tiles > before.tiles && Math.abs(after.top - before.top) <= 2 && after.url === before.url && sumShifts(prependShifts.counted) + sumShifts(prependShifts.input) === 0,
+                        JSON.stringify({ before, after, shifts: shiftSummary([...prependShifts.counted, ...prependShifts.input]) }));
+                }
+            } catch (e) {
+                check('prepend run completed', false, e.message);
+            } finally {
+                runConfig.restore('hyperion/catalog/infinite_scroll');
+                flushCaches();
+                check('prepend: no page errors, no HTTP 5xx', problems.length === 0, problems.slice(0, 4).join(' | '));
+                await ctx?.close();
+            }
         }
     }
 
@@ -855,6 +1364,10 @@ try {
     check('script completed', false, e.message);
 } finally {
     await browser.close();
+    if (runConfig) {
+        const notRestored = runConfig.restoreAll();
+        if (notRestored.length) check('restore: settings of the run put back', false, notRestored.join(', '));
+    }
 }
 if (dumpFile) {
     writeFileSync(dumpFile, JSON.stringify(dump, null, 2));

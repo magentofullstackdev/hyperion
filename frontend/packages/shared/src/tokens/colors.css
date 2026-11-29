@@ -16,7 +16,7 @@
  * `bg-primary/50`.
  *
  * Child themes override these declarations in their own `_theme.css`
- * (loaded after this file in the cascade) -- see THEMING_GUIDE.md.
+ * (loaded after this file in the cascade) -- see docs/child-themes.md.
  */
 :root {
     /* --- Primary brand color -- buttons, links, active states, focus rings --- */
@@ -71,16 +71,16 @@
     --color-text-tertiary: 107 114 128; /* #6b7280 -- captions, muted helpers */
     --color-border-default: 229 231 235; /* #e5e7eb */
     --color-divider: 243 244 246; /* #f3f4f6 -- table row separators */
-    --color-error-hover: 220 38 38; /* #dc2626 -- destructive hover */
+    --color-error-hover: 185 28 28; /* #b91c1c, red-700 -- destructive hover, one step darker than the error fill */
     --color-error-active: 185 28 28; /* #b91c1c -- destructive pressed */
     --color-success-subtle: 220 252 231; /* #dcfce7 -- success toast bg */
     --color-warning-light: 253 224 71; /* #fde047 -- group-hover star icon */
     --color-focus-ring: 99 102 241; /* #6366f1 -- focus ring */
 
     /* --- Headings --- */
-    /* One color for every heading level; follows the secondary slate
-       unless a child theme gives headings their own. */
-    --color-heading: var(--color-secondary);
+    /* One near-black color for every heading level (`text-heading`, the
+       prose headings): 17.85:1 on white. */
+    --color-heading: 15 23 42; /* #0f172a, slate-900 */
 
     /* --- Inverted surface (dark footer, cookie banner) --- */
     /* An inverted surface is a dark band (typically the footer) with

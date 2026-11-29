@@ -17,18 +17,24 @@ use Magento\Framework\Exception\NoSuchEntityException;
 use Magento\Framework\Registry;
 use Magento\Framework\View\Result\PageFactory;
 use Magento\Store\Model\StoreManagerInterface;
+use Magentofullstackdev\HyperionCore\Model\Htmx\RequestContext;
 use Psr\Log\LoggerInterface;
 
 /**
  * HTMX fragment endpoint: render the review list for a product at a given page.
  *
- *   GET /hyperion/review/product/listajax?product_id=123&p=2
+ *   GET /hyperion/review_product/listajax?product_id=123&p=2
  *
  * Returns only the <section id="customer-review-list"> fragment so HTMX can swap
  * it in-place without a full page reload. The product is admitted with the
  * same predicate as core's Magento\Review\Controller\Product::loadProduct():
  * loaded in the current store, assigned to the current website, enabled and
  * visible; anything else answers 404 with an empty body.
+ *
+ * The answer is private (`private, no-store`): Varnish passes the route. It is
+ * rate limited per client in the `review_list` group
+ * (`hyperion/security/review_list_limit`, etc/frontend/di.xml), so a crawler
+ * walking every page of every product meets the 429 of the limiter.
  */
 class ListAjax implements HttpGetActionInterface
 {
@@ -39,7 +45,8 @@ class ListAjax implements HttpGetActionInterface
         private readonly Registry $registry,
         private readonly PageFactory $pageFactory,
         private readonly RawFactory $rawFactory,
-        private readonly LoggerInterface $logger
+        private readonly LoggerInterface $logger,
+        private readonly RequestContext $requestContext
     ) {
     }
 
@@ -48,6 +55,8 @@ class ListAjax implements HttpGetActionInterface
         $raw = $this->rawFactory->create();
         $raw->setHeader('Content-Type', 'text/html; charset=UTF-8');
         $raw->setHeader('Cache-Control', 'private, no-store', true);
+        // A private fragment: the page responses own the X-Magento-Vary cookie.
+        $this->requestContext->markFragmentResponse();
 
         $productId = (int) $this->request->getParam('product_id');
         $product = $productId > 0 ? $this->loadVisibleProduct($productId) : null;

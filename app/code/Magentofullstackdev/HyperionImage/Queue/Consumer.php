@@ -8,6 +8,7 @@ namespace Magentofullstackdev\HyperionImage\Queue;
 use Magentofullstackdev\HyperionImage\Api\Data\ConversionRequestInterface;
 use Magentofullstackdev\HyperionImage\Cache\BatchInvalidator;
 use Magentofullstackdev\HyperionImage\Model\Converter;
+use Magentofullstackdev\HyperionImage\Model\ProductImageCache;
 use Psr\Log\LoggerInterface;
 use Throwable;
 
@@ -38,7 +39,8 @@ class Consumer
     public function __construct(
         private readonly Converter $converter,
         private readonly BatchInvalidator $batchInvalidator,
-        private readonly LoggerInterface $logger
+        private readonly LoggerInterface $logger,
+        private readonly ProductImageCache $productImageCache
     ) {
     }
 
@@ -55,17 +57,33 @@ class Consumer
             register_shutdown_function([$this, 'flushBatchCacheOnShutdown']);
         }
 
+        // A product image message stands for every cache file of the image.
+        $productImage = $request->getProductImage();
         try {
-            $results = $this->converter->convert($request->getSourcePath());
-            if (in_array(true, $results, true)) {
-                $this->batchInvalidator->recordConversion($request->getSourcePath());
-            }
+            $paths = $productImage !== ''
+                ? $this->productImageCache->filesFor($productImage)
+                : [$request->getSourcePath()];
         } catch (Throwable $e) {
             $this->logger->error(
-                'HyperionImage queue consumer failure: ' . $e->getMessage(),
+                'HyperionImage queue consumer cannot list the cache files of ' . $productImage . ': ' . $e->getMessage(),
                 ['exception' => $e]
             );
-            // Intentionally not rethrown -- see class doc.
+            return;
+        }
+
+        foreach ($paths as $path) {
+            try {
+                $results = $this->converter->convert($path, $request->getForce());
+                if (in_array(true, $results, true)) {
+                    $this->batchInvalidator->recordConversion($path);
+                }
+            } catch (Throwable $e) {
+                $this->logger->error(
+                    'HyperionImage queue consumer failure: ' . $e->getMessage(),
+                    ['exception' => $e]
+                );
+                // Intentionally not rethrown -- see class doc.
+            }
         }
     }
 

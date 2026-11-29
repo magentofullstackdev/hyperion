@@ -3,7 +3,7 @@
 vcl 4.1;
 
 # =============================================================================
-# Hyperion reference Varnish VCL (Varnish 6.x / 7.x, Magento 2.4)
+# Hyperion reference Varnish VCL (Varnish 7.4 to 8, Magento 2.4)
 #
 # Based on the VCL Magento generates for Varnish 6+ and extended for
 # Hyperion's edge composition:
@@ -11,21 +11,30 @@ vcl 4.1;
 #   * Surrogate-Capability is advertised to the backend so
 #     Magentofullstackdev\HyperionCore\Block\EsiFragment emits <esi:include>
 #     instead of rendering inline.
-#   * ESI parsing is enabled for responses flagged X-Esi: 1 by
+#   * ESI parsing is enabled only for responses flagged X-Esi: 1 by
 #     Magentofullstackdev\HyperionCore\Plugin\Framework\App\Response\EsiMarkerPlugin
-#     (and, like stock Magento, for any text response).
+#     (stock Magento parses any text response). By default a failed
+#     include inserts the fragment's error body into the page. With
+#     -p feature=+esi_include_onerror (Varnish 7.3 and later) a failed
+#     include marked onerror="continue" (EsiFragment's) is left out, but a
+#     failed include without it (Magento's own ttl blocks) ends the page
+#     where it stands.
 #   * Hyperion's private fragment endpoints (/hyperion/minicart/fragment,
-#     /hyperion/header/state) are passed through; its public fragments
+#     /hyperion/header/state, /hyperion/review_product/listajax, with or
+#     without a store code in front) are passed through; its public fragments
 #     (/hyperion/navigation/menu, /hyperion/category/filter,
 #     /hyperion/catalog/search, /hyperion/search/suggest) are cached with the TTL their Cache-Control
 #     carries, and the query string is sorted before hashing.
 #   * Tag-based BAN purging keyed on X-Magento-Tags (Magento's
 #     X-Magento-Tags-Pattern PURGE, sent by core's CacheInvalidate observer
 #     on every clean_cache_by_tags: product, category and CMS saves,
-#     repository writes, cache:clean full_page).
+#     repository writes, cache:clean full_page). A PURGE is accepted only
+#     from the `purge` ACL and only when no proxy relayed it.
 #   * Stale objects are served for at most 300 s past their TTL while the
 #     origin is healthy (vcl_hit, same shape as Magento's VCL); the whole
-#     grace of 3 days is used only while the health probe marks it sick.
+#     grace of 3 days is used only while the health probe marks it sick. A
+#     background refresh answered with a 5xx or a 429 is abandoned, so the
+#     stale copy stays.
 #   * The marker of an uncacheable answer (an error, a redirect, a private
 #     response) lives 120 s with no grace and no keep, so crawled URLs that
 #     are refused or redirected do not pile up in the transient storage.
@@ -33,19 +42,24 @@ vcl 4.1;
 #     internal markers (X-Hyperion-Fragment, X-Hyperion-Edge-Cache,
 #     X-Hyperion-Suggest-Cache, X-Magento-Cache-Control) reach the client
 #     only on a debug exchange: the origin flagged the response
-#     X-Magento-Debug: 1 (Magento developer mode) or the request carried an
-#     X-Magento-Debug header. The e2e scripts in frontend/e2e send that
-#     request header to verify the cache layers; every other response
+#     X-Magento-Debug: 1 (Magento developer mode) or a client of the `debug`
+#     ACL sent an X-Magento-Debug request header. The e2e scripts in
+#     frontend/e2e send that request header to verify the cache layers, so
+#     the address Varnish sees for them must be in the ACL; every other response
 #     leaves vcl_deliver without those headers, so a visitor learns neither
 #     which URLs are fragments nor whether an object was a hit.
 #
-# Before use: adapt `backend default` (host, port) to your origin and add
-# your Magento hosts to the `purge` ACL. Magento must run with
+# Before use: adapt `backend default` (host, port) to your origin, add your
+# Magento hosts to the `purge` ACL and, if needed, a debugging host to the
+# `debug` ACL. Magento must run with
 # system/full_page_cache/caching_application = 2 and http_cache_hosts
 # pointing at this Varnish.
 #
 # Browsers never cache HTML or fragments served through this VCL: only
 # Varnish keeps them, so a BAN takes effect for every visitor at once.
+#
+# tests/ holds a varnishtest suite of this file: `sh tests/run.sh` on a host
+# or in a container that has varnishd (the usage is in that script).
 # =============================================================================
 
 import std;
@@ -78,9 +92,28 @@ acl purge {
     # "192.0.2.10";
 }
 
+# Hosts whose X-Magento-Debug request header gets a debug exchange (see the
+# header of this file). The address is Varnish's peer: behind a TLS
+# terminator or a load balancer every visitor shares that proxy's address,
+# so listing it opens the debug exchange to everyone. On such a setup ask
+# Varnish directly from a listed host, or run Magento in developer mode on a
+# non-public copy.
+acl debug {
+    "localhost";
+    "127.0.0.1";
+    # ADAPT: hosts allowed to ask for the cache verdict, for example:
+    # "192.0.2.20";
+}
+
 sub vcl_recv {
     # Tell the origin this edge can assemble ESI fragments.
     set req.http.Surrogate-Capability = "varnish=ESI/1.0";
+
+    # Only the debug ACL may ask for a debug exchange; the header is removed
+    # for everyone else, so it reaches neither the origin nor vcl_deliver.
+    if (req.http.X-Magento-Debug && client.ip !~ debug) {
+        unset req.http.X-Magento-Debug;
+    }
 
     # Grace usage of this request, reported as the Grace header on debug
     # exchanges (set by vcl_hit).
@@ -91,6 +124,13 @@ sub vcl_recv {
     }
 
     if (req.method == "PURGE") {
+        # Varnish appends the peer to X-Forwarded-For before vcl_recv, so a
+        # list means a proxy relayed the request: a proxy on a host of the
+        # ACL (the TLS terminator on the Magento host) would otherwise pass
+        # any visitor's PURGE. Magento sends its purges directly.
+        if (req.http.X-Forwarded-For ~ ",") {
+            return (synth(405, "Method not allowed"));
+        }
         if (client.ip !~ purge) {
             return (synth(405, "Method not allowed"));
         }
@@ -124,9 +164,11 @@ sub vcl_recv {
 
     # Hyperion private fragments: session data, never shared. Their
     # Cache-Control is already private/no-store; the explicit pass saves
-    # the hit-for-pass object. The search suggestions (/hyperion/search/)
-    # are public and cached like the other public fragments.
-    if (req.url ~ "^/(pub/)?hyperion/(minicart|header)/") {
+    # the hit-for-miss marker. The optional segment is the store code of
+    # stores that add it to their URLs. The search suggestions
+    # (/hyperion/search/) are public and cached like the other public
+    # fragments.
+    if (req.url ~ "^/(pub/)?([a-z0-9_]+/)?hyperion/(minicart|header|review_product)/") {
         return (pass);
     }
 
@@ -138,7 +180,9 @@ sub vcl_recv {
     std.collect(req.http.Cookie);
 
     if (req.url ~ "(\?|&)(gad_source|gad_campaignid|gbraid|wbraid|_gl|dclid|gclsrc|srsltid|msclkid|gclid|ttclid|twclid|li_fat_id|igshid|epik|yclid|cx|_kx|ie|cof|siteurl|zanpid|origin|fbclid|mc_[a-z]+|utm_[a-z]+|_bta_[a-z]+)=") {
-        set req.url = regsuball(req.url, "(gad_source|gad_campaignid|gbraid|wbraid|_gl|dclid|gclsrc|srsltid|msclkid|gclid|ttclid|twclid|li_fat_id|igshid|epik|yclid|cx|_kx|ie|cof|siteurl|zanpid|origin|fbclid|mc_[a-z]+|utm_[a-z]+|_bta_[a-z]+)=[-_A-z0-9+()%.]+&?", "");
+        # Anchored on the separator, so a parameter whose name only ends with
+        # a listed one (garantie, ending with ie) is kept.
+        set req.url = regsuball(req.url, "(?<=[?&])(gad_source|gad_campaignid|gbraid|wbraid|_gl|dclid|gclsrc|srsltid|msclkid|gclid|ttclid|twclid|li_fat_id|igshid|epik|yclid|cx|_kx|ie|cof|siteurl|zanpid|origin|fbclid|mc_[a-z]+|utm_[a-z]+|_bta_[a-z]+)=[^&]*&?", "");
         set req.url = regsub(req.url, "[?|&]+$", "");
     }
 
@@ -158,8 +202,12 @@ sub vcl_recv {
 }
 
 sub vcl_hash {
-    if ((req.url !~ "/graphql" || !req.http.X-Magento-Cache-Id) && req.http.cookie ~ "X-Magento-Vary=") {
-        hash_data(regsub(req.http.cookie, "^.*?X-Magento-Vary=([^;]+);*.*$", "\1"));
+    # The vary cookie is read the way PHP reads it: a cookie named exactly
+    # X-Magento-Vary (at the start of the header or after "; "), the first one
+    # when the header repeats it. A name that only ends with it (zX-Magento-Vary)
+    # or a value that contains it is no vary cookie, here and in PHP.
+    if ((req.url !~ "/graphql" || !req.http.X-Magento-Cache-Id) && req.http.cookie ~ "(^|;\s*)X-Magento-Vary=[^;]") {
+        hash_data(regsub(req.http.cookie, "^(?:.*?;\s*)??X-Magento-Vary=([^;]+).*$", "\1"));
     }
     if (req.http.X-Forwarded-Proto) {
         hash_data(req.http.X-Forwarded-Proto);
@@ -198,11 +246,20 @@ sub vcl_hit {
 }
 
 sub vcl_backend_response {
+    # A background refresh of a stale object that fails (an error or the
+    # rate limiter's 429) is dropped: the stale copy keeps being served in
+    # grace instead of being replaced by the error's marker.
+    if ((beresp.status >= 500 || beresp.status == 429) && bereq.is_bgfetch) {
+        return (abandon);
+    }
+
     set beresp.grace = 3d;
 
-    # ESI: parse objects the origin flagged, plus any text response (stock
-    # Magento behaviour) so third-party ESI markup keeps working.
-    if (beresp.http.X-Esi == "1" || beresp.http.content-type ~ "text") {
+    # ESI: parse only the objects the origin flagged. EsiMarkerPlugin flags
+    # every frontend response whose body contains <esi:include, the
+    # includes of Magento's own ttl blocks too, so a fragment or an HTML
+    # answer without one is delivered as it is, without parsing.
+    if (beresp.http.X-Esi == "1") {
         set beresp.do_esi = true;
     }
     if (bereq.url ~ "\.js$" || beresp.http.content-type ~ "text") {
@@ -231,7 +288,7 @@ sub vcl_backend_response {
     if (beresp.ttl > 0s && (bereq.method == "GET" || bereq.method == "HEAD")) {
         std.collect(beresp.http.set-cookie);
         if ((bereq.url !~ "/graphql" || !bereq.http.X-Magento-Cache-Id)
-         && bereq.http.cookie !~ "X-Magento-Vary="
+         && bereq.http.cookie !~ "(^|;\s*)X-Magento-Vary=[^;]"
          && beresp.http.set-cookie ~ "X-Magento-Vary=") {
             set beresp.ttl = 0s;
             set beresp.uncacheable = true;
@@ -271,10 +328,11 @@ sub vcl_deliver {
 
     # The cache verdict and Hyperion's internal markers are delivered only
     # on a debug exchange: the origin flagged the response X-Magento-Debug: 1
-    # (Magento developer mode) or the client sent an X-Magento-Debug request
-    # header (the e2e scripts in frontend/e2e do, to verify the cache
-    # layers). Everyone else gets neither the verdict (timing-free cache
-    # probing) nor the markers (they name the Hyperion fragment URLs).
+    # (Magento developer mode) or a client of the debug ACL sent an
+    # X-Magento-Debug request header (vcl_recv removes it for the others; the
+    # e2e scripts in frontend/e2e send it to verify the cache layers).
+    # Everyone else gets neither the verdict (timing-free cache probing) nor
+    # the markers (they name the Hyperion fragment URLs).
     if (req.http.X-Magento-Debug || resp.http.X-Magento-Debug) {
         if (obj.uncacheable) {
             set resp.http.X-Magento-Cache-Debug = "UNCACHEABLE";

@@ -1,0 +1,43 @@
+varnishtest "Each X-Magento-Vary cookie value is a cache object of its own"
+
+# One backend answer per vary value: a third request with the first value,
+# among other cookies, is served from the cache.
+server s1 {
+    rxreq
+    expect req.url == "/page"
+    txresp -hdr "Cache-Control: public, max-age=3600, s-maxage=3600" -body "group-a"
+    rxreq
+    expect req.url == "/page"
+    txresp -hdr "Cache-Control: public, max-age=3600, s-maxage=3600" -body "group-b"
+    rxreq
+    expect req.url == "/page"
+    txresp -hdr "Cache-Control: public, max-age=3600, s-maxage=3600" -body "no-vary"
+} -start
+
+varnish v1 -vcl+backend {
+    include "${hyperion_vcl}";
+} -start
+
+client c1 {
+    txreq -url "/page" -hdr "Cookie: X-Magento-Vary=aaa"
+    rxresp
+    expect resp.body == "group-a"
+
+    txreq -url "/page" -hdr "Cookie: X-Magento-Vary=bbb"
+    rxresp
+    expect resp.body == "group-b"
+
+    txreq -url "/page" -hdr "Cookie: PHPSESSID=x1; X-Magento-Vary=aaa; form_key=y"
+    rxresp
+    expect resp.body == "group-a"
+
+    txreq -url "/page"
+    rxresp
+    expect resp.body == "no-vary"
+
+    txreq -url "/page" -hdr "Cookie: PHPSESSID=x2"
+    rxresp
+    expect resp.body == "no-vary"
+} -run
+
+server s1 -wait

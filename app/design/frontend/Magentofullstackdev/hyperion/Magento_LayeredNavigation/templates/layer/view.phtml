@@ -35,6 +35,28 @@
  * `_current` URLs resolve to inside a fragment request. lib/listing-filters.js
  * carries the open cards and the focus across the swap.
  *
+ * Phones: the full page wraps the wrapper in `<hyperion-dropdown
+ * id="hyperion-filter-drawer" drawer-below="md">`, a drawer below `md` that the
+ * Filters button of the listing bar opens (product/list/filter-bar.phtml,
+ * lib/listing.js) and the plain rail from `md`. The navigation stays in the
+ * light DOM as the drawer's content, so the out of band swap by id keeps
+ * working; the fragment answer emits the wrapper `#hyperion-layered-nav` alone
+ * and the drawer is never replaced while it is open. The last child of the
+ * wrapper is the drawer footer (phones only): "Show N products", which closes
+ * the drawer, and Clear all while filters are active.
+ *
+ * Links: every option, chip and Clear all link carries its `href` (the public
+ * page URL) and its `hx-get` (the grid fragment URL). `hx-target` and `hx-swap`
+ * are declared once on `#hyperion-layered-nav` and inherited by htmx. No link
+ * carries `hx-push-url`: the fragment answer names the public URL in its
+ * `HX-Push-Url` header, which htmx prefers to any attribute, and a degraded
+ * answer that names none must not push a state that never rendered.
+ *
+ * Output: the repeated markup (filter cards, option rows, swatch chips) is
+ * printed flush left, one element per line; PHP tags sit at the start of their
+ * line so their indentation is never emitted. A space is kept only where it
+ * separates text (an option label and its count).
+ *
  * @var \Magento\LayeredNavigation\Block\Navigation $block
  * @var \Magento\Framework\Escaper $escaper
  * @var \Magentofullstackdev\HyperionCore\Model\ViewModelRegistry $viewModels
@@ -85,154 +107,118 @@ $showCount = $viewModels->require(\Magentofullstackdev\HyperionCore\ViewModel\St
 $parentName = (string) $block->getLayout()->getParentName($block->getNameInLayout());
 $isInlineVariant = $parentName !== 'sidebar.main';
 $showSection = !empty($filters) || $hasActiveFilters;
+
+// The drawer element is printed by the full page only: the grid fragment controllers
+// (route `hyperion`) re-render this block as the out of band swap target alone.
+$isFragment = $block->getRequest()->getRouteName() === 'hyperion';
+
+// The drawer footer: the size of the listing for the state shown (the collection the
+// list block loads; getSize() is cached by the collection, so this is the count query
+// the toolbar total already issues) and the Clear all link of the state block.
+$productCount = 0;
+try {
+    $productCount = (int) $block->getLayer()->getProductCollection()->getSize();
+} catch (\Throwable $e) {
+    $viewModels->require(\Magentofullstackdev\HyperionCore\ViewModel\TemplateLogger::class)->warning('layer/view.phtml: product count', $e);
+}
+$clearUrl = '';
+if ($hasActiveFilters) {
+    $stateBlock = $block->getChildBlock('state');
+    $clearUrl = $stateBlock && method_exists($stateBlock, 'getClearUrl') ? (string) $stateBlock->getClearUrl() : '';
+}
 ?>
+<?php /* Hidden with nothing to show, like the wrapper: an empty rail collapses (_components.css) and the
+         Filters button of the listing bar is not shown (_listing.css). No swap can bring filters to a
+         listing that has none and no active filter. */ ?>
+<?php if (!$isFragment): ?>
+<hyperion-dropdown id="hyperion-filter-drawer" placement="drawer" drawer-below="md" menu-label="<?= $escaper->escapeHtmlAttr(__('Filters')) ?>" close-label="<?= $escaper->escapeHtmlAttr(__('Close')) ?>" class="block"<?= $showSection ? '' : ' hidden' ?>>
+<?php endif; ?>
 <?php /* One request queue with the product grid: a filter click aborts the listing request in flight, so the
-         grid, this navigation (swapped out of band) and the pushed URL always come from the same response. */ ?>
-<div id="hyperion-layered-nav" data-hyperion-layered-nav hx-sync="#<?= $escaper->escapeHtmlAttr($gridId) ?>:replace"<?= $showSection ? '' : ' hidden' ?>>
+         grid, this navigation (swapped out of band) and the pushed URL always come from the same response.
+         The target and the swap of every link inside are declared here once and inherited. */ ?>
+<div id="hyperion-layered-nav" data-hyperion-layered-nav hx-sync="#<?= $escaper->escapeHtmlAttr($gridId) ?>:replace"<?php if ($fragmentUrl !== ''): ?> hx-target="#<?= $escaper->escapeHtmlAttr($gridId) ?>" hx-swap="outerHTML"<?php endif; ?><?= $showSection ? '' : ' hidden' ?>>
 <?php if ($showSection): ?>
-<section class="space-y-4" aria-labelledby="hyperion-filters-title">
+<section class="space-y-4 max-md:p-4" aria-labelledby="hyperion-filters-title">
+<h2 id="hyperion-filters-title" class="text-sm font-bold uppercase tracking-wider text-secondary"><?= $escaper->escapeHtml(__('Shop By')) ?></h2>
+<?= $block->getChildHtml('state') ?>
+<?php /*
+    hyperion-filter-accordion enforces the "only one filter expanded at a time" rule. The element renders
+    in light DOM (no shadow): every <details> card stays server-rendered so the page is usable before the
+    Lit bundle upgrades. The component only attaches a capture-phase `toggle` listener and closes siblings
+    when one card opens.
 
-    <h2 id="hyperion-filters-title"
-        class="text-sm font-bold uppercase tracking-wider text-secondary">
-        <?= $escaper->escapeHtml(__('Shop By')) ?>
-    </h2>
+    Sidebar variant: the first filter is open by default so shoppers land on an already-scannable group
+    of options. Inline (1column) variant keeps every card closed because the cards sit in a horizontal
+    row: auto-expanding one makes that card about 12px taller than its siblings, Chrome reserving
+    intrinsic height for the implicit ::details-content slot even when the inner list is
+    position:absolute.
 
-    <?= $block->getChildHtml('state') ?>
+    Swatch filter: one chip per option. A chip is the link itself and carries the same contract as a text
+    item (`href`, `hx-get`, the inherited target and swap); its accessible name is "Label (count)", the
+    label alone while the product count is not displayed. Color chips paint the validated hex inline (same
+    practice as the product page swatches), light colors get an inner ring so a white chip stays visible
+    on the white card; image chips use the swatch_thumb as background; text swatches are compact pills.
 
-    <?php /*
-        hyperion-filter-accordion enforces the "only one filter expanded at
-        a time" rule. The element renders in light DOM (no shadow) -- every
-        <details> card stays server-rendered so the page is usable before
-        the Lit bundle upgrades. The component only attaches a capture-
-        phase `toggle` listener and closes siblings when one card opens.
-    */ ?>
-    <?php if (!empty($filters)): ?>
-    <hyperion-filter-accordion class="block space-y-3">
-        <?php foreach ($filters as $index => $filter):
-            $name = (string) $filter->getName();
-            // Sidebar variant: open the first filter by default so shoppers
-            // land on an already-scannable group of options. Inline (1column)
-            // variant keeps every card closed because the cards sit in a
-            // horizontal row -- auto-expanding one makes that card ~12px taller
-            // than its siblings, Chrome reserving intrinsic height for the
-            // implicit ::details-content slot even when the inner <ul> is
-            // position:absolute.
-            $openByDefault = !$isInlineVariant && $index === 0;
-        ?>
-            <details
-                <?= $openByDefault ? 'open' : '' ?>
-                data-hyperion-filter="<?= $escaper->escapeHtmlAttr((string) $filter->getRequestVar()) ?>"
-                class="group rounded-xl bg-surface border border-subtle overflow-hidden">
-                <summary class="flex cursor-pointer items-center justify-between
-                                px-4 py-3 text-sm font-bold uppercase tracking-wide
-                                text-secondary select-none
-                                hover:bg-surface-raised transition-colors
-                                focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
-                    <span><?= $escaper->escapeHtml(__($name)) ?></span>
-                    <?= /* @noEscape */ $icons->render('chevron-down', 'w-4 h-4 text-muted transition-transform group-open:rotate-180') ?>
-                </summary>
-
-                <?php if ($swatchFilters->isSwatchFilter($filter)): ?>
-                <?php /*
-                    Swatch filter: one chip per option. A chip is the link itself and
-                    carries the SAME HTMX contract as a text item (hx-get, hx-target,
-                    hx-swap, hx-push-url); its accessible name is "Label (count)", the label
-                    alone while the product count is not displayed.
-                    Color chips paint the validated hex inline (same practice as the
-                    product page swatches), light colors get an inner ring so a white
-                    chip stays visible on the white card; image chips use the
-                    swatch_thumb as background; text swatches are compact pills.
-                */ ?>
-                <?php
-                $isVisual = $swatchFilters->isVisualSwatchFilter($filter);
-                $swatches = $swatchFilters->getSwatches($filter);
-                ?>
-                <ul role="list"
-                    class="border-t border-subtle p-3 flex flex-wrap gap-2 max-h-72 overflow-y-auto"
-                    data-hyperion-swatch-filter="<?= $escaper->escapeHtmlAttr($swatchFilters->getAttributeCode($filter)) ?>"
-                    data-hyperion-swatch-kind="<?= $isVisual ? 'visual' : 'text' ?>">
-                    <?php foreach ($filter->getItems() as $item): ?>
-                        <?php
-                        $swatch = $swatches[(int) $item->getValue()] ?? null;
-                        if ($swatch === null) {
-                            continue;
-                        }
-                        $chipName = $showCount ? $swatch['label'] . ' (' . $swatch['count'] . ')' : $swatch['label'];
-                        $itemUrl = $listing->toPublicUrl($listBlock, (string) $item->getUrl());
-                        ?>
-                        <li>
-                            <a href="<?= $escaper->escapeUrl($itemUrl) ?>"
-                               <?php if ($fragmentUrl !== ''): ?>
-                               hx-get="<?= $escaper->escapeUrl($listing->toFragmentUrl($listBlock, (string) $item->getUrl())) ?>"
-                               hx-target="#<?= $escaper->escapeHtmlAttr($gridId) ?>"
-                               hx-swap="outerHTML"
-                               hx-push-url="<?= $escaper->escapeUrl($itemUrl) ?>"
-                               <?php endif; ?>
-                               aria-label="<?= $escaper->escapeHtmlAttr($chipName) ?>"
-                               title="<?= $escaper->escapeHtmlAttr($chipName) ?>"
-                               data-hyperion-swatch-option="<?= $escaper->escapeHtmlAttr((string) $item->getValue()) ?>"
-                               data-hyperion-swatch-type="<?= $escaper->escapeHtmlAttr($swatch['type']) ?>"
-                               <?php if ($swatch['type'] === 'text'): ?>
-                               class="min-w-[2.5rem] h-9 px-2.5 inline-flex items-center justify-center rounded-lg
-                                      border border-subtle text-xs font-semibold text-secondary
-                                      hover:border-primary hover:text-primary transition-colors
-                                      focus:outline-none focus-visible:ring-2 focus-visible:ring-primary">
-                                <?= $escaper->escapeHtml($swatch['value']) ?>
-                               <?php else: ?>
-                               class="inline-flex rounded-full transition-transform hover:scale-110
-                                      focus:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2">
-                                <?php if ($swatch['type'] === 'color'): ?>
-                                <span class="block w-8 h-8 rounded-full border border-subtle shadow-sm <?= $swatch['light'] ? 'ring-1 ring-inset ring-muted/40' : '' ?>"
-                                      style="background-color: <?= $escaper->escapeHtmlAttr($swatch['value']) ?>"
-                                      aria-hidden="true"></span>
-                                <?php else: ?>
-                                <span class="block w-8 h-8 rounded-full border border-subtle shadow-sm bg-cover bg-center"
-                                      style="background-image: url('<?= $escaper->escapeUrl($swatch['value']) ?>')"
-                                      aria-hidden="true"></span>
-                                <?php endif; ?>
-                               <?php endif; ?>
-                            </a>
-                        </li>
-                    <?php endforeach; ?>
-                </ul>
-                <?php else: ?>
-                <ul role="list" class="border-t border-subtle py-2 max-h-72 overflow-y-auto">
-                    <?php foreach ($filter->getItems() as $item): ?>
-                        <?php $itemUrl = $listing->toPublicUrl($listBlock, (string) $item->getUrl()); ?>
-                        <li>
-                            <a href="<?= $escaper->escapeUrl($itemUrl) ?>"
-                               <?php if ($fragmentUrl !== ''): ?>
-                               hx-get="<?= $escaper->escapeUrl($listing->toFragmentUrl($listBlock, (string) $item->getUrl())) ?>"
-                               hx-target="#<?= $escaper->escapeHtmlAttr($gridId) ?>"
-                               hx-swap="outerHTML"
-                               hx-push-url="<?= $escaper->escapeUrl($itemUrl) ?>"
-                               <?php endif; ?>
-                               class="flex items-center justify-between gap-3 px-4 py-2 text-sm
-                                      text-secondary hover:bg-primary/10 hover:text-primary
-                                      transition-colors
-                                      focus:outline-none focus:ring-2 focus:ring-primary">
-                                <?php /*
-                                    Filter labels: price filters return formatted markup
-                                    (e.g. <span class="price">€30.00</span>); other types
-                                    return plain text. We render raw -- Magento's filter
-                                    classes own their escaping.
-                                */ ?>
-                                <span class="truncate"><?= /* @noEscape */ $item->getLabel() ?></span>
-                                <?php if ($showCount): ?>
-                                    <span class="text-xs text-muted shrink-0">
-                                        <?= (int) $item->getCount() ?>
-                                    </span>
-                                <?php endif; ?>
-                            </a>
-                        </li>
-                    <?php endforeach; ?>
-                </ul>
-                <?php endif; ?>
-            </details>
-        <?php endforeach; ?>
-    </hyperion-filter-accordion>
-    <?php endif; ?>
-
+    Option rows: price filters return formatted markup (<span class="price">...</span>), other types plain
+    text; the label is printed raw because Magento's filter classes own their escaping. The space between
+    the label and the count separates them in the text a screen reader reads.
+*/ ?>
+<?php if (!empty($filters)): ?>
+<hyperion-filter-accordion class="block space-y-3">
+<?php foreach ($filters as $index => $filter): ?>
+<?php
+$name = (string) $filter->getName();
+$openByDefault = !$isInlineVariant && $index === 0;
+?>
+<details<?= $openByDefault ? ' open' : '' ?> data-hyperion-filter="<?= $escaper->escapeHtmlAttr((string) $filter->getRequestVar()) ?>" class="group hyperion-filter-card">
+<summary class="hyperion-filter-summary"><span><?= $escaper->escapeHtml(__($name)) ?></span><?= /* @noEscape */ $icons->render('chevron-down', 'w-4 h-4 text-muted transition-transform group-open:rotate-180') ?></summary>
+<?php if ($swatchFilters->isSwatchFilter($filter)): ?>
+<?php
+$isVisual = $swatchFilters->isVisualSwatchFilter($filter);
+$swatches = $swatchFilters->getSwatches($filter);
+?>
+<ul role="list" class="border-t border-subtle p-3 flex flex-wrap gap-2 max-h-72 overflow-y-auto" data-hyperion-swatch-filter="<?= $escaper->escapeHtmlAttr($swatchFilters->getAttributeCode($filter)) ?>" data-hyperion-swatch-kind="<?= $isVisual ? 'visual' : 'text' ?>">
+<?php foreach ($filter->getItems() as $item): ?>
+<?php
+$swatch = $swatches[(int) $item->getValue()] ?? null;
+if ($swatch === null) {
+    continue;
+}
+$chipName = $showCount ? $swatch['label'] . ' (' . $swatch['count'] . ')' : $swatch['label'];
+?>
+<li><a href="<?= $escaper->escapeUrl($listing->toPublicUrl($listBlock, (string) $item->getUrl())) ?>"<?php if ($fragmentUrl !== ''): ?> hx-get="<?= $escaper->escapeUrl($listing->toFragmentUrl($listBlock, (string) $item->getUrl())) ?>"<?php endif; ?> aria-label="<?= $escaper->escapeHtmlAttr($chipName) ?>" title="<?= $escaper->escapeHtmlAttr($chipName) ?>" data-hyperion-swatch-option="<?= $escaper->escapeHtmlAttr((string) $item->getValue()) ?>" data-hyperion-swatch-type="<?= $escaper->escapeHtmlAttr($swatch['type']) ?>"
+<?php if ($swatch['type'] === 'text'): ?>
+class="min-w-[2.5rem] h-9 max-md:h-11 px-2.5 inline-flex items-center justify-center rounded-lg border border-subtle text-xs font-semibold text-secondary hover:border-primary hover:text-primary transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"><?= $escaper->escapeHtml($swatch['value']) ?></a></li>
+<?php elseif ($swatch['type'] === 'color'): ?>
+class="inline-flex rounded-full transition-transform hover:scale-110 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"><span class="block w-8 h-8 max-md:w-10 max-md:h-10 rounded-full border border-subtle shadow-sm<?= $swatch['light'] ? ' ring-1 ring-inset ring-muted/40' : '' ?>" style="background-color: <?= $escaper->escapeHtmlAttr($swatch['value']) ?>" aria-hidden="true"></span></a></li>
+<?php else: ?>
+class="inline-flex rounded-full transition-transform hover:scale-110 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"><span class="block w-8 h-8 max-md:w-10 max-md:h-10 rounded-full border border-subtle shadow-sm bg-cover bg-center" style="background-image: url('<?= $escaper->escapeUrl($swatch['value']) ?>')" aria-hidden="true"></span></a></li>
+<?php endif; ?>
+<?php endforeach; ?>
+</ul>
+<?php else: ?>
+<ul role="list" class="border-t border-subtle py-2 max-h-72 overflow-y-auto">
+<?php foreach ($filter->getItems() as $item): ?>
+<li><a href="<?= $escaper->escapeUrl($listing->toPublicUrl($listBlock, (string) $item->getUrl())) ?>"<?php if ($fragmentUrl !== ''): ?> hx-get="<?= $escaper->escapeUrl($listing->toFragmentUrl($listBlock, (string) $item->getUrl())) ?>"<?php endif; ?> class="hyperion-filter-option"><span class="truncate"><?= /* @noEscape */ $item->getLabel() ?></span><?php if ($showCount): ?> <span class="hyperion-filter-count"><?= (int) $item->getCount() ?></span><?php endif; ?></a></li>
+<?php endforeach; ?>
+</ul>
+<?php endif; ?>
+</details>
+<?php endforeach; ?>
+</hyperion-filter-accordion>
+<?php endif; ?>
 </section>
+<?php /* Drawer footer, phones only: sticky at the bottom of the drawer's scrolling body, above the
+         home indicator. The button closes the drawer (lib/listing.js), which then focuses the
+         Filters button and brings the top of the grid into view. */ ?>
+<div class="sticky bottom-0 flex flex-col gap-2 border-t border-subtle bg-surface p-4 pb-[max(1rem,env(safe-area-inset-bottom,0px))] md:hidden" data-hyperion-filter-footer>
+<button type="button" class="inline-flex min-h-[2.75rem] w-full items-center justify-center rounded-lg bg-primary px-4 font-semibold text-on-primary hover:bg-primary/90 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2" data-hyperion-filter-close><?= $escaper->escapeHtml($productCount === 1 ? __('Show 1 product') : __('Show %1 products', $productCount)) ?></button>
+<?php if ($clearUrl !== ''): ?>
+<a href="<?= $escaper->escapeUrl($listing->toPublicUrl($listBlock, $clearUrl)) ?>"<?php if ($fragmentUrl !== ''): ?> hx-get="<?= $escaper->escapeUrl($listing->toFragmentUrl($listBlock, $clearUrl)) ?>"<?php endif; ?> data-hyperion-filter-clear class="inline-flex min-h-[2.75rem] w-full items-center justify-center rounded-lg border border-subtle px-4 text-sm font-semibold text-secondary hover:border-primary hover:text-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"><?= $escaper->escapeHtml(__('Clear all')) ?></a>
 <?php endif; ?>
 </div>
+<?php endif; ?>
+</div>
+<?php if (!$isFragment): ?>
+</hyperion-dropdown>
+<?php endif; ?>

@@ -1,0 +1,205 @@
+/* SPDX-License-Identifier: MIT */
+/* Copyright (c) 2026 Sergiu Ro -- magentofullstackdev */
+
+/*
+ * Component rules of the pages that never inline a page type critical sheet:
+ * the order documents of the account, the cart and the checkout. They load
+ * with the theme stylesheet (entry.css imports this file right after
+ * _components.css, so the cascade is the one of a single file); the critical
+ * sheets of the home, CMS, category and product pages leave them out.
+ */
+
+/* --- Order documents ------------------------------------------------- */
+/* Order document tables (order, invoice, shipment, refund). The rows
+   come from Magento's core item renderers, which emit their own
+   <tr><td class="col ..."> markup, so the cells are styled from the
+   table instead of from utilities on each cell. */
+.hyperion-order-table {
+    width: 100%;
+    font-size: 0.875rem;
+    text-align: start;
+    color: rgb(var(--color-secondary));
+}
+
+/* Header cells name their alignment: a `th` inherits only an alignment other
+   than the initial `start`, so the table's `start` would leave it centered. */
+.hyperion-order-table thead th {
+    text-align: start;
+    padding: 0.75rem 0.5rem;
+    font-size: 0.75rem;
+    font-weight: 500;
+    letter-spacing: 0.025em;
+    text-transform: uppercase;
+    color: rgb(var(--color-muted));
+    border-bottom: 1px solid rgb(var(--color-subtle));
+}
+
+.hyperion-order-table tbody td {
+    padding: 0.75rem 0.5rem;
+    vertical-align: top;
+    border-bottom: 1px solid rgb(var(--color-divider));
+}
+
+.hyperion-order-table th:first-child,
+.hyperion-order-table td:first-child {
+    padding-inline-start: 0;
+}
+
+.hyperion-order-table .col.price,
+.hyperion-order-table .col.qty,
+.hyperion-order-table .col.subtotal,
+.hyperion-order-table .col.discount,
+.hyperion-order-table .col.total {
+    text-align: end;
+    white-space: nowrap;
+}
+
+.hyperion-order-table .product-item-name {
+    font-weight: 600;
+}
+
+.hyperion-order-table .item-options {
+    margin-top: 0.25rem;
+    font-size: 0.75rem;
+    color: rgb(var(--color-muted));
+}
+
+.hyperion-order-table .item-options dt {
+    display: inline;
+    font-weight: 500;
+}
+
+.hyperion-order-table .item-options dt::after {
+    content: ': ';
+}
+
+.hyperion-order-table .item-options dd {
+    display: inline;
+    margin-inline-end: 0.5rem;
+}
+
+.hyperion-order-table .items-qty .title::after {
+    content: ': ';
+}
+
+/* Item prices of the order tables, printed by core's tax price renderers
+   (`Magento_Tax::item/price/*.phtml`) and, with FPT, by the theme's
+   `Magento_Weee::item/price/order-price.phtml` (same class names as core).
+   With both tax displays on, each price is one line labeled from its
+   `data-label` ("Incl. Tax", "Excl. Tax"); a single price needs no label,
+   the column heading names it. The FPT details (`.cart-tax-info`, printed
+   expanded: there is no toggle here) are in small muted type, one line per
+   tax, then the total, each labeled from its `data-label`. A row renderer of
+   another module that follows Luma's `no-display` convention stays hidden. */
+.hyperion-order-table .no-display {
+    display: none;
+}
+
+.hyperion-order-table .price-including-tax,
+.hyperion-order-table .price-excluding-tax,
+.hyperion-order-table .cart-price,
+.hyperion-order-table .cart-tax-total,
+.hyperion-order-table .cart-tax-info,
+.hyperion-order-table .weee {
+    display: block;
+}
+
+.hyperion-order-table .price-including-tax + .price-excluding-tax {
+    margin-top: 0.25rem;
+}
+
+.hyperion-order-table .price-including-tax:has(+ .price-excluding-tax)::before,
+.hyperion-order-table .price-including-tax + .price-excluding-tax::before,
+.hyperion-order-table .weee[data-label]:not([data-label=""])::before {
+    content: attr(data-label) ': ';
+    font-size: 0.75rem;
+    color: rgb(var(--color-muted));
+}
+
+.hyperion-order-table .cart-tax-info {
+    font-size: 0.75rem;
+    color: rgb(var(--color-muted));
+}
+
+/* Order document tabs (Items Ordered / Invoices / Shipments / Refunds):
+   core Html\Links markup, <li><a> or <li class="current"><strong>. */
+.hyperion-order-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem;
+    margin-bottom: 1.5rem;
+    border-bottom: 1px solid rgb(var(--color-subtle));
+    font-size: 0.875rem;
+    font-weight: 500;
+}
+
+.hyperion-order-tabs a,
+.hyperion-order-tabs strong {
+    display: block;
+    padding: 0.625rem 1rem;
+    margin-bottom: -1px;
+    border-bottom: 2px solid transparent;
+    color: rgb(var(--color-muted));
+}
+
+.hyperion-order-tabs a:hover {
+    color: rgb(var(--color-primary));
+}
+
+.hyperion-order-tabs .current strong {
+    color: rgb(var(--color-primary));
+    border-bottom-color: rgb(var(--color-primary));
+    font-weight: 600;
+}
+
+/* --- Checkout skeleton (no layout shift) --------------------------- */
+/* The checkout page ships a skeleton of the application inside its mount
+   node (HyperionCheckout checkout.phtml). The bundle replaces it with
+   <checkout-app> in one step; should both ever sit in the node together,
+   only the application shows. */
+#checkout-root:has(> checkout-app) > [data-hyperion-checkout-skeleton] {
+    display: none;
+}
+
+/* --- Coupon form skeleton (no layout shift) ------------------------- */
+/* cart/coupon.phtml ships the form <hyperion-coupon-form> renders, in the
+   state the server knows, as a plain form. The element removes it before
+   its first render; should both ever sit in the host together, only the
+   rendered form shows. */
+hyperion-coupon-form:defined > [data-hyperion-coupon-skeleton] {
+    display: none;
+}
+
+/* --- Cart page: automatic quantity update and the phone checkout bar --- */
+/* The list of lines is the hx-indicator of the cart form (and of the
+   remove and wish list buttons inside it): htmx puts `htmx-request` on it
+   while the cart is being updated. Dimmed only, the fields stay usable: a
+   newer quantity replaces the request in flight. */
+[data-hyperion-cart-lines].htmx-request {
+    opacity: 0.6;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    [data-hyperion-cart-lines] {
+        transition: opacity var(--hyperion-motion-fast) var(--hyperion-ease-out);
+    }
+}
+
+/* The stepper buttons of an edited line are disabled while its request runs. */
+[data-hyperion-qty-editing] [data-hyperion-qty-step]:disabled {
+    cursor: progress;
+}
+
+/* The phone checkout bar of the cart (cart/sticky-bar.phtml) is fixed:
+   the page reserves its height from the first paint (the bar is parsed
+   before the footer) and keeps a focused element clear of it. An empty
+   cart has no bar and no reservation. */
+@media (max-width: 767.98px) {
+    body.checkout-cart-index:has([data-hyperion-checkout-bar]) {
+        padding-block-end: calc(4.5rem + env(safe-area-inset-bottom, 0px));
+    }
+
+    html:has(body.checkout-cart-index [data-hyperion-checkout-bar]) {
+        scroll-padding-block-end: calc(4.5rem + env(safe-area-inset-bottom, 0px));
+    }
+}

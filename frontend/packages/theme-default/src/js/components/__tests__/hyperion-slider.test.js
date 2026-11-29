@@ -143,6 +143,204 @@ describe('hyperion-slider -- PageBuilder settings', () => {
     });
 });
 
+describe('hyperion-slider: autoplay control', () => {
+    let observers;
+
+    function installObserver() {
+        const created = [];
+        const Original = globalThis.IntersectionObserver;
+        globalThis.IntersectionObserver = class {
+            constructor(callback) {
+                this.callback = callback;
+                this.disconnected = false;
+                created.push(this);
+            }
+            observe() {}
+            disconnect() { this.disconnected = true; }
+        };
+        return {
+            created,
+            report: (isIntersecting) => created.forEach((o) => o.callback([{ isIntersecting }])),
+            restore: () => { globalThis.IntersectionObserver = Original; },
+        };
+    }
+
+    async function autoplaying(attrs = {}) {
+        const el = document.createElement('hyperion-slider');
+        el.setAttribute('data-autoplay', 'true');
+        el.setAttribute('data-autoplay-speed', '1000');
+        Object.entries(attrs).forEach(([name, value]) => el.setAttribute(name, value));
+        el.innerHTML = TWO_SLIDES;
+        await mount(el);
+        await settle(el);
+        return el;
+    }
+
+    const toggle = (el) => el.shadowRoot.querySelector('[part="autoplay-toggle"]');
+
+    afterEach(() => {
+        observers?.restore();
+        vi.useRealTimers();
+        vi.restoreAllMocks();
+    });
+
+    test('with autoplay on a pause button is shown, named from its attributes, and stops the rotation', async () => {
+        observers = installObserver();
+        vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+        const el = await autoplaying({ 'pause-label': 'Stop it', 'play-label': 'Start it' });
+        expect(toggle(el).getAttribute('aria-label')).toBe('Stop it');
+        vi.advanceTimersByTime(1000);
+        expect(el._currentIndex).toBe(1);
+
+        toggle(el).click();
+        await el.updateComplete;
+        expect(toggle(el).getAttribute('aria-label')).toBe('Start it');
+        vi.advanceTimersByTime(3000);
+        expect(el._currentIndex).toBe(1);
+
+        toggle(el).click();
+        await el.updateComplete;
+        vi.advanceTimersByTime(1000);
+        expect(el._currentIndex).toBe(0);
+    });
+
+    test('without autoplay there is no pause button', async () => {
+        const el = document.createElement('hyperion-slider');
+        el.innerHTML = TWO_SLIDES;
+        await mount(el);
+        await settle(el);
+        expect(toggle(el)).toBeNull();
+    });
+
+    test('the first touch, key or focus inside stops autoplay for good', async () => {
+        observers = installObserver();
+        vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+        for (const event of [new PointerEvent('pointerdown', { bubbles: true }), new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }), new FocusEvent('focusin', { bubbles: true })]) {
+            const el = await autoplaying();
+            el.children[0].dispatchEvent(event);
+            await el.updateComplete;
+            expect(el._paused).toBe(true);
+            el.dispatchEvent(new PointerEvent('pointerleave'));
+            el.dispatchEvent(new FocusEvent('focusout'));
+            vi.advanceTimersByTime(5000);
+            expect(el._currentIndex).toBe(0);
+            expect(toggle(el).getAttribute('aria-label')).toBe('Start automatic slide show');
+            el.remove();
+        }
+    });
+
+    test('autoplay waits while the slider is off screen or the tab is hidden', async () => {
+        observers = installObserver();
+        vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+        const el = await autoplaying();
+        observers.report(false);
+        vi.advanceTimersByTime(3000);
+        expect(el._currentIndex).toBe(0);
+        observers.report(true);
+        vi.advanceTimersByTime(1000);
+        expect(el._currentIndex).toBe(1);
+
+        const state = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+        document.dispatchEvent(new Event('visibilitychange'));
+        vi.advanceTimersByTime(3000);
+        expect(el._currentIndex).toBe(1);
+        state.mockReturnValue('visible');
+        document.dispatchEvent(new Event('visibilitychange'));
+        vi.advanceTimersByTime(1000);
+        expect(el._currentIndex).toBe(0);
+    });
+
+    test('every listener added on connect is removed on disconnect', async () => {
+        observers = installObserver();
+        const el = document.createElement('hyperion-slider');
+        el.setAttribute('data-autoplay', 'true');
+        el.innerHTML = TWO_SLIDES;
+        const added = [];
+        const removed = [];
+        const docAdded = [];
+        const docRemoved = [];
+        vi.spyOn(el, 'addEventListener').mockImplementation(function (type, fn, options) {
+            added.push([type, fn]);
+            return HTMLElement.prototype.addEventListener.call(this, type, fn, options);
+        });
+        vi.spyOn(el, 'removeEventListener').mockImplementation(function (type, fn, options) {
+            removed.push([type, fn]);
+            return HTMLElement.prototype.removeEventListener.call(this, type, fn, options);
+        });
+        const addDoc = document.addEventListener.bind(document);
+        const removeDoc = document.removeEventListener.bind(document);
+        vi.spyOn(document, 'addEventListener').mockImplementation((type, fn, options) => { docAdded.push([type, fn]); addDoc(type, fn, options); });
+        vi.spyOn(document, 'removeEventListener').mockImplementation((type, fn, options) => { docRemoved.push([type, fn]); removeDoc(type, fn, options); });
+        await mount(el);
+        await settle(el);
+        el.remove();
+        expect(added.length).toBeGreaterThan(0);
+        expect(removed).toEqual(added);
+        expect(docRemoved).toEqual(docAdded);
+        expect(observers.created.every((o) => o.disconnected)).toBe(true);
+    });
+
+    test('the host is a named carousel region and each slide is named by its position', async () => {
+        const el = document.createElement('hyperion-slider');
+        el.setAttribute('label', 'Spring offers');
+        el.setAttribute('roledescription-label', 'carosello');
+        el.setAttribute('slide-label', '%1 di %2');
+        el.innerHTML = TWO_SLIDES;
+        await mount(el);
+        await settle(el);
+        expect(el.getAttribute('role')).toBe('region');
+        expect(el.getAttribute('aria-roledescription')).toBe('carosello');
+        expect(el.getAttribute('aria-label')).toBe('Spring offers');
+        expect([...el.children].map((s) => [s.getAttribute('role'), s.getAttribute('aria-label')])).toEqual([
+            ['group', '1 di 2'],
+            ['group', '2 di 2'],
+        ]);
+    });
+});
+
+describe('hyperion-slider: swipe', () => {
+    async function slider() {
+        const el = document.createElement('hyperion-slider');
+        el.innerHTML = '<a class="slide-a" href="/a">A</a><a class="slide-b" href="/b">B</a>';
+        await mount(el);
+        await settle(el);
+        return el;
+    }
+
+    const track = (el) => el.shadowRoot.querySelector('[part="track"]');
+    const pointer = (type, clientX) => new PointerEvent(type, { bubbles: true, composed: true, clientX, button: 0, pointerId: 1 });
+
+    test('the track leaves vertical pans to the page and captures the swiping pointer', async () => {
+        const el = await slider();
+        expect(SOURCE).toMatch(/\[part="track"\][^}]*touch-action: pan-y/);
+        const capture = vi.fn();
+        track(el).setPointerCapture = capture;
+        track(el).dispatchEvent(pointer('pointerdown', 200));
+        expect(capture).toHaveBeenCalledWith(1);
+    });
+
+    test('a swipe changes the slide and the click it ends with does not follow the link', async () => {
+        const el = await slider();
+        track(el).dispatchEvent(pointer('pointerdown', 200));
+        track(el).dispatchEvent(pointer('pointerup', 100));
+        expect(el._currentIndex).toBe(1);
+        const click = new MouseEvent('click', { bubbles: true, composed: true, cancelable: true });
+        el.children[1].dispatchEvent(click);
+        expect(click.defaultPrevented).toBe(true);
+    });
+
+    test('the tap after a swipe that ended without a click is not swallowed', async () => {
+        const el = await slider();
+        track(el).dispatchEvent(pointer('pointerdown', 200));
+        track(el).dispatchEvent(pointer('pointerup', 100));
+        track(el).dispatchEvent(pointer('pointerdown', 150));
+        track(el).dispatchEvent(pointer('pointerup', 150));
+        const click = new MouseEvent('click', { bubbles: true, composed: true, cancelable: true });
+        el.children[1].dispatchEvent(click);
+        expect(click.defaultPrevented).toBe(false);
+    });
+});
+
 describe('hyperion-slider -- source invariants', () => {
     test('no forbidden absolute Tailwind palette classes', () => {
         expect(SOURCE).not.toMatch(FORBIDDEN_PALETTE_REGEX);

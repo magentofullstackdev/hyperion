@@ -8,7 +8,7 @@ namespace Magentofullstackdev\HyperionImage\Plugin\Catalog\Product\Image;
 use Magento\Catalog\Model\Product\Image as ProductImage;
 use Magento\Catalog\Model\View\Asset\Image as ImageAsset;
 use Magentofullstackdev\HyperionImage\Model\Config;
-use Magentofullstackdev\HyperionImage\Model\PathResolver;
+use Magentofullstackdev\HyperionImage\Model\Storage\MediaStorage;
 use Magentofullstackdev\HyperionImage\Service\ConversionService;
 use Psr\Log\LoggerInterface;
 use ReflectionClass;
@@ -22,8 +22,10 @@ use Throwable;
  * Architecture contract:
  *   - JPG is the foundation; Magento writes it via stock cache flow.
  *   - WebP/AVIF are async optimizations layered on top.
- *   - The browser reads `<picture>` and falls back to the `<img>`
- *     JPG naturally on a companion 404 -- no JS, no controller.
+ *   - A browser that picked a `<source>` by its type does NOT fall back
+ *     to the `<img>` when that file answers 404: the image is broken.
+ *     Templates therefore print a `<source>` only for a companion that
+ *     exists, and a companion is never deleted ahead of its replacement.
  *
  * Per the admin `conversion_mode` setting:
  *   - `queue` (default) -- publish; cron consumer encodes async.
@@ -34,27 +36,27 @@ use Throwable;
  *   1. Skip placeholders (`Magento_Catalog/images/product/placeholder/...`):
  *      converting the placeholder PNG produces companions that mask
  *      product-not-yet-resized cases and pollute cache.
- *   2. Delete existing companions for the freshly-written JPG. The
- *      `afterSaveFile` hook means Magento just rewrote the source,
- *      so any pre-existing `.webp`/`.avif` is from an older bytestream
- *      and will read mismatched content if served. The 404 between
- *      delete and consumer-run is intentional -- the browser falls
- *      back to the new JPG naturally.
+ *   2. The conversion is dispatched with `force`: the hook means
+ *      Magento just rewrote the source, so a `.webp` / `.avif` already
+ *      on disk is from an older bytestream. The converter encodes again
+ *      and renames the new file over the old one, so the old companion
+ *      keeps serving until its replacement is complete and no page that
+ *      already prints its `<source>` ever points at a missing file.
  *
  * Magento's `saveFile()` writes to `$this->imageAsset->getPath()`
  * (private property on `ProductImage`). The legacy `getNewFile()`
  * accessor is set elsewhere in the cache pipeline and is not
  * populated by `saveFile()` itself, so reading it returns null in
- * this hook. We pull the path via Reflection -- narrow, localised
- * read of a private property; no behavioural change to Magento.
+ * this hook. We pull the path via Reflection -- narrow, localized
+ * read of a private property; no behavioral change to Magento.
  */
 class ScheduleConversionPlugin
 {
     public function __construct(
         private readonly Config $config,
         private readonly ConversionService $conversionService,
-        private readonly PathResolver $pathResolver,
-        private readonly LoggerInterface $logger
+        private readonly LoggerInterface $logger,
+        private readonly MediaStorage $mediaStorage
     ) {
     }
 
@@ -65,7 +67,7 @@ class ScheduleConversionPlugin
      */
     public function afterSaveFile(ProductImage $subject, $result)
     {
-        if (!$this->config->isEnabled()) {
+        if (!$this->config->isEnabled() || $this->mediaStorage->isRemote()) {
             return $result;
         }
 
@@ -79,13 +81,7 @@ class ScheduleConversionPlugin
                 return $result;
             }
 
-            // Invalidate stale companions so the browser sees a 404
-            // until the consumer regenerates against the new JPG.
-            // The 404 path is the design -- `<picture>` falls back
-            // to `<img src="...jpg">` natively.
-            $this->deleteCompanions($absolutePath);
-
-            $this->dispatch($absolutePath);
+            $this->conversionService->dispatch($absolutePath, true);
         } catch (Throwable $e) {
             // Image cache writes must NEVER fail because of WebP plugin --
             // log and let the original path return to the caller.
@@ -116,31 +112,6 @@ class ScheduleConversionPlugin
         return false;
     }
 
-    private function dispatch(string $absolutePath): void
-    {
-        // Queue or sync per the admin mode, decided in one place for every trigger.
-        $this->conversionService->dispatch($absolutePath);
-    }
-
-    /**
-     * Best-effort delete of every companion produced for the given
-     * source. Errors are swallowed -- failure means the next consumer
-     * pass will overwrite via atomic-rename anyway.
-     */
-    private function deleteCompanions(string $sourcePath): void
-    {
-        foreach ($this->pathResolver->getCompanionPaths($sourcePath) as $companion) {
-            if (!file_exists($companion)) {
-                continue;
-            }
-            $previousHandler = set_error_handler(static fn (): bool => true);
-            try {
-                unlink($companion);
-            } finally {
-                restore_error_handler();
-            }
-        }
-    }
 
     /**
      * Resolve the absolute path Magento just wrote to. Reads the
@@ -159,7 +130,7 @@ class ScheduleConversionPlugin
         if (!is_string($path) || $path === '') {
             return null;
         }
-        if (!file_exists($path)) {
+        if (!$this->mediaStorage->exists($path)) {
             return null;
         }
         return $path;

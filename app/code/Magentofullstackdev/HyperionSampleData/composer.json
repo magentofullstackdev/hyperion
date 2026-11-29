@@ -1,6 +1,6 @@
 {
     "name": "magentofullstackdev/module-hyperion-sample-data",
-    "description": "Hyperion Sample Data - puts the Magento (Luma) sample data widgets, stylesheet, three extra sample products, a store name and a footer text on the Hyperion theme",
+    "description": "Hyperion Sample Data - puts the Magento (Luma) sample data widgets and their styles, three extra sample products, a store name, a footer text and the product page buy box and size guide blocks on the Hyperion theme",
     "type": "magento2-module",
     "license": "MIT",
     "version": "0.9.0-beta.7",

@@ -39,7 +39,7 @@ class Form extends Action implements HttpGetActionInterface
         $response->setHeader('Content-Type', 'text/html; charset=UTF-8', true);
         $response->setHeader('Cache-Control', 'private, no-store', true);
         try {
-            $page = $this->pageFactory->create(false, ['load_default' => false]);
+            $page = $this->pageFactory->create(false);
             $page->addHandle(self::HANDLE);
             $page->initLayout();
             $block = $page->getLayout()->getBlock(self::BLOCK);

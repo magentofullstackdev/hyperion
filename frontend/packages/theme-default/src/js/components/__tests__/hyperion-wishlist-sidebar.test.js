@@ -26,12 +26,16 @@ function sidebar() {
     el.setAttribute('cart-url', '/wishlist/index/cart/');
     el.setAttribute('heading', 'My Wish List');
     el.setAttribute('confirm-label', 'Remove?');
+    el.setAttribute('count-labels', JSON.stringify({ one: '%1 item', other: '%1 items' }));
     return el;
 }
+
+const countLine = (el) => el.querySelector('[data-hyperion-wishlist-sidebar] p').textContent.trim();
 
 describe('<hyperion-wishlist-sidebar>', () => {
     beforeEach(() => {
         document.body.innerHTML = '';
+        document.documentElement.lang = 'en';
     });
 
     test('stays hidden without wishlist items (guests, empty lists)', async () => {
@@ -73,5 +77,31 @@ describe('<hyperion-wishlist-sidebar>', () => {
         await el.updateComplete;
         expect(el.querySelectorAll('li[data-hyperion-product-id]')).toHaveLength(1);
         expect(el.textContent).toContain('1 item');
+    });
+
+    test('words the count with the plural category of the document language', async () => {
+        document.documentElement.lang = 'pl';
+        const labels = { one: '%1 produkt', few: '%1 produkty', many: '%1 produktów', other: '%1 produktu' };
+        const a = anchor(items, { 5: 50, 6: 60 });
+        const el = sidebar();
+        el.setAttribute('count-labels', JSON.stringify(labels));
+        await mount(el);
+        expect(countLine(el)).toBe('2 produkty');
+        a.setAttribute('data-hyperion-wishlist-items', JSON.stringify({ 1: 1, 2: 2, 3: 3, 4: 4, 5: 50 }));
+        a.dispatchEvent(new CustomEvent('htmx:oobAfterSwap', { bubbles: true }));
+        await el.updateComplete;
+        expect(countLine(el)).toBe('5 produktów');
+    });
+
+    test('falls back to the other label for a category the catalog did not give, and to the number without labels', async () => {
+        document.documentElement.lang = 'pl';
+        anchor(items, { 5: 50, 6: 60 });
+        const el = sidebar();
+        el.setAttribute('count-labels', JSON.stringify({ one: '%1 item', other: '%1 items' }));
+        await mount(el);
+        expect(countLine(el)).toBe('2 items');
+        el.setAttribute('count-labels', 'not json');
+        await el.updateComplete;
+        expect(countLine(el)).toBe('2');
     });
 });

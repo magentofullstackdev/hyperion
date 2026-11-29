@@ -268,3 +268,4 @@ Qty,Aantal
 "and %1 more","en nog %1"
 "Hyperion Checkout: %1 active payment method(s) have no checkout renderer and are hidden from shoppers: %2. Details: Stores > Configuration > Hyperion Theme > Checkout.","Hyperion Checkout: %1 actieve betaalmethode(n) zonder checkout-renderer, verborgen voor klanten: %2. Details: Winkels > Configuratie > Hyperion Theme > Afrekenen."
 "Order summary updated. {total}","Besteloverzicht bijgewerkt. {total}"
+"Express checkout","Snel afrekenen"

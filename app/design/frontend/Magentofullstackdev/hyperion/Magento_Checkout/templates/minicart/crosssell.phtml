@@ -1,0 +1,86 @@
+<?php
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 Sergiu Ro -- magentofullstackdev
+declare(strict_types=1);
+
+/**
+ * Cross-sell row of the mini-cart drawer: at most three cross-sell products of
+ * the quote items (core's cart cross-sell selection), each a compact card that
+ * links to the product page. Part of the session-bound mini-cart fragment, so
+ * no cached page carries it; printed inside the scrolling list of the drawer,
+ * so it never moves the pinned footer. Store setting
+ * `hyperion/cart/minicart_crosssell` (the layout `ifconfig`).
+ *
+ * @var \Magento\Checkout\Block\Cart\Crosssell $block
+ * @var \Magento\Framework\Escaper $escaper
+ * @var \Magentofullstackdev\HyperionCore\Model\ViewModelRegistry $viewModels
+ */
+$items = [];
+try {
+    foreach ($block->getItems() ?: [] as $product) {
+        if ($product instanceof \Magento\Catalog\Model\Product) {
+            $items[] = $product;
+        }
+        if (count($items) === 3) {
+            break;
+        }
+    }
+} catch (\Throwable $e) {
+    $viewModels->require(\Magentofullstackdev\HyperionCore\ViewModel\TemplateLogger::class)
+        ->error('minicart/crosssell.phtml: cross-sell products', $e);
+    $items = [];
+}
+if ($items === []) {
+    return;
+}
+
+/** @var \Magentofullstackdev\HyperionCore\ViewModel\Catalog\ImageRenderer $imageViewModel */
+$imageViewModel = $viewModels->require(\Magentofullstackdev\HyperionCore\ViewModel\Catalog\ImageRenderer::class);
+/** @var \Magentofullstackdev\HyperionCore\ViewModel\Pricing $pricingViewModel */
+$pricingViewModel = $viewModels->require(\Magentofullstackdev\HyperionCore\ViewModel\Pricing::class);
+/** @var \Magentofullstackdev\HyperionImage\ViewModel\ImageConfig|null $imageCfg */
+// HyperionImage may be disabled: the images stay plain <img>.
+$imageCfg = $viewModels->optional(\Magentofullstackdev\HyperionImage\ViewModel\ImageConfig::class);
+?>
+<section class="border-t border-subtle p-4"
+         data-hyperion-minicart-crosssell
+         aria-labelledby="hyperion-minicart-crosssell-title">
+    <p id="hyperion-minicart-crosssell-title" class="mb-3 text-sm font-semibold text-secondary">
+        <?= $escaper->escapeHtml(__('You might also like')) ?>
+    </p>
+    <ul role="list" class="grid grid-cols-3 gap-3">
+        <?php foreach ($items as $product):
+            $imageUrl = $imageViewModel->getUrl($product, 'mini_cart_product_thumbnail');
+            $productUrl = (string) $product->getProductUrl();
+            ?>
+            <li class="min-w-0">
+                <a href="<?= $escaper->escapeUrl($productUrl) ?>"
+                   class="group block rounded focus:outline-none focus:ring-2 focus:ring-primary">
+                    <span class="block aspect-square overflow-hidden rounded border border-subtle bg-surface-raised">
+                        <picture>
+                            <?php if ($imageCfg !== null && $imageCfg->hasAvifCompanion($imageUrl)): ?>
+                                <source type="image/avif" srcset="<?= $escaper->escapeUrl($imageCfg->getAvifUrl($imageUrl)) ?>">
+                            <?php endif; ?>
+                            <?php if ($imageCfg !== null && $imageCfg->hasWebpCompanion($imageUrl)): ?>
+                                <source type="image/webp" srcset="<?= $escaper->escapeUrl($imageCfg->getWebpUrl($imageUrl)) ?>">
+                            <?php endif; ?>
+                            <img src="<?= $escaper->escapeUrl($imageUrl) ?>"
+                                 alt=""
+                                 loading="lazy"
+                                 decoding="async"
+                                 width="156"
+                                 height="156"
+                                 class="w-full h-full object-cover">
+                        </picture>
+                    </span>
+                    <span class="mt-1 block text-xs font-medium text-secondary line-clamp-2 group-hover:text-primary">
+                        <?= $escaper->escapeHtml((string) $product->getName()) ?>
+                    </span>
+                </a>
+                <div class="mt-0.5 text-xs font-semibold text-secondary">
+                    <?= /* @noEscape */ $pricingViewModel->getProductPriceHtml($product) ?>
+                </div>
+            </li>
+        <?php endforeach; ?>
+    </ul>
+</section>

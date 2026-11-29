@@ -5,8 +5,9 @@ declare(strict_types=1);
 
 namespace Magentofullstackdev\HyperionCatalog\Controller\Category;
 
-use Magentofullstackdev\HyperionCatalog\Model\Listing\FragmentPage;
 use Magentofullstackdev\HyperionCatalog\Model\Listing\FragmentResponse;
+use Magentofullstackdev\HyperionCatalog\Model\Listing\ToolbarMemory;
+use Magentofullstackdev\HyperionCore\Model\Htmx\FragmentLayoutFactory;
 use Magento\Catalog\Api\CategoryRepositoryInterface;
 use Magento\Catalog\Helper\Category as CategoryHelper;
 use Magento\Catalog\Model\Category;
@@ -20,11 +21,22 @@ use Magento\Framework\View\Element\AbstractBlock;
 use Magento\Store\Model\StoreManagerInterface;
 use Psr\Log\LoggerInterface;
 
+/**
+ * `/hyperion/category/filter?id=...`: the product grid of a category as an
+ * htmx fragment (filters, sort, page size, mode, page, append). The handle pulls
+ * the category page handles; it is loaded on a fragment layout after
+ * FragmentLayoutFactory::ROOT_HANDLE, which declares the page containers and
+ * `default` blocks the grid and the layered navigation need.
+ *
+ * A category that does not exist for the store, or whose display mode is
+ * "Static block only" (its page shows no product list), answers 404. The
+ * toolbar values the request carries are remembered like on the category
+ * page when "Remember Category Pagination" is on (ToolbarMemory).
+ */
 class Filter implements HttpGetActionInterface
 {
-
     /**
-     * @param FragmentPage $fragmentPage
+     * @param FragmentLayoutFactory $fragmentLayoutFactory
      * @param RawFactory $rawFactory
      * @param CategoryRepositoryInterface $categoryRepository
      * @param Registry $registry
@@ -33,9 +45,10 @@ class Filter implements HttpGetActionInterface
      * @param FragmentResponse $fragmentResponse
      * @param StoreManagerInterface $storeManager
      * @param CategoryHelper $categoryHelper
+     * @param ToolbarMemory $toolbarMemory
      */
     public function __construct(
-        private readonly FragmentPage $fragmentPage,
+        private readonly FragmentLayoutFactory $fragmentLayoutFactory,
         private readonly RawFactory $rawFactory,
         private readonly CategoryRepositoryInterface $categoryRepository,
         private readonly Registry $registry,
@@ -43,7 +56,8 @@ class Filter implements HttpGetActionInterface
         private readonly LoggerInterface $logger,
         private readonly FragmentResponse $fragmentResponse,
         private readonly StoreManagerInterface $storeManager,
-        private readonly CategoryHelper $categoryHelper
+        private readonly CategoryHelper $categoryHelper,
+        private readonly ToolbarMemory $toolbarMemory
     ) {
     }
 
@@ -55,14 +69,14 @@ class Filter implements HttpGetActionInterface
         try {
             $id = (int) $this->request->getParam('id');
             if ($id < 1) {
-                $this->logger->warning('Hyperion Filter: missing or invalid category id');
+                $this->logger->warning('HyperionCatalog Filter: missing or invalid category id');
                 return $this->rawFactory->create()->setHttpResponseCode(404)->setContents('');
             }
 
             try {
                 $category = $this->categoryRepository->get($id, (int) $this->storeManager->getStore()->getId());
             } catch (\Throwable $e) {
-                $this->logger->warning('Hyperion Filter: category not found id=' . $id);
+                $this->logger->warning('HyperionCatalog Filter: category not found id=' . $id);
                 return $this->rawFactory->create()->setHttpResponseCode(404)->setContents('');
             }
 
@@ -71,24 +85,35 @@ class Filter implements HttpGetActionInterface
             if (!$category instanceof Category || !$this->categoryHelper->canShow($category)) {
                 return $this->rawFactory->create()->setHttpResponseCode(404)->setContents('');
             }
+            if ($category->getDisplayMode() === Category::DM_PAGE) {
+                return $this->rawFactory->create()->setHttpResponseCode(404)->setContents('');
+            }
 
             $this->registry->unregister('current_category');
             $this->registry->register('current_category', $category);
+            $this->toolbarMemory->remember();
 
-            $page = $this->fragmentPage->create('hyperion_catalog_category_filter');
-
-            $layout = $page->getLayout();
+            $layout = $this->fragmentLayoutFactory->get(
+                'hyperion_catalog_category_filter',
+                [FragmentLayoutFactory::ROOT_HANDLE]
+            );
             $block = $layout->getBlock('category.products.list')
                 ?: $layout->getBlock('product_list');
 
             if (!$block instanceof AbstractBlock) {
-                $this->logger->warning('Hyperion Filter: product list block not found in layout');
+                $this->logger->warning('HyperionCatalog Filter: product list block not found in layout');
                 return $this->rawFactory->create()->setHttpResponseCode(200)->setContents('');
             }
 
-            return $this->fragmentResponse->build($layout, $block, 'catalog.leftnav', 'category-filter', ['cat_c_' . $category->getId()]);
+            return $this->toolbarMemory->applyTo($this->fragmentResponse->build(
+                $layout,
+                $block,
+                'catalog.leftnav',
+                'category-filter',
+                ['cat_c_' . $category->getId()]
+            ));
         } catch (\Throwable $e) {
-            $this->logger->error('Hyperion Filter: unexpected failure -- ' . $e->getMessage());
+            $this->logger->error('HyperionCatalog Filter: unexpected failure -- ' . $e->getMessage());
 
             return $this->degraded('category-filter');
         }
@@ -104,7 +129,7 @@ class Filter implements HttpGetActionInterface
         try {
             return $this->fragmentResponse->buildDegraded($fragmentName);
         } catch (\Throwable $e) {
-            $this->logger->error('Hyperion listing fragment: degraded answer failed -- ' . $e->getMessage());
+            $this->logger->error('HyperionCatalog listing fragment: degraded answer failed -- ' . $e->getMessage());
 
             return $this->rawFactory->create()->setHttpResponseCode(500)->setContents('');
         }

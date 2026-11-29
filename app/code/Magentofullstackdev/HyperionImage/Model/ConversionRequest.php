@@ -14,7 +14,7 @@ use Magentofullstackdev\HyperionImage\Api\Data\ConversionRequestInterface;
  * flag) is read from `Model\Config` at consume time so admin
  * changes apply to in-flight messages.
  *
- * Magento's queue serialiser supports this shape natively because
+ * Magento's queue serializer supports this shape natively because
  * it maps `getX` / `setX` accessor pairs to JSON keys via the
  * declared interface in `etc/communication.xml`.
  */
@@ -22,9 +22,15 @@ class ConversionRequest implements ConversionRequestInterface
 {
     private string $sourcePath = '';
 
-    public function __construct(string $sourcePath = '')
+    private bool $force = false;
+
+    private string $productImage = '';
+
+    public function __construct(string $sourcePath = '', bool $force = false, string $productImage = '')
     {
         $this->sourcePath = $sourcePath;
+        $this->force = $force;
+        $this->productImage = $productImage;
     }
 
     public function getSourcePath(): string
@@ -35,5 +41,25 @@ class ConversionRequest implements ConversionRequestInterface
     public function setSourcePath(string $path): void
     {
         $this->sourcePath = $path;
+    }
+
+    public function getForce(): bool
+    {
+        return $this->force;
+    }
+
+    public function setForce(bool $force): void
+    {
+        $this->force = $force;
+    }
+
+    public function getProductImage(): string
+    {
+        return $this->productImage;
+    }
+
+    public function setProductImage(string $productImage): void
+    {
+        $this->productImage = $productImage;
     }
 }

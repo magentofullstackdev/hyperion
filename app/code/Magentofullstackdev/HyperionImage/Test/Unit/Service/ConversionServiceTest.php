@@ -51,6 +51,52 @@ class ConversionServiceTest extends TestCase
         $service->dispatch(self::SOURCE);
     }
 
+    public function testAForcedDispatchCarriesTheFlagToTheConverterAndTheMessage(): void
+    {
+        $sync = $this->createStub(Config::class);
+        $sync->method('getConversionMode')->willReturn(Config::MODE_SYNC);
+        $converter = $this->createMock(Converter::class);
+        $converter->expects(self::once())->method('convert')->with(self::SOURCE, true)->willReturn([]);
+        $idle = $this->createMock(Publisher::class);
+        $idle->expects(self::never())->method('publish');
+        (new ConversionService($converter, $idle, new ConversionRequestFactory(), $sync))->dispatch(self::SOURCE, true);
+
+        $queue = $this->createStub(Config::class);
+        $queue->method('getConversionMode')->willReturn(Config::MODE_QUEUE);
+        $unused = $this->createMock(Converter::class);
+        $unused->expects(self::never())->method('convert');
+        $publisher = $this->createMock(Publisher::class);
+        $publisher->expects(self::once())->method('publish')->with(
+            self::callback(static fn (ConversionRequest $request): bool => $request->getSourcePath() === self::SOURCE
+                && $request->getForce())
+        );
+        (new ConversionService($unused, $publisher, new ConversionRequestFactory(), $queue))->dispatch(self::SOURCE, true);
+    }
+
+    public function testAProductImageIsOneMessageInQueueModeAndEveryFileInlineInSyncMode(): void
+    {
+        $queue = $this->createStub(Config::class);
+        $queue->method('getConversionMode')->willReturn(Config::MODE_QUEUE);
+        $idle = $this->createMock(Converter::class);
+        $idle->expects(self::never())->method('convert');
+        $publisher = $this->createMock(Publisher::class);
+        $publisher->expects(self::once())->method('publish')->with(
+            self::callback(static fn (ConversionRequest $request): bool => $request->getProductImage() === '/m/b/mb01.jpg'
+                && $request->getSourcePath() === '')
+        );
+        (new ConversionService($idle, $publisher, new ConversionRequestFactory(), $queue))
+            ->dispatchProductImage('/m/b/mb01.jpg', [self::SOURCE, self::SOURCE . '2']);
+
+        $sync = $this->createStub(Config::class);
+        $sync->method('getConversionMode')->willReturn(Config::MODE_SYNC);
+        $converter = $this->createMock(Converter::class);
+        $converter->expects(self::exactly(2))->method('convert')->willReturn([]);
+        $silent = $this->createMock(Publisher::class);
+        $silent->expects(self::never())->method('publish');
+        (new ConversionService($converter, $silent, new ConversionRequestFactory(), $sync))
+            ->dispatchProductImage('/m/b/mb01.jpg', [self::SOURCE, self::SOURCE . '2']);
+    }
+
     /**
      * @return array<string, array{string}>
      */

@@ -5,16 +5,21 @@
  * Hyperion per-filter renderer -- called by FilterRenderer for individual filter types
  * (e.g. price range, custom attribute filters rendered outside view.phtml).
  *
- * Emits the same HTMX-driven anchor markup used in layer/view.phtml so the grid
+ * Emits the same htmx-driven anchor markup used in layer/view.phtml so the grid
  * swap behavior is consistent regardless of which rendering path is active.
  * Swatch attributes render as a chip grid (color / image chips, text pills)
- * with the same HTMX contract on every chip, see the view.phtml counterpart.
+ * with the same contract on every chip, see the view.phtml counterpart: every
+ * link carries `href` and `hx-get`, the list carries `hx-target` and `hx-swap`
+ * once (htmx inherits them), no link carries `hx-push-url` (the fragment answer
+ * names the public URL in its `HX-Push-Url` header). The items are printed
+ * flush left; the space between an option label and its count is kept.
  *
  * $filter is set on the block by FilterRenderer before toHtml() is called.
  *
  * @var \Magento\LayeredNavigation\Block\Navigation\FilterRenderer $block
  * @var \Magento\Catalog\Model\Layer\Filter\AbstractFilter $filter
  * @var \Magento\Framework\Escaper $escaper
+ * @var \Magentofullstackdev\HyperionCore\Model\ViewModelRegistry $viewModels
  */
 
 $filter = $block->getFilter();
@@ -23,7 +28,7 @@ $filter = $block->getFilter();
 // endpoint come from the Listing view model, so search results swap like a category.
 // Core builds an item URL with `_current` (every active filter plus the item's
 // own): inside a fragment request that is the fragment route, so the view model
-// rewrites it to the public page URL (href, pushed URL) and to the fragment URL
+// rewrites it to the public page URL (href) and to the fragment URL
 // with the same filters, page dropped (hx-get).
 $listing = $viewModels->require(\Magentofullstackdev\HyperionCatalog\ViewModel\Listing::class);
 $listBlock = $listing->getListBlock($block->getLayout());
@@ -34,88 +39,39 @@ $swatchFilters = $viewModels->require(\Magentofullstackdev\HyperionCatalog\ViewM
 $showCount = $viewModels->require(\Magentofullstackdev\HyperionCore\ViewModel\StoreOptions::class)
     ->isLayerProductCountDisplayed();
 ?>
+<?php /* The target and the swap of every link of the list, inherited by htmx. */ ?>
+<?php $inherited = $fragmentUrl !== '' ? ' hx-target="#' . $escaper->escapeHtmlAttr($gridId) . '" hx-swap="outerHTML"' : ''; ?>
 <?php if ($swatchFilters->isSwatchFilter($filter)): ?>
-    <?php
-    $isVisual = $swatchFilters->isVisualSwatchFilter($filter);
-    $swatches = $swatchFilters->getSwatches($filter);
-    ?>
-    <ul role="list"
-        class="p-2 flex flex-wrap gap-2"
-        data-hyperion-swatch-filter="<?= $escaper->escapeHtmlAttr($swatchFilters->getAttributeCode($filter)) ?>"
-        data-hyperion-swatch-kind="<?= $isVisual ? 'visual' : 'text' ?>">
-        <?php foreach ($filter->getItems() as $item): ?>
-            <?php
-            $swatch = $swatches[(int) $item->getValue()] ?? null;
-            if ($swatch === null) {
-                continue;
-            }
-            $chipName = $showCount ? $swatch['label'] . ' (' . $swatch['count'] . ')' : $swatch['label'];
-            $itemUrl = $listing->toPublicUrl($listBlock, (string) $item->getUrl());
-            ?>
-            <li>
-                <a href="<?= $escaper->escapeUrl($itemUrl) ?>"
-                   <?php if ($fragmentUrl !== ''): ?>
-                   hx-get="<?= $escaper->escapeUrl($listing->toFragmentUrl($listBlock, (string) $item->getUrl())) ?>"
-                   hx-target="#<?= $escaper->escapeHtmlAttr($gridId) ?>"
-                   hx-swap="outerHTML"
-                   hx-push-url="<?= $escaper->escapeUrl($itemUrl) ?>"
-                   <?php endif; ?>
-                   aria-label="<?= $escaper->escapeHtmlAttr($chipName) ?>"
-                   title="<?= $escaper->escapeHtmlAttr($chipName) ?>"
-                   data-hyperion-swatch-option="<?= $escaper->escapeHtmlAttr((string) $item->getValue()) ?>"
-                   data-hyperion-swatch-type="<?= $escaper->escapeHtmlAttr($swatch['type']) ?>"
-                   <?php if ($swatch['type'] === 'text'): ?>
-                   class="min-w-[2.5rem] h-9 px-2.5 inline-flex items-center justify-center rounded-lg
-                          border border-subtle text-xs font-semibold text-secondary
-                          hover:border-primary hover:text-primary transition-colors
-                          focus:outline-none focus-visible:ring-2 focus-visible:ring-primary">
-                    <?= $escaper->escapeHtml($swatch['value']) ?>
-                   <?php else: ?>
-                   class="inline-flex rounded-full transition-transform hover:scale-110
-                          focus:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2">
-                    <?php if ($swatch['type'] === 'color'): ?>
-                    <span class="block w-8 h-8 rounded-full border border-subtle shadow-sm <?= $swatch['light'] ? 'ring-1 ring-inset ring-muted/40' : '' ?>"
-                          style="background-color: <?= $escaper->escapeHtmlAttr($swatch['value']) ?>"
-                          aria-hidden="true"></span>
-                    <?php else: ?>
-                    <span class="block w-8 h-8 rounded-full border border-subtle shadow-sm bg-cover bg-center"
-                          style="background-image: url('<?= $escaper->escapeUrl($swatch['value']) ?>')"
-                          aria-hidden="true"></span>
-                    <?php endif; ?>
-                   <?php endif; ?>
-                </a>
-            </li>
-        <?php endforeach; ?>
-    </ul>
+<?php
+$isVisual = $swatchFilters->isVisualSwatchFilter($filter);
+$swatches = $swatchFilters->getSwatches($filter);
+?>
+<ul role="list" class="p-2 flex flex-wrap gap-2" data-hyperion-swatch-filter="<?= $escaper->escapeHtmlAttr($swatchFilters->getAttributeCode($filter)) ?>" data-hyperion-swatch-kind="<?= $isVisual ? 'visual' : 'text' ?>"<?= /* @noEscape -- escaped above */ $inherited ?>>
+<?php foreach ($filter->getItems() as $item): ?>
+<?php
+$swatch = $swatches[(int) $item->getValue()] ?? null;
+if ($swatch === null) {
+    continue;
+}
+$chipName = $showCount ? $swatch['label'] . ' (' . $swatch['count'] . ')' : $swatch['label'];
+?>
+<li><a href="<?= $escaper->escapeUrl($listing->toPublicUrl($listBlock, (string) $item->getUrl())) ?>"<?php if ($fragmentUrl !== ''): ?> hx-get="<?= $escaper->escapeUrl($listing->toFragmentUrl($listBlock, (string) $item->getUrl())) ?>"<?php endif; ?> aria-label="<?= $escaper->escapeHtmlAttr($chipName) ?>" title="<?= $escaper->escapeHtmlAttr($chipName) ?>" data-hyperion-swatch-option="<?= $escaper->escapeHtmlAttr((string) $item->getValue()) ?>" data-hyperion-swatch-type="<?= $escaper->escapeHtmlAttr($swatch['type']) ?>"
+<?php if ($swatch['type'] === 'text'): ?>
+class="min-w-[2.5rem] h-9 px-2.5 inline-flex items-center justify-center rounded-lg border border-subtle text-xs font-semibold text-secondary hover:border-primary hover:text-primary transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"><?= $escaper->escapeHtml($swatch['value']) ?></a></li>
+<?php elseif ($swatch['type'] === 'color'): ?>
+class="inline-flex rounded-full transition-transform hover:scale-110 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"><span class="block w-8 h-8 rounded-full border border-subtle shadow-sm<?= $swatch['light'] ? ' ring-1 ring-inset ring-muted/40' : '' ?>" style="background-color: <?= $escaper->escapeHtmlAttr($swatch['value']) ?>" aria-hidden="true"></span></a></li>
 <?php else: ?>
-<ol role="list" class="space-y-1 text-sm">
-    <?php foreach ($filter->getItems() as $item): ?>
-        <?php $itemUrl = $listing->toPublicUrl($listBlock, (string) $item->getUrl()); ?>
-        <li>
-            <a href="<?= $escaper->escapeUrl($itemUrl) ?>"
-               <?php if ($fragmentUrl !== ''): ?>
-               hx-get="<?= $escaper->escapeUrl($listing->toFragmentUrl($listBlock, (string) $item->getUrl())) ?>"
-               hx-target="#<?= $escaper->escapeHtmlAttr($gridId) ?>"
-               hx-swap="outerHTML"
-               hx-push-url="<?= $escaper->escapeUrl($itemUrl) ?>"
-               <?php endif; ?>
-               class="flex items-center justify-between py-1 px-2 rounded text-secondary
-                      hover:bg-surface-raised hover:text-primary
-                      focus:outline-none focus:ring-2 focus:ring-primary">
-                <?php /*
-                    Magento's filter->getLabel() returns a trusted, already-escaped
-                    fragment -- for category/attribute filters it's plain text, for
-                    price filters it's formatted markup like
-                    <span class="price">€30.00</span>. escapeHtml() here double-
-                    encoded that markup into literal "&lt;span...&gt;". The filter
-                    classes all own their output escaping; render it raw.
-                */ ?>
-                <span><?= /* @noEscape */ $item->getLabel() ?></span>
-                <?php if ($showCount): ?>
-                    <span class="text-muted text-xs">(<?= (int) $item->getCount() ?>)</span>
-                <?php endif; ?>
-            </a>
-        </li>
-    <?php endforeach; ?>
+class="inline-flex rounded-full transition-transform hover:scale-110 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"><span class="block w-8 h-8 rounded-full border border-subtle shadow-sm bg-cover bg-center" style="background-image: url('<?= $escaper->escapeUrl($swatch['value']) ?>')" aria-hidden="true"></span></a></li>
+<?php endif; ?>
+<?php endforeach; ?>
+</ul>
+<?php else: ?>
+<?php /* Magento's filter->getLabel() returns a trusted, already-escaped fragment: plain text for category and
+         attribute filters, formatted markup (<span class="price">...</span>) for price filters. The filter
+         classes own their output escaping, so it is printed raw. */ ?>
+<ol role="list" class="space-y-1 text-sm"<?= /* @noEscape -- escaped above */ $inherited ?>>
+<?php foreach ($filter->getItems() as $item): ?>
+<li><a href="<?= $escaper->escapeUrl($listing->toPublicUrl($listBlock, (string) $item->getUrl())) ?>"<?php if ($fragmentUrl !== ''): ?> hx-get="<?= $escaper->escapeUrl($listing->toFragmentUrl($listBlock, (string) $item->getUrl())) ?>"<?php endif; ?> class="flex items-center justify-between py-1 px-2 rounded text-secondary hover:bg-surface-raised hover:text-primary focus:outline-none focus:ring-2 focus:ring-primary"><span><?= /* @noEscape */ $item->getLabel() ?></span><?php if ($showCount): ?> <span class="text-muted text-xs">(<?= (int) $item->getCount() ?>)</span><?php endif; ?></a></li>
+<?php endforeach; ?>
 </ol>
 <?php endif; ?>

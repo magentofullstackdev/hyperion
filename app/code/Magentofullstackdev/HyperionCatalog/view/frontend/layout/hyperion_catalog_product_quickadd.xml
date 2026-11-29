@@ -1,0 +1,25 @@
+<?xml version="1.0"?>
+<!--
+  SPDX-License-Identifier: MIT
+  Copyright (c) 2026 Sergiu Ro - magentofullstackdev
+-->
+<!--
+    Fragment-only layout handle loaded by
+    Magentofullstackdev\HyperionCatalog\Controller\Product\Quickadd after
+    hyperion_fragment_root (no `default`, no page layout): the root handle
+    declares `product.price.render.default`, which the price box of the
+    template needs. The controller hands the product to the block as its
+    `product` data; the template reads its view models through `$viewModels`.
+
+    The answer is public and session agnostic (edge cached per X-Magento-Vary),
+    so the block stays cacheable: it must never print customer data, wish list
+    state or a form key (the client adds the form key after the swap).
+-->
+<page xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+      xsi:noNamespaceSchemaLocation="urn:magento:framework:View/Layout/etc/page_configuration.xsd">
+    <body>
+        <block class="Magento\Framework\View\Element\Template"
+               name="hyperion.product.quickadd"
+               template="Magento_Catalog::product/list/quick-add.phtml"/>
+    </body>
+</page>

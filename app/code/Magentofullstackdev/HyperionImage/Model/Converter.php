@@ -10,13 +10,15 @@ use Magentofullstackdev\HyperionImage\Model\Encoder\EncoderFactory;
 use Magentofullstackdev\HyperionImage\Model\Format\AvifFormat;
 use Magentofullstackdev\HyperionImage\Model\Format\FormatInterface;
 use Magentofullstackdev\HyperionImage\Model\Format\WebpFormat;
+use Magentofullstackdev\HyperionImage\Model\Storage\MediaStorage;
 use Psr\Log\LoggerInterface;
 use Throwable;
 
 /**
  * High-level orchestrator for converting one source image to all
  * enabled companion formats (WebP, AVIF). Idempotent -- re-running
- * for an already-converted source is a no-op.
+ * for an already-converted source is a no-op, unless a companion is
+ * older than its source (stale: encoded again and replaced in place).
  *
  * Concurrency: each per-format encode acquires a non-blocking
  * `flock` on `<target>.lock` so two parallel queue consumers can't
@@ -38,12 +40,18 @@ class Converter
         private readonly WebpFormat $webpFormat,
         private readonly AvifFormat $avifFormat,
         private readonly LoggerInterface $logger,
-        private readonly Variants $variants
+        private readonly Variants $variants,
+        private readonly MediaStorage $mediaStorage
     ) {
     }
 
     /**
      * Convert source image to all enabled companion formats.
+     *
+     * `$force` encodes again over companions that exist (the source was
+     * rewritten): the new file replaces the old one through the encoder's
+     * atomic rename, so the old companion stays readable until then and
+     * no request ever finds the companion missing.
      *
      * `true` means a NEW companion was encoded during this call.
      * `false` covers three skipped cases -- already existed
@@ -55,22 +63,22 @@ class Converter
      *
      * @return array<string, bool> map of format slug -> newly-encoded?
      */
-    public function convert(string $sourcePath): array
+    public function convert(string $sourcePath, bool $force = false): array
     {
         $results = [];
 
-        if (!$this->config->isEnabled()) {
+        if (!$this->config->isEnabled() || $this->mediaStorage->isRemote()) {
             return $results;
         }
         if (!$this->pathResolver->isConvertibleSource($sourcePath)) {
             return $results;
         }
-        if (!file_exists($sourcePath)) {
+        if (!$this->mediaStorage->exists($sourcePath)) {
             $this->logger->warning('HyperionImage: source missing for conversion: ' . $sourcePath);
             return $results;
         }
 
-        $sourceSize = (int) filesize($sourcePath);
+        $sourceSize = (int) ($this->mediaStorage->stat($sourcePath)['size'] ?? 0);
         if ($sourceSize <= 0) {
             return $results;
         }
@@ -82,7 +90,9 @@ class Converter
                 $this->webpFormat,
                 $this->config->getWebpQuality(),
                 $sourceSize,
-                $this->config->shouldSkipWebpIfLarger()
+                $this->config->shouldSkipWebpIfLarger(),
+                0,
+                $force
             );
         }
 
@@ -93,7 +103,9 @@ class Converter
                 $this->avifFormat,
                 $this->config->getAvifQuality(),
                 $sourceSize,
-                $this->config->shouldSkipAvifIfLarger()
+                $this->config->shouldSkipAvifIfLarger(),
+                0,
+                $force
             );
         }
 
@@ -109,7 +121,8 @@ class Converter
                     $webp ? $this->config->getWebpQuality() : $this->config->getAvifQuality(),
                     $sourceSize,
                     $webp ? $this->config->shouldSkipWebpIfLarger() : $this->config->shouldSkipAvifIfLarger(),
-                    $width
+                    $width,
+                    $force
                 );
             }
         }
@@ -124,13 +137,17 @@ class Converter
         int $quality,
         int $sourceSize,
         bool $skipIfLarger,
-        int $maxWidth = 0
+        int $maxWidth = 0,
+        bool $force = false
     ): bool {
 
         // Idempotency: a previous run already produced the target --
         // return false so the caller's "newly converted" tally
-        // doesn't overcount cache-warm runs.
-        if (file_exists($targetPath)) {
+        // doesn't overcount cache-warm runs. A companion older than its
+        // source is stale and encoded again, like every target of a forced
+        // run; neither is deleted first: the encoder renames the new file
+        // over the old one.
+        if (!$force && $this->isCurrent($targetPath, $sourcePath)) {
             return false;
         }
 
@@ -150,10 +167,10 @@ class Converter
         // Re-check after acquiring the lock -- a sibling worker may have
         // finished while we were waiting. Treat as "skipped, not newly
         // encoded" so dirty-state tracking stays accurate.
-        if (file_exists($targetPath)) {
+        if (!$force && $this->isCurrent($targetPath, $sourcePath)) {
             flock($lockHandle, LOCK_UN);
             fclose($lockHandle);
-            $this->safeUnlink($lockPath);
+            $this->mediaStorage->delete($lockPath);
             return false;
         }
 
@@ -161,10 +178,14 @@ class Converter
             $encoder = $this->encoderFactory->get($format);
             $encoder->encode($sourcePath, $targetPath, $format, $quality, $maxWidth);
 
-            if ($skipIfLarger && filesize($targetPath) >= $sourceSize) {
-                $this->safeUnlink($targetPath);
+            $marker = $this->pathResolver->skipMarker($targetPath);
+            if ($skipIfLarger && (int) ($this->mediaStorage->stat($targetPath)['size'] ?? 0) >= $sourceSize) {
+                $this->mediaStorage->delete($targetPath);
+                // Remembered, so the bigger file is not encoded again until the source changes.
+                $this->mediaStorage->writeEmpty($marker);
                 return false;
             }
+            $this->mediaStorage->delete($marker);
 
             return true;
         } catch (EncoderException $e) {
@@ -181,8 +202,26 @@ class Converter
         } finally {
             flock($lockHandle, LOCK_UN);
             fclose($lockHandle);
-            $this->safeUnlink($lockPath);
+            $this->mediaStorage->delete($lockPath);
         }
+    }
+
+    /**
+     * True when the target, or the skip marker that replaces a companion
+     * discarded by `skip_if_larger`, exists and is not older than its source.
+     */
+    private function isCurrent(string $targetPath, string $sourcePath): bool
+    {
+        if (!$this->mediaStorage->exists($targetPath)) {
+            $targetPath = $this->pathResolver->skipMarker($targetPath);
+            if (!$this->mediaStorage->exists($targetPath)) {
+                return false;
+            }
+        }
+        $targetMtime = $this->mediaStorage->stat($targetPath)['mtime'] ?? null;
+        $sourceMtime = $this->mediaStorage->stat($sourcePath)['mtime'] ?? null;
+
+        return $targetMtime === null || $sourceMtime === null || $targetMtime >= $sourceMtime;
     }
 
     /**
@@ -197,18 +236,5 @@ class Converter
             restore_error_handler();
         }
         return is_resource($handle) ? $handle : null;
-    }
-
-    private function safeUnlink(string $path): void
-    {
-        if (!file_exists($path)) {
-            return;
-        }
-        $previousHandler = set_error_handler(static fn (): bool => true);
-        try {
-            unlink($path);
-        } finally {
-            restore_error_handler();
-        }
     }
 }

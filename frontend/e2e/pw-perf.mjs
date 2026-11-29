@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Sergiu Ro -- magentofullstackdev
 // Quick lab performance probe for a Hyperion storefront (warm Varnish, second load measured).
-// Usage: node e2e/pw-perf.mjs <baseUrl> [path ...] [--assert] [--json <file>] [--manifest <path>]
+// Usage: node e2e/pw-perf.mjs <baseUrl> [[role=]path ...] [--assert] [--json <file>] [--manifest <path>]
 // Prints per page: cache status, TTFB, DOMContentLoaded, load, LCP (+ element), CLS, request count,
 // transfer size by type and how many requests went to third parties.
 //
@@ -11,7 +11,9 @@
 // leading whitespace in its lines, the inline `<svg>` elements that draw paths, the JavaScript
 // requests of that first load and their transferred bytes. `--manifest <path>` (the theme's
 // `web/manifest.json`) adds the gzip size of the entry chunk plus its static imports.
-//   --assert           exit 1 when a threshold below is missed (the four default pages only)
+//   --assert           exit 1 when a threshold below is missed: the four default pages, or the explicit
+//                      paths, each written role=/path (home, category, product, cart; a path without a role
+//                      is refused with --assert)
 //   --json <file>      also write the result to <file>
 //   --manifest <path>  read the entry size from that build manifest
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -51,15 +53,26 @@ for (let i = 0; i < args.length; i++) {
 }
 const [base, ...paths] = positional;
 if (!base) {
-    console.error('Usage: node e2e/pw-perf.mjs <baseUrl> [path ...] [--assert] [--json <file>] [--manifest <path>]');
+    console.error('Usage: node e2e/pw-perf.mjs <baseUrl> [[role=]path ...] [--assert] [--json <file>] [--manifest <path>]');
     process.exit(2);
 }
 const extended = flags.assert || flags.json !== '' || flags.manifest !== '';
 
 const u = makeUrl(await resolveUrlSuffix(base));
 const defaults = [['home', '/'], ['category', u('/women/tops-women.html')], ['product', u('/juno-jacket.html')], ['cart', '/checkout/cart/']];
-const roles = new Map(paths.length ? [] : defaults.map(([role, path]) => [path, role]));
-const pages = paths.length ? paths : defaults.map(([, path]) => path);
+// An explicit path may name the role its limits come from: `category=/gear/bags.html`.
+const ROLES = Object.keys(JS_REQUEST_LIMITS);
+const given = paths.map((arg) => {
+    const m = arg.match(/^([a-z]+)=(\/.*)$/);
+    return m && ROLES.includes(m[1]) ? [m[1], m[2]] : [null, arg];
+});
+if (flags.assert && given.some(([role]) => role === null)) {
+    console.error(`--assert needs a role for every explicit path (${ROLES.join(', ')}), written role=/path, e.g. category=/gear/bags.html; without paths it asserts the default pages`);
+    process.exit(2);
+}
+const list = paths.length ? given : defaults;
+const roles = new Map(list.filter(([role]) => role !== null).map(([role, path]) => [path, role]));
+const pages = list.map(([, path]) => path);
 
 // The document as text, measured outside the browser: leading whitespace and path-drawing inline SVG.
 function documentFacts(html) {

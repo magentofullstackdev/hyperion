@@ -1,0 +1,60 @@
+<?php
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 Sergiu Ro -- magentofullstackdev
+/**
+ * Phone add bar of the product page, printed by product/view.phtml under the
+ * Add to Cart form when the visitor may buy the product (never on the cart
+ * line edit page).
+ *
+ * Fixed to the bottom of the viewport below md (hidden from md), 4.5rem tall:
+ * the product name, the price and the selected variant on two truncated
+ * lines, and a submit button that posts `#product_addtocart_form` through its
+ * `form` attribute, so the bar duplicates no input and every option, quantity
+ * and extension input of the form travels with it. The button carries the
+ * same label, busy and "Added" spans as the main button (`_components.css`,
+ * `_motion.css`, `_product.css` for the busy state of a button outside the form).
+ *
+ * The bar is printed hidden (`visibility: hidden` in `_product.css`: out of the
+ * tab order, the accessibility tree and the hit test, also before any script
+ * runs and with scripting off) and shows while the main button
+ * (`#product-addtocart-button`) is out of the viewport: lib/sticky-atc.js sets
+ * `data-visible`, and moves the focus to the main button when the bar hides
+ * with the focus inside. The page reserves its height at the bottom from the
+ * first paint (`_product.css`), so it covers nothing and shifts nothing.
+ *
+ * <hyperion-swatches> writes the variant's price into `[data-hyperion-sticky-price]`
+ * (its `price-target` list) and the selected labels into
+ * `[data-hyperion-sticky-variant]` (its `summary-target`).
+ *
+ * Block data (set by product/view.phtml): `product_name`, `price_html` (the
+ * compact price box of the list zone).
+ *
+ * @var \Magento\Framework\View\Element\Template $block
+ * @var \Magento\Framework\Escaper $escaper
+ */
+$productName = (string) $block->getData('product_name');
+$priceHtml = (string) $block->getData('price_html');
+?>
+<div data-hyperion-sticky-atc
+     data-hyperion-sticky-for="product-addtocart-button"
+     role="region"
+     aria-label="<?= $escaper->escapeHtmlAttr(__('Add to Cart')) ?>"
+     class="md:hidden flex items-center gap-3 border-t border-subtle bg-surface px-4">
+    <div class="min-w-0 flex-1">
+        <p class="truncate text-sm font-semibold text-secondary"><?= $escaper->escapeHtml($productName) ?></p>
+        <?php /* A div: the price box may hold block elements (bundle, minimum advertised price). */ ?>
+        <div class="flex h-5 min-w-0 items-baseline gap-2 overflow-hidden text-sm text-secondary">
+            <div class="shrink-0 whitespace-nowrap" data-hyperion-sticky-price><?= /* @noEscape -- price render output */ $priceHtml ?></div>
+            <span class="truncate text-muted" data-hyperion-sticky-variant></span>
+        </div>
+    </div>
+    <button type="submit"
+            form="product_addtocart_form"
+            data-hyperion-atc
+            class="inline-flex h-12 shrink-0 items-center justify-center whitespace-nowrap
+                   px-5 rounded-lg text-sm font-bold uppercase tracking-wider
+                   bg-primary text-on-primary shadow-sm
+                   hover:bg-primary-hover
+                   focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-2
+                   transition-colors"><span data-hyperion-atc-label><?= $escaper->escapeHtml(__('Add to Cart')) ?></span><span data-hyperion-atc-busy aria-hidden="true"><?= $escaper->escapeHtml(__('Adding to cart...')) ?></span><span data-hyperion-atc-added aria-hidden="true"><?= $escaper->escapeHtml(__('Added')) ?></span></button>
+</div>

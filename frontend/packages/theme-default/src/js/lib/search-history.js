@@ -12,6 +12,9 @@
 // like the server does (trimmed, lower case, inner whitespace collapsed),
 // kept newest first per store (the path the search form posts to, so a
 // store view served under its own path keeps its own list) and capped.
+// The pills are options of the suggestions listbox (lib/search-combobox.js
+// moves the active option over them); the section's clear control empties
+// the list of the store.
 
 export const STORAGE_KEY = 'hyperion_recent_searches';
 export const MAX_ITEMS = 5;
@@ -20,16 +23,21 @@ export const MAX_LENGTH = 64;
 export const QUERY_PARAM = 'q';
 export const RESULT_PATH = 'catalogsearch/result';
 export const SEARCH_FORM_SELECTOR = 'form[role="search"]';
-export const SUGGEST_SELECTOR = '[data-hyperion-search-suggest]';
+export const SUGGEST_SELECTOR = '[data-hyperion-search-suggest], [data-hyperion-suggest-instant]';
 export const CONTAINER_SELECTOR = '[data-hyperion-recent-searches]';
 export const LIST_SELECTOR = '[data-hyperion-recent-searches-list]';
 export const TERM_ATTRIBUTE = 'data-hyperion-recent-term';
+export const CLEAR_SELECTOR = '[data-hyperion-recent-searches-clear]';
+export const OPTION_ID_PREFIX = 'hyperion-suggest-recent-';
 export const HISTORY_EVENT = 'hyperion:search-history';
 
+// `data-active`: the option the arrow keys made active, an outline so the state survives forced colors.
+const ACTIVE_OPTION = ' data-[active]:outline data-[active]:outline-2 data-[active]:outline-offset-2 data-[active]:outline-primary';
 const PILL_CLASS = 'inline-block rounded-full px-3.5 py-1.5 text-xs font-medium bg-surface-raised text-secondary '
-    + 'hover:bg-primary hover:text-on-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-primary transition-colors';
+    + 'hover:bg-primary hover:text-on-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-primary transition-colors'
+    + ACTIVE_OPTION;
 const ACTIVE_PILL_CLASS = 'inline-block rounded-full px-3.5 py-1.5 text-xs font-medium bg-primary text-on-primary '
-    + 'focus:outline-none focus-visible:ring-2 focus-visible:ring-primary transition-colors';
+    + 'focus:outline-none focus-visible:ring-2 focus-visible:ring-primary transition-colors' + ACTIVE_OPTION;
 
 function storage() {
     try {
@@ -130,6 +138,19 @@ export function recordSearch(raw, scope) {
     return true;
 }
 
+/**
+ * Forget the recent searches of a store.
+ * @returns {boolean} whether the stored list changed
+ */
+export function clear(scope = searchScope()) {
+    const all = readAll();
+    if (!Object.prototype.hasOwnProperty.call(all, scope)) return false;
+    delete all[scope];
+    if (!writeAll(all)) return false;
+    document.dispatchEvent(new CustomEvent(HISTORY_EVENT, { detail: { scope, term: null } }));
+    return true;
+}
+
 /** The query the shopper is typing (the header panel input, or the mobile one). */
 export function currentQuery(root = document) {
     const input = searchForm(root)?.querySelector('input[name="' + QUERY_PARAM + '"]');
@@ -148,9 +169,14 @@ export function renderRecentSearches(container, scope = searchScope(), activeQue
     if (!list) return 0;
     const terms = getRecentSearches(scope);
     list.replaceChildren();
-    for (const term of terms) {
+    terms.forEach((term, index) => {
         const item = document.createElement('li');
+        item.setAttribute('role', 'none');
         const link = document.createElement('a');
+        link.id = OPTION_ID_PREFIX + (index + 1);
+        link.setAttribute('role', 'option');
+        // Options are reached with the arrow keys from the field, not with Tab.
+        link.tabIndex = -1;
         link.href = searchResultUrl(term);
         link.className = term === activeQuery ? ACTIVE_PILL_CLASS : PILL_CLASS;
         link.setAttribute(TERM_ATTRIBUTE, term);
@@ -158,7 +184,7 @@ export function renderRecentSearches(container, scope = searchScope(), activeQue
         link.textContent = term;
         item.appendChild(link);
         list.appendChild(item);
-    }
+    });
     container.hidden = terms.length === 0;
     return terms.length;
 }
@@ -192,17 +218,39 @@ function onSubmit(event) {
 }
 
 function onClick(event) {
+    const clearControl = event.target?.closest?.(CLEAR_SELECTOR);
+    if (clearControl) {
+        clearRecentSearchesFrom(clearControl);
+        return;
+    }
     const link = event.target?.closest?.('a[href]');
     if (!link || !link.closest(SUGGEST_SELECTOR)) return;
     recordSearch(link.getAttribute(TERM_ATTRIBUTE) || currentQuery(), searchScope());
+}
+
+// The clear control disappears with its section: the focus, when it was
+// there, goes back to the search field of the panel.
+function clearRecentSearchesFrom(control) {
+    clear(searchScope());
+    const hadFocus = control.ownerDocument.activeElement === control;
+    const container = control.closest(CONTAINER_SELECTOR);
+    if (container) renderRecentSearches(container);
+    if (hadFocus) searchForm()?.querySelector('input[name="' + QUERY_PARAM + '"]')?.focus({ preventScroll: true });
 }
 
 function onAfterSwap(event) {
     hydrateRecentSearches(event?.detail?.target || event?.target);
 }
 
-/** Wire the listeners and record a results page landing; called by entry.js. */
+let installed = false;
+
+/**
+ * Wire the listeners and record a results page landing (the results page
+ * presence line of entry.js, the search combobox). Runs once per page.
+ */
 export function initSearchHistory(root = document) {
+    if (installed) return;
+    installed = true;
     const landing = landingQuery();
     if (landing) recordSearch(landing, searchScope(root));
     hydrateRecentSearches(root);

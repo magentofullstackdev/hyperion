@@ -16,7 +16,8 @@ use Psr\Log\LoggerInterface;
 
 class LumaStylesheetReplacerTest extends TestCase
 {
-    private const FIXTURE = '/* Hyperion: replaces the Luma sample data stylesheet */';
+    private const FIXTURE = '/* Hyperion: replaces the Luma sample data stylesheet */ .blocks-promo{display:grid}';
+    private const OLDER_COPY = '/* Hyperion: replaces the Luma sample data stylesheet */';
     private const LUMA_CMS = '.block-promo{float:left}.block-promo-wrapper .block-promo{float:left}'
         . '.privacy-policy .block-collapsible-nav{width:22.3%;float:left}';
     private const LUMA_THEME = '.contact-info-number{display:block}._rwd_width_float{width:100% !important}';
@@ -34,6 +35,9 @@ class LumaStylesheetReplacerTest extends TestCase
     /** @var string[] */
     private array $infoLines = [];
 
+    /** @var string[] every file the driver read */
+    private array $reads = [];
+
     public function testWithoutTheLumaFileNothingIsWritten(): void
     {
         self::assertFalse($this->replacer()->replace());
@@ -41,13 +45,37 @@ class LumaStylesheetReplacerTest extends TestCase
         self::assertSame([], $this->copies);
     }
 
-    public function testTheLumaFileIsBackedUpAndReplacedByTheFixture(): void
+    public function testTheLumaFileIsBackedUpAndReplacedByTheModuleSheet(): void
     {
         $this->files = ['styles.css'];
         $this->content = self::LUMA_CMS . self::LUMA_THEME;
 
         self::assertTrue($this->replacer()->replace());
         self::assertSame([['styles.css', 'styles.css.luma.bak']], $this->copies);
+        self::assertSame([['styles.css', self::FIXTURE]], $this->writes);
+        self::assertSame(
+            ['/app/code/Magentofullstackdev/HyperionSampleData/view/frontend/web/css/source/luma-sample.css'],
+            $this->reads
+        );
+    }
+
+    public function testACopyWrittenByAnEarlierVersionIsUpdatedWithoutABackup(): void
+    {
+        $this->files = ['styles.css'];
+        $this->content = self::OLDER_COPY;
+
+        self::assertTrue($this->replacer()->replace());
+        self::assertSame([], $this->copies, 'the backup is the Luma original only');
+        self::assertSame([['styles.css', self::FIXTURE]], $this->writes);
+    }
+
+    public function testLumaRulesAppendedToTheCopyAreDropped(): void
+    {
+        $this->files = ['styles.css'];
+        $this->content = self::FIXTURE . self::LUMA_CMS;
+
+        self::assertTrue($this->replacer()->replace());
+        self::assertSame([], $this->copies);
         self::assertSame([['styles.css', self::FIXTURE]], $this->writes);
     }
 
@@ -83,7 +111,7 @@ class LumaStylesheetReplacerTest extends TestCase
         self::assertStringContainsString('not the Luma sample data stylesheet', $this->infoLines[0]);
     }
 
-    public function testTheFixtureIsNotWrittenTwice(): void
+    public function testTheSheetIsNotWrittenTwice(): void
     {
         $this->files = ['styles.css'];
         $this->content = self::FIXTURE;
@@ -115,7 +143,11 @@ class LumaStylesheetReplacerTest extends TestCase
         $moduleDir = $this->createStub(ModuleDirReader::class);
         $moduleDir->method('getModuleDir')->willReturn('/app/code/Magentofullstackdev/HyperionSampleData');
         $driver = $this->createStub(FileDriver::class);
-        $driver->method('fileGetContents')->willReturn(self::FIXTURE);
+        $driver->method('fileGetContents')->willReturnCallback(function ($path): string {
+            $this->reads[] = (string) $path;
+
+            return self::FIXTURE;
+        });
         $logger = $this->createStub(LoggerInterface::class);
         $logger->method('info')->willReturnCallback(function ($message): void {
             $this->infoLines[] = (string) $message;

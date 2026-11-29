@@ -19,7 +19,12 @@ use Magentofullstackdev\HyperionNavigation\Model\Menu\SourceInterface;
  * two or more on a `mega-horizontal` group opens a full width panel
  * (`[data-hyperion-mega-panel]`, a 12 column grid whose columns are its
  * children, a CMS block child printing its content); every other dropdown
- * is the usual flyout. Tailwind classes only: the config scans this file.
+ * is the usual flyout. A CMS block item carries `data-hyperion-mega-block` in
+ * every variant: its images are promotional tiles with a fixed ratio
+ * (`_topmenu.css`). Root links are neutral text that turns primary on hover.
+ * In the drawer accordion an item with children and a URL of its own opens
+ * its list with a "Shop all <title>" link to that URL.
+ * Tailwind classes only: the config scans this file.
  */
 class Renderer
 {
@@ -94,7 +99,7 @@ class Renderer
         $html = '<li class="' . $this->classes('border-b border-subtle lg:border-0', $node['class']) . '"'
             . ($megaPanel ? ' data-hyperion-mega-item' : '') . '>';
         $html .= '<div class="flex items-center justify-between">';
-        $html .= $this->renderLink($node, 'flex-1 inline-flex items-center gap-1.5 px-4 py-3 lg:py-2 text-primary font-medium hover:text-accent focus:outline-none focus:ring-2 focus:ring-primary rounded');
+        $html .= $this->renderLink($node, 'flex-1 inline-flex items-center gap-1.5 px-4 py-3 lg:py-2 text-secondary font-medium hover:text-primary focus:outline-none focus:ring-2 focus:ring-primary rounded');
         if ($hasChildren) {
             $html .= $this->renderToggle($node);
         }
@@ -120,7 +125,7 @@ class Renderer
             $span = self::COLUMN_SPAN[$column['width'] > 0 ? $column['width'] : 3];
             if ($column['type'] === Item::TYPE_CMS_BLOCK) {
                 $html .= '<div class="' . $this->classes($span . ' min-w-0', $column['class']) . '" data-hyperion-mega-column data-hyperion-mega-block>'
-                    . $column['html'] . '</div>';
+                    . $this->blockHtml((string) $column['html']) . '</div>';
                 continue;
             }
             $html .= '<div class="' . $this->classes($span . ' min-w-0', $column['class']) . '" data-hyperion-mega-column>';
@@ -144,7 +149,7 @@ class Renderer
         $html = '<ul class="' . $listClass . '">';
         foreach ($nodes as $node) {
             if ($node['type'] === Item::TYPE_CMS_BLOCK) {
-                $html .= '<li class="' . $this->classes('py-1', $node['class']) . '" data-hyperion-mega-block>' . $node['html'] . '</li>';
+                $html .= '<li class="' . $this->classes('py-1', $node['class']) . '" data-hyperion-mega-block>' . $this->blockHtml((string) $node['html']) . '</li>';
                 continue;
             }
             $html .= '<li class="' . $this->classes('', $node['class']) . '">';
@@ -168,7 +173,7 @@ class Renderer
         $html = '<ul class="hidden" data-hyperion-submenu>';
         foreach ($nodes as $node) {
             if ($node['type'] === Item::TYPE_CMS_BLOCK) {
-                $html .= '<li class="' . $this->classes('px-4 py-2', $node['class']) . '" data-hyperion-mega-block>' . $node['html'] . '</li>';
+                $html .= '<li class="' . $this->classes('px-4 py-2', $node['class']) . '" data-hyperion-mega-block>' . $this->blockHtml((string) $node['html']) . '</li>';
                 continue;
             }
             $hasChildren = $node['children'] !== [];
@@ -199,7 +204,7 @@ class Renderer
         $html .= $this->renderLink(
             $node,
             $depth === 1
-                ? 'flex-1 inline-flex items-center gap-1.5 px-4 py-3 text-primary font-medium focus:outline-none focus:ring-2 focus:ring-primary rounded'
+                ? 'flex-1 inline-flex items-center gap-1.5 px-4 py-3 text-secondary font-medium hover:text-primary focus:outline-none focus:ring-2 focus:ring-primary rounded'
                 : 'flex-1 inline-flex items-center gap-1.5 px-4 py-3 text-secondary hover:text-primary focus:outline-none focus:ring-2 focus:ring-primary rounded'
         );
         if ($hasChildren) {
@@ -207,7 +212,7 @@ class Renderer
         }
         $html .= '</div>';
         if ($hasChildren) {
-            $html .= '<ul class="hidden ps-4" data-hyperion-submenu>';
+            $html .= '<ul class="hidden ps-4" data-hyperion-submenu>' . $this->renderShopAll($node);
             foreach ($node['children'] as $child) {
                 $html .= $this->renderMobileItem($child, $depth + 1);
             }
@@ -215,6 +220,27 @@ class Renderer
         }
 
         return $html . '</li>';
+    }
+
+    /**
+     * The first row of a drawer branch whose item links somewhere: "Shop all <title>" to the
+     * item's own URL, with the classes and the marker of the category drawer
+     * (`HyperionNavigation\Block\Topmenu`), so one rule styles both. A container without a
+     * link and a CMS block item get none.
+     *
+     * @param array<string, mixed> $node
+     */
+    private function renderShopAll(array $node): string
+    {
+        if ($node['url'] === null || $node['type'] === Item::TYPE_CMS_BLOCK) {
+            return '';
+        }
+
+        return '<li><a' . $this->linkAttributes(
+            $node,
+            'block px-4 py-3 text-secondary font-semibold hover:text-primary focus:outline-none focus:ring-2 focus:ring-primary rounded'
+        ) . ' data-hyperion-shop-all>'
+            . $this->escaper->escapeHtml((string) __('Shop all %1', (string) $node['title'])) . '</a></li>';
     }
 
     /**
@@ -228,6 +254,17 @@ class Renderer
         if ($node['url'] === null) {
             return '<span class="' . $class . '" data-hyperion-menu-label>' . $label . '</span>';
         }
+
+        return '<a' . $this->linkAttributes($node, $class) . '>' . $label . '</a>';
+    }
+
+    /**
+     * `href`, `class` and the target / rel attributes of a linked node.
+     *
+     * @param array<string, mixed> $node
+     */
+    private function linkAttributes(array $node, string $class): string
+    {
         $attributes = ' href="' . $this->escaper->escapeUrl((string) $node['url']) . '" class="' . $class . '"';
         if ($node['link_target'] === '_blank') {
             $attributes .= ' target="_blank" rel="noopener' . ($node['nofollow'] ? ' nofollow' : '') . '"';
@@ -235,7 +272,7 @@ class Renderer
             $attributes .= ' rel="nofollow"';
         }
 
-        return '<a' . $attributes . '>' . $label . '</a>';
+        return $attributes;
     }
 
     /**
@@ -261,6 +298,24 @@ class Renderer
             . ' aria-label="' . $this->escaper->escapeHtmlAttr((string) __('Toggle submenu for %1', (string) $node['title'])) . '"'
             . ' aria-expanded="false" data-hyperion-submenu-toggle>'
             . $this->icon->render('chevron-down', 'w-4 h-4 transition-transform') . '</button>';
+    }
+
+    /**
+     * The content of a CMS block item. Its images get `loading="lazy"` unless they set a loading
+     * mode of their own: the item sits in a closed panel or flyout until the shopper opens it.
+     * Their ratio comes from the `[data-hyperion-mega-block] img` rule of `_topmenu.css`.
+     */
+    private function blockHtml(string $html): string
+    {
+        if (stripos($html, '<img') === false) {
+            return $html;
+        }
+
+        return (string) preg_replace_callback(
+            '/<img\b(?![^>]*\sloading\s*=)/i',
+            static fn (array $match): string => $match[0] . ' loading="lazy"',
+            $html
+        );
     }
 
     private function classes(string $base, string $custom): string

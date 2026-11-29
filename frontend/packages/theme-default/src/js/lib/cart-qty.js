@@ -16,7 +16,14 @@
 //   * the keyboard focus: the swap replaces the edited line, and a disabled
 //     button drops the focus, so after the swap the focus goes back to the
 //     control of that line the shopper was on, found by the line's item id.
-//     A shopper who moved to another part of the page keeps the focus there.
+//     A shopper who moved to another part of the page keeps the focus there;
+//   * the refused change: a request that ends without a new cart (an error
+//     status such as the 422 of an expired form key or of a quantity the
+//     store refuses, a network error, a timeout, an abort) changed nothing,
+//     so the edited fields go back to the quantity the server rendered (their
+//     `value` attribute, which only a new cart fragment changes). A request
+//     followed by a newer change is superseded: the newer request decides.
+//     The answer's toast tells the shopper why; nothing else is announced.
 //
 // Delegated on the document: the cart section is swapped on every change.
 // The mini-cart drawer has its own stepper logic inside its shadow root.
@@ -90,6 +97,10 @@ export function installCartQty(root = document) {
     // field element (once it leaves the document the cart was swapped).
     let edit = null;
     let stepping = false;
+    // Generation counters: quantity changes seen, and the count at the time
+    // the request in flight started. A change after that start supersedes it.
+    let changes = 0;
+    let sentAt = 0;
 
     const remember = (line, input, control) => {
         line.setAttribute(EDITING, '');
@@ -123,6 +134,7 @@ export function installCartQty(root = document) {
         if (!input?.matches?.(INPUT)) return;
         const line = input.closest(LINE);
         if (!line) return;
+        changes += 1;
         paintButtons(line);
         // A change fired by a stepper button is already recorded with its button.
         if (!stepping) remember(line, input, 'input');
@@ -132,16 +144,32 @@ export function installCartQty(root = document) {
 
     const onBeforeRequest = (event) => {
         if (!event.detail?.elt?.matches?.(FORM)) return;
+        sentAt = changes;
         editedLines().forEach((line) => {
             line.querySelectorAll(STEP).forEach((button) => { button.disabled = true; });
         });
     };
 
-    // A request that ends without a swap (replaced by a newer one, failed)
-    // leaves the lines in the document: their buttons follow the rules again.
+    // A request that ends without a swap leaves the lines in the document:
+    // a refused one (no 2xx status: error answer, network error, timeout,
+    // abort) that no newer change superseded puts the edited fields back to
+    // the server's quantity, then the buttons follow the rules again. A line
+    // the answer re-rendered is a new element without the editing mark.
     const onAfterRequest = (event) => {
         if (!event.detail?.elt?.matches?.(FORM)) return;
-        editedLines().forEach((line) => paintButtons(line));
+        const status = Number(event.detail.xhr?.status) || 0;
+        const refused = status < 200 || status >= 300;
+        const revert = refused && changes === sentAt;
+        editedLines().forEach((line) => {
+            const input = line.querySelector(INPUT);
+            const confirmed = input?.getAttribute('value');
+            if (revert && input && confirmed !== null) {
+                input.value = confirmed;
+                line.removeAttribute(EDITING);
+                if (edit?.input === input) edit = null;
+            }
+            paintButtons(line);
+        });
     };
 
     // The focus at the time of the swap decides where it goes afterwards:

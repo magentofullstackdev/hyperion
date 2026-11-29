@@ -185,6 +185,8 @@ class FilterGuardTest extends TestCase
             'list mode' => [['product_list_mode' => 'list'], [], []],
             'an unknown mode' => [['product_list_mode' => 'table'], [], ['product_list_mode']],
             'append 1' => [['append' => '1'], [], []],
+            'append prev, the previous page' => [['append' => 'prev'], [], []],
+            'append prev in upper case' => [['append' => 'PREV'], [], ['append']],
             'append 2' => [['append' => '2'], [], ['append']],
             'page 3' => [['p' => '3'], [], []],
             'a negative page' => [['p' => '-1'], [], ['p']],

@@ -28,6 +28,11 @@ class HtmxConfigTest extends TestCase
         self::assertFalse($config['includeIndicatorStyles']);
     }
 
+    public function testARequestTimesOutAfterTwentySeconds(): void
+    {
+        self::assertSame(20000, $this->decodeConfig()['timeout']);
+    }
+
     public function testTheScriptUrlComesFromTheAssetManifestEntryOfHtmx(): void
     {
         $manifest = $this->createMock(AssetManifest::class);

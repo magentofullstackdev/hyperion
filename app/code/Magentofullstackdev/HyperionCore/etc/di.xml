@@ -14,6 +14,29 @@
     <preference for="Magentofullstackdev\HyperionCore\Model\CacheHeadersInterface"
                 type="Magentofullstackdev\HyperionCore\Model\CacheHeaders"/>
 
+    <!-- A private fragment answer marks the request, so it leaves the X-Magento-Vary cookie alone
+         (Plugin\Framework\App\Response\SendVaryGuardPlugin). -->
+    <type name="Magentofullstackdev\HyperionCore\Model\CacheHeaders">
+        <arguments>
+            <argument name="requestContext" xsi:type="object">Magentofullstackdev\HyperionCore\Model\Htmx\RequestContext</argument>
+        </arguments>
+    </type>
+
+    <!-- bin/magento hyperion:shield:whoami: the rate limit client key of a peer and a forwarded header.
+         The proxy keeps the request objects out of every other console command. -->
+    <type name="Magento\Framework\Console\CommandListInterface">
+        <arguments>
+            <argument name="commands" xsi:type="array">
+                <item name="hyperion_shield_whoami" xsi:type="object">Magentofullstackdev\HyperionCore\Console\Command\ShieldWhoamiCommand</item>
+            </argument>
+        </arguments>
+    </type>
+    <type name="Magentofullstackdev\HyperionCore\Console\Command\ShieldWhoamiCommand">
+        <arguments>
+            <argument name="clientAddress" xsi:type="object">Magentofullstackdev\HyperionCore\Model\Security\ClientAddress\Proxy</argument>
+        </arguments>
+    </type>
+
     <!-- Expose $hyperionViewModels, and $viewModels where the Hyperion theme owns it, in every PHP
          template. sortOrder 1000: runs after the plugins of other modules that set $viewModels, so
          the theme scope decides which registry the variable holds. -->

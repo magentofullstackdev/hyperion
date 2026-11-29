@@ -267,12 +267,50 @@ class FragmentResponseTest extends TestCase
         self::assertStringNotContainsString('hyperion-product-grid', $this->contents);
     }
 
-    public function testAnAppendedPageLeavesTheHistoryAlone(): void
+    public function testAnAppendedPageReplacesTheHistoryEntryWithItsPublicUrl(): void
     {
-        $this->build(['id' => '21', 'p' => '2', 'append' => '1']);
+        $this->build(['id' => '21', 'p' => '2', 'append' => '1', 'color' => '49', 'product_list_limit' => '12']);
 
         self::assertArrayNotHasKey('HX-Push-Url', $this->headers);
+        self::assertSame(self::CATEGORY_URL . '?p=2&color=49&product_list_limit=12', $this->headers['HX-Replace-Url']);
         self::assertStringContainsString('hx-swap-oob="outerHTML"', $this->contents);
+        self::assertSame('public, max-age=3600, s-maxage=3600', $this->headers['Cache-Control']);
+    }
+
+    public function testAPrependedPageLeavesTheHistoryAlone(): void
+    {
+        $this->build(['id' => '21', 'p' => '1', 'append' => 'prev']);
+
+        self::assertArrayNotHasKey('HX-Push-Url', $this->headers);
+        self::assertArrayNotHasKey('HX-Replace-Url', $this->headers);
+        self::assertSame('public, max-age=3600, s-maxage=3600', $this->headers['Cache-Control']);
+    }
+
+    public function testADegradedAppendedPageNamesNoUrl(): void
+    {
+        $this->degradedResponse->mark();
+
+        $this->build(['id' => '21', 'p' => '3', 'append' => '1']);
+
+        self::assertArrayNotHasKey('HX-Push-Url', $this->headers);
+        self::assertArrayNotHasKey('HX-Replace-Url', $this->headers);
+        self::assertStringContainsString('no-store', $this->headers['Cache-Control']);
+    }
+
+    public function testAnUnknownAppendValueIsAnOrdinarySwap(): void
+    {
+        $this->build(['id' => '21', 'append' => 'next']);
+
+        self::assertSame(self::CATEGORY_URL, $this->headers['HX-Push-Url']);
+        self::assertArrayNotHasKey('HX-Replace-Url', $this->headers);
+    }
+
+    public function testTheDegradedAnswerOfAPrependIsOneMoreTileRow(): void
+    {
+        $this->subject(['id' => '21', 'p' => '1', 'append' => 'prev'])->buildDegraded('category-filter');
+
+        self::assertStringStartsWith('<li ', $this->contents);
+        self::assertArrayNotHasKey('HX-Replace-Url', $this->headers);
     }
 
     public function testWithoutANavigationBlockTheGridStillAnswers(): void

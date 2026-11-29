@@ -17,7 +17,15 @@
 // that the listing fragments and the suggest answer a degraded response no
 // cache keeps, starts the service again and waits until listings show
 // products) and the rate limiter (429 with Retry-After, junk toolbar values
-// counted). Settings changed for the run are restored and the fixture product
+// counted; the results page answers its 429 as a small HTML page, htmx and
+// script calls as plain text; the review list pages of the product page have a
+// budget of their own). The combobox part drives the header field: roles and
+// aria-expanded, the arrow keys, Enter and Escape, no request for one
+// character, at most two requests while typing fast (the older aborted), the
+// instant panel of an empty field (a public fragment, a Varnish HIT), the
+// phone sheet that locks the page, and a hover prefetch probe of the
+// speculation rules (a category link yes, the cart no; Chromium only).
+// Settings changed for the run are restored and the fixture product
 // removed; the rate limit checks run last because the client's budget stays
 // spent for the rest of the 10 second window.
 // node e2e/pw-search-shield.mjs <baseUrl> <slotDir>
@@ -68,7 +76,7 @@ const engineHealth = () => {
 const fixture = (action) => JSON.parse(compose('php-fpm', `php /tmp/search-freshness-fixture.php /var/www/html ${action} ${FRESH_WORD}`, 'www-data').trim().split('\n').pop());
 const removeFixture = () => { try { fixture('remove'); } catch (e) { console.error('fixture removal failed: ' + String(e.message).slice(0, 200)); } };
 const TOUCHED = ['hyperion_search/general/fuzziness', 'hyperion_search/general/promoted_skus', 'hyperion_search/general/stop_words',
-    'hyperion/security/search_suggest_limit', 'hyperion/security/catalog_filter_limit'];
+    'hyperion/security/search_suggest_limit', 'hyperion/security/catalog_filter_limit', 'hyperion/security/review_list_limit'];
 const { configSnapshot, restoreConfig } = makeConfigSnapshot((query) => compose('db', `C=$(command -v mariadb || command -v mysql); $C -u"$MYSQL_USER" -p"$MYSQL_PASSWORD" "$MYSQL_DATABASE" -N -e ${JSON.stringify(query)} 2>/dev/null`));
 // The settings as stored before the run: a setting that only had its config.xml default gets no row at the end.
 const original = Object.fromEntries(TOUCHED.map((p) => [p, configSnapshot(p)]));
@@ -97,6 +105,30 @@ const tileSkus = (html) => [...html.matchAll(/data-hyperion-product-meta="([^"]+
 }).filter(Boolean);
 const headingText = (html) => decodeAttr(((html.match(/<h1[^>]*>([\s\S]*?)<\/h1>/) || ['', ''])[1]).replace(/<[^>]+>/g, '')).replace(/\s+/g, ' ').trim();
 
+// What the run changed on the install, undone once in reverse order: by the `finally` of the run, or by a
+// signal, an uncaught exception or an unhandled rejection (the `finally` does not run then). The search
+// engine comes back first, whatever stopped the run.
+let engineStopped = false;
+const undoSteps = [
+    ['settings restored', () => restore()],
+    ['fixture product removed', () => removeFixture()],
+    ['search engine started', () => { if (engineStopped) { engine('start'); engineStopped = false; } }],
+];
+let undone = false;
+const undoAll = () => {
+    if (undone) return;
+    undone = true;
+    while (undoSteps.length) {
+        const [label, step] = undoSteps.pop();
+        try { step(); } catch (e) { console.error(`UNDO FAILED: ${label}: ${String(e?.message ?? e).split('\n')[0]}`); }
+    }
+};
+for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) {
+    process.on(signal, () => { console.error(`\n${signal}: undoing the changes of the run`); undoAll(); process.exit(130); });
+}
+for (const event of ['uncaughtException', 'unhandledRejection']) {
+    process.on(event, (error) => { console.error(`\n${event}: ${String(error?.stack ?? error).slice(0, 600)}\nundoing the changes of the run`); undoAll(); process.exit(1); });
+}
 execFileSync('docker', ['compose', '--project-directory', slotDir, 'cp', FIXTURE, 'php-fpm:/tmp/search-freshness-fixture.php']);
 try {
     // A product left behind by an aborted run would answer the freshness query from the start.
@@ -121,7 +153,16 @@ try {
     const productsBlock = (first.text.match(/data-hyperion-suggest-section="products"[\s\S]*$/) || [''])[0];
     const sideBlock = (first.text.match(/data-hyperion-suggest-aside[\s\S]*?<\/aside>/) || [''])[0];
     check('suggest: the query is bold in product names, popular terms and category paths', strongBag.test(productsBlock) && (sideBlock.match(/<strong class="font-bold text-primary">bag<\/strong>/gi) || []).length >= 2 && /Gear \/ <strong class="font-bold text-primary">Bag<\/strong>s/.test(sideBlock), `${(first.text.match(/<strong class="font-bold text-primary">/g) || []).length} highlights`);
-    check('suggest: the recent searches section ships hidden (client-side only)', /<section data-hyperion-recent-searches hidden>/.test(first.text) && !/data-hyperion-recent-term/.test(first.text));
+    // The recent searches list ships empty (lib/search-history.js fills it from localStorage); the
+    // popular term options carry the term attribute too, so a click on one records it as a search.
+    const recentBlock = (first.text.match(/<section data-hyperion-recent-searches hidden>[\s\S]*?<\/section>/) || [''])[0];
+    const termsBlock = (first.text.match(/data-hyperion-suggest-section="terms"[\s\S]*?<\/section>/) || [''])[0];
+    const termAttrs = (first.text.match(/data-hyperion-recent-term="/g) || []).length;
+    const termOptions = (termsBlock.match(/role="option"/g) || []).length;
+    check('suggest: the recent searches section ships hidden and empty (client-side only), the term attribute sits on the popular term options only',
+        recentBlock !== '' && /data-hyperion-recent-searches-list><\/ul>/.test(recentBlock) && !/data-hyperion-recent-term/.test(recentBlock)
+        && termOptions > 0 && (termsBlock.match(/data-hyperion-recent-term="/g) || []).length === termOptions && termAttrs === termOptions,
+        `recent section ${recentBlock !== ''}, term attributes ${termAttrs}, popular term options ${termOptions}`);
     // Desktop grid vs phone list, and the recent searches pills from localStorage.
     const openSearch = async (text) => {
         await page.goto(base + '/', { waitUntil: 'domcontentloaded' });
@@ -134,10 +175,16 @@ try {
         const item = list?.firstElementChild;
         const aside = document.querySelector('[data-hyperion-suggest-aside]');
         const recent = document.querySelector('[data-hyperion-recent-searches]');
-        const pills = [...document.querySelectorAll('[data-hyperion-recent-term]')].map((a) => a.getAttribute('data-hyperion-recent-term'));
+        // The pills only: the popular term options carry the same term attribute.
+        const pills = [...document.querySelectorAll('[data-hyperion-recent-searches-list] [data-hyperion-recent-term]')].map((a) => a.getAttribute('data-hyperion-recent-term'));
         const box = (el) => el?.getBoundingClientRect();
+        // The products list is a subgrid of the box: its resolved template is no list of four
+        // tracks, so the columns are counted from the card positions of the first row.
+        const cards = list ? [...list.querySelectorAll(':scope > [data-hyperion-product-id]')].map((c) => c.getBoundingClientRect()) : [];
+        const firstTop = cards.length ? Math.min(...cards.map((r) => r.top)) : 0;
+        const firstRowLefts = new Set(cards.filter((r) => Math.abs(r.top - firstTop) < 1).map((r) => Math.round(r.left)));
         return {
-            display: list ? getComputedStyle(list).display : '', columns: list ? getComputedStyle(list).gridTemplateColumns.split(' ').length : 0,
+            display: list ? getComputedStyle(list).display : '', columns: firstRowLefts.size,
             itemDirection: item ? getComputedStyle(item).flexDirection : '', asideLeftOfMain: !!aside && !!list && box(aside).right <= box(list).left + 1,
             asideAboveMain: !!aside && !!list && box(aside).bottom <= box(list).top + 1, recentHidden: recent ? recent.hidden : null, pills,
             width: document.querySelector('[data-hyperion-search-suggest]')?.getBoundingClientRect().width || 0,
@@ -155,11 +202,194 @@ try {
     check('recent searches: a submitted search is recorded in localStorage', /"bag"/.test(stored || ''), stored);
     await openSearch('ba');
     const withPills = await layout();
-    check('recent searches: pills from localStorage, hydrated after the swap, the server HTML untouched', withPills.recentHidden === false && withPills.pills.includes('bag') && (await get('/hyperion/search/suggest?q=ba')).text.indexOf('data-hyperion-recent-term') === -1, JSON.stringify(withPills.pills));
+    check('recent searches: pills from localStorage, hydrated after the swap, the server HTML untouched', withPills.recentHidden === false && withPills.pills.includes('bag') && /data-hyperion-recent-searches-list><\/ul>/.test((await get('/hyperion/search/suggest?q=ba')).text), JSON.stringify(withPills.pills));
     await page.setViewportSize({ width: 390, height: 844 });
     const phone = await layout();
     check('layout: below 1024px the same markup is a vertical stack with a compact product list', phone.display !== 'grid' && phone.itemDirection === 'row' && phone.asideAboveMain, JSON.stringify({ display: phone.display, itemDirection: phone.itemDirection, asideAboveMain: phone.asideAboveMain }));
     await page.setViewportSize({ width: 1366, height: 900 });
+
+    // ---- combobox: roles, keyboard, requests
+    const suggestRequests = [];
+    const failedSuggest = new Set();
+    const onSuggestRequest = (req) => {
+        if (!req.url().includes('/hyperion/search/suggest')) return;
+        suggestRequests.push({ req, q: new URL(req.url()).searchParams.get('q') ?? '' });
+    };
+    const onSuggestFailed = (req) => { if (req.url().includes('/hyperion/search/suggest')) failedSuggest.add(req); };
+    page.on('request', onSuggestRequest);
+    page.on('requestfailed', onSuggestFailed);
+    const comboState = () => page.evaluate(() => {
+        const input = document.getElementById('header-search-input');
+        const toggle = document.querySelector('[data-hyperion-search-toggle]');
+        const listbox = document.getElementById('hyperion-suggest-listbox');
+        const activeId = input?.getAttribute('aria-activedescendant') || '';
+        const active = activeId ? document.getElementById(activeId) : null;
+        // Controls in the accessibility tree: the image links of the cards are aria-hidden and out of the Tab sequence.
+        const controls = listbox ? [...listbox.querySelectorAll('a, button, input, select, textarea, form, [tabindex]')].filter((el) => !el.closest('[aria-hidden="true"]')) : [];
+        const actions = [...document.querySelectorAll('[data-hyperion-suggest-actions] button, [data-hyperion-suggest-actions] a')];
+        return {
+            role: input?.getAttribute('role'), controls: input?.getAttribute('aria-controls'), inputExpanded: input?.getAttribute('aria-expanded'),
+            toggleExpanded: toggle?.getAttribute('aria-expanded'), panelHidden: document.getElementById('search-panel')?.hidden ?? null,
+            listboxRole: listbox?.getAttribute('role') || '', activeId, activeRole: active?.getAttribute('role') || '', activeMarked: !!active?.hasAttribute('data-active'),
+            activeHref: active?.getAttribute('href') || '', onlyOptions: controls.every((el) => el.getAttribute('role') === 'option'),
+            actionsOutside: actions.every((el) => !listbox?.contains(el)), focusOnToggle: document.activeElement === toggle,
+            focusOnInput: document.activeElement === input,
+            status: document.getElementById('header-search-status')?.textContent.trim() || '',
+            visibleOptions: listbox ? [...listbox.querySelectorAll('[role="option"]')].filter((o) => o.checkVisibility()).length : 0,
+        };
+    });
+    await page.goto(base + '/', { waitUntil: 'load' });
+    const closedState = await comboState();
+    check('combobox: the field is a combobox over the suggestions, collapsed before the panel opens',
+        closedState.role === 'combobox' && closedState.controls === 'header-search-suggestions' && closedState.inputExpanded === 'false' && closedState.toggleExpanded === 'false',
+        JSON.stringify({ role: closedState.role, controls: closedState.controls, input: closedState.inputExpanded, toggle: closedState.toggleExpanded }));
+    // Opening the panel with an empty field asks for the instant panel once.
+    suggestRequests.length = 0;
+    await page.click('[data-hyperion-search-toggle]');
+    await page.waitForSelector('[data-hyperion-suggest-instant]', { timeout: 15000 }).catch(() => {});
+    await page.waitForTimeout(400);
+    const instantPanel = await page.evaluate(() => {
+        const root = document.querySelector('[data-hyperion-suggest-instant]');
+        const visible = (sel) => !!root && [...root.querySelectorAll(sel)].some((el) => el.checkVisibility());
+        return { present: !!root, entries: visible('[data-hyperion-suggest-section="terms"] [role="option"]') || visible('[data-hyperion-recent-searches-list] [role="option"]') };
+    });
+    const emptyRequests = suggestRequests.filter((r) => r.q === '').length;
+    check('combobox: the empty field shows the instant panel (recent or popular searches) without typing, from one request',
+        instantPanel.present && instantPanel.entries && emptyRequests === 1, `${JSON.stringify(instantPanel)}, ${emptyRequests} empty-query requests`);
+    suggestRequests.length = 0;
+    await page.locator('#header-search-input').pressSequentially('b', { delay: 60 });
+    await page.waitForTimeout(700);
+    check('combobox: one character issues no suggest request', suggestRequests.filter((r) => r.q !== '').length === 0, suggestRequests.map((r) => r.q).join(','));
+    await page.locator('#header-search-input').fill('');
+    suggestRequests.length = 0;
+    failedSuggest.clear();
+    // Faster than the debounce of the field: one request, at most two of which the older is aborted.
+    await page.locator('#header-search-input').pressSequentially('jacket', { delay: 25 });
+    await page.waitForSelector('[data-hyperion-search-suggest]', { timeout: 15000 }).catch(() => {});
+    await page.waitForTimeout(600);
+    const typed = suggestRequests.filter((r) => r.q !== '');
+    check('combobox: fast typing issues at most two suggest requests and the older one is aborted',
+        typed.length >= 1 && typed.length <= 2 && (typed.length === 1 || failedSuggest.has(typed[0].req)) && typed[typed.length - 1].q === 'jacket',
+        `${typed.map((r) => r.q).join(',')}; aborted ${typed.filter((r) => failedSuggest.has(r.req)).length}`);
+    const openState = await comboState();
+    check('combobox: the open popup is a listbox of options only, the card actions follow it outside the listbox',
+        openState.inputExpanded === 'true' && openState.toggleExpanded === 'true' && openState.listboxRole === 'listbox' && openState.onlyOptions && openState.actionsOutside,
+        JSON.stringify({ input: openState.inputExpanded, toggle: openState.toggleExpanded, listbox: openState.listboxRole, onlyOptions: openState.onlyOptions, actionsOutside: openState.actionsOutside }));
+    check('combobox: the status line counts the suggestions', new RegExp(`^${openState.visibleOptions} suggestions$`).test(openState.status), `"${openState.status}", ${openState.visibleOptions} options`);
+    await page.keyboard.press('ArrowDown');
+    const down1 = await comboState();
+    await page.keyboard.press('ArrowDown');
+    const down2 = await comboState();
+    await page.keyboard.press('ArrowUp');
+    const up1 = await comboState();
+    check('combobox: ArrowDown and ArrowUp move aria-activedescendant over the options, the field keeps the focus',
+        down1.activeRole === 'option' && down1.activeMarked && down2.activeRole === 'option' && down2.activeId !== down1.activeId && up1.activeId === down1.activeId && up1.focusOnInput,
+        `${down1.activeId} > ${down2.activeId} > ${up1.activeId}, focus in field ${up1.focusOnInput}`);
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(200);
+    const escaped = await comboState();
+    check('combobox: Escape closes the panel, collapses both controls and focuses the toggle',
+        escaped.panelHidden === true && escaped.inputExpanded === 'false' && escaped.toggleExpanded === 'false' && escaped.focusOnToggle && escaped.activeId === '',
+        JSON.stringify({ hidden: escaped.panelHidden, input: escaped.inputExpanded, toggle: escaped.toggleExpanded, focus: escaped.focusOnToggle }));
+    await page.click('[data-hyperion-search-toggle]');
+    await page.locator('#header-search-input').fill('');
+    await page.locator('#header-search-input').pressSequentially('bag', { delay: 60 });
+    await page.waitForSelector('[data-hyperion-search-suggest]', { timeout: 15000 });
+    await page.waitForTimeout(300);
+    await page.keyboard.press('ArrowDown');
+    const chosen = await comboState();
+    const chosenUrl = chosen.activeHref ? new URL(chosen.activeHref, base).href : '';
+    await Promise.all([page.waitForURL((url) => url.href === chosenUrl, { timeout: 15000 }).catch(() => {}), page.keyboard.press('Enter')]);
+    check('combobox: Enter follows the active option', chosenUrl !== '' && page.url() === chosenUrl, `${chosen.activeId} ${chosenUrl.replace(base, '')} -> ${page.url().replace(base, '')}`);
+    page.off('request', onSuggestRequest);
+    page.off('requestfailed', onSuggestFailed);
+
+    // ---- the empty query fragment is public: a Varnish HIT on the second request
+    const instantFirst = await get('/hyperion/search/suggest?q=');
+    const instantSecond = await get('/hyperion/search/suggest?q=');
+    check('suggest: the empty query answers the instant panel, public and a Varnish HIT on the second request',
+        instantFirst.status === 200 && /data-hyperion-suggest-instant/.test(instantFirst.text) && instantSecond.headers['x-magento-cache-debug'] === 'HIT'
+        && /public/.test(instantSecond.headers['x-magento-cache-control'] || ''),
+        `${instantFirst.status} ${instantFirst.headers['x-magento-cache-debug']} then ${instantSecond.headers['x-magento-cache-debug']}, origin ${instantSecond.headers['x-magento-cache-control']}`);
+
+    // ---- phone: the open panel is a sheet that locks the page
+    {
+        const phoneCtx = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true });
+        const phonePage = await phoneCtx.newPage();
+        phonePage.on('pageerror', (e) => problems.push(`pageerror (phone) ${phonePage.url().replace(base, '')}: ${e.message.slice(0, 120)}`));
+        await phonePage.goto(base + '/', { waitUntil: 'load' });
+        await phonePage.tap('[data-hyperion-search-toggle]');
+        await phonePage.waitForTimeout(500);
+        const sheet = await phonePage.evaluate(() => {
+            const panel = document.getElementById('search-panel');
+            const close = panel?.querySelector('[data-hyperion-search-close]')?.getBoundingClientRect();
+            return {
+                open: panel ? !panel.hidden : false, position: panel ? getComputedStyle(panel).position : '',
+                locked: document.body.hasAttribute('data-hyperion-scroll-locked'), inert: !!document.querySelector('main')?.closest('[inert]'),
+                focus: document.activeElement?.id || '', close: close ? Math.min(close.width, close.height) : 0,
+            };
+        });
+        check('phone: the search panel opens as a fixed sheet, the body scroll locked, the page behind inert, focus in the field',
+            sheet.open && sheet.position === 'fixed' && sheet.locked && sheet.inert && sheet.focus === 'header-search-input' && sheet.close >= 44, JSON.stringify(sheet));
+        await phonePage.tap('[data-hyperion-search-close]');
+        await phonePage.waitForTimeout(300);
+        const closedSheet = await phonePage.evaluate(() => ({
+            hidden: document.getElementById('search-panel')?.hidden ?? null, locked: document.body.hasAttribute('data-hyperion-scroll-locked'),
+            inert: !!document.querySelector('main')?.closest('[inert]'), focus: document.activeElement?.matches?.('[data-hyperion-search-toggle]') ?? false, scrollY: window.scrollY,
+        }));
+        check('phone: the close button closes the sheet, unlocks the page and focuses the toggle without scrolling',
+            closedSheet.hidden === true && !closedSheet.locked && !closedSheet.inert && closedSheet.focus && closedSheet.scrollY === 0, JSON.stringify(closedSheet));
+        await phoneCtx.close();
+    }
+
+    // ---- hover prefetch through the speculation rules (Chromium): a category link is prefetched, the cart is not
+    {
+        const prefetchPage = await ctx.newPage();
+        const cdp = await ctx.newCDPSession(prefetchPage);
+        const sent = new Map();
+        const purposes = new Map();
+        await cdp.send('Network.enable');
+        cdp.on('Network.requestWillBeSent', (e) => {
+            sent.set(e.requestId, e.request.url);
+            const purpose = e.request.headers['Sec-Purpose'] || e.request.headers['sec-purpose'];
+            if (purpose) purposes.set(e.requestId, purpose);
+        });
+        cdp.on('Network.requestWillBeSentExtraInfo', (e) => {
+            const purpose = e.headers['Sec-Purpose'] || e.headers['sec-purpose'];
+            if (purpose) purposes.set(e.requestId, purpose);
+        });
+        await prefetchPage.goto(base + '/', { waitUntil: 'load' });
+        const rules = await prefetchPage.evaluate(() => {
+            const script = document.querySelector('script[type="speculationrules"]');
+            try { return script ? JSON.parse(script.textContent) : null; } catch { return null; }
+        });
+        if (!rules?.prefetch) {
+            console.log('SKIP  hover prefetch: the page carries no prefetch speculation rule');
+        } else {
+            const categoryUrl = new URL(u('/gear/bags.html'), base).href;
+            const cartUrl = new URL('/checkout/cart/', base).href;
+            // Links of our own at the top of the page: the document rules match inserted links too.
+            await prefetchPage.evaluate(([category, cart]) => {
+                const box = document.createElement('div');
+                box.style.cssText = 'position:fixed;top:120px;left:20px;z-index:9999;background:#fff;padding:8px';
+                for (const [id, href] of [['hyperion-probe-category', category], ['hyperion-probe-cart', cart]]) {
+                    const a = document.createElement('a');
+                    a.id = id; a.href = href; a.textContent = id; a.style.cssText = 'display:block;padding:8px';
+                    box.appendChild(a);
+                }
+                document.body.appendChild(box);
+            }, [categoryUrl, cartUrl]);
+            const prefetched = (url) => [...sent.entries()].some(([id, u2]) => u2 === url && /prefetch/.test(purposes.get(id) || ''));
+            await prefetchPage.hover('#hyperion-probe-category');
+            await prefetchPage.waitForTimeout(1500);
+            await prefetchPage.hover('#hyperion-probe-cart');
+            await prefetchPage.waitForTimeout(1500);
+            check('hover prefetch: a category link is prefetched on hover (Sec-Purpose: prefetch)', prefetched(categoryUrl), [...purposes.values()].join(',') || 'no request with Sec-Purpose');
+            check('hover prefetch: the cart link is never prefetched', !prefetched(cartUrl) && ![...sent.values()].includes(cartUrl), [...sent.values()].filter((x) => x.includes('/checkout/')).join(','));
+        }
+        await cdp.detach().catch(() => {});
+        await prefetchPage.close();
+    }
     const second = await get('/hyperion/search/suggest?q=bag');
     check('suggest: second identical request is a Varnish HIT', second.headers['x-magento-cache-debug'] === 'HIT' && first.headers['x-magento-cache-debug'] === 'MISS', `${first.headers['x-magento-cache-debug']} then ${second.headers['x-magento-cache-debug']}`);
     check('suggest: browsers never store it (no-store), Varnish MISS/HIT only', /no-store/.test(second.headers['cache-control'] || ''), second.headers['cache-control']);
@@ -269,7 +499,7 @@ try {
             suggest: '/hyperion/search/suggest?q=jack',
         };
         const readyProbe = `${categoryPath}?product_list_order=price&product_list_dir=desc`;
-        const tileCount = (html) => (html.match(/<li class="flex">/g) || []).length;
+        const tileCount = (html) => (html.match(/<li class="flex"(?: data-hyperion-tile-deferred)?>/g) || []).length;
         const verdict = (r) => r.headers['x-magento-cache-debug'] || '';
         const isDegradedFragment = (r) => r.status === 200 && /data-hyperion-listing-error/.test(r.text) && /load the products right now/.test(r.text)
             && tileCount(r.text) === 0 && !r.headers['hx-push-url'] && /no-store|private/.test(r.headers['cache-control'] || '');
@@ -277,6 +507,7 @@ try {
         let down = {};
         let ready = false;
         try {
+            engineStopped = true;
             engine('stop');
             await sleep(1500);
             for (const [name, url] of Object.entries(outage)) {
@@ -284,6 +515,7 @@ try {
             }
         } finally {
             engine('start');
+            engineStopped = false;
             // Up means: the cluster reports yellow or green AND a listing shows products again.
             for (let i = 0; i < 60 && !ready; i++) {
                 await sleep(3000);
@@ -341,6 +573,71 @@ try {
     }
     check('rate limiter: a burst of uncached suggest requests is cut off with 429', statuses.filter((s) => s === 429).length >= 4 && statuses.slice(0, 8).every((s) => s === 200), statuses.join(','));
     check('rate limiter: 429 carries Retry-After 10, no-store and noindex', limited && limited.headers['retry-after'] === '10' && /no-store/.test(limited.headers['cache-control']) && /noindex/.test(limited.headers['x-robots-tag'] || ''), limited ? JSON.stringify({ retry: limited.headers['retry-after'], cc: limited.headers['cache-control'] }) : 'no 429');
+    // The results page is a browser page route: its 429 is a small HTML document; the same
+    // request sent by htmx or a script gets the plain text answer of the fragments. A budget of
+    // three keeps the whole burst inside one window, whatever a results page costs to render.
+    configSet('hyperion/security/search_suggest_limit', '3'); flush();
+    await sleep(10000 - (Date.now() % 10000) + 150);
+    const pageStatuses = [];
+    let pageLimited = null;
+    for (let i = 0; i < 5; i++) {
+        const r = await get(`/catalogsearch/result/?q=jacket${Date.now()}${i}`);
+        pageStatuses.push(r.status);
+        if (r.status === 429 && !pageLimited) pageLimited = r;
+    }
+    let htmxLimited = null;
+    let xhrLimited = null;
+    if (pageLimited) {
+        htmxLimited = await get(`/catalogsearch/result/?q=jacket${Date.now()}h`, { 'HX-Request': 'true' });
+        xhrLimited = await get(`/catalogsearch/result/?q=jacket${Date.now()}x`, { 'X-Requested-With': 'XMLHttpRequest' });
+    }
+    check('rate limiter: the results page answers 429 as an HTML page with a heading and a link home',
+        !!pageLimited && pageStatuses.slice(0, 3).every((st) => st === 200) && /^text\/html/.test(pageLimited.headers['content-type'] || '')
+        && pageLimited.headers['retry-after'] === '10' && /private/.test(pageLimited.headers['cache-control'] || '') && /no-store/.test(pageLimited.headers['cache-control'] || '')
+        && /<h1>Too many requests<\/h1>/.test(pageLimited.text) && pageLimited.text.includes(`<a href="${base}/">`) && !/<script/i.test(pageLimited.text),
+        pageLimited ? `${pageStatuses.join(',')}; ${pageLimited.headers['content-type']}, ${pageLimited.headers['cache-control']}, ${pageLimited.text.length} bytes` : pageStatuses.join(','));
+    const plain429 = (r) => !!r && r.status === 429 && /^text\/plain/.test(r.headers['content-type'] || '') && r.text.trim() === 'Too Many Requests' && r.headers['retry-after'] === '10';
+    check('rate limiter: the same page asked by htmx or by a script gets the plain text 429', plain429(htmxLimited) && plain429(xhrLimited),
+        [htmxLimited, xhrLimited].map((r) => (r ? `${r.status} ${r.headers['content-type']}` : 'not asked')).join(' / '));
+
+    // The review list pages of the product page: thirty per window (the default), then 429.
+    // Sequential requests (the counter is not atomic); a burst that did not fit into one window
+    // is repeated with a budget of ten, which proves the same rule.
+    const reviewProductHtml = (await get(u('/joust-duffle-bag.html'))).text;
+    const reviewProductId = (reviewProductHtml.match(/name="product" value="(\d+)"/) || [])[1];
+    const reviewBurst = async (limit) => {
+        configSet('hyperion/security/review_list_limit', String(limit)); flush();
+        await sleep(10000 - (Date.now() % 10000) + 150);
+        const startWindow = Math.floor(Date.now() / 10000);
+        const statuses = [];
+        let limited = null;
+        let firstAnswer = null;
+        for (let i = 0; i <= limit; i++) {
+            const r = await get(`/hyperion/review_product/listajax?product_id=${reviewProductId}&p=2`);
+            statuses.push(r.status);
+            if (i === 0) firstAnswer = r;
+            if (r.status === 429 && !limited) limited = r;
+        }
+        return { limit, statuses, limited, firstAnswer, oneWindow: Math.floor(Date.now() / 10000) === startWindow };
+    };
+    if (!reviewProductId) {
+        check('rate limiter: the review list route serves its budget of a window privately and answers 429 on the next request', false, 'no product id on /joust-duffle-bag.html');
+    } else {
+        let burst = await reviewBurst(30);
+        if (!burst.oneWindow) burst = await reviewBurst(10);
+        const { limit, statuses, limited, firstAnswer } = burst;
+        check('rate limiter: the review list route serves its budget of a window privately and answers 429 on the next request',
+            burst.oneWindow && statuses.slice(0, limit).every((st) => st === 200) && statuses[limit] === 429
+            && /private/.test(firstAnswer?.headers['cache-control'] || '') && /no-store/.test(firstAnswer?.headers['cache-control'] || ''),
+            `limit ${limit}, one window ${burst.oneWindow}: ${statuses.join(',')}`);
+        check('rate limiter: the review list 429 carries Retry-After 10, private no-store, noindex and the plain text body',
+            plain429(limited) && /private/.test(limited.headers['cache-control'] || '') && /no-store/.test(limited.headers['cache-control'] || '')
+            && /noindex/.test(limited.headers['x-robots-tag'] || ''),
+            limited ? JSON.stringify({ retry: limited.headers['retry-after'], cc: limited.headers['cache-control'], robots: limited.headers['x-robots-tag'], type: limited.headers['content-type'] }) : 'no 429');
+        await sleep(10000 - (Date.now() % 10000) + 150);
+        const reviewAfter = await get(`/hyperion/review_product/listajax?product_id=${reviewProductId}&p=2`);
+        check('rate limiter: the review list answers again in the next window', reviewAfter.status === 200, String(reviewAfter.status));
+    }
     await sleep(10000 - (Date.now() % 10000) + 150);
     const filterStatuses = [];
     for (let i = 0; i < 9; i++) {
@@ -350,7 +647,7 @@ try {
     await sleep(100);
     check('no page errors / HTTP 5xx', problems.length === 0, problems.slice(0, 4).join(' | '));
 } finally {
-    restore();
+    undoAll();
     await browser.close();
 }
 const failed = results.filter((r) => !r.ok);

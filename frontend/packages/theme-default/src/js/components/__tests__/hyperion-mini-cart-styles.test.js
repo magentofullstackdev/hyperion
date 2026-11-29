@@ -2,8 +2,9 @@
 // Copyright (c) 2026 Sergiu Ro -- magentofullstackdev
 
 // The drawer body is styled by the theme stylesheet adopted into the shadow
-// root. Parsing 100 KB of CSS is main thread work, so it happens at the
-// first open and never at upgrade; the parsed sheet is cached module wide.
+// root. Parsing 100 KB of CSS is main thread work, so it happens once, at
+// upgrade (a later adoption would move the header trigger for a frame), and
+// the parsed sheet is cached module wide.
 // Own file: the cache lives in the module and the other mini-cart tests open
 // the drawer without a theme stylesheet on the page.
 
@@ -69,5 +70,43 @@ describe('<hyperion-mini-cart> theme stylesheet adoption', () => {
         await el.updateComplete;
         expect(fetchSpy).toHaveBeenCalledTimes(1);
         el.close();
+    });
+});
+
+// A closed panel parked off-screen is still a box: once an ancestor becomes
+// its containing block (the header translated away on scroll), the page
+// gains its width and a phone zooms the layout viewport out.
+describe('<hyperion-mini-cart> closed panel takes no box', () => {
+    const ruleBody = (selector) => {
+        const start = SOURCE.indexOf(`        ${selector} {`);
+        expect(start, selector).toBeGreaterThanOrEqual(0);
+        const open = SOURCE.indexOf('{', start);
+        return SOURCE.slice(open + 1, SOURCE.indexOf('}', open)).replace(/\/\*[\s\S]*?\*\//g, '');
+    };
+
+    test('the panel is display none until the host is open, with the slide kept', () => {
+        const closed = ruleBody('[part="panel"]');
+        expect(closed).toMatch(/display:\s*none;/);
+        expect(closed).not.toMatch(/visibility:\s*hidden/);
+        expect(closed).toMatch(/transition:[^;]*display var\(--transition-exit-duration\) allow-discrete/);
+        const open = ruleBody(':host([open]) [part="panel"]');
+        expect(open).toMatch(/display:\s*flex;/);
+        expect(open).toMatch(/transition:[^;]*display var\(--transition-duration\) allow-discrete/);
+        expect(SOURCE).toMatch(/@starting-style \{\s*:host\(\[open\]\) \[part="panel"\] \{\s*transform: translateX\(100%\);/);
+    });
+
+    test('the host carries open only while the drawer is open', async () => {
+        resetScrollLock();
+        document.body.innerHTML = '';
+        const el = document.createElement('hyperion-mini-cart');
+        el.innerHTML = '<a slot="trigger" href="/checkout/cart/">Cart</a>';
+        await mount(el);
+        expect(el.hasAttribute('open')).toBe(false);
+        await el.openPanel();
+        await el.updateComplete;
+        expect(el.hasAttribute('open')).toBe(true);
+        el.close();
+        await el.updateComplete;
+        expect(el.hasAttribute('open')).toBe(false);
     });
 });

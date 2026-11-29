@@ -7,7 +7,9 @@ namespace Magentofullstackdev\HyperionCatalog\ViewModel;
 
 use Magento\Catalog\Model\Product;
 use Magento\Framework\View\Element\Block\ArgumentInterface;
-use Magento\Review\Model\ResourceModel\Rating\Option\Vote\CollectionFactory as VoteCollectionFactory;
+use Magento\Framework\DB\Adapter\AdapterInterface;
+use Magento\Framework\DB\Select;
+use Magento\Review\Model\ResourceModel\Review as ReviewResource;
 use Magento\Review\Model\Review;
 use Magento\Store\Model\StoreManagerInterface;
 use Psr\Log\LoggerInterface;
@@ -19,16 +21,24 @@ use Psr\Log\LoggerInterface;
  * from the votes table, averaged per review (a review with several ratings,
  * Quality / Value / Price, counts once with its mean rounded to a star) and
  * filtered to the approved reviews of the current store.
+ *
+ * The query starts from the product's reviews (`review` by `entity_pk_value`
+ * and the product entity type, the index core keeps for that pair) and joins
+ * the votes and the store links by `review_id`, so it never scans the votes
+ * of other products.
  */
 class ReviewBreakdown implements ArgumentInterface
 {
+    /** @var int|null id of the product entity type in `review_entity` */
+    private ?int $productEntityId = null;
+
     /**
-     * @param VoteCollectionFactory $voteCollectionFactory
+     * @param ReviewResource $reviewResource
      * @param StoreManagerInterface $storeManager
      * @param LoggerInterface $logger
      */
     public function __construct(
-        private readonly VoteCollectionFactory $voteCollectionFactory,
+        private readonly ReviewResource $reviewResource,
         private readonly StoreManagerInterface $storeManager,
         private readonly LoggerInterface $logger
     ) {
@@ -47,17 +57,16 @@ class ReviewBreakdown implements ArgumentInterface
         $total = 0;
         $sum = 0.0;
         try {
-            $collection = $this->voteCollectionFactory->create();
-            $select = $collection->getSelect();
-            $select->reset(\Magento\Framework\DB\Select::COLUMNS)
-                ->join(['r' => $collection->getTable('review')], 'r.review_id = main_table.review_id', [])
-                ->join(['rs' => $collection->getTable('review_store')], 'rs.review_id = main_table.review_id', [])
-                ->where('main_table.entity_pk_value = ?', (int) $product->getId())
-                ->where('r.status_id = ?', Review::STATUS_APPROVED)
-                ->where('rs.store_id = ?', (int) $this->storeManager->getStore()->getId())
-                ->columns(['review_id' => 'main_table.review_id', 'avg_value' => new \Zend_Db_Expr('AVG(main_table.value)')])
-                ->group('main_table.review_id');
-            foreach ($collection->getConnection()->fetchAll($select) as $row) {
+            $connection = $this->reviewResource->getConnection();
+            if (!$connection instanceof AdapterInterface) {
+                throw new \RuntimeException('no database connection for the reviews');
+            }
+            $select = $this->buildSelect(
+                $connection,
+                (int) $product->getId(),
+                (int) $this->storeManager->getStore()->getId()
+            );
+            foreach ($connection->fetchAll($select) as $row) {
                 $value = (float) $row['avg_value'];
                 $star = (int) min(5, max(1, round($value)));
                 $stars[$star]['count']++;
@@ -74,5 +83,44 @@ class ReviewBreakdown implements ArgumentInterface
         }
 
         return ['total' => $total, 'average' => $total > 0 ? round($sum / $total, 1) : 0.0, 'stars' => $stars];
+    }
+
+    /**
+     * Per review average of the approved reviews of one product in one store.
+     *
+     * @param AdapterInterface $connection
+     * @param int $productId
+     * @param int $storeId
+     * @return Select
+     */
+    private function buildSelect(AdapterInterface $connection, int $productId, int $storeId): Select
+    {
+        return $connection->select()
+            ->from(['r' => $this->reviewResource->getTable('review')], ['review_id' => 'r.review_id'])
+            ->join(
+                ['v' => $this->reviewResource->getTable('rating_option_vote')],
+                'v.review_id = r.review_id',
+                ['avg_value' => new \Zend_Db_Expr('AVG(v.value)')]
+            )
+            ->join(['rs' => $this->reviewResource->getTable('review_store')], 'rs.review_id = r.review_id', [])
+            ->where('r.entity_pk_value = ?', $productId)
+            ->where('r.entity_id = ?', $this->getProductEntityId())
+            ->where('r.status_id = ?', Review::STATUS_APPROVED)
+            ->where('rs.store_id = ?', $storeId)
+            ->group('r.review_id');
+    }
+
+    /**
+     * The id of the product entity type of the reviews, read once per request.
+     *
+     * @return int
+     */
+    private function getProductEntityId(): int
+    {
+        if ($this->productEntityId === null) {
+            $this->productEntityId = (int) $this->reviewResource->getEntityIdByCode(Review::ENTITY_PRODUCT_CODE);
+        }
+
+        return $this->productEntityId;
     }
 }

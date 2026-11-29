@@ -7,10 +7,21 @@
 // limiter; one set of Open Graph tags whoever emits them (the theme, or a
 // platform SEO module together with its JSON-LD Product); bundle prices under
 // an including-tax catalog display; the variant price in the number format of
-// a decimal-comma store view. node e2e/pw-catalog-completeness.mjs <baseUrl> <slotDir>
+// a decimal-comma store view and the deep link hash that preselects a
+// variant there; JSON-LD (one Product or ProductGroup and one BreadcrumbList
+// on product pages, one BreadcrumbList on category and CMS pages, none on the
+// home page, no microdata); product breadcrumbs taken from the URL only (the
+// same trail whatever category the visitor saw before, guest and customer);
+// the gallery's main image candidate per viewport and density, the large
+// image only after a hover, the lightbox, the arrow keys and the focus
+// indicators; a sparse swatch matrix (every option reachable, deselect,
+// conflict reset, a single size preselected).
+// node e2e/pw-catalog-completeness.mjs <baseUrl> <slotDir>
 // Applies e2e/fixtures/sprint1-fixtures.php (MAP on MH01, a video on
-// 24-MB01, stock config) and e2e/fixtures/tax-display-fixture.php for the
-// bundle tax check, and removes both. Exit code 1 on failure.
+// 24-MB01, stock config), e2e/fixtures/sparse-configurable-fixture.php (the
+// configurable HYP-SPARSE and its five children) and
+// e2e/fixtures/tax-display-fixture.php for the bundle tax check, and removes
+// them. Exit code 1 on failure.
 import { createRequire } from 'node:module';
 import { execFileSync } from 'node:child_process';
 import path from 'node:path';
@@ -31,6 +42,7 @@ if (!/^https?:\/\//.test(base)) {
 const slotDir = path.resolve(process.argv[3] || '.');
 const FIXTURES = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixtures', 'sprint1-fixtures.php');
 const TAX_FIXTURE = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixtures', 'tax-display-fixture.php');
+const SPARSE_FIXTURE = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixtures', 'sparse-configurable-fixture.php');
 const CUSTOMER = { email: 'roni_cost@example.com', password: 'roni_cost3@example.com' };
 
 const results = [];
@@ -76,14 +88,85 @@ const readBundle = (page) => page.evaluate(() => {
         priceBox: text(document.querySelector('[data-hyperion-pdp-price]')),
     };
 });
+// Every JSON-LD document of the page (a `@graph` flattened), the visible breadcrumbs and the
+// microdata count; runs in the page.
+const readStructured = () => {
+    const docs = [];
+    let unreadable = 0;
+    const flat = (node) => {
+        if (Array.isArray(node)) return node.flatMap(flat);
+        if (!node || typeof node !== 'object') return [];
+        return node['@graph'] ? flat(node['@graph']) : [node];
+    };
+    for (const script of document.querySelectorAll('script[type="application/ld+json"]')) {
+        try { docs.push(...flat(JSON.parse(script.textContent))); } catch { unreadable += 1; }
+    }
+    const crumbs = [...document.querySelectorAll('nav[data-hyperion-breadcrumbs] li')].map((li) => ({
+        name: li.textContent.replace(/\s+/g, ' ').trim(),
+        link: li.querySelector('a[href]')?.href ?? '',
+    }));
+    let variants;
+    try { variants = Object.keys(JSON.parse(document.querySelector('hyperion-swatches')?.getAttribute('config') || '{}').index ?? {}).length; } catch { variants = -1; }
+    return { docs, unreadable, crumbs, variants, itemscope: document.querySelectorAll('[itemscope]').length, page: location.origin + location.pathname };
+};
+// The category the product trail must show: the deepest active category of the product under the
+// store root of the default website's default store group, ties broken by the lowest id (its admin name).
+const expectedTrailCategory = (sku) => sql("select n.value from catalog_category_product cp"
+    + ` join catalog_product_entity p on p.entity_id = cp.product_id and p.sku = '${sku}'`
+    + ' join catalog_category_entity c on c.entity_id = cp.category_id'
+    + " join eav_attribute ea on ea.attribute_code = 'is_active' and ea.entity_type_id = 3"
+    + ' join catalog_category_entity_int a on a.entity_id = c.entity_id and a.attribute_id = ea.attribute_id and a.store_id = 0 and a.value = 1'
+    + " join eav_attribute en on en.attribute_code = 'name' and en.entity_type_id = 3"
+    + ' join catalog_category_entity_varchar n on n.entity_id = c.entity_id and n.attribute_id = en.attribute_id and n.store_id = 0'
+    + " where c.path like concat('1/', (select g.root_category_id from store_website w join store_group g on g.group_id = w.default_group_id where w.is_default = 1), '/%')"
+    + ' order by c.level desc, c.entity_id asc limit 1');
+// What the run changed on the install, undone once in reverse order: by the `finally` of the run, or by a
+// signal, an uncaught exception or an unhandled rejection (the `finally` does not run then). Each undo step is
+// registered BEFORE the change it undoes.
+const undoSteps = [];
+const onUndo = (label, step) => {
+    const entry = [label, step];
+    undoSteps.push(entry);
+    return () => { const index = undoSteps.indexOf(entry); if (index >= 0) undoSteps.splice(index, 1); };
+};
+const undoAll = () => {
+    while (undoSteps.length) {
+        const [label, step] = undoSteps.pop();
+        try { step(); } catch (e) { console.error(`UNDO FAILED: ${label}: ${String(e?.message ?? e).split('\n')[0]}`); }
+    }
+};
+for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) {
+    process.on(signal, () => { console.error(`\n${signal}: undoing the changes of the run`); undoAll(); process.exit(130); });
+}
+for (const event of ['uncaughtException', 'unhandledRejection']) {
+    process.on(event, (error) => { console.error(`\n${event}: ${String(error?.stack ?? error).slice(0, 600)}\nundoing the changes of the run`); undoAll(); process.exit(1); });
+}
 execFileSync('docker', ['compose', '--project-directory', slotDir, 'cp', FIXTURES, 'php-fpm:/tmp/sprint1-fixtures.php']);
+execFileSync('docker', ['compose', '--project-directory', slotDir, 'cp', SPARSE_FIXTURE, 'php-fpm:/tmp/sparse-configurable-fixture.php']);
 // The fixture removal deletes these rows; a value the store had before the run is put back after it.
 const { configSnapshot, restoreConfig } = makeConfigSnapshot(sql);
 const fixtureConfig = ['sales/msrp/enabled', 'cataloginventory/options/stock_threshold_qty', 'cataloginventory/item_options/enable_qty_increments', 'cataloginventory/item_options/qty_increments']
     .map((configPath) => [configPath, configSnapshot(configPath)]);
+const sparseFixture = (args = '') => JSON.parse(compose('php-fpm', `cd /var/www/html && php /tmp/sparse-configurable-fixture.php /var/www/html ${args}`, 'www-data').trim().split('\n').pop());
+// First registered, last undone: the reindex and flush after every removal.
+onUndo('indexes rebuilt and caches flushed', () => {
+    magento('indexer:reindex catalog_product_price cataloginventory_stock inventory catalogsearch_fulltext 2>/dev/null | tail -1');
+    magento('cache:flush');
+});
+onUndo('fixture files removed', () => compose('php-fpm', 'rm -f /tmp/sprint1-fixtures.php /tmp/sparse-configurable-fixture.php /tmp/tax-display-fixture.php'));
+onUndo('stock and MAP settings restored', () => { for (const [configPath, snapshot] of fixtureConfig) restoreConfig(configPath, snapshot); });
+onUndo('catalog fixtures removed', () => console.log('fixtures:', fixtures('remove')));
 const applied = fixtures('apply');
 console.log('fixtures:', applied);
-magento('indexer:reindex catalog_product_price cataloginventory_stock catalogsearch_fulltext 2>/dev/null | tail -1');
+onUndo('sparse matrix fixture removed', () => console.log('sparse matrix fixture:', JSON.stringify(sparseFixture('--remove'))));
+let sparse;
+try {
+    sparse = sparseFixture();
+} catch (e) {
+    sparse = { error: String(e.message).slice(0, 200) };
+}
+console.log('sparse matrix fixture:', JSON.stringify(sparse).slice(0, 200));
+magento('indexer:reindex catalog_product_price cataloginventory_stock inventory catalog_product_attribute catalogsearch_fulltext 2>/dev/null | tail -1');
 magento('cache:flush');
 
 const browser = await chromium.launch({ headless: true, ...launchOptions() });
@@ -162,13 +245,60 @@ try {
             JSON.stringify(Object.fromEntries(Object.entries(categoryOg).map(([property, values]) => [property, values.length])))
         );
     }
-    if (head.jsonLd.inHead > 0) {
-        // The platform emits the product as JSON-LD: one Product (or ProductGroup), and the server markup carries no second one as microdata.
-        const products = head.jsonLd.types.filter((type) => type === 'Product' || type === 'ProductGroup').length;
-        check('structured data: exactly one JSON-LD Product on the product page', products === 1 && head.jsonLd.unreadable === 0, JSON.stringify(head.jsonLd));
-        check('structured data: no microdata Product next to the JSON-LD one in the server markup', !/itemtype="https?:\/\/schema\.org\/Product"/i.test(pdpHtml), (pdpHtml.match(/itemtype="[^"]*schema\.org\/Product"/i) || [''])[0]);
+    // ---- structured data: one JSON-LD document per kind, from the theme (or from a platform SEO module)
+    const structuredOn = async (target) => {
+        await page.goto(base + target, { waitUntil: 'domcontentloaded' });
+        return page.evaluate(readStructured);
+    };
+    const ofType = (facts, ...types) => facts.docs.filter((d) => [].concat(d['@type']).some((t) => types.includes(t)));
+    const listMatchesTrail = (facts, list) => {
+        const items = list?.itemListElement ?? [];
+        return items.length === facts.crumbs.length && items.every((item, i) => item.position === i + 1 && item.name === facts.crumbs[i].name
+            && (i === items.length - 1 ? item.item === facts.page : item.item === facts.crumbs[i].link));
+    };
+    const offerOk = (offer) => !!offer && /^[A-Z]{3}$/.test(offer.priceCurrency || '') && (/^\d+(\.\d+)?$/.test(String(offer.price ?? '')) || /^\d+(\.\d+)?$/.test(String(offer.lowPrice ?? '')));
+    // The configurable is not MH01: the MAP fixture of this run hides the prices of its offers.
+    const productPages = [['simple', u('/joust-duffle-bag.html')], ['configurable', u('/radiant-tee.html')], ['bundle', u('/hyperion-travel-kit.html')]];
+    for (const [kind, target] of productPages) {
+        const facts = await structuredOn(target);
+        const products = ofType(facts, 'Product', 'ProductGroup');
+        const lists = ofType(facts, 'BreadcrumbList');
+        check(`structured data (${kind} product): every JSON-LD script parses, exactly one Product or ProductGroup and one BreadcrumbList, no microdata`,
+            facts.unreadable === 0 && products.length === 1 && lists.length === 1 && facts.itemscope === 0,
+            JSON.stringify({ unreadable: facts.unreadable, types: facts.docs.map((d) => d['@type']), itemscope: facts.itemscope }));
+        const doc = products[0] ?? {};
+        const type = [].concat(doc['@type'])[0];
+        if (kind === 'configurable') {
+            const variants = Array.isArray(doc.hasVariant) ? doc.hasVariant : [];
+            check('structured data (configurable product): a ProductGroup whose variants carry their SKU and offer, one per variant of the swatch matrix',
+                type === 'ProductGroup' && !!doc.name && !!doc.productGroupID && variants.length > 0 && variants.length === facts.variants
+                && variants.every((v) => !!v.sku && offerOk(v.offers)),
+                JSON.stringify({ type, name: doc.name, group: doc.productGroupID, variants: variants.length, matrix: facts.variants }));
+        } else {
+            check(`structured data (${kind} product): a Product with name, SKU, URL, image and an offer in the store currency`,
+                type === 'Product' && !!doc.name && !!doc.sku && !!doc.url && !!doc.image && offerOk(doc.offers)
+                && (ogOwner !== 'theme' || kind !== 'simple' || doc.offers.priceCurrency === first('product:price:currency')),
+                JSON.stringify({ type, name: doc.name, sku: doc.sku, offers: doc.offers }).slice(0, 220));
+        }
+        if (ogOwner === 'theme') {
+            check(`structured data (${kind} product): the BreadcrumbList lists the visible crumbs, its last item is the page URL`,
+                listMatchesTrail(facts, lists[0]), JSON.stringify({ crumbs: facts.crumbs.map((c) => c.name), list: (lists[0]?.itemListElement ?? []).map((i) => i.name), last: lists[0]?.itemListElement?.at(-1)?.item, page: facts.page }));
+        }
+    }
+    check('structured data: no microdata in the server markup of the product page', !/\sitemscope[\s>=]/i.test(pdpHtml), (pdpHtml.match(/<[^>]*\sitemscope[^>]*>/i) || [''])[0].slice(0, 160));
+    if (ogOwner === 'theme') {
+        for (const [label, target, items] of [['category page', u('/gear/bags.html'), null], ['second category page', u('/gear/bags.html') + '?p=2', null], ['CMS page', '/about-us', 2]]) {
+            const facts = await structuredOn(target);
+            const lists = ofType(facts, 'BreadcrumbList');
+            check(`structured data (${label}): exactly one BreadcrumbList, the visible crumbs, its last item the URL without query`,
+                facts.unreadable === 0 && lists.length === 1 && ofType(facts, 'Product', 'ProductGroup').length === 0 && listMatchesTrail(facts, lists[0])
+                && (items === null || lists[0].itemListElement.length === items),
+                JSON.stringify({ lists: lists.length, crumbs: facts.crumbs.map((c) => c.name), last: lists[0]?.itemListElement?.at(-1)?.item, page: facts.page }));
+        }
+        const home = await structuredOn('/');
+        check('structured data (home page): no BreadcrumbList', home.unreadable === 0 && ofType(home, 'BreadcrumbList').length === 0 && home.crumbs.length === 0, JSON.stringify(home.docs.map((d) => d['@type'])));
     } else {
-        console.log('structured data: no JSON-LD in the head, the theme microdata is the only Product (JSON-LD checks skipped)');
+        console.log('SKIP  structured data of category, CMS and home pages: a platform SEO module owns the documents');
     }
 
     // ---- stock notices, qty rules, video, breakdown on the PDP
@@ -245,7 +375,7 @@ try {
     check('bundle: the summary names the selections in plain text (no literal HTML entity)', !!bundleExcluding && bundleExcluding.summary.length >= 1 && bundleExcluding.summary.every((line) => !/&[a-z]+;|&#/i.test(line)), JSON.stringify(bundleExcluding?.summary ?? []).slice(0, 220));
 
     // ---- the variant price keeps the number format of a decimal-comma store view
-    const commaStore = sql("select code from store where code in ('it_it', 'de_de') and is_active = 1 order by code desc limit 1");
+    const commaStore = sql("select code from store where code in ('it_it', 'de_de') and is_active = 1 order by code asc limit 1");
     if (!commaStore) {
         console.log('SKIP  price format: no it_it / de_de store view on this install');
     } else {
@@ -287,6 +417,40 @@ try {
                 JSON.stringify({ server: picked.server, client: picked.client, amount: picked.amount })
             );
         }
+        // Core's deep link hash preselects a variant at load, and its price keeps the store view's format.
+        const variant = await k.page.evaluate(() => {
+            const sw = document.querySelector('hyperion-swatches');
+            const cfg = sw ? JSON.parse(sw.getAttribute('config')) : null;
+            const [childId, options] = Object.entries(cfg?.index ?? {})[0] ?? [];
+            return childId ? { childId, options, amount: Number(cfg.optionPrices?.[childId]?.finalPrice?.amount) } : null;
+        });
+        if (!variant) {
+            check(`deep link (${commaStore}): the configurable has a variant to link`, false);
+        } else {
+            const hash = Object.entries(variant.options).map(([attrId, optionId]) => `${attrId}=${optionId}`).join('&');
+            await k.page.goto('about:blank');
+            // `___store` is kept on the URL: the store parameter sets no cookie on every install.
+            await k.page.goto(base + u('/radiant-tee.html') + `?___store=${commaStore}#${hash}`, { waitUntil: 'networkidle' });
+            await k.page.waitForFunction(() => document.querySelector('hyperion-swatches')?.shadowRoot?.querySelector('[part="swatch-item"]'), null, { timeout: 15000 }).catch(() => {});
+            const linked = await k.page.evaluate(() => {
+                const sw = document.querySelector('hyperion-swatches');
+                const target = document.querySelector(sw?.getAttribute('price-target') || '#hyperion-product-price');
+                return {
+                    pressed: [...(sw?.shadowRoot?.querySelectorAll('[part="swatch-item"][aria-pressed="true"]') ?? [])].map((b) => `${b.dataset.attributeId}=${b.dataset.optionId}`).sort(),
+                    productId: String(sw?._currentProductId ?? ''),
+                    price: (target?.querySelector('span')?.textContent ?? '').trim(),
+                };
+            });
+            check(`deep link (${commaStore}): the hash preselects the variant at load and its price uses the decimal comma`,
+                JSON.stringify(linked.pressed) === JSON.stringify(Object.entries(variant.options).map(([a, o]) => `${a}=${o}`).sort()) && linked.productId === String(variant.childId)
+                && /\d,\d{2}(?!\d)/.test(linked.price) && !/\d\.\d{2}(?!\d)/.test(linked.price) && Math.abs(amountOf(linked.price) - variant.amount) < 0.011,
+                JSON.stringify({ hash, ...linked, amount: variant.amount }));
+            const before = k.problems.length;
+            await k.page.goto('about:blank');
+            await k.page.goto(base + u('/radiant-tee.html') + `?___store=${commaStore}#93=%E0%A4%A`, { waitUntil: 'networkidle' });
+            await k.page.waitForTimeout(500);
+            check(`deep link (${commaStore}): a malformed hash is ignored without a page error`, k.problems.length === before, k.problems.slice(before).join(' | '));
+        }
         check('price format: no page errors / HTTP 5xx', k.problems.length === 0, k.problems.slice(0, 4).join(' | '));
         await k.ctx.close();
     }
@@ -295,6 +459,7 @@ try {
     {
         execFileSync('docker', ['compose', '--project-directory', slotDir, 'cp', TAX_FIXTURE, 'php-fpm:/tmp/tax-display-fixture.php']);
         let tax = { applied: false, reason: 'fixture did not run' };
+        const forgetTaxUndo = onUndo('tax display fixture removed', () => taxFixture('--remove'));
         try {
             tax = taxFixture();
             if (!tax.applied) {
@@ -341,9 +506,242 @@ try {
             }
         } finally {
             const removed = taxFixture('--remove');
+            forgetTaxUndo();
             compose('php-fpm', 'rm -f /tmp/tax-display-fixture.php');
             magento('cache:flush');
             if (tax.applied) check('bundle tax display: the tax configuration is back as it was found', removed.removed === true, JSON.stringify(removed));
+        }
+    }
+
+    // ---- gallery: the main image candidate per viewport and density, the large image, the lightbox, the keyboard
+    {
+        // Rendered slot x density, smallest candidate at or above it (400 / 600 / 800 / 1200, never above the largest).
+        const contexts = [
+            ['1440 px, density 1', { viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 }, 600, true],
+            ['1440 px, density 2', { viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2 }, 1200, false],
+            ['390 px, density 3', { viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true }, 1200, false],
+        ];
+        for (const [label, options, expected, desktopChecks] of contexts) {
+            const ctx = await browser.newContext({ ignoreHTTPSErrors: true, ...options });
+            const gp = await ctx.newPage();
+            const problems = [];
+            gp.on('pageerror', (e) => problems.push(`pageerror: ${e.message.slice(0, 120)}`));
+            const imageRequests = [];
+            gp.on('request', (r) => { if (r.resourceType() === 'image') imageRequests.push(r.url()); });
+            await gp.goto(base + u('/joust-duffle-bag.html'), { waitUntil: 'load' });
+            await gp.waitForFunction(() => document.querySelector('hyperion-gallery')?.shadowRoot?.querySelector('[part="main"]'), null, { timeout: 15000 }).catch(() => {});
+            await gp.waitForTimeout(1500);
+            const facts = await gp.evaluate(() => {
+                const parse = (srcset) => (srcset || '').split(',').map((s) => s.trim()).filter(Boolean).map((s) => {
+                    const [url, w] = s.split(/\s+/);
+                    return { url: new URL(url, location.href).href, w: parseInt(w, 10) };
+                });
+                const img = document.querySelector('img[data-hyperion-gallery-main]');
+                const picture = img?.closest('picture');
+                const candidates = [...(picture?.querySelectorAll('source') ?? [])].flatMap((s) => parse(s.getAttribute('srcset'))).concat(parse(img?.getAttribute('srcset')));
+                const preloads = [...document.querySelectorAll('link[rel="preload"][as="image"]')];
+                let gallery;
+                try { gallery = JSON.parse(document.querySelector('hyperion-gallery')?.getAttribute('images') || '[]'); } catch { gallery = []; }
+                const fulls = gallery.flatMap((i) => [i.full, i.fullWebp, i.fullAvif]).filter(Boolean).map((x) => new URL(x, location.href).href);
+                return {
+                    current: img?.currentSrc || '', slot: Math.round(img?.getBoundingClientRect().width || 0), candidates,
+                    preloads: preloads.length, preloadSet: parse(preloads[0]?.getAttribute('imagesrcset')), preloadSizes: preloads[0]?.getAttribute('imagesizes') || '',
+                    imgSizes: img?.getAttribute('sizes') || '', fulls, entries: gallery.length,
+                };
+            });
+            const widthOf = (url) => facts.candidates.find((c) => c.url === url)?.w ?? null;
+            const currentWidth = widthOf(facts.current);
+            const candidateUrls = new Set(facts.candidates.map((c) => c.url));
+            const mainRequests = [...new Set(imageRequests.filter((url) => candidateUrls.has(url)))];
+            const preloadEntry = facts.preloadSet.find((c) => c.url === facts.current);
+            check(`gallery (${label}): the main image loads the ${expected} px candidate, once, the same URL the preload names`,
+                currentWidth === expected && mainRequests.length === 1 && mainRequests[0] === facts.current && facts.preloads === 1
+                && preloadEntry?.w === expected && facts.preloadSizes === facts.imgSizes,
+                JSON.stringify({ slot: facts.slot, currentWidth, requests: mainRequests.length, preloads: facts.preloads, preloadWidth: preloadEntry?.w ?? null, sizesEqual: facts.preloadSizes === facts.imgSizes }));
+            if (desktopChecks) {
+                const fullSet = new Set(facts.fulls);
+                const fullsBefore = imageRequests.filter((url) => fullSet.has(url)).length;
+                await gp.hover('hyperion-gallery [part="main"]');
+                await gp.waitForTimeout(1000);
+                const fullsAfter = [...new Set(imageRequests.filter((url) => fullSet.has(url)))].length;
+                check('gallery (desktop): no large image before a hover on the stage, one after it', facts.fulls.length > 0 && fullsBefore === 0 && fullsAfter === 1, JSON.stringify({ fulls: facts.fulls.length, before: fullsBefore, after: fullsAfter }));
+                const requestsBeforeOpen = imageRequests.length;
+                const openedIn = await gp.evaluate(() => new Promise((resolve) => {
+                    const button = document.querySelector('hyperion-gallery')?.shadowRoot?.querySelector('[part="expand-button"]');
+                    if (!button) { resolve(-1); return; }
+                    const start = performance.now();
+                    button.click();
+                    const tick = () => {
+                        const box = document.querySelector('.pswp');
+                        if (box && box.checkVisibility()) resolve(Math.round(performance.now() - start));
+                        else if (performance.now() - start > 3000) resolve(-1);
+                        else requestAnimationFrame(tick);
+                    };
+                    requestAnimationFrame(tick);
+                }));
+                const openingRequests = imageRequests.length - requestsBeforeOpen;
+                check('gallery (desktop): the lightbox opens within 150 ms of the click with at most one new image request', openedIn >= 0 && openedIn <= 150 && openingRequests <= 1, JSON.stringify({ openedIn, openingRequests }));
+                // PhotoSwipe ignores Escape while its opening animation runs: wait until it reports the open state.
+                const opened = await gp.waitForFunction(() => document.querySelector('hyperion-gallery')?._lightbox?.pswp?.opener?.isOpen === true, null, { timeout: 5000 }).then(() => true).catch(() => false);
+                await gp.keyboard.press('Escape');
+                const closed = await gp.waitForFunction(() => !document.querySelector('.pswp')?.checkVisibility(), null, { timeout: 5000 }).then(() => true).catch(() => false);
+                check('gallery (desktop): Escape closes the lightbox once it is open', opened && closed, JSON.stringify({ opened, closed }));
+                const selected = () => gp.evaluate(() => [...(document.querySelector('hyperion-gallery')?.shadowRoot?.querySelectorAll('[part="thumb"]') ?? [])].findIndex((t) => t.getAttribute('aria-selected') === 'true'));
+                const selectedBecomes = (index) => gp.waitForFunction((i) => [...(document.querySelector('hyperion-gallery')?.shadowRoot?.querySelectorAll('[part="thumb"]') ?? [])]
+                    .findIndex((t) => t.getAttribute('aria-selected') === 'true') === i, index, { timeout: 3000 }).catch(() => {});
+                // The scroll track is the tab stop of the slides (the carousel group with the arrow keys).
+                await gp.locator('hyperion-gallery [part="track"]').focus();
+                const at0 = await selected();
+                await gp.keyboard.press('ArrowRight');
+                await selectedBecomes(1);
+                const at1 = await selected();
+                await gp.keyboard.press('ArrowLeft');
+                await selectedBecomes(0);
+                const back = await selected();
+                check('gallery (desktop): the arrow keys on the scroll track change the slide', facts.entries > 1 && at0 === 0 && at1 === 1 && back === 0, JSON.stringify({ entries: facts.entries, at0, at1, back }));
+                // Keyboard focus through the gallery controls: each one shows a focus indicator. The ring of the
+                // track is drawn on its parent stage where :has() exists, an inset ring on the track otherwise.
+                const focusFacts = async () => gp.evaluate(() => {
+                    const el = document.querySelector('hyperion-gallery')?.shadowRoot?.activeElement;
+                    if (!el) return null;
+                    const part = el.getAttribute('part');
+                    const own = getComputedStyle(el);
+                    const ringOn = part === 'track' && own.outlineStyle === 'none' && CSS.supports('selector(:has(*))') ? el.parentElement : el;
+                    const style = getComputedStyle(ringOn);
+                    return { part, ringOn: ringOn.getAttribute('part'), outline: style.outlineStyle, width: parseFloat(style.outlineWidth) || 0, shadow: style.boxShadow };
+                });
+                const reached = [];
+                reached.push(await focusFacts());
+                for (let i = 0; i < 2; i++) {
+                    await gp.keyboard.press('Tab');
+                    reached.push(await focusFacts());
+                }
+                const controls = reached.filter(Boolean);
+                const parts = new Set(controls.map((c) => c.part));
+                const invisible = controls.filter((c) => (c.outline === 'none' || c.width === 0) && (!c.shadow || c.shadow === 'none'));
+                check('gallery (desktop): the scroll track, the expand button and a thumbnail are reached by the keyboard and each shows a focus indicator',
+                    ['track', 'expand-button', 'thumb'].every((p) => parts.has(p)) && invisible.length === 0, JSON.stringify(reached));
+            }
+            check(`gallery (${label}): no page errors`, problems.length === 0, problems.slice(0, 3).join(' | '));
+            await ctx.close();
+        }
+    }
+
+    // ---- a sparse swatch matrix (fixture: Red S, Red M, Blue M, Blue L, Green L)
+    if (!sparse?.id) {
+        check('sparse matrix: the fixture product exists', false, JSON.stringify(sparse).slice(0, 200));
+    } else {
+        const k = await newJourney();
+        const sparseUrl = base + u(`/${sparse.url_key}.html`);
+        const A = sparse.attributes;
+        const O = sparse.options;
+        const key = (code, label) => `${A[code]}=${O[code][label]}`;
+        const item = (code, label) => `hyperion-swatches [part="swatch-item"][data-attribute-id="${A[code]}"][data-option-id="${O[code][label]}"]`;
+        const open = async () => {
+            await k.page.goto(sparseUrl, { waitUntil: 'networkidle' });
+            await k.page.waitForFunction(() => document.querySelector('hyperion-swatches')?.shadowRoot?.querySelector('[part="swatch-item"]'), null, { timeout: 15000 }).catch(() => {});
+        };
+        const state = () => k.page.evaluate(() => {
+            const items = [...(document.querySelector('hyperion-swatches')?.shadowRoot?.querySelectorAll('[part="swatch-item"]') ?? [])];
+            const id = (b) => `${b.dataset.attributeId}=${b.dataset.optionId}`;
+            return {
+                count: items.length,
+                pressed: items.filter((b) => b.getAttribute('aria-pressed') === 'true').map(id).sort(),
+                unavailable: items.filter((b) => b.getAttribute('aria-disabled') === 'true' || b.dataset.available === 'false').map(id).sort(),
+                price: (document.querySelector('#hyperion-product-price')?.textContent ?? '').replace(/\s+/g, ' ').trim(),
+            };
+        });
+        const sorted = (...keys) => keys.sort();
+        await open();
+        const fresh = await state();
+        const allOptions = [...new Set(sparse.children.flatMap((c) => [key('color', c.color), key('size', c.size)]))];
+        check('sparse matrix: every color and every size is offered and available before a choice', fresh.count === allOptions.length && fresh.unavailable.length === 0 && fresh.pressed.length === 0, JSON.stringify(fresh));
+        const reachable = [];
+        for (const optionKey of allOptions) {
+            const [attrId, optionId] = optionKey.split('=');
+            const code = attrId === String(A.color) ? 'color' : 'size';
+            const label = Object.keys(O[code]).find((l) => O[code][l] === optionId);
+            await open();
+            await k.page.click(item(code, label));
+            await k.page.waitForTimeout(150);
+            if ((await state()).pressed.includes(optionKey)) reachable.push(optionKey);
+        }
+        check('sparse matrix: every option can be chosen on its own', reachable.length === allOptions.length, `${reachable.length} of ${allOptions.length}`);
+        await open();
+        const priceBefore = (await state()).price;
+        await k.page.click(item('color', 'Red'));
+        await k.page.waitForTimeout(150);
+        const picked = await state();
+        await k.page.click(item('color', 'Red'));
+        await k.page.waitForTimeout(150);
+        const cleared = await state();
+        check('sparse matrix: a second click on the chosen color deselects it and the price returns', picked.pressed.includes(key('color', 'Red')) && cleared.pressed.length === 0 && cleared.price === priceBefore,
+            JSON.stringify({ picked: picked.pressed, cleared: cleared.pressed, priceBefore, priceAfter: cleared.price }));
+        await k.page.click(item('color', 'Red'));
+        await k.page.click(item('size', 'S'));
+        await k.page.waitForTimeout(150);
+        const redSmall = await state();
+        check('sparse matrix: with Red chosen only its sizes stay available', JSON.stringify(redSmall.pressed) === JSON.stringify(sorted(key('color', 'Red'), key('size', 'S')))
+            && redSmall.unavailable.includes(key('size', 'L')) && /31[.,]00/.test(redSmall.price), JSON.stringify(redSmall));
+        // An unavailable option is aria-disabled, not disabled: it stays focusable and a click picks it.
+        const lDisabled = await k.page.locator(item('size', 'L')).evaluate((b) => ({ aria: b.getAttribute('aria-disabled'), disabled: b.disabled }));
+        await k.page.click(item('size', 'L'), { force: true });
+        await k.page.waitForTimeout(150);
+        const conflict = await state();
+        check('sparse matrix: choosing a size Red does not have (aria-disabled, still enabled) clears the color and keeps the new size only',
+            lDisabled.aria === 'true' && lDisabled.disabled === false && JSON.stringify(conflict.pressed) === JSON.stringify([key('size', 'L')]), JSON.stringify({ lDisabled, ...conflict }));
+        await open();
+        await k.page.click(item('color', 'Green'));
+        await k.page.waitForTimeout(150);
+        const green = await state();
+        check('sparse matrix: a color with one size left preselects that size', JSON.stringify(green.pressed) === JSON.stringify(sorted(key('color', 'Green'), key('size', 'L'))) && /35[.,]00/.test(green.price), JSON.stringify(green));
+        check('sparse matrix: no page errors / HTTP 5xx', k.problems.length === 0, k.problems.slice(0, 4).join(' | '));
+        await k.ctx.close();
+    }
+
+    // ---- breadcrumbs of a product page come from its URL, never from the category the visitor saw before
+    {
+        const expectedCategory = expectedTrailCategory('24-MB01');
+        const trails = {};
+        for (const who of ['guest', 'customer']) {
+            const k = await newJourney();
+            await k.ctx.setExtraHTTPHeaders({ 'X-Magento-Debug': '1' });
+            if (who === 'customer' && !(await login(k.page))) {
+                check('breadcrumbs (customer): login', false, k.page.url().replace(base, ''));
+                await k.ctx.close();
+                continue;
+            }
+            const runs = [];
+            for (const category of [u('/gear.html'), u('/gear/bags.html')]) {
+                await k.page.goto(base + category, { waitUntil: 'domcontentloaded' });
+                // A query of its own: a MISS rendered right after this category visit.
+                const response = await k.page.goto(base + u('/joust-duffle-bag.html') + `?trail=${Date.now()}`, { waitUntil: 'domcontentloaded' });
+                const facts = await k.page.evaluate(readStructured);
+                const list = facts.docs.find((d) => d['@type'] === 'BreadcrumbList');
+                runs.push({ via: category, verdict: response?.headers()['x-magento-cache-debug'] || '', trail: facts.crumbs.map((c) => c.name), list: (list?.itemListElement ?? []).map((i) => i.name) });
+            }
+            const [a, b] = runs;
+            trails[who] = a.trail;
+            check(`breadcrumbs (${who}): the product trail is the same after visiting either of its categories, and the deepest category leads to the product`,
+                a.verdict !== 'HIT' && b.verdict !== 'HIT' && a.trail.length >= 3 && JSON.stringify(a.trail) === JSON.stringify(b.trail)
+                && a.trail[0] === 'Home' && a.trail.at(-1) === 'Joust Duffle Bag' && a.trail.at(-2) === expectedCategory
+                && JSON.stringify(a.list) === JSON.stringify(a.trail) && JSON.stringify(b.list) === JSON.stringify(b.trail),
+                JSON.stringify({ expectedCategory, runs }).slice(0, 220));
+            if (who === 'guest') {
+                const pathUrl = u('/gear/bags/joust-duffle-bag.html');
+                const response = await k.page.goto(base + pathUrl + `?trail=${Date.now()}`, { waitUntil: 'domcontentloaded' });
+                if (response?.status() !== 200 || !k.page.url().includes('/gear/bags/')) {
+                    console.log(`SKIP  breadcrumbs: no product URL with its category path on this install (${response?.status()} ${k.page.url().replace(base, '')})`);
+                } else {
+                    const facts = await k.page.evaluate(readStructured);
+                    check('breadcrumbs (guest): a product URL with its category path shows that category\'s trail', facts.crumbs.map((c) => c.name).join(' > ') === 'Home > Gear > Bags > Joust Duffle Bag', facts.crumbs.map((c) => c.name).join(' > '));
+                }
+            }
+            check(`breadcrumbs (${who}): no page errors / HTTP 5xx`, k.problems.length === 0, k.problems.slice(0, 4).join(' | '));
+            await k.ctx.close();
+        }
+        if (trails.guest && trails.customer) {
+            check('breadcrumbs: a guest and a signed-in customer see the same product trail', JSON.stringify(trails.guest) === JSON.stringify(trails.customer), JSON.stringify(trails));
         }
     }
 
@@ -353,8 +751,11 @@ try {
         const list = document.querySelector(`[data-hyperion-swatch-filter="${code}"]`);
         if (!list) return null;
         const chips = Array.from(list.querySelectorAll('a[data-hyperion-swatch-option]'));
+        // Target and swap are inherited from the layered navigation root; the public URL is pushed by the
+        // fragment's response header, so the chip carries none of them and its href holds the filter.
         const contract = (a) => (a.getAttribute('hx-get') || '').includes('/hyperion/category/filter') && (a.getAttribute('hx-get') || '').includes(`&${code}=`)
-            && a.getAttribute('hx-target') === '#hyperion-product-grid' && a.getAttribute('hx-swap') === 'outerHTML' && (a.getAttribute('hx-push-url') || '').includes(`${code}=`);
+            && a.closest('[hx-target]')?.getAttribute('hx-target') === '#hyperion-product-grid' && a.closest('[hx-swap]')?.getAttribute('hx-swap') === 'outerHTML'
+            && !a.hasAttribute('hx-target') && !a.hasAttribute('hx-swap') && !a.hasAttribute('hx-push-url') && new URL(a.href).searchParams.has(code);
         return {
             kind: list.getAttribute('data-hyperion-swatch-kind'),
             chips: chips.length,
@@ -452,12 +853,8 @@ try {
     check('no page errors / HTTP 5xx', j.problems.length === 0, j.problems.slice(0, 4).join(' | '));
     await j.ctx.close();
 } finally {
-    await browser.close();
-    console.log('fixtures:', fixtures('remove'));
-    for (const [configPath, snapshot] of fixtureConfig) restoreConfig(configPath, snapshot);
-    compose('php-fpm', 'rm -f /tmp/sprint1-fixtures.php');
-    magento('indexer:reindex catalog_product_price cataloginventory_stock 2>/dev/null | tail -1');
-    magento('cache:flush');
+    await browser.close().catch(() => {});
+    undoAll();
 }
 const failed = results.filter((r) => !r.ok);
 console.log(JSON.stringify({ base, total: results.length, passed: results.length - failed.length, failed: failed.map((f) => f.name) }, null, 2));

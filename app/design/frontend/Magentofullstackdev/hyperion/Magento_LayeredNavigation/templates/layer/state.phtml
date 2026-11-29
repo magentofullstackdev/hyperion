@@ -29,7 +29,6 @@ $listBlock = $listing->getListBlock($block->getLayout());
 $fragmentUrl = $listing->getFragmentUrl($listBlock);
 $gridId = $listing->getGridTargetId();
 ?>
-
 <?php /*
     The wrapping element is always emitted (even when no filters are
     active) so the active filters area keeps a stable id inside the
@@ -37,53 +36,26 @@ $gridId = $listing->getGridTargetId();
     `data-hyperion-filter` on a chip names the filter it removes, so
     lib/listing-filters.js can give the focus back to the right chip
     after the swap.
-*/ ?>
-<div id="hyperion-active-filters"
-     class="<?= empty($activeFilters) ? 'hidden' : 'flex flex-wrap items-center gap-2 mb-4' ?>">
-    <?php if (!empty($activeFilters)): ?>
-        <span class="text-sm text-muted font-medium">
-            <?= $escaper->escapeHtml(__('Active filters:')) ?>
-        </span>
-        <?php foreach ($activeFilters as $filter): ?>
-            <?php
-            $removeUrl = (string) $filter->getRemoveUrl();
-            $publicHref = $listing->toPublicUrl($listBlock, $removeUrl);
-            ?>
-            <a href="<?= $escaper->escapeUrl($publicHref) ?>"
-               <?php if ($fragmentUrl !== ''): ?>
-                   hx-get="<?= $escaper->escapeUrl($listing->toFragmentUrl($listBlock, $removeUrl)) ?>"
-                   hx-target="#<?= $escaper->escapeHtmlAttr($gridId) ?>"
-                   hx-swap="outerHTML"
-                   hx-push-url="<?= $escaper->escapeUrl($publicHref) ?>"
-               <?php endif; ?>
-               data-hyperion-filter="<?= $escaper->escapeHtmlAttr((string) $filter->getFilter()->getRequestVar()) ?>"
-               class="inline-flex items-center gap-1 px-3 py-1 text-sm rounded-full
-                      bg-primary/10 text-primary hover:bg-primary/20 transition-colors
-                      focus:outline-none focus:ring-2 focus:ring-primary"
-               title="<?= $escaper->escapeHtmlAttr(__('Remove %1', $filter->getName())) ?>">
-                <?= $escaper->escapeHtml($filter->getName()) ?>:
-                <?php /* Filter labels are server-formatted (price -> markup, others -> text);
-                        strip tags before escape to keep the chip compact. */ ?>
-                <?= $escaper->escapeHtml($block->stripTags((string) $filter->getLabel())) ?>
-                <?= /* @noEscape */ $icons->render('close', 'w-3.5 h-3.5') ?>
-            </a>
-        <?php endforeach; ?>
 
-        <?php $clearUrl = (string) $block->getClearUrl(); ?>
-        <?php if ($clearUrl !== ''): ?>
-            <?php $publicClear = $listing->toPublicUrl($listBlock, $clearUrl); ?>
-            <a href="<?= $escaper->escapeUrl($publicClear) ?>"
-               <?php if ($fragmentUrl !== ''): ?>
-                   hx-get="<?= $escaper->escapeUrl($listing->toFragmentUrl($listBlock, $clearUrl)) ?>"
-                   hx-target="#<?= $escaper->escapeHtmlAttr($gridId) ?>"
-                   hx-swap="outerHTML"
-                   hx-push-url="<?= $escaper->escapeUrl($publicClear) ?>"
-               <?php endif; ?>
-               data-hyperion-filter-clear
-               class="text-sm text-muted hover:text-primary underline transition-colors
-                      focus:outline-none focus:ring-2 focus:ring-primary rounded">
-                <?= $escaper->escapeHtml(__('Clear all')) ?>
-            </a>
-        <?php endif; ?>
-    <?php endif; ?>
+    Every link carries its `href` and its `hx-get`; the target and the
+    swap are inherited from this wrapper (and from the layered navigation
+    wrapper around it). No `hx-push-url`: the fragment answer names the
+    public URL in its `HX-Push-Url` header. The chip text keeps the space
+    between "Name:" and the value; the rows are printed flush left.
+*/ ?>
+<div id="hyperion-active-filters"<?php if ($fragmentUrl !== ''): ?> hx-target="#<?= $escaper->escapeHtmlAttr($gridId) ?>" hx-swap="outerHTML"<?php endif; ?> class="<?= empty($activeFilters) ? 'hidden' : 'flex flex-wrap items-center gap-2 mb-4' ?>">
+<?php if (!empty($activeFilters)): ?>
+<span class="text-sm text-muted font-medium"><?= $escaper->escapeHtml(__('Active filters:')) ?></span>
+<?php foreach ($activeFilters as $filter): ?>
+<?php
+$removeUrl = (string) $filter->getRemoveUrl();
+// Filter labels are server-formatted (price: markup, others: text): tags are stripped before the escape to keep the chip compact.
+?>
+<a href="<?= $escaper->escapeUrl($listing->toPublicUrl($listBlock, $removeUrl)) ?>"<?php if ($fragmentUrl !== ''): ?> hx-get="<?= $escaper->escapeUrl($listing->toFragmentUrl($listBlock, $removeUrl)) ?>"<?php endif; ?> data-hyperion-filter="<?= $escaper->escapeHtmlAttr((string) $filter->getFilter()->getRequestVar()) ?>" class="inline-flex items-center gap-1 px-3 py-1 text-sm rounded-full bg-primary/10 text-primary hover:bg-primary/20 transition-colors focus:outline-none focus:ring-2 focus:ring-primary" title="<?= $escaper->escapeHtmlAttr(__('Remove %1', $filter->getName())) ?>"><?= $escaper->escapeHtml($filter->getName()) ?>: <?= $escaper->escapeHtml($block->stripTags((string) $filter->getLabel())) ?> <?= /* @noEscape */ $icons->render('close', 'w-3.5 h-3.5') ?></a>
+<?php endforeach; ?>
+<?php $clearUrl = (string) $block->getClearUrl(); ?>
+<?php if ($clearUrl !== ''): ?>
+<a href="<?= $escaper->escapeUrl($listing->toPublicUrl($listBlock, $clearUrl)) ?>"<?php if ($fragmentUrl !== ''): ?> hx-get="<?= $escaper->escapeUrl($listing->toFragmentUrl($listBlock, $clearUrl)) ?>"<?php endif; ?> data-hyperion-filter-clear class="text-sm text-muted hover:text-primary underline transition-colors focus:outline-none focus:ring-2 focus:ring-primary rounded"><?= $escaper->escapeHtml(__('Clear all')) ?></a>
+<?php endif; ?>
+<?php endif; ?>
 </div>

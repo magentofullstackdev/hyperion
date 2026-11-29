@@ -5,23 +5,32 @@ declare(strict_types=1);
 
 namespace Magentofullstackdev\HyperionSearch\ViewModel;
 
+use Magento\Catalog\Model\Category;
+use Magento\Catalog\Model\ResourceModel\Category\CollectionFactory as CategoryCollectionFactory;
 use Magento\Framework\App\RequestInterface;
 use Magento\Framework\Escaper;
 use Magento\Framework\UrlInterface;
 use Magento\Framework\View\Element\Block\ArgumentInterface;
 use Magento\Search\Model\QueryFactory;
+use Magento\Search\Model\ResourceModel\Query\CollectionFactory as QueryCollectionFactory;
+use Magento\Store\Model\Store;
 use Magento\Store\Model\StoreManagerInterface;
 use Magentofullstackdev\HyperionSearch\Model\Config;
 use Magentofullstackdev\HyperionSearch\Model\QueryText;
 use Magentofullstackdev\HyperionSearch\Model\Suggest\CategoryProvider;
 use Magentofullstackdev\HyperionSearch\Model\Suggest\ProductProvider;
 use Magentofullstackdev\HyperionSearch\Model\Suggest\TermProvider;
+use Psr\Log\LoggerInterface;
 
 /**
  * The three sections of the autocomplete dropdown for the current request's
  * query, computed once per request; the controller reads the cache tags of
  * what was rendered. The product section also knows the engine's total, so
  * the template can show "Products (10)" and "View All (+6)".
+ *
+ * An empty query is the instant panel the search field shows on focus: the
+ * most popular terms of the store (the ones with results) and its top
+ * categories (the root's children shown in the menu), no product search.
  */
 class Suggest implements ArgumentInterface
 {
@@ -41,7 +50,10 @@ class Suggest implements ArgumentInterface
         private readonly QueryText $queryText,
         private readonly ProductProvider $products,
         private readonly CategoryProvider $categories,
-        private readonly TermProvider $terms
+        private readonly TermProvider $terms,
+        private readonly CategoryCollectionFactory $categoryCollectionFactory,
+        private readonly QueryCollectionFactory $queryCollectionFactory,
+        private readonly LoggerInterface $logger
     ) {
     }
 
@@ -53,6 +65,15 @@ class Suggest implements ArgumentInterface
     public function isQueryLongEnough(): bool
     {
         return mb_strlen($this->getQuery()) >= self::MIN_QUERY_LENGTH;
+    }
+
+    /**
+     * The request has no query: the fragment is the instant panel (popular terms
+     * and top categories, no products).
+     */
+    public function isInstantPanel(): bool
+    {
+        return $this->getQuery() === '';
     }
 
     /**
@@ -194,6 +215,16 @@ class Suggest implements ArgumentInterface
             return $this->sections;
         }
         $query = $this->getQuery();
+        if ($query === '') {
+            $storeId = (int) $this->storeManager->getStore()->getId();
+
+            return $this->sections = [
+                'terms' => $this->popularTerms($this->config->getSuggestTerms($storeId), $storeId),
+                'categories' => $this->topCategories($this->config->getSuggestCategories($storeId)),
+                'products' => [],
+                'total' => 0,
+            ];
+        }
         if (!$this->isQueryLongEnough()) {
             return $this->sections = ['terms' => [], 'categories' => [], 'products' => [], 'total' => 0];
         }
@@ -206,5 +237,90 @@ class Suggest implements ArgumentInterface
             'products' => $products['products'],
             'total' => $products['total'],
         ];
+    }
+
+    /**
+     * The most popular search terms of the store that found results, most
+     * popular first (core's popular terms, as on the search terms page).
+     *
+     * @param int $limit
+     * @param int $storeId
+     * @return array<int, array{title: string, num_results: int, url: string}>
+     */
+    private function popularTerms(int $limit, int $storeId): array
+    {
+        if ($limit < 1) {
+            return [];
+        }
+        try {
+            $collection = $this->queryCollectionFactory->create();
+            $collection->setPopularQueryFilter($storeId);
+            $collection->setPageSize($limit);
+            $terms = [];
+            foreach ($collection as $item) {
+                $title = trim((string) $item->getQueryText());
+                if ($title === '') {
+                    continue;
+                }
+                $terms[] = [
+                    'title' => $title,
+                    'num_results' => (int) $item->getNumResults(),
+                    'url' => $this->urlBuilder->getUrl('catalogsearch/result', ['_query' => ['q' => $title]]),
+                ];
+            }
+
+            return $terms;
+        } catch (\Throwable $e) {
+            $this->logger->error('Hyperion search: popular terms of the instant panel failed: ' . $e->getMessage());
+
+            return [];
+        }
+    }
+
+    /**
+     * The first active children of the store root that the menu shows, in menu
+     * order, as category suggestions (the path is the name: they have no parent
+     * to show).
+     *
+     * @param int $limit
+     * @return array<int, array{id: int, name: string, path: string, url: string}>
+     */
+    private function topCategories(int $limit): array
+    {
+        if ($limit < 1) {
+            return [];
+        }
+        try {
+            $store = $this->storeManager->getStore();
+            $rootId = $store instanceof Store ? (int) $store->getRootCategoryId() : 0;
+            if ($rootId < 1) {
+                return [];
+            }
+            $collection = $this->categoryCollectionFactory->create();
+            $collection->setStoreId((int) $store->getId())
+                ->addAttributeToSelect(['name', 'url_key', 'url_path'])
+                ->addAttributeToFilter('include_in_menu', ['eq' => 1])
+                ->addIsActiveFilter()
+                ->addFieldToFilter('parent_id', $rootId)
+                ->setOrder('position', 'ASC')
+                ->setPageSize($limit);
+            $result = [];
+            foreach ($collection as $category) {
+                /** @var Category $category */
+                $name = (string) $category->getName();
+                $result[] = [
+                    'id' => (int) $category->getId(),
+                    'name' => $name,
+                    'path' => $name,
+                    'url' => (string) $category->getUrl(),
+                ];
+            }
+
+            return $result;
+        } catch (\Throwable $e) {
+            $this->logger->error('Hyperion search: top categories of the instant panel failed: ' . $e->getMessage());
+
+            return [];
+        }
     }
 }

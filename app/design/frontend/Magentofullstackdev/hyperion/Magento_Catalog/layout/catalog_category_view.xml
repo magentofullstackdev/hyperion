@@ -142,6 +142,12 @@
             `category/view.phtml`'s `$leftnav->toHtml()` renders it inline
             as a horizontal chip bar above the grid.
 
+            On "Empty" category pages
+            `Magento_LayeredNavigation/page_layout/empty.xml` does the same:
+            core's own empty layout would move the block into
+            `category.product.list.additional`, inside the product grid that
+            every listing request replaces and the list block cache stores.
+
             On 2columns-left / 2columns-right / 3columns pages Magento's
             vendor page_layout files put it in `sidebar.main`, which is
             where it SHOULD stay so the sidebar rail renders as vertical

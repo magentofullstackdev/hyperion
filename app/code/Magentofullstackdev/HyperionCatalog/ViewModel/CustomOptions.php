@@ -11,6 +11,7 @@ use Magento\Catalog\Pricing\Price\FinalPrice;
 use Magento\Directory\Model\Currency;
 use Magento\Framework\App\Config\ScopeConfigInterface;
 use Magento\Framework\Locale\ResolverInterface as LocaleResolver;
+use Magento\Framework\ObjectManager\ResetAfterRequestInterface;
 use Magento\Framework\Pricing\PriceCurrencyInterface;
 use Magento\Framework\Serialize\Serializer\Json;
 use Magento\Framework\View\Element\Block\ArgumentInterface;
@@ -23,7 +24,7 @@ use Magento\Store\Model\ScopeInterface;
  * display, catalog rules, percent prices and currency conversion match
  * what Magento charges in the cart.
  */
-class CustomOptions implements ArgumentInterface
+class CustomOptions implements ArgumentInterface, ResetAfterRequestInterface
 {
     /** @var array<int, array<int|string, mixed>> */
     private array $configByProduct = [];
@@ -58,6 +59,16 @@ class CustomOptions implements ArgumentInterface
         }
 
         return (float) ($config['prices']['finalPrice']['amount'] ?? 0.0);
+    }
+
+    /**
+     * Forgets the option configs built in this request.
+     *
+     * @return void
+     */
+    public function _resetState(): void
+    {
+        $this->configByProduct = [];
     }
 
     /**

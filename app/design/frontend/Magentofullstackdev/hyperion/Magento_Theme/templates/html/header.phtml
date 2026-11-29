@@ -22,15 +22,20 @@
  *               fragment fetches. Ctrl+K / Cmd+K shortcut.
  *   * Session state: one hx-get to hyperion/header/state fills, by id and
  *               out of band, the four placeholders below (one request and
- *               one session lock per page view).
+ *               one session lock per page view). The request waits for the
+ *               `hyperion:header-state` event, which the entry dispatches
+ *               only when the browser holds a session marker cookie; every
+ *               other visitor keeps the guest state printed here.
  *   * Compare:  <a id="hyperion-compare-count"> -- hidden until the state
  *               response brings a visible count.
  *   * Wishlist: <a id="hyperion-wishlist-count"> -- visible while the wish list
  *               is enabled for the store (guests see a "Sign in" link;
  *               logged-in customers see the heart + count).
  *   * Account:  <hyperion-dropdown placement="bottom-end"> whose panel
- *               #hyperion-account-menu receives the welcome fragment
- *               (Magentofullstackdev\HyperionCustomer\Block\Welcome\Fragment).
+ *               #hyperion-account-menu holds the guest menu (Sign In, Create an
+ *               Account) and receives the welcome fragment
+ *               (Magentofullstackdev\HyperionCustomer\Block\Welcome\Fragment)
+ *               for a session.
  *   * Mini-cart:<hyperion-mini-cart> drawer (fixed right-edge) -- panel
  *               content fetched via fragment-url on first open.
  *   * Burger:   <hyperion-dropdown placement="drawer"> -- lg:hidden only.
@@ -59,6 +64,62 @@ $wishlistEnabled = $storeOptions->isWishlistEnabled();
 $searchMax = $storeOptions->getSearchMaxQueryLength();
 $searchLengthAttributes = ' minlength="2"' . ($searchMax >= 2 ? ' maxlength="' . $searchMax . '"' : '');
 $logoSize = $block->getLogoDimensions();
+// Store configuration flags, declared in Magento_Theme/layout/default.xml as children that exist
+// only while their `ifconfig` path is on: the same markup for every visitor of the store.
+$headerAutohide = $block->getChildBlock('header_autohide') !== false;
+$openCartAfterAdd = $block->getChildBlock('minicart_open_after_add') !== false;
+// The guest account menu: printed in the cached page, so a visitor without a session sees it
+// without any request. On a page render the login link returns to this page.
+$customerData = $viewModels->optional(\Magentofullstackdev\HyperionCustomer\ViewModel\CustomerData::class);
+$guestLoginUrl = $customerData?->getLoginUrl() ?? $block->getLoginUrl();
+$guestRegisterUrl = $customerData?->getRegisterUrl() ?? $block->getRegisterUrl();
+// Typing into the search fields: no automatic capital, correction or spell check, and a
+// Search key on the phone keyboard.
+$searchTypingAttributes = ' enterkeyhint="search" autocapitalize="off" autocorrect="off" spellcheck="false"';
+// The drawer tree is rendered once; the noscript navigation lists its first level only.
+$mobileMenuHtml = (string) $block->getChildHtml('hyperion.topmenu.mobile');
+$flatMenuLinks = [];
+if ($mobileMenuHtml !== '') {
+    try {
+        $menuDom = new \DOMDocument();
+        $menuDom->loadHTML(
+            '<meta http-equiv="Content-Type" content="text/html; charset=utf-8"><div>' . $mobileMenuHtml . '</div>',
+            LIBXML_NOERROR | LIBXML_NOWARNING | LIBXML_NONET
+        );
+        $menuXpath = new \DOMXPath($menuDom);
+        foreach ($menuXpath->query('//*[@data-hyperion-topmenu]/li') as $menuItem) {
+            // The item's page: the link of its row (a leaf, a mega menu branch), else the
+            // "Shop all" link that opens its own list (a category branch, whose row is the
+            // disclosure button). An item with neither (a mega menu container) is left out.
+            $rowLink = $menuXpath->query('./div/a[@href] | ./a[@href]', $menuItem)->item(0);
+            $menuLink = $rowLink ?? $menuXpath->query(
+                './*[@data-hyperion-submenu]/li/a[@href][@data-hyperion-shop-all]',
+                $menuItem
+            )->item(0);
+            if ($menuLink === null) {
+                continue;
+            }
+            // The item's name: the row link, else the branch button.
+            $labelNode = $rowLink
+                ?? $menuXpath->query('./div/*[@data-hyperion-branch-toggle]', $menuItem)->item(0)
+                ?? $menuXpath->query('./div', $menuItem)->item(0)
+                ?? $menuLink;
+            // The visible name only: no screen reader text, no badge ("New", "Sale").
+            $extras = './/*[contains(concat(" ", @class, " "), " sr-only ") or @data-hyperion-badge]';
+            foreach ($menuXpath->query($extras, $labelNode) as $hidden) {
+                $hidden->parentNode->removeChild($hidden);
+            }
+            $label = trim((string) preg_replace('/\s+/u', ' ', $labelNode->textContent));
+            if ($label !== '') {
+                $flatMenuLinks[] = ['url' => $menuLink->getAttribute('href'), 'label' => $label];
+            }
+        }
+    } catch (\Throwable $e) {
+        $viewModels->require(\Magentofullstackdev\HyperionCore\ViewModel\TemplateLogger::class)
+            ->warning('html/header.phtml: noscript navigation', $e);
+        $flatMenuLinks = [];
+    }
+}
 ?>
 <?php /* First focusable element of the page: keyboard and screen reader users jump past the header. */ ?>
 <a href="#contentarea"
@@ -69,9 +130,11 @@ $logoSize = $block->getLogoDimensions();
 <?php /* Sticky: the classes live on the `header.container` wrapper (Magento_Theme/layout/default.xml),
         the containing block of this element. `relative` anchors the search panel and the mega
         menu panels (full header width, _topmenu.css). */ ?>
+<?php /* `data-hyperion-header-autohide` (store setting): lib/header-scroll.js slides the header out
+        while the shopper scrolls down on phones and tablets, and back on any scroll up. */ ?>
 <header role="banner"
         class="relative bg-surface border-b border-subtle shadow-sm"
-        data-hyperion-header>
+        data-hyperion-header<?= $headerAutohide ? ' data-hyperion-header-autohide' : '' ?>>
 
     <div class="container mx-auto px-4 h-16 flex items-center justify-between gap-4">
 
@@ -126,10 +189,12 @@ $logoSize = $block->getLogoDimensions();
             <?php /* Session state of the header (account menu, wish list and compare
                     counters, mini-cart badge) arrives in ONE request: the response of
                     hyperion/header/state is a set of out-of-band swaps keyed by the ids of
-                    the placeholders below. */ ?>
+                    the placeholders below. The request runs on the `hyperion:header-state`
+                    event, dispatched by the entry when a session marker cookie exists; without
+                    one the page keeps the guest state below and asks the server nothing. */ ?>
             <span hidden
                   hx-get="<?= $escaper->escapeUrl($block->getUrl('hyperion/header/state')) ?>"
-                  hx-trigger="load"
+                  hx-trigger="hyperion:header-state"
                   hx-swap="none"></span>
 
             <?php /* Compare and wish list: the icons are part of the cached page with the
@@ -175,15 +240,31 @@ $logoSize = $block->getLogoDimensions();
                     <?= /* @noEscape */ $icons->render('user', 'w-5 h-5') ?>
                 </button>
 
-                <?php /* Welcome fragment doubles as the account menu body --
-                        guest view renders sign-in/register links; signed-in
-                        customer renders name + My Account / Sign Out. */ ?>
+                <?php /* The guest menu, the same markup as the guest view of the welcome
+                        fragment (HyperionCustomer::welcome/fragment.phtml): a session replaces it
+                        with the customer's menu (name, My Account, Sign Out) through the header
+                        state request. */ ?>
                 <div id="hyperion-account-menu"
                      class="min-w-[220px] bg-surface border border-subtle rounded-lg shadow-lg py-1"
                      aria-live="polite">
-                    <span class="block px-4 py-2 text-sm text-muted">
-                        <?= $escaper->escapeHtml(__('Loading...')) ?>
-                    </span>
+                    <div class="py-2 min-w-[15rem]" id="hyperion-welcome" data-hyperion-welcome>
+                        <div class="px-4 py-3 space-y-2">
+                            <a href="<?= $escaper->escapeUrl($guestLoginUrl) ?>"
+                               class="flex items-center justify-center gap-2 px-4 py-2.5 rounded-md
+                                      bg-primary text-on-primary text-sm font-semibold
+                                      hover:bg-primary-hover hover:shadow-md transition-all
+                                      focus:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+                                <?= $escaper->escapeHtml(__('Sign In')) ?>
+                            </a>
+                            <a href="<?= $escaper->escapeUrl($guestRegisterUrl) ?>"
+                               class="flex items-center justify-center gap-2 px-4 py-2.5 rounded-md
+                                      border border-subtle text-secondary text-sm font-semibold
+                                      hover:bg-primary/5 hover:text-primary transition-colors
+                                      focus:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+                                <?= $escaper->escapeHtml(__('Create an Account')) ?>
+                            </a>
+                        </div>
+                    </div>
                 </div>
                 <?php /* Links of other modules (core `top.links`, Magento_Theme::html/header/links.phtml):
                          nothing at all without one, the panel then holds the account menu only. */ ?>
@@ -203,16 +284,25 @@ $logoSize = $block->getLogoDimensions();
                 empty-message="<?= $escaper->escapeHtmlAttr(__('Your cart is empty.')) ?>"
                 trigger-url="<?= /* @noEscape -- escaped above */ $cartUrl ?>"
                 remove-confirm="<?= $escaper->escapeHtmlAttr(__('Remove this item from your cart?')) ?>"
+                title-label="<?= $escaper->escapeHtmlAttr(__('Cart (%1)')) ?>"
+                error-label="<?= $escaper->escapeHtmlAttr(__('We could not load your cart.')) ?>"
+                retry-label="<?= $escaper->escapeHtmlAttr(__('Try again')) ?>"
+                remove-label="<?= $escaper->escapeHtmlAttr(__('Remove')) ?>"
+                empty-label="<?= $escaper->escapeHtmlAttr(__('Your cart is empty.')) ?>"
+                continue-label="<?= $escaper->escapeHtmlAttr(__('Continue shopping')) ?>"
+                crosssell-label="<?= $escaper->escapeHtmlAttr(__('You might also like')) ?>"
+                <?php /* Store setting: the drawer opens itself after a product is added. */ ?>
+                <?= $openCartAfterAdd ? 'data-open-after-add' : '' ?>
                 fragment-url="<?= $escaper->escapeUrl($block->getMinicartFragmentUrl()) ?>">
                 <?php /* Light-DOM trigger fallback (visible when JS fails / before upgrade). */ ?>
                 <a slot="trigger"
                    href="<?= /* @noEscape -- escaped above */ $cartUrl ?>"
                    class="inline-flex items-center gap-1 p-2 rounded-md relative
                           bg-primary/10 text-primary hover:bg-primary/20
-                          focus:outline-none focus:ring-2 focus:ring-primary transition-colors"
-                   aria-label="<?= $escaper->escapeHtmlAttr(__('Shopping cart')) ?>">
+                          focus:outline-none focus:ring-2 focus:ring-primary transition-colors">
+                    <?php /* Named by its content, so the badge count is part of the name. */ ?>
                     <?= /* @noEscape */ $icons->render('cart', 'w-5 h-5') ?>
-                    <span class="sr-only"><?= $escaper->escapeHtml(__('Cart')) ?></span>
+                    <span class="sr-only"><?= $escaper->escapeHtml(__('Shopping cart')) ?></span>
                     <?php /* Count badge: empty on the cached page, filled by the header state
                             request, then kept in sync by the out-of-band span that every cart
                             mutation response carries. */ ?>
@@ -221,17 +311,14 @@ $logoSize = $block->getLogoDimensions();
                           class="hidden absolute -top-1 -end-1 min-w-[1.125rem] px-1 py-0.5 text-[10px] leading-none
                                  font-bold text-center rounded-full bg-primary text-on-primary"></span>
                 </a>
-
-                <?php /* Title slot shown inside the drawer's sticky header. */ ?>
-                <h2 slot="title" class="text-base font-semibold text-secondary">
-                    <?= $escaper->escapeHtml(__('Shopping cart')) ?>
-                </h2>
             </hyperion-mini-cart>
             <?php endif; ?>
 
-            <?php /* Mobile hamburger -- opens a right-edge drawer via hyperion-dropdown */ ?>
+            <?php /* Mobile hamburger -- opens a right-edge drawer via hyperion-dropdown; the drawer
+                    header shows the menu-label title and a close button named by close-label. */ ?>
             <hyperion-dropdown placement="drawer" class="lg:hidden"
-                               menu-label="<?= $escaper->escapeHtmlAttr(__('Mobile navigation')) ?>">
+                               menu-label="<?= $escaper->escapeHtmlAttr(__('Menu')) ?>"
+                               close-label="<?= $escaper->escapeHtmlAttr(__('Close')) ?>">
                 <button slot="trigger"
                         type="button"
                         class="p-2 rounded-md text-muted hover:text-primary hover:bg-surface-raised
@@ -260,17 +347,17 @@ $logoSize = $block->getLogoDimensions();
                                name="q"
                                placeholder="<?= $escaper->escapeHtmlAttr(__('Search')) ?>"
                                autocomplete="off"
-                               <?= /* @noEscape -- integers */ $searchLengthAttributes ?>
+                               <?= /* @noEscape -- integers and fixed words */ $searchLengthAttributes . $searchTypingAttributes ?>
                                class="w-full ps-9 pe-3 py-2 text-sm border border-subtle rounded-lg bg-surface
                                       focus:outline-none focus:ring-2 focus:ring-primary focus:border-primary
                                       placeholder:text-muted">
                     </form>
 
-                    <?php /* Mobile topmenu -- collapsible <details> tree */ ?>
-                    <?= $block->getChildHtml('hyperion.topmenu.mobile') ?>
+                    <?php /* Mobile topmenu -- accordion tree; every branch opens with its "Shop all" link */ ?>
+                    <?= /* @noEscape -- rendered block */ $mobileMenuHtml ?>
 
-                    <?php /* Quick links for mobile */ ?>
-                    <div class="pt-4 border-t border-subtle flex flex-col gap-1">
+                    <?php /* Quick links for mobile: the bottom border of the last menu row separates them */ ?>
+                    <div class="flex flex-col gap-1">
                         <a href="<?= $escaper->escapeUrl($block->getUrl('customer/account')) ?>"
                            class="block py-2 px-3 rounded-lg text-secondary font-medium
                                   hover:bg-primary/10 hover:text-primary transition-colors">
@@ -299,7 +386,7 @@ $logoSize = $block->getLogoDimensions();
     <?php /* -- Without scripting: the search toggle, the suggest panel and the burger
              drawer are dead, so a plain search form and the top level links render
              inline (the ESI top menu still serves lg+). The block is parsed only when
-             scripting is off; the tree is the same block the drawer prints. */ ?>
+             scripting is off; the links are the first level of the tree the drawer prints. */ ?>
     <noscript>
         <div class="container mx-auto px-4 pb-4 flex flex-col gap-4" data-hyperion-noscript-nav>
             <form action="<?= /* @noEscape -- escaped above */ $searchUrl ?>"
@@ -313,25 +400,49 @@ $logoSize = $block->getLogoDimensions();
                        type="search"
                        name="q"
                        placeholder="<?= $escaper->escapeHtmlAttr(__('Search products...')) ?>"
-                       <?= /* @noEscape -- integers */ $searchLengthAttributes ?>
+                       <?= /* @noEscape -- integers and fixed words */ $searchLengthAttributes . $searchTypingAttributes ?>
                        class="w-full min-w-0 px-3 py-2 text-sm border border-subtle rounded-lg bg-surface text-secondary">
                 <button type="submit"
                         class="shrink-0 whitespace-nowrap px-4 py-2 text-sm font-semibold rounded-lg bg-primary text-on-primary">
                     <?= $escaper->escapeHtml(__('Search')) ?>
                 </button>
             </form>
+            <?php if ($flatMenuLinks !== []): ?>
             <nav aria-label="<?= $escaper->escapeHtmlAttr(__('Main navigation')) ?>" class="lg:hidden">
-                <?= $block->getChildHtml('hyperion.topmenu.mobile', false) ?>
+                <ul class="flex flex-wrap gap-x-4 gap-y-1">
+                    <?php foreach ($flatMenuLinks as $flatLink): ?>
+                    <li>
+                        <a href="<?= $escaper->escapeUrl($flatLink['url']) ?>"
+                           class="inline-block py-3 text-secondary font-medium underline underline-offset-4">
+                            <?= $escaper->escapeHtml($flatLink['label']) ?>
+                        </a>
+                    </li>
+                    <?php endforeach; ?>
+                </ul>
             </nav>
+            <?php endif; ?>
         </div>
     </noscript>
 
-    <?php /* -- Full-width search panel -- hidden until #search-toggle -- */ ?>
+    <?php /* -- Full-width search panel -- hidden until #search-toggle --
+             From lg it hangs under the header; below lg the open panel is a full screen sheet
+             (_header.css) with its own close button. */ ?>
     <div id="search-panel"
          hidden
          data-hyperion-search-panel
          class="absolute start-0 end-0 top-full z-30 bg-surface border-b border-subtle shadow-md">
         <div class="container mx-auto px-4 py-4">
+            <div class="flex justify-end -mt-2 mb-2 lg:hidden">
+                <button type="button"
+                        data-hyperion-search-close
+                        aria-controls="search-panel"
+                        aria-label="<?= $escaper->escapeHtmlAttr(__('Close search')) ?>"
+                        class="inline-flex items-center justify-center w-11 h-11 rounded-md text-muted
+                               hover:text-primary hover:bg-surface-raised
+                               focus:outline-none focus:ring-2 focus:ring-primary transition-colors">
+                    <?= /* @noEscape */ $icons->render('close', 'w-5 h-5') ?>
+                </button>
+            </div>
             <?php /*
                 ~60% of the page width on lg+ so the search input feels
                 like the primary action when the panel is open, dropping
@@ -348,21 +459,34 @@ $logoSize = $block->getLogoDimensions();
                 <span class="pointer-events-none absolute start-4 top-1/2 -translate-y-1/2 text-muted" aria-hidden="true">
                     <?= /* @noEscape */ $icons->render('search', 'w-5 h-5') ?>
                 </span>
+                <?php /* A combobox over the suggestions list (lib/search-combobox.js moves the active
+                        option with the arrow keys and keeps aria-expanded current). */ ?>
                 <input id="header-search-input"
                        type="search"
                        name="q"
+                       role="combobox"
+                       aria-autocomplete="list"
+                       aria-expanded="false"
+                       aria-controls="header-search-suggestions"
                        placeholder="<?= $escaper->escapeHtmlAttr(__('Search products...')) ?>"
                        autocomplete="off"
-                       <?= /* @noEscape -- integers */ $searchLengthAttributes ?>
-                       class="w-full ps-12 pe-4 py-3 text-base border border-subtle rounded-lg bg-surface
+                       <?= /* @noEscape -- integers and fixed words */ $searchLengthAttributes . $searchTypingAttributes ?>
+                       class="w-full ps-12 pe-11 py-3 text-base border border-subtle rounded-lg bg-surface
                               focus:outline-none focus:ring-2 focus:ring-primary focus:border-primary
                               placeholder:text-muted"
                        hx-get="<?= $escaper->escapeUrl($block->getUrl('hyperion/search/suggest')) ?>"
-                       hx-trigger="keyup changed delay:300ms, search"
+                       hx-trigger="input changed delay:150ms, search"
                        hx-target="#header-search-suggestions"
                        hx-swap="innerHTML"
                        hx-sync="this:replace"
+                       hx-indicator="#header-search-spinner"
                        hx-params="q">
+                <?php /* The suggest request's indicator: always in the page, shown through its
+                        opacity while a request runs (htmx-indicator, _components.css). */ ?>
+                <span id="header-search-spinner"
+                      class="htmx-indicator pointer-events-none absolute end-4 top-1/2 -mt-2 w-4 h-4
+                             rounded-full border-2 border-subtle border-t-primary animate-spin"
+                      aria-hidden="true"></span>
                 <button type="submit"
                         aria-label="<?= $escaper->escapeHtmlAttr(__('Search')) ?>"
                         class="sr-only">
@@ -370,9 +494,14 @@ $logoSize = $block->getLogoDimensions();
                 </button>
             </form>
             <div id="header-search-suggestions"
-                 class="max-w-6xl mx-auto mt-2"
-                 aria-live="polite"
-                 aria-atomic="true"></div>
+                 class="max-w-6xl mx-auto mt-2"></div>
+            <?php /* The one announcement of a suggest answer, outside the swapped list:
+                    lib/search-combobox.js writes the count into the phrase of its data attribute. */ ?>
+            <p id="header-search-status"
+               class="sr-only"
+               role="status"
+               data-hyperion-search-status
+               data-hyperion-search-status-label="<?= $escaper->escapeHtmlAttr(__('%1 suggestions')) ?>"></p>
         </div>
     </div>
 

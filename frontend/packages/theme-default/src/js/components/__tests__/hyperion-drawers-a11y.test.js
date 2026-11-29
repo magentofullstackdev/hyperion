@@ -52,7 +52,8 @@ describe('<hyperion-dropdown placement="drawer"> keyboard model', () => {
         const tab = key('Tab');
         panel.dispatchEvent(tab);
         expect(tab.defaultPrevented).toBe(true);
-        expect(deepActiveElement().id).toBe('l1');
+        // The drawer header's close button is the first control of the panel.
+        expect(deepActiveElement()).toBe(el.shadowRoot.querySelector('[part="close"]'));
         panel.dispatchEvent(key('Escape'));
         await el.updateComplete;
         expect(panel.hasAttribute('inert')).toBe(true);

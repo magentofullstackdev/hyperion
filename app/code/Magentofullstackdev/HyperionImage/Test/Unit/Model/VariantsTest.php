@@ -12,9 +12,12 @@ use Magentofullstackdev\HyperionImage\Model\PathResolver;
 use Magentofullstackdev\HyperionImage\Model\Variants;
 use PHPUnit\Framework\MockObject\Stub;
 use PHPUnit\Framework\TestCase;
+use Magentofullstackdev\HyperionImage\Test\Unit\LocalMediaStorageTrait;
 
 class VariantsTest extends TestCase
 {
+    use LocalMediaStorageTrait;
+
     private string $root;
     private string $banner;
     /** @var Config&Stub */
@@ -44,7 +47,7 @@ class VariantsTest extends TestCase
     {
         $this->config->method('isVariantsEnabled')->willReturn($enabled);
 
-        return new Variants($this->config, new PathResolver(), new WebpFormat(), new AvifFormat());
+        return new Variants($this->config, new PathResolver(), new WebpFormat(), new AvifFormat(), $this->localMediaStorage());
     }
 
     public function testOnlyTheWidthsBelowTheSourceWidthAreGenerated(): void

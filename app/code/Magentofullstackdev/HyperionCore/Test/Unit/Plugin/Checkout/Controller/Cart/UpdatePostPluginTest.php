@@ -11,6 +11,7 @@ use Magento\Framework\App\Request\Http as HttpRequest;
 use Magento\Framework\Controller\Result\Raw;
 use Magento\Framework\Controller\Result\RawFactory;
 use Magento\Framework\Controller\Result\Redirect;
+use Magento\Framework\Data\Form\FormKey\Validator as FormKeyValidator;
 use Magento\Framework\Escaper;
 use Magento\Framework\Event\ManagerInterface as EventManagerInterface;
 use Magento\Quote\Model\Quote;
@@ -73,13 +74,19 @@ class UpdatePostPluginTest extends TestCase
         );
     }
 
-    private function plugin(bool $hasError, string $html = 'Message text'): UpdatePostPlugin
-    {
+    private function plugin(
+        bool $hasError,
+        string $html = 'Message text',
+        ?FormKeyValidator $formKeyValidator = null
+    ): UpdatePostPlugin {
         $rawFactory = $this->createStub(RawFactory::class);
         $rawFactory->method('create')->willReturn($this->raw);
 
         $messages = $this->createStub(MessageCollector::class);
         $messages->method('collect')->willReturn(['html' => $html, 'has_error' => $hasError]);
+        $messages->method('collectFailure')->willReturnCallback(
+            static fn (string $text): array => ['html' => $text, 'has_error' => true]
+        );
 
         $notification = $this->createStub(NotificationRenderer::class);
         $notification->method('render')->willReturnCallback(
@@ -101,7 +108,8 @@ class UpdatePostPluginTest extends TestCase
             $this->actionResponse(),
             $this->checkoutSession,
             new Escaper(),
-            $this->createStub(LoggerInterface::class)
+            $this->createStub(LoggerInterface::class),
+            $formKeyValidator
         );
     }
 
@@ -180,6 +188,30 @@ class UpdatePostPluginTest extends TestCase
         );
         self::assertSame('text/html; charset=UTF-8', $this->rawState['headers']['Content-Type']);
         self::assertStringContainsString('no-store', $this->rawState['headers']['Cache-Control']);
+    }
+
+    public function testAnExpiredFormKeyAnswersTheCartAndTheSessionExpiredToastWith422(): void
+    {
+        $this->htmx(true);
+        $this->cartParam = [7 => ['qty' => 2]];
+        $this->checkoutSession->method('getQuote')->willThrowException(new \RuntimeException('must not be read'));
+        $code = null;
+        $this->raw->method('setHttpResponseCode')->willReturnCallback(function (int $value) use (&$code) {
+            $code = $value;
+            return $this->raw;
+        });
+        $validator = $this->createStub(FormKeyValidator::class);
+        $validator->method('validate')->willReturn(false);
+
+        $this->plugin(false, 'Message text', $validator)->afterExecute($this->action(), $this->createStub(Redirect::class));
+
+        self::assertSame(422, $code);
+        self::assertSame(
+            '<hyperion.cart.items handle="hyperion_checkout_cart_fragment" oob="0">' . "\n"
+            . '<hyperion.minicart.count handle="hyperion_checkout_minicart_count" oob="1">' . "\n"
+            . '<toast tone="error" oob="1">Your session has expired</toast>',
+            $this->rawState['contents']
+        );
     }
 
     public function testARejectedQuantityTurnsTheToastRed(): void
@@ -282,5 +314,18 @@ class UpdatePostPluginTest extends TestCase
         $plugin->afterExecute($this->action(), $this->createStub(Redirect::class));
 
         self::assertStringContainsString('<toast tone="success">Message text</toast>', (string) $this->rawState['contents']);
+    }
+
+    public function testResetStateForgetsTheCartParameterOfTheRequest(): void
+    {
+        $this->htmx(true);
+        $this->cartParam = [7 => ['qty' => 2]];
+        $plugin = $this->plugin(false);
+        $plugin->afterExecute($this->action(), $this->createStub(Redirect::class));
+        $cartData = new \ReflectionProperty($plugin, 'cartData');
+
+        self::assertSame([7 => ['qty' => 2]], $cartData->getValue($plugin));
+        $plugin->_resetState();
+        self::assertSame([], $cartData->getValue($plugin));
     }
 }

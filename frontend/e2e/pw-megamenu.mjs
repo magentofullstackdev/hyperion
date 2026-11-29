@@ -9,8 +9,11 @@
 // link, an `empty` label with system links, a disabled item) and the check
 // reads the ESI fragment and the pages: panel grid and columns, badges,
 // override, links, hidden item, cache tags and Varnish purge on save,
-// desktop hover panel and the mobile drawer accordion in a browser. The
-// fixture is removed at the end.
+// desktop hover panel, hover intent (a switch between root items waits for
+// the delay, Escape closes the panel under the pointer), the current item
+// marker, and the mobile drawer accordion with its "Shop all" rows in a
+// browser (the category tree drawer too, before the fixture). The fixture is
+// removed at the end.
 // node e2e/pw-megamenu.mjs <baseUrl> <slotDir> [shotsDir]
 import { createRequire } from 'node:module';
 import { execFileSync } from 'node:child_process';
@@ -53,6 +56,24 @@ const get = async (ctx, p, headers = {}) => {
 };
 const fragmentPath = '/hyperion/navigation/menu';
 
+// The fixture group is removed by the `finally` of the run, and also when a signal, an uncaught exception or an
+// unhandled rejection ends the run (the `finally` does not run then).
+let cleaned = false;
+const cleanUp = () => {
+    if (cleaned) return;
+    cleaned = true;
+    for (const [label, step] of [
+        ['fixture group removed', () => fixture('remove')],
+        ['fixture file removed', () => compose('php-fpm', 'rm -f /tmp/megamenu-fixture.php')],
+        ['caches cleaned', () => { magento('cache:clean block_html full_page >/dev/null'); ban(); }],
+    ]) {
+        try { step(); } catch (e) { console.error(`UNDO FAILED: ${label}: ${String(e?.message ?? e).split('\n')[0]}`); }
+    }
+};
+for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(signal, () => { console.error(`\n${signal}: removing the fixture`); cleanUp(); process.exit(130); });
+for (const event of ['uncaughtException', 'unhandledRejection']) {
+    process.on(event, (error) => { console.error(`\n${event}: ${String(error?.stack ?? error).slice(0, 600)}\nremoving the fixture`); cleanUp(); process.exit(1); });
+}
 execFileSync('docker', ['compose', '--project-directory', slotDir, 'cp', FIXTURE, 'php-fpm:/tmp/megamenu-fixture.php']);
 const browser = await chromium.launch({ headless: true });
 const ctx = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1366, height: 900 } });
@@ -69,6 +90,40 @@ try {
     // A group of the install's own (not the fixture) may already drive the header: the fallback cannot be observed then.
     const ownGroup = (plain.text.match(/data-hyperion-megamenu="([^"]*)"/) || [])[1];
     check('fallback: without a group the fragment is the category tree', plain.status === 200 && /data-hyperion-topmenu/.test(plain.text) && /women\.html/.test(plain.text) && (!ownGroup || ownGroup !== 'main_navigation'), ownGroup ? `skipped: the install's group "${ownGroup}" is active (${plain.status}, ${plain.text.length} chars)` : `${plain.status}, ${plain.text.length} chars`);
+
+    // ---- no group, phone drawer: a branch row is one disclosure button, its list opens with "Shop all"
+    if (!ownGroup) {
+        const phoneCtx = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+        const phonePage = await phoneCtx.newPage();
+        phonePage.on('pageerror', (e) => problems.push(`pageerror (phone): ${e.message.slice(0, 120)}`));
+        await phonePage.goto(base + '/', { waitUntil: 'networkidle' });
+        await phonePage.click('hyperion-dropdown[placement="drawer"] button[slot="trigger"]');
+        await phonePage.waitForTimeout(500);
+        const branchSelector = 'hyperion-dropdown[placement="drawer"] [data-hyperion-topmenu] > li button[data-hyperion-branch-toggle]';
+        const before = await phonePage.evaluate((sel) => {
+            const button = document.querySelector(sel);
+            if (!button) return null;
+            const item = button.closest('li');
+            return { name: button.textContent.trim(), expanded: button.getAttribute('aria-expanded'), height: Math.round(button.getBoundingClientRect().height), rowLink: !!item.querySelector(':scope > a[href], :scope > div > a[href]') };
+        }, branchSelector);
+        check('drawer (category tree): a root category with children is one disclosure button of at least 44 px, collapsed',
+            !!before && before.expanded === 'false' && before.height >= 44 && !before.rowLink, JSON.stringify(before));
+        if (before) {
+            await phonePage.click(branchSelector);
+            await phonePage.waitForTimeout(300);
+        }
+        const after = await phonePage.evaluate((sel) => {
+            const button = document.querySelector(sel);
+            const sub = button?.closest('li')?.querySelector(':scope > [data-hyperion-submenu]');
+            const first = sub?.querySelector(':scope > li:first-child > a[data-hyperion-shop-all]');
+            return button ? { expanded: button.getAttribute('aria-expanded'), visible: !!sub && sub.checkVisibility(), shopAll: first?.textContent.trim() ?? '', href: first?.getAttribute('href') ?? '' } : null;
+        }, branchSelector);
+        check('drawer (category tree): the button opens the list, whose first row is "Shop all <category>" linking the category',
+            !!after && after.expanded === 'true' && after.visible && after.shopAll === `Shop all ${before?.name}` && /\.html$|\/$/.test(after.href), JSON.stringify(after));
+        await phoneCtx.close();
+    } else {
+        console.log(`SKIP  drawer (category tree): the install's group "${ownGroup}" drives the header`);
+    }
 
     // ---- the fixture group
     summary = JSON.parse(fixture('apply'));
@@ -128,6 +183,93 @@ try {
         stripStates.push(await page.evaluate(() => getComputedStyle(document.querySelector('header [data-hyperion-topmenu] [data-hyperion-mega-panel]')).display));
     }
     check('browser: the panel stays open while the pointer crosses the strip between the link and the panel', stripStates.length > 3 && stripStates.every((d) => d === 'block'), `${strip.to - strip.from} px, ${stripStates.filter((d) => d !== 'block').length} closed samples`);
+
+    // ---- hover intent: with Women open, Men opens only after the switch delay (100 ms)
+    await page.mouse.move(5, 890);
+    await page.waitForTimeout(600);
+    await page.evaluate(() => {
+        const items = [...document.querySelectorAll('header [data-hyperion-topmenu] > li')];
+        const byHref = (re) => items.find((li) => re.test(li.querySelector(':scope > div > a, :scope > a')?.getAttribute('href') || ''));
+        const women = byHref(/women\.html/);
+        const men = byHref(/\/men\.html/);
+        const log = [];
+        window.__hyperionIntent = { log, women, men };
+        for (const [name, li] of [['women', women], ['men', men]]) {
+            if (!li) continue;
+            li.addEventListener('pointerenter', () => log.push({ name, event: 'enter', at: performance.now() }));
+            new MutationObserver(() => log.push({ name, event: li.classList.contains('is-open') ? 'open' : 'closed', at: performance.now() })).observe(li, { attributes: true, attributeFilter: ['class'] });
+        }
+    });
+    const linkCenter = (re) => page.evaluate((source) => {
+        const re2 = new RegExp(source);
+        const a = [...document.querySelectorAll('header [data-hyperion-topmenu] > li > div > a, header [data-hyperion-topmenu] > li > a')].find((el) => re2.test(el.getAttribute('href') || ''));
+        const r = a?.getBoundingClientRect();
+        return r ? { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) } : null;
+    }, re.source);
+    const womenAt = await linkCenter(/women\.html/);
+    const menAt = await linkCenter(/\/men\.html/);
+    if (!womenAt || !menAt) {
+        check('hover intent: Women and Men root links found', false, JSON.stringify({ womenAt, menAt }));
+    } else {
+        await page.mouse.move(womenAt.x, womenAt.y);
+        await page.waitForTimeout(300);
+        await page.mouse.move(menAt.x, menAt.y, { steps: 2 });
+        await page.waitForTimeout(400);
+        const intent = await page.evaluate(() => {
+            const { log } = window.__hyperionIntent;
+            const first = (name, event, after = 0) => log.find((e) => e.name === name && e.event === event && e.at >= after)?.at ?? null;
+            const womenEnter = first('women', 'enter');
+            const womenOpen = first('women', 'open');
+            const menEnter = first('men', 'enter');
+            const menOpen = menEnter === null ? null : first('men', 'open', menEnter);
+            const womenClosed = menEnter === null ? null : first('women', 'closed', menEnter);
+            return {
+                womenOpenDelay: womenEnter !== null && womenOpen !== null ? Math.round(womenOpen - womenEnter) : null,
+                menOpenDelay: menOpen !== null ? Math.round(menOpen - menEnter) : null,
+                womenKeptFor: womenClosed !== null ? Math.round(womenClosed - menEnter) : null,
+                menOpenNow: window.__hyperionIntent.men?.classList.contains('is-open') ?? false,
+            };
+        });
+        check('hover intent: the first root item opens at once on hover', intent.womenOpenDelay !== null && intent.womenOpenDelay < 50, JSON.stringify(intent));
+        check('hover intent: moving to the next root item switches after the delay, the open one stays meanwhile',
+            intent.menOpenNow && intent.menOpenDelay !== null && intent.menOpenDelay >= 95 && intent.womenKeptFor !== null && intent.womenKeptFor >= 95, JSON.stringify(intent));
+        // Escape with the pointer still over the open item: it closes and stays closed until the pointer leaves.
+        await page.keyboard.press('Escape');
+        await page.waitForTimeout(400);
+        const escaped = await page.evaluate(() => {
+            const men = window.__hyperionIntent.men;
+            const panel = men?.querySelector('[data-hyperion-mega-panel], [data-hyperion-submenu]');
+            return { open: men?.classList.contains('is-open') ?? null, panel: panel ? getComputedStyle(panel).display : '' };
+        });
+        await page.mouse.move(5, 890);
+        await page.waitForTimeout(400);
+        await page.mouse.move(menAt.x, menAt.y);
+        await page.waitForTimeout(300);
+        const reopened = await page.evaluate(() => window.__hyperionIntent.men?.classList.contains('is-open') ?? false);
+        check('hover intent: Escape closes the panel under the pointer, it stays closed until the pointer leaves and comes back',
+            escaped.open === false && escaped.panel === 'none' && reopened, JSON.stringify({ ...escaped, reopened }));
+        await page.mouse.move(5, 890);
+    }
+
+    // ---- the current item: the root link of the page, or of the branch the page is under
+    const current = async (target) => {
+        await page.goto(base + target, { waitUntil: 'networkidle' });
+        return page.evaluate(() => {
+            const links = [...document.querySelectorAll('header [data-hyperion-topmenu] > li > div > a, header [data-hyperion-topmenu] > li > a')]
+                .filter((a) => !a.closest('hyperion-dropdown'));
+            const women = links.find((a) => /women\.html/.test(a.getAttribute('href') || ''));
+            return {
+                ariaCurrent: women?.getAttribute('aria-current') ?? null, branch: women?.hasAttribute('data-hyperion-current-branch') ?? null,
+                others: links.filter((a) => a !== women && (a.getAttribute('aria-current') === 'page' || a.hasAttribute('data-hyperion-current-branch'))).length,
+            };
+        });
+    };
+    const onWomen = await current('/women.html');
+    check('current item: on its category page the root link carries aria-current="page", no other root link is marked',
+        onWomen.ariaCurrent === 'page' && onWomen.branch === false && onWomen.others === 0, JSON.stringify(onWomen));
+    const underWomen = await current('/women/tops-women.html');
+    check('current item: on a deeper category the root link of the branch is marked as the current branch',
+        underWomen.ariaCurrent === null && underWomen.branch === true && underWomen.others === 0, JSON.stringify(underWomen));
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto(base + '/', { waitUntil: 'networkidle' });
     await page.click('hyperion-dropdown[placement="drawer"] button[slot="trigger"]');
@@ -144,14 +286,24 @@ try {
     check('browser: the drawer shows the mega menu as an accordion (no panel, no promo block, badges kept)', mobile && mobile.rootVisible && mobile.hasToggle && mobile.subHidden === true && !mobile.panel && !mobile.promo && mobile.badge, JSON.stringify(mobile));
     await page.click('hyperion-dropdown[placement="drawer"] [data-hyperion-topmenu][data-hyperion-megamenu] > li:nth-child(2) [data-hyperion-submenu-toggle]');
     await page.waitForTimeout(300);
-    const opened = await page.evaluate(() => { const sub = document.querySelector('hyperion-dropdown[placement="drawer"] [data-hyperion-megamenu] > li:nth-child(2) [data-hyperion-submenu]'); return sub ? { hidden: sub.classList.contains('hidden'), links: sub.querySelectorAll('a').length } : null; });
+    const opened = await page.evaluate(() => {
+        const item = document.querySelector('hyperion-dropdown[placement="drawer"] [data-hyperion-megamenu] > li:nth-child(2)');
+        const sub = item?.querySelector('[data-hyperion-submenu]');
+        const rowLink = item?.querySelector(':scope > div > a[href], :scope > a[href]');
+        const first = sub?.querySelector(':scope > li:first-child > a[data-hyperion-shop-all]');
+        return sub ? {
+            hidden: sub.classList.contains('hidden'), links: sub.querySelectorAll('a').length,
+            title: rowLink?.textContent.replace(/\s+/g, ' ').trim() ?? '', rowHref: rowLink?.getAttribute('href') ?? '',
+            shopAll: first?.textContent.trim() ?? '', shopAllHref: first?.getAttribute('href') ?? '',
+        } : null;
+    });
     if (shots) await page.screenshot({ path: path.join(shots, 'megamenu_mobile.png') });
     check('browser: the accordion toggle reveals the subcategories', opened && opened.hidden === false && opened.links >= 2, JSON.stringify(opened));
+    check('browser: the opened branch starts with "Shop all <item>" linking the item itself',
+        !!opened && opened.shopAllHref !== '' && opened.shopAllHref === opened.rowHref && opened.title.startsWith(opened.shopAll.replace(/^Shop all /, '')) && /^Shop all /.test(opened.shopAll), JSON.stringify(opened));
     check('no page errors / HTTP 5xx', problems.length === 0, problems.slice(0, 3).join(' | '));
 } finally {
-    fixture('remove');
-    compose('php-fpm', 'rm -f /tmp/megamenu-fixture.php');
-    magento('cache:clean block_html full_page >/dev/null'); ban();
+    cleanUp();
     await browser.close();
 }
 const failed = results.filter((r) => !r.ok);

@@ -5,10 +5,9 @@ declare(strict_types=1);
 
 namespace Magentofullstackdev\HyperionCore\ViewModel;
 
+use Magento\Framework\Module\Manager as ModuleManager;
+use Magento\Framework\ObjectManagerInterface;
 use Magento\Framework\View\Element\Block\ArgumentInterface;
-use Magento\ReCaptchaUi\Model\CaptchaTypeResolverInterface;
-use Magento\ReCaptchaUi\Model\IsCaptchaEnabledInterface;
-use Magento\ReCaptchaUi\Model\UiConfigResolverInterface;
 use Psr\Log\LoggerInterface;
 
 /**
@@ -22,6 +21,10 @@ use Psr\Log\LoggerInterface;
  * an `X-ReCaptcha` header for REST calls). This view model tells the
  * templates and the checkout config provider what to render for a given
  * form key (`customer_login`, `contact`, `place_order`, ...).
+ *
+ * Magento_ReCaptchaUi is optional: its three resolvers are looked up by
+ * class name, and only while the module is enabled. Without it every form
+ * answers "no reCAPTCHA".
  */
 class Recaptcha implements ArgumentInterface
 {
@@ -36,18 +39,39 @@ class Recaptcha implements ArgumentInterface
         self::TYPE_V2_INVISIBLE => 'v2-invisible',
     ];
 
+    private const MODULE = 'Magento_ReCaptchaUi';
+
+    private const IS_CAPTCHA_ENABLED = 'Magento\\ReCaptchaUi\\Model\\IsCaptchaEnabledInterface';
+
+    private const UI_CONFIG_RESOLVER = 'Magento\\ReCaptchaUi\\Model\\UiConfigResolverInterface';
+
+    private const CAPTCHA_TYPE_RESOLVER = 'Magento\\ReCaptchaUi\\Model\\CaptchaTypeResolverInterface';
+
+    /**
+     * @param ModuleManager $moduleManager
+     * @param ObjectManagerInterface $objectManager
+     * @param LoggerInterface $logger
+     */
     public function __construct(
-        private readonly IsCaptchaEnabledInterface $isCaptchaEnabled,
-        private readonly UiConfigResolverInterface $uiConfigResolver,
-        private readonly CaptchaTypeResolverInterface $captchaTypeResolver,
+        private readonly ModuleManager $moduleManager,
+        private readonly ObjectManagerInterface $objectManager,
         private readonly LoggerInterface $logger
     ) {
     }
 
+    /**
+     * Whether the form carries a reCAPTCHA (false without Magento_ReCaptchaUi).
+     *
+     * @param string $formKey
+     * @return bool
+     */
     public function isEnabledFor(string $formKey): bool
     {
+        if (!$this->moduleManager->isEnabled(self::MODULE)) {
+            return false;
+        }
         try {
-            return $this->isCaptchaEnabled->isCaptchaEnabledFor($formKey);
+            return (bool) $this->call(self::IS_CAPTCHA_ENABLED, 'isCaptchaEnabledFor', $formKey);
         } catch (\Throwable $e) {
             $this->logger->warning('Recaptcha::isEnabledFor(' . $formKey . ')', ['exception' => $e]);
             return false;
@@ -57,6 +81,9 @@ class Recaptcha implements ArgumentInterface
     /**
      * Magento's type code for the form (`recaptcha_v3`, `recaptcha`,
      * `invisible`), or an empty string when the form has no reCAPTCHA.
+     *
+     * @param string $formKey
+     * @return string
      */
     public function getTypeFor(string $formKey): string
     {
@@ -64,7 +91,7 @@ class Recaptcha implements ArgumentInterface
             return '';
         }
         try {
-            return (string) ($this->captchaTypeResolver->getCaptchaTypeFor($formKey) ?? '');
+            return (string) ($this->call(self::CAPTCHA_TYPE_RESOLVER, 'getCaptchaTypeFor', $formKey) ?? '');
         } catch (\Throwable $e) {
             $this->logger->warning('Recaptcha::getTypeFor(' . $formKey . ')', ['exception' => $e]);
             return '';
@@ -75,6 +102,7 @@ class Recaptcha implements ArgumentInterface
      * The UI config Magento computes for the form: `['rendering' =>
      * ['sitekey' => ..., ...], 'invisible' => bool]`. Empty when disabled.
      *
+     * @param string $formKey
      * @return array<string, mixed>
      */
     public function getUiConfig(string $formKey): array
@@ -83,7 +111,7 @@ class Recaptcha implements ArgumentInterface
             return [];
         }
         try {
-            return $this->uiConfigResolver->get($formKey);
+            return (array) $this->call(self::UI_CONFIG_RESOLVER, 'get', $formKey);
         } catch (\Throwable $e) {
             $this->logger->warning('Recaptcha::getUiConfig(' . $formKey . ')', ['exception' => $e]);
             return [];
@@ -94,6 +122,7 @@ class Recaptcha implements ArgumentInterface
      * Flattened attributes for the <hyperion-recaptcha> element, or an
      * empty array when the form has no reCAPTCHA or no site key.
      *
+     * @param string $formKey
      * @return array{siteKey: string, type: string, action: string, badge: string, theme: string, size: string, hl: string}|array{}
      */
     public function getClientConfig(string $formKey): array
@@ -117,5 +146,18 @@ class Recaptcha implements ArgumentInterface
             'size' => (string) ($rendering['size'] ?? 'normal'),
             'hl' => (string) ($rendering['hl'] ?? ''),
         ];
+    }
+
+    /**
+     * Call a method of a Magento_ReCaptchaUi service, resolved by its interface name.
+     *
+     * @param string $interface
+     * @param string $method
+     * @param string $formKey
+     * @return mixed
+     */
+    private function call(string $interface, string $method, string $formKey): mixed
+    {
+        return $this->objectManager->get($interface)->{$method}($formKey);
     }
 }

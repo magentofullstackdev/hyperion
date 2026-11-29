@@ -2,10 +2,12 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Sergiu Ro -- magentofullstackdev
 /**
- * Hyperion PDP swatches -- mounts <hyperion-swatches> for configurable products.
+ * Hyperion PDP swatches -- mounts <hyperion-swatches> for configurable products,
+ * and the size guide button with its dialog when the size guide block is set up.
  *
  * @var \Magentofullstackdev\HyperionCatalog\Block\Product\View $block
  * @var \Magento\Framework\Escaper $escaper
+ * @var \Magentofullstackdev\HyperionCore\Model\ViewModelRegistry $viewModels
  */
 declare(strict_types=1);
 
@@ -40,14 +42,19 @@ $configAttr = $swatchVm->getEncodedConfigAttribute($product);
 // Currency format: fallback to "$%s" until SwatchConfig exposes a dedicated
 // accessor. A follow-up ViewModel refactor can replace this literal.
 $currencyFormat = '$%s';
+
+// The size guide button and dialog: only when the configured CMS block exists and is enabled.
+$productViewVm = $parentView->getData('product_view_view_model');
+$hasSizeGuide = $productViewVm instanceof \Magentofullstackdev\HyperionCatalog\ViewModel\ProductView
+    && $productViewVm->hasSizeGuide();
 ?>
 <div class="hyperion-swatches-wrapper">
     <?php /*
         `form-id` must match the PDP Add-to-Cart form's id (`product_addtocart_form`,
         declared in view.phtml). The swatches component uses this to scope
         document.getElementById(form-id) when syncing the `super_attribute[*]`
-        hidden inputs. If the ids drift, the POST carries empty super_attribute
-        values and Magento responds with "You need to choose options for your item."
+        hidden inputs, and validates that form's submit (a missing option is
+        shown under its group instead of being refused by the server).
     */ ?>
     <?php /*
         `gallery-target` is intentionally omitted -- the new
@@ -57,13 +64,20 @@ $currencyFormat = '$%s';
         specific light-DOM <img>. Passing the image payload through
         the event keeps the two components decoupled and lets the
         gallery re-render its thumbnails as well as its main frame.
+        `price-target` lists the price box and the phone sticky bar's price,
+        `summary-target` is the sticky bar's line for the selected options.
     */ ?>
     <hyperion-swatches
             config="<?= /* @noEscape -- htmlspecialchars in SwatchConfig::getEncodedConfigAttribute() */ $configAttr ?>"
             form-id="product_addtocart_form"
             price-currency-format="<?= $escaper->escapeHtmlAttr($currencyFormat) ?>"
-            price-target="#hyperion-product-price"
-            stock-target="#hyperion-variant-stock">
+            price-target="#hyperion-product-price, [data-hyperion-sticky-price]"
+            summary-target="[data-hyperion-sticky-variant]"
+            stock-target="#hyperion-variant-stock"
+            select-label="<?= $escaper->escapeHtmlAttr(__('Select %1', '%1')) ?>"
+            tier-price-label="<?= $escaper->escapeHtmlAttr(__('Buy %1 for %2 each', '%1', '%2')) ?>"
+            tier-save-label="<?= $escaper->escapeHtmlAttr(__('save %1%', '%1')) ?>"
+            tier-list-label="<?= $escaper->escapeHtmlAttr(__('Quantity discounts')) ?>">
 
         <?php /*
             Progressive-enhancement fallback.
@@ -81,4 +95,43 @@ $currencyFormat = '$%s';
         </noscript>
 
     </hyperion-swatches>
+    <?php if ($hasSizeGuide): ?>
+        <?php
+        /** @var \Magentofullstackdev\HyperionCore\ViewModel\Icon $icons */
+        $icons = $viewModels->require(\Magentofullstackdev\HyperionCore\ViewModel\Icon::class);
+        ?>
+        <?php /* In flow under the options from the first byte (the options render in a shadow
+                 root after their chunk, a button slotted into a legend would move at upgrade).
+                 lib/size-guide.js opens the dialog and fetches its content on the first open. */ ?>
+        <button type="button"
+                class="mt-1 inline-flex min-h-6 items-center text-sm font-medium text-primary underline underline-offset-2 hover:text-primary-hover focus:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded"
+                data-hyperion-size-guide="<?= $escaper->escapeUrl($block->getUrl('hyperion/block/sizeguide', ['_nosid' => true])) ?>"
+                aria-haspopup="dialog"
+                aria-controls="hyperion-size-guide">
+            <?= $escaper->escapeHtml(__('Size guide')) ?>
+        </button>
+        <dialog id="hyperion-size-guide"
+                class="mx-auto mt-16 mb-auto w-[calc(100%-2rem)] max-w-2xl max-h-[calc(100dvh-8rem)] overflow-hidden rounded-xl border border-subtle bg-surface p-0 text-secondary shadow-xl backdrop:bg-black/50"
+                aria-labelledby="hyperion-size-guide-title"
+                data-hyperion-size-guide-dialog
+                data-loading-label="<?= $escaper->escapeHtmlAttr(__('Loading...')) ?>"
+                data-error-label="<?= $escaper->escapeHtmlAttr(__('Something went wrong. Please try again.')) ?>">
+            <div class="flex max-h-[calc(100dvh-8rem)] flex-col">
+                <div class="flex items-center justify-between gap-4 border-b border-subtle px-5 py-3">
+                    <h2 id="hyperion-size-guide-title" class="text-lg font-bold leading-snug text-secondary">
+                        <?= $escaper->escapeHtml(__('Size guide')) ?>
+                    </h2>
+                    <button type="button"
+                            class="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded text-muted hover:text-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                            data-hyperion-size-guide-close
+                            aria-label="<?= $escaper->escapeHtmlAttr(__('Close')) ?>">
+                        <?= /* @noEscape */ $icons->render('close', 'h-5 w-5') ?>
+                    </button>
+                </div>
+                <div class="prose prose-sm max-w-none overflow-y-auto px-5 py-4"
+                     data-hyperion-size-guide-body
+                     tabindex="-1"></div>
+            </div>
+        </dialog>
+    <?php endif; ?>
 </div>

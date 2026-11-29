@@ -11,6 +11,7 @@
 // Enter and Space; _widgets.css shows the menu below md only while the
 // title is active and always above it, where the title is a heading again.
 // Delegated on the root; the media query change re-applies the semantics.
+// A second install on the same root returns the first one's teardown.
 
 const NAV = '.block-collapsible-nav';
 const TITLE = `${NAV} > .title`;
@@ -18,6 +19,7 @@ const CONTENT = ':scope > .block-collapsible-content, :scope > .content';
 export const NARROW = '(max-width: 767.98px)';
 
 let ids = 0;
+const installs = new WeakMap();
 
 function contentOf(title) {
     return title.parentElement?.querySelector(CONTENT) ?? null;
@@ -47,6 +49,7 @@ export function toggleCollapsibleNav(title, open = !isOpen(title)) {
 }
 
 export function installCollapsibleNav(root = document) {
+    if (installs.has(root)) return installs.get(root);
     const media = typeof window.matchMedia === 'function' ? window.matchMedia(NARROW) : null;
     const narrow = () => (media ? media.matches : true);
     const titles = () => [...root.querySelectorAll(TITLE)];
@@ -74,10 +77,13 @@ export function installCollapsibleNav(root = document) {
     root.addEventListener('htmx:afterSettle', apply);
     media?.addEventListener?.('change', apply);
 
-    return () => {
+    const uninstall = () => {
         root.removeEventListener('click', onClick);
         root.removeEventListener('keydown', onKeydown);
         root.removeEventListener('htmx:afterSettle', apply);
         media?.removeEventListener?.('change', apply);
+        installs.delete(root);
     };
+    installs.set(root, uninstall);
+    return uninstall;
 }

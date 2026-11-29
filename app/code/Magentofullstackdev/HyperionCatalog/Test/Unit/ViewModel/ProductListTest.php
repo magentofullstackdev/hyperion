@@ -119,10 +119,10 @@ class ProductListTest extends TestCase
 
     public function testNoFailureBeforeAnyPriceRenders(): void
     {
-        self::assertFalse($this->viewModel->hasPriceRenderFailed());
+        self::assertFalse($this->degradedResponse->isDegraded());
     }
 
-    public function testRenderedPriceLeavesTheFlagDown(): void
+    public function testARenderedPriceLeavesTheRequestCacheable(): void
     {
         $this->priceRender->method('render')->willReturn('<span class="price">$10.00</span>');
         $logger = $this->createMock(LoggerInterface::class);
@@ -133,10 +133,10 @@ class ProductListTest extends TestCase
             '<span class="price">$10.00</span>',
             $viewModel->getPriceHtml($this->createStub(Product::class))
         );
-        self::assertFalse($viewModel->hasPriceRenderFailed());
+        self::assertFalse($this->degradedResponse->isDegraded());
     }
 
-    public function testThrowingPriceRendererSetsTheFlagAndReturnsTheFallback(): void
+    public function testAThrowingPriceRendererMarksTheRequestAndReturnsTheFallback(): void
     {
         $this->priceRender->method('render')->willThrowException(new \RuntimeException('no price box'));
         $logger = $this->createMock(LoggerInterface::class);
@@ -149,10 +149,10 @@ class ProductListTest extends TestCase
             '<span class="price">--</span>',
             $viewModel->getPriceHtml($this->createStub(Product::class))
         );
-        self::assertTrue($viewModel->hasPriceRenderFailed());
+        self::assertTrue($this->degradedResponse->isDegraded());
     }
 
-    public function testTheFlagStaysUpForTheRestOfTheRequest(): void
+    public function testOneFailedTileKeepsTheRequestDegraded(): void
     {
         $product = $this->createStub(Product::class);
         $this->priceRender->method('render')->willReturnCallback(
@@ -167,7 +167,7 @@ class ProductListTest extends TestCase
 
         self::assertSame('<span class="price">--</span>', $this->viewModel->getPriceHtml($product));
         self::assertSame('<span class="price">$5.00</span>', $this->viewModel->getPriceHtml($product));
-        self::assertTrue($this->viewModel->hasPriceRenderFailed(), 'one failed tile taints the whole grid');
+        self::assertTrue($this->degradedResponse->isDegraded(), 'one failed tile taints the whole grid');
     }
 
     public function testAFailedPriceMarksTheRequestDegraded(): void

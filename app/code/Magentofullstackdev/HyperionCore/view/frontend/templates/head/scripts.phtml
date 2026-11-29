@@ -51,6 +51,8 @@
  *   4. HTMX configuration (meta tag, read by htmx when it starts), then
  *      HTMX (defer) and the entry module (`type=module` is implicitly
  *      deferred) -- load after the parser is past this block.
+ *   5. The document speculation rules (`hyperion/performance/speculation_*`),
+ *      when at least one of the two flags is on.
  *
  * URLs are cache-busted by Vite's manifest.json (read by
  * Magentofullstackdev\HyperionCore\Block\AssetManifest). When the
@@ -71,6 +73,7 @@
  * @var \Magento\Framework\View\Element\Template $block
  * @var \Magento\Framework\Escaper $escaper
  * @var \Magento\Framework\View\Helper\SecureHtmlRenderer $secureRenderer
+ * @var \Magentofullstackdev\HyperionCore\Model\ViewModelRegistry $viewModels
  */
 
 /** @var \Magentofullstackdev\HyperionCore\ViewModel\HtmxConfig $htmxConfig */
@@ -185,3 +188,8 @@ $applyThemeCssJs = implode("\n", [
 <?php endif; ?>
 <script type="text/javascript" src="<?= $escaper->escapeUrl($htmxScriptUrl) ?>" defer></script>
 <script type="module" src="<?= $escaper->escapeUrl($entryJsUrl) ?>"></script>
+<?php /* Document speculation rules (ViewModel\SpeculationRules::render()): nothing when both flags are
+         off; printed through the secure renderer, which adds the CSP nonce when script-src forbids
+         inline scripts. */ ?>
+<?= /* @noEscape */ $viewModels->require(\Magentofullstackdev\HyperionCore\ViewModel\SpeculationRules::class)
+    ->render($secureRenderer) ?>

@@ -1,0 +1,75 @@
+varnishtest "Marketing parameters are stripped and the query string is sorted"
+
+# Every request below is answered once: the URL the backend sees is the
+# normalized one, and the second spelling of a URL is a cache hit.
+server s1 {
+    rxreq
+    expect req.url == "/c?color=49&size=168"
+    txresp -hdr "Cache-Control: public, max-age=3600, s-maxage=3600" -body "sorted"
+
+    rxreq
+    expect req.url == "/c?keep=1"
+    txresp -hdr "Cache-Control: public, max-age=3600, s-maxage=3600" -body "kept"
+
+    rxreq
+    expect req.url == "/c"
+    txresp -hdr "Cache-Control: public, max-age=3600, s-maxage=3600" -body "plain"
+
+    rxreq
+    expect req.url == "/c?garantie=24"
+    txresp -hdr "Cache-Control: public, max-age=3600, s-maxage=3600" -body "suffix"
+
+    rxreq
+    expect req.url == "/c?a=1&b=2"
+    txresp -hdr "Cache-Control: public, max-age=3600, s-maxage=3600" -body "middle"
+} -start
+
+varnish v1 -vcl+backend {
+    include "${hyperion_vcl}";
+} -start
+
+client c1 {
+    # Filter permutations share one object.
+    txreq -url "/c?size=168&color=49"
+    rxresp
+    expect resp.body == "sorted"
+    txreq -url "/c?color=49&size=168"
+    rxresp
+    expect resp.body == "sorted"
+
+    # Every name of the marketing list (the list of
+    # HyperionCore\Model\Http\MarketingParameters), with two spellings of each
+    # wildcard family.
+    txreq -url "/c?gad_source=1&gad_campaignid=2&gbraid=3&wbraid=4&_gl=5&dclid=6&gclsrc=7&srsltid=8&msclkid=9&gclid=10&ttclid=11&twclid=12&li_fat_id=13&keep=1&igshid=14&epik=15&yclid=16&cx=17&_kx=18&ie=19&cof=20&siteurl=21&zanpid=22&origin=23&fbclid=24&mc_cid=25&mc_eid=26&utm_source=27&utm_medium=28&_bta_tid=29&_bta_c=30"
+    rxresp
+    expect resp.body == "kept"
+    txreq -url "/c?keep=1&utm_campaign=other"
+    rxresp
+    expect resp.body == "kept"
+
+    # Only marketing parameters: the URL of the plain page.
+    txreq -url "/c?utm_source=x&gclid=y"
+    rxresp
+    expect resp.body == "plain"
+    txreq -url "/c"
+    rxresp
+    expect resp.body == "plain"
+
+    # A parameter whose name ends with a listed name is kept.
+    txreq -url "/c?garantie=24&utm_source=x"
+    rxresp
+    expect resp.body == "suffix"
+    txreq -url "/c?garantie=24"
+    rxresp
+    expect resp.body == "suffix"
+
+    # A marketing parameter between two kept ones, whatever its value.
+    txreq -url "/c?b=2&utm_source=news&a=1"
+    rxresp
+    expect resp.body == "middle"
+    txreq -url "/c?b=2&utm_term=a!b~c&a=1"
+    rxresp
+    expect resp.body == "middle"
+} -run
+
+server s1 -wait

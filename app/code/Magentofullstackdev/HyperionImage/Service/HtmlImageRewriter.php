@@ -24,15 +24,12 @@ use Magentofullstackdev\HyperionImage\ViewModel\ImageConfig;
  *     (browsers don't fall through `<picture>` on a 404).
  *
  * Cost is bounded: one regex pass per cached HTML string, then per-
- * image `file_exists()` calls memoised inside ImageConfig. With the
+ * image `file_exists()` calls memoized inside ImageConfig. With the
  * full_page cache hot, this runs once per cache fill -- not per
  * request.
  */
 class HtmlImageRewriter
 {
-    /** The first content image of the request already carries the priority hint. */
-    private bool $priorityHinted = false;
-
     public function __construct(
         private readonly ImageConfig $imageConfig,
         private readonly WebpFormat $webpFormat,
@@ -40,13 +37,23 @@ class HtmlImageRewriter
     ) {
     }
 
-    public function rewrite(string $html): string
+    /**
+     * The HTML with intrinsic sizes and `<picture>` wrappers. `$priorityHint`
+     * gives the first image of THIS output `fetchpriority="high"`: the caller
+     * asks for it once per request, for the first main content output of a
+     * CMS page that holds an image (its first image is the usual largest
+     * contentful paint), so a block in a header, footer or sidebar never
+     * takes the hint.
+     */
+    public function rewrite(string $html, bool $priorityHint = false): string
     {
         if ($html === '' || stripos($html, '<img') === false) {
             return $html;
         }
         $html = $this->addIntrinsicSizes($html);
-        $html = $this->addPriorityHint($html);
+        if ($priorityHint) {
+            $html = $this->addPriorityHint($html);
+        }
         if (!$this->imageConfig->isWebpEnabled() && !$this->imageConfig->isAvifEnabled()) {
             return $html;
         }
@@ -114,22 +121,22 @@ class HtmlImageRewriter
     }
 
     /**
-     * `fetchpriority="high"` on the first content image of the request: the
-     * CMS blocks render in document order, so on a landing page it is the
-     * hero banner, the usual largest contentful paint. Without the hint the
-     * browser queues it behind the stylesheet and the module preloads. An
-     * image that opts out (`loading="lazy"`, its own `fetchpriority`) is
-     * skipped and the hint goes to no other image of the request.
+     * `fetchpriority="high"` on the first image of the output: on a CMS page
+     * it is the hero banner, the usual largest contentful paint. Without the
+     * hint the browser queues it behind the stylesheet and the module
+     * preloads. The first image takes it also when an earlier pass (a widget
+     * or block rendered inside the page) already wrapped it in a `<picture>`.
+     * A lazy first image keeps its attributes, and content where any image
+     * sets its own `fetchpriority` is left as the merchant wrote it: the hint
+     * then goes to no image of the output.
      */
     private function addPriorityHint(string $html): string
     {
-        if ($this->priorityHinted) {
+        if (preg_match('/<img\b[^>]*\bfetchpriority\s*=/i', $html)
+            || !preg_match('/<img\b([^>]*)>/i', $html, $match, PREG_OFFSET_CAPTURE)
+        ) {
             return $html;
         }
-        if (!preg_match('/<img\b([^>]*)>/i', $html, $match, PREG_OFFSET_CAPTURE)) {
-            return $html;
-        }
-        $this->priorityHinted = true;
         $attrs = $match[1][0];
         if (preg_match('/\b(fetchpriority\s*=|loading\s*=\s*(["\']?)lazy\2)/i', $attrs)) {
             return $html;

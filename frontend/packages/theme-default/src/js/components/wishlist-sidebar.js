@@ -14,13 +14,43 @@
  * which may redirect to the configure page).
  *
  * Attributes: wishlist-url, remove-url, cart-url, heading, cart-label,
- * remove-label, view-label, confirm-label.
+ * remove-label, view-label, confirm-label, count-labels (the count line per
+ * plural category, `%1` for the number).
  */
 import { html, nothing } from 'lit';
 import { HyperionLightElement } from '@magentofullstackdev/hyperion-shared/lit';
 import { subscribe } from '../lib/list-state.js';
 import { ensureFormKey, getCachedFormKey } from '../lib/form-key.js';
 import { cartIcon, formKeyInput, toastForm } from '../lib/product-card.js';
+
+/** `count-labels`: a JSON map of plural categories to labels; anything else is no map. */
+const LABELS_CONVERTER = {
+    fromAttribute(value) {
+        try {
+            const labels = JSON.parse(value ?? '');
+            return labels && typeof labels === 'object' ? labels : null;
+        } catch {
+            return null;
+        }
+    },
+};
+
+/**
+ * The count line of the list: the label of the count's plural category in
+ * the document language (`one`, `few`, `many`, ...), `other` when the
+ * catalog gave that category no label of its own, the bare number without
+ * labels.
+ */
+function countText(labels, count) {
+    let category = 'other';
+    try {
+        category = new Intl.PluralRules(document.documentElement.lang || undefined).select(count);
+    } catch {
+        // An unknown language tag: the `other` form.
+    }
+    const label = labels?.[category] ?? labels?.other;
+    return typeof label === 'string' ? label.replace('%1', String(count)) : String(count);
+}
 
 export class HyperionWishlistSidebar extends HyperionLightElement {
     static properties = {
@@ -32,6 +62,7 @@ export class HyperionWishlistSidebar extends HyperionLightElement {
         removeLabel: { type: String, attribute: 'remove-label' },
         viewLabel: { type: String, attribute: 'view-label' },
         confirmLabel: { type: String, attribute: 'confirm-label' },
+        countLabels: { attribute: 'count-labels', converter: LABELS_CONVERTER },
         items: { state: true },
         count: { state: true },
     };
@@ -46,6 +77,7 @@ export class HyperionWishlistSidebar extends HyperionLightElement {
         this.removeLabel = 'Remove This Item';
         this.viewLabel = 'Go to Wish List';
         this.confirmLabel = '';
+        this.countLabels = null;
         this.items = [];
         this.count = 0;
         this._onState = this._onState.bind(this);
@@ -78,7 +110,7 @@ export class HyperionWishlistSidebar extends HyperionLightElement {
         const formKey = getCachedFormKey() || '';
         return html`<section class="bg-surface rounded-xl border border-subtle p-4 mb-6" aria-labelledby="hyperion-wishlist-sidebar-heading" data-hyperion-wishlist-sidebar>
             <h2 id="hyperion-wishlist-sidebar-heading" class="text-base font-semibold text-secondary mb-1">${this.heading}</h2>
-            <p class="text-xs text-muted mb-2">${this.count} ${this.count === 1 ? 'item' : 'items'}</p>
+            <p class="text-xs text-muted mb-2">${countText(this.countLabels, this.count)}</p>
             <ol class="divide-y divide-subtle">
                 ${this.items.map((item) => this._renderItem(item, formKey))}
             </ol>

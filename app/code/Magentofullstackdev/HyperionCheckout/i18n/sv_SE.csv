@@ -268,3 +268,4 @@ Qty,Antal
 "and %1 more","och %1 till"
 "Hyperion Checkout: %1 active payment method(s) have no checkout renderer and are hidden from shoppers: %2. Details: Stores > Configuration > Hyperion Theme > Checkout.","Hyperion Checkout: %1 aktiva betalningsmetod(er) utan renderare i kassan är dolda för kunderna: %2. Detaljer: Butiker > Konfiguration > Hyperion Theme > Kassa."
 "Order summary updated. {total}","Ordersammanfattning uppdaterad. {total}"
+"Express checkout","Expressbetalning"

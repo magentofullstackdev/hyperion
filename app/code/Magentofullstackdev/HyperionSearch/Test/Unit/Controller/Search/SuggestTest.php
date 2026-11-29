@@ -10,12 +10,11 @@ use Magento\Framework\Controller\Result\Raw;
 use Magento\Framework\Controller\Result\RawFactory;
 use Magento\Framework\View\Element\AbstractBlock;
 use Magento\Framework\View\LayoutInterface;
-use Magento\Framework\View\Result\Page;
-use Magento\Framework\View\Result\PageFactory;
 use Magento\Store\Api\Data\StoreInterface;
 use Magento\Store\Model\StoreManagerInterface;
 use Magentofullstackdev\HyperionCore\Model\Cache\DegradedResponse;
 use Magentofullstackdev\HyperionCore\Model\CacheHeaders;
+use Magentofullstackdev\HyperionCore\Model\Htmx\FragmentLayoutFactory;
 use Magentofullstackdev\HyperionSearch\Controller\Search\Suggest;
 use Magentofullstackdev\HyperionSearch\Model\Suggest\Cache as SuggestCache;
 use Magentofullstackdev\HyperionSearch\ViewModel\Suggest as SuggestViewModel;
@@ -67,11 +66,46 @@ class SuggestTest extends TestCase
         self::assertArrayNotHasKey('X-Hyperion-Public-Cache', $this->headers);
     }
 
+    public function testAnEmptyQueryAnswersTheInstantPanelPublicAndTagged(): void
+    {
+        $cache = $this->createMock(SuggestCache::class);
+        $cache->expects(self::once())->method('key')->with(1, 'vary', '')->willReturn('instant');
+        $cache->method('load')->willReturn(null);
+        $cache->expects(self::once())->method('save')->with('instant', '<ul>suggestions</ul>', ['cat_c_3']);
+
+        $this->controller($cache, false, '', ['cat_c_3'])->execute();
+
+        self::assertSame('<ul>suggestions</ul>', $this->contents);
+        self::assertSame('public, max-age=3600, s-maxage=3600', $this->headers['Cache-Control']);
+        self::assertSame(SuggestCache::TAG . ',cat_c_3', $this->headers['X-Magento-Tags']);
+    }
+
+    public function testAOneCharacterQueryAnswersAnEmptyPublicFragmentWithoutALayout(): void
+    {
+        $cache = $this->createMock(SuggestCache::class);
+        $cache->expects(self::never())->method('save');
+        $layouts = $this->createMock(FragmentLayoutFactory::class);
+        $layouts->expects(self::never())->method('get');
+
+        $this->controller($cache, false, 'b', [], $layouts)->execute();
+
+        self::assertSame('', $this->contents);
+        self::assertSame('public, max-age=3600, s-maxage=3600', $this->headers['Cache-Control']);
+    }
+
     /**
      * @param bool $engineFails the product section marks the request as degraded while the block renders
+     * @param string $query the normalized query of the request
+     * @param string[] $tags cache tags of what the block rendered
+     * @param FragmentLayoutFactory|null $layouts a mock when the test verifies the layout calls
      */
-    private function controller(SuggestCache $cache, bool $engineFails): Suggest
-    {
+    private function controller(
+        SuggestCache $cache,
+        bool $engineFails,
+        string $query = 'bag',
+        array $tags = ['cat_p_7'],
+        ?FragmentLayoutFactory $layouts = null
+    ): Suggest {
         $raw = $this->createStub(Raw::class);
         $raw->method('setHeader')->willReturnCallback(function (string $name, string $value) use ($raw): Raw {
             $this->headers[$name] = $value;
@@ -97,15 +131,16 @@ class SuggestTest extends TestCase
         });
         $layout = $this->createStub(LayoutInterface::class);
         $layout->method('getBlock')->willReturn($block);
-        $page = $this->createStub(Page::class);
-        $page->method('getLayout')->willReturn($layout);
-        $pageFactory = $this->createStub(PageFactory::class);
-        $pageFactory->method('create')->willReturn($page);
+        if ($layouts === null) {
+            $layouts = $this->createStub(FragmentLayoutFactory::class);
+            $layouts->method('get')->willReturn($layout);
+        }
 
         $viewModel = $this->createStub(SuggestViewModel::class);
-        $viewModel->method('isQueryLongEnough')->willReturn(true);
-        $viewModel->method('getQuery')->willReturn('bag');
-        $viewModel->method('getCacheTags')->willReturn(['cat_p_7']);
+        $viewModel->method('isInstantPanel')->willReturn($query === '');
+        $viewModel->method('isQueryLongEnough')->willReturn(mb_strlen($query) >= SuggestViewModel::MIN_QUERY_LENGTH);
+        $viewModel->method('getQuery')->willReturn($query);
+        $viewModel->method('getCacheTags')->willReturn($tags);
         $httpContext = $this->createStub(HttpContext::class);
         $httpContext->method('getVaryString')->willReturn('vary');
         $store = $this->createStub(StoreInterface::class);
@@ -114,7 +149,7 @@ class SuggestTest extends TestCase
         $storeManager->method('getStore')->willReturn($store);
 
         return new Suggest(
-            $pageFactory,
+            $layouts,
             $rawFactory,
             new CacheHeaders($this->degradedResponse),
             $cache,

@@ -5,11 +5,17 @@ declare(strict_types=1);
 
 namespace Magentofullstackdev\HyperionSearch\Test\Unit\ViewModel;
 
+use Magento\Catalog\Model\Category;
+use Magento\Catalog\Model\ResourceModel\Category\Collection as CategoryCollection;
+use Magento\Catalog\Model\ResourceModel\Category\CollectionFactory as CategoryCollectionFactory;
 use Magento\Framework\App\RequestInterface;
+use Magento\Framework\DataObject;
 use Magento\Framework\Escaper;
 use Magento\Framework\UrlInterface;
 use Magento\Search\Model\QueryFactory;
-use Magento\Store\Api\Data\StoreInterface;
+use Magento\Search\Model\ResourceModel\Query\Collection as QueryCollection;
+use Magento\Search\Model\ResourceModel\Query\CollectionFactory as QueryCollectionFactory;
+use Magento\Store\Model\Store;
 use Magento\Store\Model\StoreManagerInterface;
 use Magentofullstackdev\HyperionSearch\Model\Config;
 use Magentofullstackdev\HyperionSearch\Model\QueryText;
@@ -20,6 +26,7 @@ use Magentofullstackdev\HyperionSearch\ViewModel\Suggest;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\MockObject\Stub;
 use PHPUnit\Framework\TestCase;
+use Psr\Log\LoggerInterface;
 
 /**
  * @covers \Magentofullstackdev\HyperionSearch\ViewModel\Suggest
@@ -32,10 +39,10 @@ class SuggestTest extends TestCase
     /** @var ProductProvider&Stub */
     private ProductProvider $products;
 
-    /** @var CategoryProvider&Stub */
+    /** @var (CategoryProvider&Stub)|(CategoryProvider&MockObject) */
     private CategoryProvider $categories;
 
-    /** @var TermProvider&Stub */
+    /** @var (TermProvider&Stub)|(TermProvider&MockObject) */
     private TermProvider $terms;
 
     /**
@@ -113,6 +120,64 @@ class SuggestTest extends TestCase
         self::assertSame(0, $suggest->getRemainingProductCount());
     }
 
+    public function testAnEmptyQueryIsTheInstantPanelOfPopularTermsAndTopCategories(): void
+    {
+        $provider = $this->createMock(ProductProvider::class);
+        $provider->expects(self::never())->method('searchWithTotal');
+        $categories = $this->createMock(CategoryProvider::class);
+        $categories->expects(self::never())->method('search');
+        $terms = $this->createMock(TermProvider::class);
+        $terms->expects(self::never())->method('get');
+        $this->terms = $terms;
+        $this->categories = $categories;
+        $popular = $this->createMock(QueryCollection::class);
+        $popular->expects(self::once())->method('setPopularQueryFilter')->with(7)->willReturnSelf();
+        $popular->expects(self::once())->method('setPageSize')->with(4)->willReturnSelf();
+        $popular->method('getIterator')->willReturn(new \ArrayIterator([
+            new DataObject(['query_text' => 'jacket', 'num_results' => 23]),
+            new DataObject(['query_text' => ' ', 'num_results' => 2]),
+            new DataObject(['query_text' => 'tee', 'num_results' => 8]),
+        ]));
+        $collection = $this->categoryCollection([
+            $this->category(20, 'Women', '/women.html'),
+            $this->category(11, 'Men', '/men.html'),
+        ]);
+        $collection->expects(self::once())->method('addFieldToFilter')->with('parent_id', 2)->willReturnSelf();
+        $collection->expects(self::once())->method('setPageSize')->with(3)->willReturnSelf();
+
+        $suggest = $this->suggest('', $provider, $collection, $popular);
+
+        self::assertTrue($suggest->isInstantPanel());
+        self::assertFalse($suggest->isQueryLongEnough());
+        self::assertSame(
+            [
+                ['title' => 'jacket', 'num_results' => 23, 'url' => '/catalogsearch/result?q=jacket'],
+                ['title' => 'tee', 'num_results' => 8, 'url' => '/catalogsearch/result?q=tee'],
+            ],
+            $suggest->getTerms()
+        );
+        self::assertSame(
+            [
+                ['id' => 20, 'name' => 'Women', 'path' => 'Women', 'url' => '/women.html'],
+                ['id' => 11, 'name' => 'Men', 'path' => 'Men', 'url' => '/men.html'],
+            ],
+            $suggest->getCategories()
+        );
+        self::assertSame([], $suggest->getProducts());
+        self::assertTrue($suggest->hasResults());
+        self::assertSame(['cat_c_20', 'cat_c_11'], $suggest->getCacheTags());
+    }
+
+    public function testAQueryIsNotTheInstantPanel(): void
+    {
+        $this->products->method('searchWithTotal')->willReturn(['products' => [], 'total' => 0]);
+        $this->categories->method('search')->willReturn([]);
+        $this->terms->method('get')->willReturn([]);
+
+        self::assertFalse($this->suggest('bag')->isInstantPanel());
+        self::assertFalse($this->suggest('b')->isInstantPanel());
+    }
+
     protected function setUp(): void
     {
         $this->products = $this->createStub(ProductProvider::class);
@@ -122,15 +187,22 @@ class SuggestTest extends TestCase
 
     /**
      * @param (ProductProvider&MockObject)|null $products a mock when the test verifies the provider calls
+     * @param (CategoryCollection&MockObject)|null $topCategories the collection of the store's top categories
+     * @param (QueryCollection&MockObject)|null $popularTerms the collection of the store's popular terms
      */
-    private function suggest(string $query, ?ProductProvider $products = null): Suggest
-    {
+    private function suggest(
+        string $query,
+        ?ProductProvider $products = null,
+        ?CategoryCollection $topCategories = null,
+        ?QueryCollection $popularTerms = null
+    ): Suggest {
         $request = $this->createStub(RequestInterface::class);
         $request->method('getParam')->willReturnCallback(
             static fn (string $name, $default = null) => $name === QueryFactory::QUERY_VAR_NAME ? $query : $default
         );
-        $store = $this->createStub(StoreInterface::class);
+        $store = $this->createStub(Store::class);
         $store->method('getId')->willReturn(7);
+        $store->method('getRootCategoryId')->willReturn(2);
         $storeManager = $this->createStub(StoreManagerInterface::class);
         $storeManager->method('getStore')->willReturn($store);
         $config = $this->createStub(Config::class);
@@ -142,13 +214,71 @@ class SuggestTest extends TestCase
         return new Suggest(
             $request,
             $storeManager,
-            $this->createStub(UrlInterface::class),
+            $this->urlBuilder(),
             new Escaper(),
             $config,
             new QueryText($config),
             $products ?? $this->products,
             $this->categories,
-            $this->terms
+            $this->terms,
+            $this->categoryCollectionFactory($topCategories),
+            $this->queryCollectionFactory($popularTerms),
+            $this->createStub(LoggerInterface::class)
         );
+    }
+
+    private function urlBuilder(): UrlInterface
+    {
+        $urlBuilder = $this->createStub(UrlInterface::class);
+        $urlBuilder->method('getUrl')->willReturnCallback(
+            static fn (string $route, array $params = []): string => '/' . $route
+                . (isset($params['_query']) ? '?' . http_build_query($params['_query']) : '')
+        );
+
+        return $urlBuilder;
+    }
+
+    private function queryCollectionFactory(?QueryCollection $collection): QueryCollectionFactory
+    {
+        $factory = $this->createStub(QueryCollectionFactory::class);
+        $factory->method('create')->willReturn($collection ?? $this->createStub(QueryCollection::class));
+
+        return $factory;
+    }
+
+    private function categoryCollectionFactory(?CategoryCollection $collection): CategoryCollectionFactory
+    {
+        $factory = $this->createStub(CategoryCollectionFactory::class);
+        $factory->method('create')->willReturn($collection ?? $this->createStub(CategoryCollection::class));
+
+        return $factory;
+    }
+
+    /**
+     * A category collection that answers the given categories; every filter returns the collection.
+     *
+     * @param Category[] $categories
+     * @return CategoryCollection&MockObject
+     */
+    private function categoryCollection(array $categories): CategoryCollection
+    {
+        $collection = $this->createMock(CategoryCollection::class);
+        $chained = ['setStoreId', 'addAttributeToSelect', 'addAttributeToFilter', 'addIsActiveFilter', 'setOrder'];
+        foreach ($chained as $method) {
+            $collection->method($method)->willReturnSelf();
+        }
+        $collection->method('getIterator')->willReturn(new \ArrayIterator($categories));
+
+        return $collection;
+    }
+
+    private function category(int $id, string $name, string $url): Category
+    {
+        $category = $this->createStub(Category::class);
+        $category->method('getId')->willReturn($id);
+        $category->method('getName')->willReturn($name);
+        $category->method('getUrl')->willReturn($url);
+
+        return $category;
     }
 }

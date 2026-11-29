@@ -61,6 +61,19 @@ class PaypalExpressTest extends TestCase
         self::assertSame(163, $express->getReservedHeight(['sdkUrl' => 'https://www.paypal.com/sdk/js?client-id=X']));
     }
 
+    public function testTheProductPageReservesOneButtonWhateverTheFunding(): void
+    {
+        $express = $this->express();
+        $sdk = 'https://www.paypal.com/sdk/js?client-id=X';
+
+        self::assertSame(45, $express->getReservedHeight(['context' => PaypalExpress::CONTEXT_PRODUCT, 'styles' => ['layout' => 'vertical', 'height' => 45], 'sdkUrl' => self::SDK]));
+        self::assertSame(55, $express->getReservedHeight(['context' => PaypalExpress::CONTEXT_PRODUCT, 'styles' => ['height' => 55], 'sdkUrl' => $sdk]));
+        self::assertSame(45, $express->getReservedHeight(['context' => PaypalExpress::CONTEXT_PRODUCT, 'sdkUrl' => $sdk]));
+        // The cart and the mini-cart keep one row per stacked funding source.
+        self::assertSame(104, $express->getReservedHeight(['context' => PaypalExpress::CONTEXT_CART, 'styles' => ['height' => 45], 'sdkUrl' => self::SDK]));
+        self::assertSame(163, $express->getReservedHeight(['context' => PaypalExpress::CONTEXT_MINICART, 'styles' => ['height' => 45], 'sdkUrl' => $sdk]));
+    }
+
     public function testSerializeAnswersNothingWithoutAnSdkUrl(): void
     {
         $express = $this->express();

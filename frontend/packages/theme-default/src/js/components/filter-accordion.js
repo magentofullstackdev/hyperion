@@ -27,18 +27,31 @@
  */
 
 const TAG = 'hyperion-filter-accordion';
+// From `md` the 1column listings print the cards as a row of inline dropdowns
+// (`[data-hyperion-inline-filters]`, _layered-nav.css): an open panel floats
+// over the page and closes on Escape or on a click outside its card. Below
+// `md` the navigation is in the filter drawer, which owns Escape.
+const INLINE = '[data-hyperion-inline-filters]';
+const DROPDOWN_MEDIA = '(min-width: 768px)';
 
 class HyperionFilterAccordion extends HTMLElement {
     // Light DOM -- the filter cards stay as server-rendered <details> so the
-    // page works immediately without JS.
+    // page works immediately without JS. A host moved in the DOM disconnects
+    // and connects again: the guard is reset on disconnect so the listeners
+    // come back.
     connectedCallback() {
         if (this._bound) return;
         this._bound = true;
         this.addEventListener('toggle', this._onToggle, true);
+        this.addEventListener('keydown', this._onKeydown);
+        document.addEventListener('click', this._onDocumentClick);
     }
 
     disconnectedCallback() {
+        this._bound = false;
         this.removeEventListener('toggle', this._onToggle, true);
+        this.removeEventListener('keydown', this._onKeydown);
+        document.removeEventListener('click', this._onDocumentClick);
     }
 
     _onToggle = (event) => {
@@ -50,11 +63,34 @@ class HyperionFilterAccordion extends HTMLElement {
         // Using querySelectorAll('details') and filtering to those whose
         // nearest .hyperion-filter-accordion ancestor is THIS element keeps
         // nested sub-accordions (if any ever exist) free of side effects.
-        const details = this.querySelectorAll('details');
-        for (const d of details) {
-            if (d === opened) continue;
-            if (d.closest(TAG) !== this) continue;
-            if (d.open) d.open = false;
+        for (const d of this._cards()) {
+            if (d !== opened && d.open) d.open = false;
+        }
+    };
+
+    _cards() {
+        return Array.from(this.querySelectorAll('details')).filter((d) => d.closest(TAG) === this);
+    }
+
+    _isDropdownRow() {
+        if (!this.closest(INLINE)) return false;
+        return typeof window.matchMedia !== 'function' || window.matchMedia(DROPDOWN_MEDIA).matches === true;
+    }
+
+    _onKeydown = (event) => {
+        if (event.key !== 'Escape' || !this._isDropdownRow()) return;
+        const card = event.target instanceof Element ? event.target.closest('details') : null;
+        if (!card || !card.open || card.closest(TAG) !== this) return;
+        event.preventDefault();
+        card.open = false;
+        card.querySelector(':scope > summary')?.focus({ preventScroll: true });
+    };
+
+    _onDocumentClick = (event) => {
+        if (!this._isDropdownRow()) return;
+        const target = event.target instanceof Node ? event.target : null;
+        for (const card of this._cards()) {
+            if (card.open && !(target && card.contains(target))) card.open = false;
         }
     };
 }

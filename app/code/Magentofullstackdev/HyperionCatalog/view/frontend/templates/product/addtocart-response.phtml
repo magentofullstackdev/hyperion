@@ -4,8 +4,8 @@
 /**
  * Hyperion HTMX add-to-cart response fragment.
  *
- * Rendered by the `hyperion_catalog_product_addtocart` layout handle, which
- * is invoked by Magentofullstackdev\HyperionCore\Plugin\Checkout\Controller\Cart\AddPlugin on
+ * Rendered directly (no layout handle) by
+ * Magentofullstackdev\HyperionCore\Plugin\Checkout\Controller\Cart\AddPlugin on
  * HTMX add-to-cart POSTs.
  *
  * Returns two atoms in a single response body:
@@ -18,8 +18,13 @@
  *      re-rendering anything else.
  *
  * Block data (set by AddPlugin::afterExecute -> setData):
+ *   - `notification_html` -- the toast, rendered by
+ *     Magentofullstackdev\HyperionCore\Model\Htmx\NotificationRendererInterface
+ *     (message, tone, the "View cart" action after a success); printed as is
  *   - `message_html` -- aggregated message-manager output, already escaped
- *                       by Magentofullstackdev\HyperionCore\Model\Htmx\MessageCollector
+ *                       by Magentofullstackdev\HyperionCore\Model\Htmx\MessageCollector;
+ *                       with `is_error`, builds the toast only when
+ *                       `notification_html` is absent
  *   - `is_error`     -- true when any message is an error, warning or notice
  *   - `gtag_event_json` -- GA4 `add_to_cart` payload (empty when tracking is
  *     off); shipped out-of-band into `#hyperion-gtag-events`, which the
@@ -33,6 +38,7 @@
  */
 declare(strict_types=1);
 
+$notificationHtml = (string) $block->getData('notification_html');
 $messageHtml = trim((string) $block->getData('message_html'));
 $isError = (bool) $block->getData('is_error');
 
@@ -82,6 +88,9 @@ $tone = $isError ? 'error' : 'success';
         attributes survive the swap unchanged, so `_components.css`
         can paint the fixed top-right toast chrome from the very
         first frame. */ ?>
+<?php if ($notificationHtml !== ''): ?>
+<?= /* @noEscape built by NotificationRendererInterface from escaped parts */ $notificationHtml ?>
+<?php else: ?>
 <hyperion-notification id="hyperion-notification"
      role="<?= $isError ? 'alert' : 'status' ?>"
      aria-live="<?= $isError ? 'assertive' : 'polite' ?>"
@@ -96,6 +105,7 @@ $tone = $isError ? 'error' : 'success';
         </p>
     <?php endif; ?>
 </hyperion-notification>
+<?php endif; ?>
 
 <?php /*
     Out-of-band: updates the mini-cart badge in the header chrome.

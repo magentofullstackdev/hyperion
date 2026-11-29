@@ -23,8 +23,9 @@ use Psr\Log\LoggerInterface;
  * navigation) share about the listing they render: which list block it is
  * (category or search results), the grid fragment endpoint that swaps it, the
  * public page URL the browser must show, the grid target, the infinite
- * loading mode and whether the current request appends a page to
- * an existing grid.
+ * loading mode and whether the current request adds a page to an existing
+ * grid: after its last tile (`append=1`, Load more) or before its first one
+ * (`append=prev`, Load previous).
  *
  * The toolbar, the pager and Load more request the fragment URL of the
  * listing AS IT IS FILTERED NOW (`getStateFragmentUrl()`): the active filters
@@ -35,6 +36,10 @@ class Listing implements ArgumentInterface
 {
     public const GRID_ID = 'hyperion-product-grid';
     public const APPEND_PARAM = 'append';
+    /** The `append` value of a page added after the tiles on the page. */
+    public const APPEND_NEXT = '1';
+    /** The `append` value of a page added before the tiles on the page. */
+    public const APPEND_PREVIOUS = 'prev';
     public const LIST_BLOCKS = ['category.products.list', 'search_result_list'];
 
     public function __construct(
@@ -110,7 +115,43 @@ class Listing implements ArgumentInterface
 
         // The append marker is an internal key the URL builder drops by design;
         // the fragment URL always carries a query (`id` or `q`).
-        return $url === '' ? '' : $url . '&' . self::APPEND_PARAM . '=1';
+        return $url === '' ? '' : $url . '&' . self::APPEND_PARAM . '=' . self::APPEND_NEXT;
+    }
+
+    /**
+     * The fragment URL that adds page $page BEFORE the tiles on the page
+     * (Load previous), filters included. '' without a fragment endpoint.
+     */
+    public function getPrependFragmentUrl(?AbstractBlock $listBlock, int $page): string
+    {
+        $url = $this->getStateFragmentUrl($listBlock, ['p' => max(1, $page)]);
+
+        return $url === '' ? '' : $url . '&' . self::APPEND_PARAM . '=' . self::APPEND_PREVIOUS;
+    }
+
+    /**
+     * The status line of an infinite listing for the pages $firstPage to
+     * $currentPage of $pageSize products each: "Showing X to Y of Z products"
+     * when pages before the first one are not on the page, otherwise
+     * "Showing Y of Z products" while more pages follow and "You have seen
+     * all Z products" at the end. Plain text, escaped by the template.
+     */
+    public function getStatusText(int $firstPage, int $currentPage, int $pageSize, int $total): string
+    {
+        $total = max(0, $total);
+        $pageSize = max(1, $pageSize);
+        $firstPage = max(1, $firstPage);
+        $currentPage = max($firstPage, $currentPage);
+        $last = min($total, $currentPage * $pageSize);
+        if ($firstPage > 1) {
+            $first = min($total, ($firstPage - 1) * $pageSize + 1);
+
+            return (string) __('Showing %1 to %2 of %3 products', $first, $last, $total);
+        }
+
+        return $last < $total
+            ? (string) __('Showing %1 of %2 products', $last, $total)
+            : (string) __('You have seen all %1 products', $total);
     }
 
     /**
@@ -201,11 +242,20 @@ class Listing implements ArgumentInterface
     }
 
     /**
-     * The request appends a page to a grid already on the page (tiles only, status out of band).
+     * The request adds a page to a grid already on the page, after or before
+     * its tiles (tiles only, the infinite loading blocks out of band).
      */
     public function isAppend(): bool
     {
-        return (string) $this->request->getParam(self::APPEND_PARAM, '') === '1';
+        return in_array($this->getAppendValue(), [self::APPEND_NEXT, self::APPEND_PREVIOUS], true);
+    }
+
+    /**
+     * The request adds a page BEFORE the tiles on the page (Load previous).
+     */
+    public function isPrepend(): bool
+    {
+        return $this->getAppendValue() === self::APPEND_PREVIOUS;
     }
 
     public function getAppendParam(): string
@@ -222,6 +272,13 @@ class Listing implements ArgumentInterface
         $dir = strtolower((string) $this->request->getParam('product_list_dir', ''));
 
         return in_array($dir, ['asc', 'desc'], true) ? $dir : '';
+    }
+
+    private function getAppendValue(): string
+    {
+        $value = $this->request->getParam(self::APPEND_PARAM, '');
+
+        return is_scalar($value) ? (string) $value : '';
     }
 
     /**

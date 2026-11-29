@@ -1,0 +1,76 @@
+<?php
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 Sergiu Ro -- magentofullstackdev
+declare(strict_types=1);
+
+/**
+ * Checkout bar of the cart on a phone: the grand total and the checkout link
+ * of the summary card, fixed at the bottom of the screen below `md`.
+ *
+ * Declared once, in the HyperionCheckout layout handle hyperion_cart_extensions
+ * (child `sticky_bar` of hyperion.cart.totals), and printed by
+ * cart/totals.phtml right after the card, so the cart page and every cart
+ * mutation answer render it with the card, from the same block: the total,
+ * the checkout URL and the blocked state (minimum order amount, an error on
+ * the quote) are the card's. The express buttons stay in the card.
+ *
+ * `data-hyperion-sticky-for` names the card's checkout link: the bar is
+ * printed hidden (`visibility: hidden`, the rules it shares with the add bar
+ * in `_product.css`: out of the tab order, the accessibility tree and the hit
+ * test, with or without scripting) and lib/sticky-atc.js shows it while that
+ * link is off the screen; when the bar hides with the focus inside, the focus
+ * goes to the link. The page reserves the bar's height at the bottom of the body
+ * from the first paint: the bar covers nothing and shifts nothing. The bottom
+ * padding clears the home indicator of a phone.
+ *
+ * @var \Magento\Framework\View\Element\Template $block
+ * @var \Magento\Framework\Escaper $escaper
+ */
+$totals = $block->getParentBlock();
+if (!$totals instanceof \Magentofullstackdev\HyperionCheckout\Block\Cart\Totals) {
+    return;
+}
+$targetId = $totals->getTargetId();
+$blocker = $totals->getCheckoutBlocker();
+$grandRow = null;
+foreach ($totals->getRows() as $row) {
+    if ($row['code'] === 'grand_total') {
+        $grandRow = $row;
+    }
+}
+$linkClasses = 'shrink-0 inline-flex items-center justify-center min-h-11 px-5 rounded-lg
+                font-bold uppercase tracking-wider text-center text-sm bg-primary text-on-primary
+                focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-2';
+?>
+<div id="<?= $escaper->escapeHtmlAttr($targetId) ?>-bar"
+     data-hyperion-checkout-bar
+     data-hyperion-sticky-for="<?= $escaper->escapeHtmlAttr($targetId) ?>-checkout"
+     <?php if ($totals->getData('oob')): ?>hx-swap-oob="outerHTML"<?php endif; ?>
+     class="md:hidden fixed inset-x-0 bottom-0 z-[25] flex items-center justify-between gap-4
+            min-h-[calc(4.5rem_+_env(safe-area-inset-bottom,0px))] px-4 pb-[env(safe-area-inset-bottom,0px)]
+            bg-surface border-t border-subtle shadow-[0_-4px_12px_rgb(0_0_0_/_0.08)]">
+    <p class="min-w-0 flex flex-col leading-tight">
+        <?php if ($grandRow !== null): ?>
+            <span class="text-xs text-muted"><?= $escaper->escapeHtml($grandRow['label']) ?></span>
+            <span class="text-lg font-bold text-secondary" data-hyperion-checkout-bar-total>
+                <?= $escaper->escapeHtml($grandRow['value']) ?>
+            </span>
+        <?php endif; ?>
+    </p>
+    <?php if ($blocker !== null): ?>
+        <a role="link"
+           aria-disabled="true"
+           tabindex="0"
+           aria-describedby="<?= $escaper->escapeHtmlAttr($targetId) ?>-blocker"
+           data-hyperion-checkout-bar-link
+           class="<?= $escaper->escapeHtmlAttr($linkClasses) ?> opacity-50 cursor-not-allowed">
+            <?= $escaper->escapeHtml(__('Proceed to Checkout')) ?>
+        </a>
+    <?php else: ?>
+        <a href="<?= $escaper->escapeUrl($totals->getCheckoutUrl()) ?>"
+           data-hyperion-checkout-bar-link
+           class="<?= $escaper->escapeHtmlAttr($linkClasses) ?> shadow-sm hover:bg-primary-hover transition-colors">
+            <?= $escaper->escapeHtml(__('Proceed to Checkout')) ?>
+        </a>
+    <?php endif; ?>
+</div>

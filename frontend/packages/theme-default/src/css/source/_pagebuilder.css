@@ -35,7 +35,8 @@
  *   - breakpoint = core's `mobile` breakpoint, 767px, the one the generated
  *     <style> blocks use;
  *   - Tailwind's preflight strips heading sizes, list bullets and link
- *     colors, so rich text inside PageBuilder gets a typographic baseline.
+ *     colors: rich text inside PageBuilder takes the content typography of
+ *     _prose.css, the Heading element its sizes here.
  */
 
 /* --- Global ------------------------------------------------------- */
@@ -563,116 +564,62 @@ div.pagebuilder-button-link:hover {
     text-decoration: underline;
 }
 
-/* --- Text, heading, html, block: rich text baseline ------------------ */
+/* --- Text, heading, html, block ------------------------------------- */
 
+/* The rich text of Text and HTML Code elements and of banner and slide
+   content takes the content typography of _prose.css. */
 [data-content-type='text'],
 [data-content-type='heading'],
 [data-content-type='html'] {
     word-wrap: break-word;
 }
 
-/* Heading margins are defaults only: a margin set in the admin arrives as a
-   `#html-body [data-pb-style]` rule and wins. */
+/* The Heading element is the heading itself, outside any prose root. Its
+   margins are defaults only: a margin set in the admin arrives as a
+   `#html-body [data-pb-style]` rule and wins. Headings of a block's own
+   markup get the same sizes, at one attribute of weight so a prose root
+   inside the block (a Text element) keeps its scale. */
 h1[data-content-type='heading'],
-[data-content-type] h1 {
+[data-content-type$='block'] :where(h1) {
     font-size: 2rem;
     font-weight: 800;
     line-height: 1.15;
     margin-bottom: 1rem;
 }
 h2[data-content-type='heading'],
-[data-content-type] h2 {
+[data-content-type$='block'] :where(h2) {
     font-size: 1.5rem;
     font-weight: 700;
     line-height: 1.2;
     margin-bottom: 1rem;
 }
 h3[data-content-type='heading'],
-[data-content-type] h3 {
+[data-content-type$='block'] :where(h3) {
     font-size: 1.25rem;
     font-weight: 700;
     line-height: 1.25;
     margin-bottom: 0.75rem;
 }
 h4[data-content-type='heading'],
-[data-content-type] h4 {
+[data-content-type$='block'] :where(h4) {
     font-size: 1.125rem;
     font-weight: 600;
     line-height: 1.3;
     margin-bottom: 0.75rem;
 }
 h5[data-content-type='heading'],
-[data-content-type] h5 {
+[data-content-type$='block'] :where(h5) {
     font-size: 1rem;
     font-weight: 600;
     line-height: 1.4;
     margin-bottom: 0.5rem;
 }
 h6[data-content-type='heading'],
-[data-content-type] h6 {
+[data-content-type$='block'] :where(h6) {
     font-size: 0.875rem;
     font-weight: 600;
     line-height: 1.4;
     margin-bottom: 0.5rem;
-}
-
-[data-content-type='text'] p,
-[data-content-type='html'] p,
-[data-element='content'] p {
-    margin-bottom: 1rem;
-}
-
-[data-content-type='text'] ul,
-[data-content-type='html'] ul,
-[data-element='content'] ul {
-    list-style: disc;
-    margin-bottom: 1rem;
-    padding-inline-start: 1.5rem;
-}
-
-[data-content-type='text'] ol,
-[data-content-type='html'] ol,
-[data-element='content'] ol {
-    list-style: decimal;
-    margin-bottom: 1rem;
-    padding-inline-start: 1.5rem;
-}
-
-[data-content-type='text'] blockquote,
-[data-content-type='html'] blockquote {
-    border-inline-start: 3px solid rgb(var(--color-subtle));
-    color: rgb(var(--color-muted));
-    margin: 0 0 1rem;
-    padding-inline-start: 1rem;
-}
-
-[data-content-type='text'] table,
-[data-content-type='html'] table {
-    border-collapse: collapse;
-    margin-bottom: 1rem;
-    max-width: 100%;
-}
-
-[data-content-type='text'] th,
-[data-content-type='text'] td,
-[data-content-type='html'] th,
-[data-content-type='html'] td {
-    border: 1px solid rgb(var(--color-subtle));
-    padding: 0.5rem 0.75rem;
-    text-align: start;
-}
-
-[data-content-type='text'] a,
-[data-content-type='html'] a,
-[data-element='content'] a {
-    color: rgb(var(--color-primary));
-    text-decoration: underline;
-}
-
-[data-content-type='text'] a:hover,
-[data-content-type='html'] a:hover,
-[data-element='content'] a:hover {
-    color: rgb(var(--color-primary-hover));
 }
 
 [data-content-type$='block'] .block p:last-child {

@@ -75,7 +75,7 @@ const configureState = () => page.evaluate(() => {
         deadInit: document.querySelectorAll('script[type="text/x-magento-init"], [data-mage-init]').length,
         requireCalls: [...document.scripts].filter((el) => !el.src && /\brequire(\.config)?\s*\(/.test(el.textContent)).length,
         notice: !!document.querySelector('[data-hyperion-cart-configure-notice]'),
-        checked: sw ? [...sw.shadowRoot.querySelectorAll('[aria-checked="true"]')].map((b) => `${b.dataset.attributeId}=${b.dataset.optionId}`).sort() : [],
+        checked: sw ? [...sw.shadowRoot.querySelectorAll('[part="swatch-item"][aria-pressed="true"]')].map((b) => `${b.dataset.attributeId}=${b.dataset.optionId}`).sort() : [],
         inputs: form ? [...form.querySelectorAll('input[name^="super_attribute["]')].map((i) => `${i.name.replace(/\D/g, '')}=${i.value}`).sort() : [],
         bundle: Object.fromEntries([...document.querySelectorAll('[data-hyperion-bundle-option]')].map((fs) => {
             const select = fs.querySelector('select');

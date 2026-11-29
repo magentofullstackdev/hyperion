@@ -7,3 +7,4 @@
 "Queue (recommended) -- async via cron consumer","Черга (рекомендовано) -- асинхронно через споживача cron"
 "Sync -- immediate (slow first render; only for envs without cron)","Синхронно -- негайно (повільний перший рендеринг; лише для середовищ без cron)"
 "WebP","WebP"
+"Responsive variants","Адаптивні варіанти"

@@ -1,0 +1,165 @@
+/* SPDX-License-Identifier: MIT */
+/* Copyright (c) 2026 Sergiu Ro -- magentofullstackdev */
+
+/*
+ * Typography of content written in the admin.
+ *
+ * Tailwind's preflight strips every element of its default look (heading
+ * sizes, paragraph margins, list bullets, link color), so HTML that arrives
+ * without utility classes (a CMS page, the no-route page, a PageBuilder
+ * Text or HTML Code element, the text of a banner or slide) needs one
+ * typographic scale. It is the typography plugin's `prose`, with the colors
+ * the shared preset maps to the semantic tokens.
+ *
+ * Roots:
+ *   - the main column of a CMS page and of the no-route page when it holds
+ *     plain HTML (no PageBuilder markup: PageBuilder rows, banners and
+ *     product lists keep their own structure, their text elements are
+ *     roots of their own);
+ *   - `.cms-content`, the wrapper of the sample CMS pages;
+ *   - PageBuilder Text and HTML Code elements and the content of a banner or
+ *     a slide.
+ * Templates that print `prose` themselves (product description, category
+ * description, size guide) are not listed.
+ *
+ * Specificity: the roots sit inside `:where()` and add only `:not(.not-prose)`,
+ * so every rule weighs one class, like `.prose p`: it beats the preflight
+ * element rules, any utility on the element wins (the utilities come later
+ * in the sheet) and so does every admin setting (`#html-body [data-pb-style]`).
+ * `not-prose` on an element takes it and its subtree out.
+ *
+ * Imported by entry.css and by the critical sheets of the CMS and category
+ * pages: content typography is in their first paint.
+ */
+
+:where(
+    :is(.cms-page-view, .cms-no-route) .column.main:not(:has([data-content-type])),
+    .cms-content,
+    [data-content-type='text'],
+    [data-content-type='html'],
+    .pagebuilder-overlay [data-element='content']
+):not(.not-prose) {
+    @apply prose;
+    overflow-wrap: break-word;
+}
+
+/* Inside PageBuilder the admin picks the text color on the element or on the
+   row around it: body text, headings and emphasis inherit it, as they did
+   before the scale applied. Links keep the primary color. */
+:where(
+    [data-content-type='text'],
+    [data-content-type='html'],
+    .pagebuilder-overlay [data-element='content']
+):not(.not-prose) {
+    --tw-prose-body: currentColor;
+    --tw-prose-headings: currentColor;
+    --tw-prose-lead: currentColor;
+    --tw-prose-bold: currentColor;
+    --tw-prose-quotes: currentColor;
+    --tw-prose-code: currentColor;
+    --tw-prose-captions: currentColor;
+    --tw-prose-counters: currentColor;
+}
+
+/* What `prose` leaves out, or keys on a `.prose` class the roots do not carry. */
+
+/* No outer margin on the first and last block of a root. */
+:where(
+    :is(.cms-page-view, .cms-no-route) .column.main:not(:has([data-content-type])),
+    .cms-content,
+    [data-content-type='text'],
+    [data-content-type='html'],
+    .pagebuilder-overlay [data-element='content']
+):not(.not-prose) > :where(:first-child) {
+    margin-top: 0;
+}
+
+:where(
+    :is(.cms-page-view, .cms-no-route) .column.main:not(:has([data-content-type])),
+    .cms-content,
+    [data-content-type='text'],
+    [data-content-type='html'],
+    .pagebuilder-overlay [data-element='content']
+):not(.not-prose) > :where(:last-child) {
+    margin-bottom: 0;
+}
+
+/* Inline code as a tinted chip instead of the plugin's backticks. */
+:where(
+    :is(.cms-page-view, .cms-no-route) .column.main:not(:has([data-content-type])),
+    .cms-content,
+    [data-content-type='text'],
+    [data-content-type='html'],
+    .pagebuilder-overlay [data-element='content']
+):not(.not-prose) :where(:not(pre) > code):not(:where(.not-prose, .not-prose *)) {
+    padding: 0.125em 0.375em;
+    border-radius: 0.25rem;
+    background-color: rgb(var(--color-surface-sunken));
+    font-weight: 500;
+}
+
+:where(
+    :is(.cms-page-view, .cms-no-route) .column.main:not(:has([data-content-type])),
+    .cms-content,
+    [data-content-type='text'],
+    [data-content-type='html'],
+    .pagebuilder-overlay [data-element='content']
+):not(.not-prose) :where(code)::before,
+:where(
+    :is(.cms-page-view, .cms-no-route) .column.main:not(:has([data-content-type])),
+    .cms-content,
+    [data-content-type='text'],
+    [data-content-type='html'],
+    .pagebuilder-overlay [data-element='content']
+):not(.not-prose) :where(code)::after {
+    content: none;
+}
+
+/* Tables: a tinted header row, cells padded on both ends, a caption above. */
+:where(
+    :is(.cms-page-view, .cms-no-route) .column.main:not(:has([data-content-type])),
+    .cms-content,
+    [data-content-type='text'],
+    [data-content-type='html'],
+    .pagebuilder-overlay [data-element='content']
+):not(.not-prose) :where(thead th):not(:where(.not-prose, .not-prose *)) {
+    background-color: rgb(var(--color-surface-raised));
+    padding-block-start: 0.5714286em;
+    padding-inline: 0.5714286em;
+    text-align: start;
+}
+
+:where(
+    :is(.cms-page-view, .cms-no-route) .column.main:not(:has([data-content-type])),
+    .cms-content,
+    [data-content-type='text'],
+    [data-content-type='html'],
+    .pagebuilder-overlay [data-element='content']
+):not(.not-prose) :where(tbody td, tfoot td):not(:where(.not-prose, .not-prose *)) {
+    padding-inline: 0.5714286em;
+}
+
+:where(
+    :is(.cms-page-view, .cms-no-route) .column.main:not(:has([data-content-type])),
+    .cms-content,
+    [data-content-type='text'],
+    [data-content-type='html'],
+    .pagebuilder-overlay [data-element='content']
+):not(.not-prose) :where(caption):not(:where(.not-prose, .not-prose *)) {
+    caption-side: top;
+    padding-block-end: 0.5em;
+    color: var(--tw-prose-captions);
+    font-size: 0.875em;
+    text-align: start;
+}
+
+/* Nested lists keep the scale of the outer one. */
+:where(
+    :is(.cms-page-view, .cms-no-route) .column.main:not(:has([data-content-type])),
+    .cms-content,
+    [data-content-type='text'],
+    [data-content-type='html'],
+    .pagebuilder-overlay [data-element='content']
+):not(.not-prose) :where(li > ul, li > ol):not(:where(.not-prose, .not-prose *)) {
+    margin-block: 0.5em;
+}

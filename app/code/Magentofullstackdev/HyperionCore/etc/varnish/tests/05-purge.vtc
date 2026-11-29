@@ -1,0 +1,70 @@
+varnishtest "PURGE bans by tag only for the purge ACL and only when sent directly"
+
+# Clients talk PROXY so each one can declare its source address: 127.0.0.1
+# is in the purge ACL as shipped, 192.0.2.50 is not.
+server s1 {
+    rxreq
+    expect req.url == "/product"
+    txresp -hdr "Cache-Control: public, max-age=3600, s-maxage=3600" \
+        -hdr "X-Magento-Tags: cat_p_1,cat_c_2" -body "product-1"
+    rxreq
+    expect req.url == "/other"
+    txresp -hdr "Cache-Control: public, max-age=3600, s-maxage=3600" \
+        -hdr "X-Magento-Tags: cat_p_9" -body "other-1"
+    rxreq
+    expect req.url == "/product"
+    txresp -hdr "Cache-Control: public, max-age=3600, s-maxage=3600" \
+        -hdr "X-Magento-Tags: cat_p_1,cat_c_2" -body "product-2"
+} -start
+
+varnish v1 -proto PROXY -vcl+backend {
+    include "${hyperion_vcl}";
+} -start
+
+client c1 -proxy1 "192.0.2.50:40000 127.0.0.1:80" {
+    txreq -url "/product"
+    rxresp
+    expect resp.body == "product-1"
+    expect resp.http.X-Magento-Tags == <undef>
+    txreq -url "/other"
+    rxresp
+    expect resp.body == "other-1"
+} -run
+
+# A visitor outside the ACL.
+client c2 -proxy1 "192.0.2.50:40001 127.0.0.1:80" {
+    txreq -method PURGE -hdr "X-Magento-Tags-Pattern: .*"
+    rxresp
+    expect resp.status == 405
+} -run
+
+# A request relayed by a proxy that runs on a host of the ACL: Varnish
+# appends the peer to the X-Forwarded-For list the proxy sent.
+client c3 -proxy1 "127.0.0.1:40002 127.0.0.1:80" {
+    txreq -method PURGE -hdr "X-Forwarded-For: 203.0.113.7" -hdr "X-Magento-Tags-Pattern: .*"
+    rxresp
+    expect resp.status == 405
+} -run
+
+# Magento itself: a pattern is required.
+client c4 -proxy1 "127.0.0.1:40003 127.0.0.1:80" {
+    txreq -method PURGE
+    rxresp
+    expect resp.status == 400
+
+    txreq -method PURGE -hdr "X-Magento-Tags-Pattern: ((^|,)cat_p_1(,|$))"
+    rxresp
+    expect resp.status == 200
+} -run
+
+# The banned object is fetched again, the other one is still a hit.
+client c5 -proxy1 "192.0.2.50:40004 127.0.0.1:80" {
+    txreq -url "/product"
+    rxresp
+    expect resp.body == "product-2"
+    txreq -url "/other"
+    rxresp
+    expect resp.body == "other-1"
+} -run
+
+server s1 -wait

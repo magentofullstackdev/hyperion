@@ -268,3 +268,4 @@ Qty,Ilość
 "and %1 more","i %1 więcej"
 "Hyperion Checkout: %1 active payment method(s) have no checkout renderer and are hidden from shoppers: %2. Details: Stores > Configuration > Hyperion Theme > Checkout.","Hyperion Checkout: aktywne metody płatności bez renderera kasy, ukryte przed klientami (%1): %2. Szczegóły: Sklepy > Konfiguracja > Hyperion Theme > Kasa."
 "Order summary updated. {total}","Podsumowanie zamówienia zaktualizowane. {total}"
+"Express checkout","Płatność ekspresowa"

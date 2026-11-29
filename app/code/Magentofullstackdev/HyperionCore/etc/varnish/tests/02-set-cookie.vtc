@@ -1,0 +1,48 @@
+varnishtest "Set-Cookie leaves cacheable answers, a new vary cookie is not stored"
+
+server s1 {
+    # A cacheable page: its cookies are dropped, the object is shared.
+    rxreq
+    expect req.url == "/shared"
+    txresp -hdr "Cache-Control: public, max-age=3600, s-maxage=3600" \
+        -hdr "Set-Cookie: PHPSESSID=abc; path=/" \
+        -hdr "Set-Cookie: form_key=def; path=/" \
+        -body "shared"
+
+    # A page that introduces the vary cookie to a request without one is
+    # not stored under the cookieless key.
+    rxreq
+    expect req.url == "/switched"
+    txresp -hdr "Cache-Control: public, max-age=3600, s-maxage=3600" \
+        -hdr "Set-Cookie: X-Magento-Vary=ccc; path=/" \
+        -body "switched-1"
+    rxreq
+    expect req.url == "/switched"
+    txresp -hdr "Cache-Control: public, max-age=3600, s-maxage=3600" -body "switched-2"
+} -start
+
+varnish v1 -vcl+backend {
+    include "${hyperion_vcl}";
+} -start
+
+client c1 {
+    txreq -url "/shared"
+    rxresp
+    expect resp.body == "shared"
+    expect resp.http.Set-Cookie == <undef>
+
+    txreq -url "/shared"
+    rxresp
+    expect resp.body == "shared"
+    expect resp.http.Set-Cookie == <undef>
+
+    txreq -url "/switched"
+    rxresp
+    expect resp.body == "switched-1"
+
+    txreq -url "/switched"
+    rxresp
+    expect resp.body == "switched-2"
+} -run
+
+server s1 -wait

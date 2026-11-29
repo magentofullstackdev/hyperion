@@ -7,3 +7,4 @@ Encoder,Encoder
 "Queue (recommended) -- async via cron consumer","Queue (recommended) -- async via cron consumer"
 "Sync -- immediate (slow first render; only for envs without cron)","Sync -- immediate (slow first render; only for envs without cron)"
 WebP,WebP
+"Responsive variants","Responsive variants"

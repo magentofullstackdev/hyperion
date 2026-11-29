@@ -11,6 +11,7 @@ use Magento\Framework\App\State;
 use Magento\Framework\App\Filesystem\DirectoryList;
 use Magentofullstackdev\HyperionImage\Cache\BatchInvalidator;
 use Magentofullstackdev\HyperionImage\Model\PathResolver;
+use Magentofullstackdev\HyperionImage\Model\Storage\MediaStorage;
 use Magentofullstackdev\HyperionImage\Model\Variants;
 use Magentofullstackdev\HyperionImage\Service\ConversionService;
 use Psr\Log\LoggerInterface;
@@ -36,8 +37,9 @@ use Throwable;
  *   - Quality-knob tuning: re-encode at a new quality with `--force`.
  *
  * Flags:
- *   - `--force` deletes existing companions first so the encoder
- *     re-runs even on cached idempotency hits.
+ *   - `--force` encodes again over existing companions; each new file
+ *     replaces the old one through an atomic rename, so the storefront
+ *     never finds a companion missing during the run.
  *   - `--dry-run` reports the candidate count and exits.
  */
 class ConvertCommand extends Command
@@ -64,6 +66,7 @@ class ConvertCommand extends Command
         private readonly Variants $variants,
         private readonly BatchInvalidator $batchInvalidator,
         private readonly LoggerInterface $logger,
+        private readonly MediaStorage $mediaStorage,
         ?string $name = null
     ) {
         parent::__construct($name);
@@ -77,7 +80,7 @@ class ConvertCommand extends Command
                 'force',
                 'f',
                 InputOption::VALUE_NONE,
-                'Re-convert even if companion files exist (deletes existing first)'
+                'Re-convert even if companion files exist (each is replaced in place)'
             )
             ->addOption(
                 'dry-run',
@@ -100,6 +103,12 @@ class ConvertCommand extends Command
         } catch (Throwable $e) {
             // Area code may already be set by the CLI bootstrap; benign.
             $this->logger->warning('ConvertCommand::execute could not set the area code', ['exception' => $e]);
+        }
+
+        if ($this->mediaStorage->isRemote()) {
+            // Nothing converts on remote media storage: say so and leave the run green.
+            $output->writeln('<comment>' . MediaStorage::REMOTE_WARNING . '</comment>');
+            return Command::SUCCESS;
         }
 
         $mediaRoot = $this->directoryList->getPath(DirectoryList::MEDIA);
@@ -149,18 +158,12 @@ class ConvertCommand extends Command
 
         foreach ($candidates as $path) {
             try {
-                if ($force) {
-                    // --force: blow away every companion so the Converter
-                    // re-encodes from scratch.
-                    foreach ($this->companionsOf($path) as $companion) {
-                        $this->safeUnlink($companion);
-                    }
-                } elseif ($this->deleteStaleCompanions($path)) {
-                    // Detected mtime staleness -- companion older than the
-                    // source JPG. Removed; Converter will regenerate.
+                if (!$force && $this->hasStaleCompanions($path)) {
+                    // A companion older than the source JPG: the Converter
+                    // encodes it again and replaces it in place.
                     $stale++;
                 }
-                $results = $this->service->convertSync($path);
+                $results = $this->service->convertSync($path, $force);
                 if (in_array(true, $results, true)) {
                     $converted++;
                     $this->batchInvalidator->recordConversion($path);
@@ -202,31 +205,27 @@ class ConvertCommand extends Command
     }
 
     /**
-     * Delete every companion whose mtime is strictly older than the
-     * source JPG's mtime -- those companions were generated before the
-     * current bytestream of the source and are stale.
-     *
-     * Returns true if at least one stale companion was removed; the
-     * caller uses that to surface a per-source "stale" count.
+     * True when a companion's mtime is strictly older than the source
+     * JPG's mtime: it was generated before the current bytestream of the
+     * source. Nothing is deleted (the Converter replaces it through an
+     * atomic rename); the caller uses the answer for its "stale" count.
      */
-    private function deleteStaleCompanions(string $sourcePath): bool
+    private function hasStaleCompanions(string $sourcePath): bool
     {
         $sourceMtime = $this->safeMtime($sourcePath);
         if ($sourceMtime === null) {
             return false;
         }
-        $removed = false;
         foreach ($this->companionsOf($sourcePath) as $companion) {
-            if (!file_exists($companion)) {
+            if (!$this->mediaStorage->exists($companion)) {
                 continue;
             }
             $companionMtime = $this->safeMtime($companion);
             if ($companionMtime !== null && $companionMtime < $sourceMtime) {
-                $this->safeUnlink($companion);
-                $removed = true;
+                return true;
             }
         }
-        return $removed;
+        return false;
     }
 
     /**
@@ -244,25 +243,6 @@ class ConvertCommand extends Command
 
     private function safeMtime(string $path): ?int
     {
-        $previousHandler = set_error_handler(static fn (): bool => true);
-        try {
-            $value = filemtime($path);
-        } finally {
-            restore_error_handler();
-        }
-        return is_int($value) ? $value : null;
-    }
-
-    private function safeUnlink(string $path): void
-    {
-        if (!file_exists($path)) {
-            return;
-        }
-        $previousHandler = set_error_handler(static fn (): bool => true);
-        try {
-            unlink($path);
-        } finally {
-            restore_error_handler();
-        }
+        return $this->mediaStorage->stat($path)['mtime'] ?? null;
     }
 }

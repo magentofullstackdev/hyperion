@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Sergiu Ro -- magentofullstackdev
 import { describe, test, expect, beforeEach, afterEach } from 'vitest';
-import { installListingFilters } from '../listing-filters.js';
+import { installListingFilters, installListingFocus } from '../listing-filters.js';
 
 const nav = ({ chips = [], cards = [] } = {}) => `
 <div id="hyperion-layered-nav" data-hyperion-layered-nav>
@@ -60,7 +60,7 @@ describe('listing-filters', () => {
     });
 
     test('the only open card was the applied filter and leaves the list: the server defaults stand', () => {
-        // Color was open and a colour was applied by mouse (the link is focused by the click): the
+        // Color was open and a color was applied by mouse (the link is focused by the click): the
         // fragment has no Color card any more and the server opens its first card (Price).
         document.getElementById('option-color').focus();
         const next = oobSwap(nav({ chips: ['color'], cards: [['price', true], ['size', false]] }));
@@ -139,5 +139,109 @@ describe('listing-filters', () => {
         target.replaceWith(fragment);
         fragment.dispatchEvent(new CustomEvent('htmx:oobAfterSwap', { bubbles: true, detail: { shouldSwap: true, target, fragment } }));
         expect(document.activeElement).toBe(document.getElementById('option-color'));
+    });
+});
+
+describe('listing focus across a grid swap', () => {
+    const grid = ({ chips = [], filters = true, count = '' } = {}) => `
+<div id="hyperion-product-grid" data-hyperion-product-grid${count ? ` data-hyperion-listing-count-text="${count}"` : ''}>
+  <div data-hyperion-toolbar>
+    <div data-hyperion-listing-bar>
+      ${filters ? '<button type="button" data-hyperion-filter-open data-hyperion-toolbar-control="filters">Filters</button>' : ''}
+      <select name="product_list_order"><option>a</option></select>
+      <a href="#" data-hyperion-toolbar-control="direction">dir</a>
+    </div>
+    <div data-hyperion-filter-chips>
+      ${chips.map((c) => `<a href="#" data-hyperion-filter="${c}">${c}</a>`).join('')}
+    </div>
+    <a href="#" data-hyperion-toolbar-control="mode-list">list</a>
+  </div>
+  <ul data-hyperion-tiles><li><a href="#" id="tile">tile</a></li></ul>
+  <nav data-hyperion-pager><a href="#" id="page-2">2</a></nav>
+</div>`;
+
+    let uninstall;
+    const scrolls = [];
+    beforeEach(() => {
+        document.body.innerHTML = `<a id="elsewhere" href="#">x</a>${grid({ chips: ['color', 'size'] })}`;
+        scrolls.length = 0;
+        uninstall = installListingFocus(document, { scrollBehavior: () => 'smooth' });
+    });
+    afterEach(() => {
+        uninstall();
+        document.body.innerHTML = '';
+    });
+
+    const request = (elt) => elt.dispatchEvent(new CustomEvent('htmx:beforeRequest', { bubbles: true, detail: { elt } }));
+    const swapGrid = (options) => {
+        document.getElementById('hyperion-product-grid').outerHTML = grid(options);
+        const next = document.getElementById('hyperion-product-grid');
+        next.scrollIntoView = (arg) => scrolls.push(arg);
+        next.dispatchEvent(new CustomEvent('htmx:afterSettle', { bubbles: true, detail: { elt: next } }));
+        return next;
+    };
+
+    test('the sort select keeps the focus across the swap, found again by its name', () => {
+        const select = document.querySelector('select[name="product_list_order"]');
+        select.focus();
+        request(select);
+        const next = swapGrid({ chips: ['color', 'size'] });
+        expect(document.activeElement).toBe(next.querySelector('select[name="product_list_order"]'));
+    });
+
+    test('a toolbar link keeps the focus across the swap, found again by its control key', () => {
+        const mode = document.querySelector('[data-hyperion-toolbar-control="mode-list"]');
+        mode.focus();
+        request(mode);
+        const next = swapGrid({});
+        expect(document.activeElement).toBe(next.querySelector('[data-hyperion-toolbar-control="mode-list"]'));
+    });
+
+    test('a request the focused control did not start leaves the focus alone', () => {
+        document.getElementById('elsewhere').focus();
+        request(document.querySelector('select[name="product_list_order"]'));
+        swapGrid({});
+        expect(document.activeElement).toBe(document.getElementById('elsewhere'));
+    });
+
+    test('the settle of another swap does not consume the pending focus move', () => {
+        const select = document.querySelector('select[name="product_list_order"]');
+        select.focus();
+        request(select);
+        document.body.dispatchEvent(new CustomEvent('htmx:afterSettle', { bubbles: true, detail: {} }));
+        const next = swapGrid({});
+        expect(document.activeElement).toBe(next.querySelector('select[name="product_list_order"]'));
+    });
+
+    test('a chip of the chips row hands the focus to the chip of the same filter in the new row', () => {
+        const chip = document.querySelector('[data-hyperion-filter-chips] [data-hyperion-filter="size"]');
+        chip.focus();
+        request(chip);
+        const next = swapGrid({ chips: ['size'] });
+        expect(document.activeElement).toBe(next.querySelector('[data-hyperion-filter-chips] [data-hyperion-filter="size"]'));
+    });
+
+    test('a chip whose filter is gone hands the focus to the Filters button', () => {
+        const chip = document.querySelector('[data-hyperion-filter-chips] [data-hyperion-filter="color"]');
+        chip.focus();
+        request(chip);
+        const next = swapGrid({ chips: ['size'] });
+        expect(document.activeElement).toBe(next.querySelector('[data-hyperion-filter-open]'));
+    });
+
+    test('a pager link focuses the new grid root and scrolls it into view', () => {
+        request(document.getElementById('page-2'));
+        const next = swapGrid({});
+        expect(next.getAttribute('tabindex')).toBe('-1');
+        expect(document.activeElement).toBe(next);
+        expect(scrolls).toEqual([{ block: 'start', behavior: 'smooth' }]);
+    });
+
+    test('a request from a tile is not a listing control', () => {
+        const tile = document.getElementById('tile');
+        tile.focus();
+        request(tile);
+        swapGrid({});
+        expect(document.activeElement).toBe(document.body);
     });
 });

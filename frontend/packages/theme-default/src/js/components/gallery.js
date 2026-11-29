@@ -2,96 +2,103 @@
 // Copyright (c) 2026 Sergiu Ro -- magentofullstackdev
 
 /**
- * hyperion-gallery -- PDP media gallery with hover-zoom, thumbnail
- * navigation, variant-aware image swapping, and lazy-loaded fullscreen
- * lightbox.
+ * hyperion-gallery: the product page media gallery. A horizontal scroll snap
+ * track (native swipe physics), thumbnails from md and dots below, keyboard
+ * navigation, a hover zoom on fine pointers, variant aware image sets and a
+ * lazily loaded PhotoSwipe lightbox.
  *
- * -- Architecture -----------------------------------------------------
- * Shadow-DOM Lit component. The server emits:
+ * -- Markup the template prints --------------------------------------
  *
- *     <hyperion-gallery
- *         images="<json>"          (base product gallery)
- *         alt="Product name"
- *         zoom-scale="2.5"></hyperion-gallery>
+ *     <hyperion-gallery product-id="42" images="<json>" alt="Product name"
+ *                       zoom-scale="2.5" gallery-label="..." ...>
+ *         <picture>
+ *             <source type="image/avif" srcset="..." sizes="...">
+ *             <img slot="main" data-hyperion-gallery-main
+ *                  src srcset sizes width height ...>
+ *         </picture>
+ *         <div data-hyperion-gallery-skeleton>...</div>
+ *     </hyperion-gallery>
  *
- * Labels the component prints itself (translated by the template, English
- * defaults here): `gallery-label` (thumbnail group), `expand-label`
- * (fullscreen button), `play-label` (video poster), `close-label` (lightbox),
- * `image-label` / `video-label` (thumbnail names, `%1` is the position).
+ * The server image is the largest paint of the product page and is painted
+ * before this element exists, so it is ADOPTED: while the first image of the
+ * base set is the active set's first slide, that slide renders
+ * `<slot name="main">` and the server element stays the painted one (never
+ * replaced, re-requested or faded). When the image sits in a `<picture>`
+ * that is a direct child of the host, the `<picture>` is the element that
+ * takes `slot="main"` (only a direct child can be slotted). The stage ratio
+ * comes from the `width` / `height` attributes of that image, the same
+ * numbers the template takes from the theme's `etc/view.xml`; the `sizes` of
+ * the shadow slides is the server image's `sizes`, so every slide picks its
+ * candidate exactly like the first one. The skeleton is a light child that
+ * no slot renders: it disappears at upgrade.
  *
- * -- Touch swipe ------------------------------------------------------
- * A horizontal drag on the main stage (40px or more, more horizontal than
- * vertical) moves to the next / previous slide; vertical gestures stay the
- * page scroll (`touch-action: pan-y`). The click that may follow a swipe
- * does not open the lightbox.
+ * Labels (translated by the template, English defaults here):
+ * `gallery-label` (stage and thumbnail group), `expand-label`, `play-label`,
+ * `close-label`, `zoom-label`, `previous-label`, `next-label` (lightbox
+ * buttons), `image-label` / `video-label` (thumbnail names, `%1` is the
+ * position) and the optional `position-label` (`%1` position, `%2` count) of
+ * the live position text shown to screen readers below md.
  *
- * The `images` attribute is a JSON-encoded `GalleryImage[]`:
+ * -- Payload (`images`, JSON) -----------------------------------------
  *
  *     GalleryImage = {
- *       thumb:    string,   // low-res thumb url
- *       img:      string,   // medium (displayed) url
- *       full:     string,   // original full-size url
- *       caption?: string,
- *       isMain?:  boolean,
- *       position?: number
+ *       thumb, img, full: string,              // cache URLs per role
+ *       thumbWebp, imgWebp, fullWebp: string,  // companions, '' when missing
+ *       thumbAvif, imgAvif, fullAvif: string,
+ *       sources?: [{ w, url, webp, avif }],    // stage candidates, width order
+ *       fullW?, fullH?: number | null,         // pixel size of `full`
+ *       caption | label?: string, isMain?, position?,
+ *       type?: 'image' | 'video', videoUrl?, videoTitle?
  *     }
  *
- * -- Thumbnail navigation --------------------------------------------
- * Clicking a thumbnail updates `_activeIndex` (state). The main <img>
- * `src` reflects that index reactively, so the swap is a single DOM
- * attribute change -- zero network request when the image has been
- * preloaded as a thumbnail source.
+ * An entry without `sources` renders its `img` as the only candidate (with
+ * its WebP / AVIF companion when present). An entry without `fullW` / `fullH`
+ * gets its lightbox size from the loaded file.
  *
- * -- Variant-aware swapping ------------------------------------------
- * Listens for `hyperion:gallery-update` on the document. The event
- * detail is:
+ * -- Deferred slides --------------------------------------------------
  *
- *     detail: {
- *       productId?: number | null,
- *       images:     GalleryImage[]
- *     }
+ * `loading="lazy"` does not hold inside the track: the browser's distance
+ * threshold covers more than one slide of a horizontal scroller. So only the
+ * active slide and its direct neighbors carry a fetchable source (`src`,
+ * `srcset`, `<source srcset>`); a farther slide renders the same box without
+ * one (`data-deferred`) and gets its sources when it becomes a neighbor of
+ * the active slide. A slide that has its sources keeps them. The slides are
+ * rendered only in the shadow root (the server prints the first image), so
+ * no request of a farther slide can have started before the upgrade. The
+ * slide box is sized by the track, never by its image.
  *
- * When an empty `images` array is received, we fall back to the
- * original base-product gallery -- this mirrors Magento's native
- * configurable-product behavior where unselecting a swatch restores
- * the parent product's gallery.
+ * -- Variant images ---------------------------------------------------
  *
- * -- Lightbox (lazy) -------------------------------------------------
- * Clicking the main image triggers a dynamic `import('photoswipe/
- * lightbox')` + `import('photoswipe/style.css')`. Neither ship in the
- * initial bundle; the shopper only pays the ~30 KB cost when they opt
- * into fullscreen. Subsequent openings reuse the cached module -- the
- * promise is memoised.
- *
- * -- Hover zoom ------------------------------------------------------
- * The component absorbs the behavior of the legacy hyperion-image-
- * zoom: a pointer-scoped magnifying overlay that uses a background-
- * image + large scale transform to emulate a loupe. Only active when
- * the pointer coarseness is fine (desktop) -- touch devices get the
- * lightbox instead, which is a better fit for thumb navigation.
+ * `hyperion:gallery-update` on the document, `detail: { productId, images }`.
+ * When the element has a `product-id`, an update for another product id is
+ * ignored (a second gallery or a related product's swatches on the page).
+ * An empty `images` array restores the base set. An open lightbox is closed
+ * first.
  */
 
-import { LitElement, html, css } from 'lit';
+import { LitElement, html, css, nothing } from 'lit';
 import { videoEmbedUrl } from '../lib/video-embed.js';
 import { reducedMotion } from '../lib/motion-styles.js';
+import { prefersReducedMotion, scrollBehavior } from '../lib/reduced-motion.js';
 
 const DEFAULT_ZOOM_SCALE = 2.5;
-// A touch drag on the stage of at least this many px, more horizontal than
-// vertical, moves to the next / previous slide.
-const SWIPE_THRESHOLD = 40;
+const DEFAULT_IMAGE_LABEL = 'Image %1';
+/** The `sizes` of the stage candidates when the server image carries none. */
+const DEFAULT_SIZES = '(min-width: 1024px) calc(min(100vw, 80rem) / 2 - 3.5rem), calc(100vw - 2rem)';
+/** Width of the candidate a slide names as its `src` (browsers without `srcset`). */
+const DEFAULT_SRC_WIDTH = 800;
+/** Milliseconds of the `slow` motion token when the document does not declare it. */
+const SLOW_TOKEN_FALLBACK = 320;
+const FINE_POINTER = '(hover: hover) and (pointer: fine)';
+const HISTORY_KEY = 'hyperionLightbox';
 
 /**
- * Cached feature-detection probes for modern image formats. PhotoSwipe
- * loads slides via JavaScript and never sees the page's <picture>
- * markup, so we can't rely on the browser to pick the format -- we have
- * to feature-detect and choose ourselves.
- *
- * Each detector resolves once and the promise is reused for the rest
- * of the session. The 1x1 base64 payloads are the canonical "tiniest
- * valid image" datapoints.
+ * PhotoSwipe loads slides through JavaScript and never sees a `<picture>`,
+ * so the lightbox and the zoom pick the format themselves. Each probe decodes
+ * a tiny inline image once per page (no network request).
  */
-let _webpSupportPromise = null;
-let _avifSupportPromise = null;
+let webpSupport = null;
+let avifSupport = null;
 
 function detectFormatSupport(dataUrl) {
     return new Promise((resolve) => {
@@ -103,93 +110,48 @@ function detectFormatSupport(dataUrl) {
 }
 
 function supportsWebP() {
-    if (!_webpSupportPromise) {
-        _webpSupportPromise = detectFormatSupport(
-            'data:image/webp;base64,UklGRhoAAABXRUJQVlA4TA0AAAAvAAAAEAcQERGIiP4HAA=='
-        );
-    }
-    return _webpSupportPromise;
+    webpSupport ??= detectFormatSupport('data:image/webp;base64,UklGRhoAAABXRUJQVlA4TA0AAAAvAAAAEAcQERGIiP4HAA==');
+    return webpSupport;
 }
 
 function supportsAVIF() {
-    if (!_avifSupportPromise) {
-        _avifSupportPromise = detectFormatSupport(
-            // 1x1 AVIF (under 200 bytes), valid main image item.
-            'data:image/avif;base64,AAAAIGZ0eXBhdmlmAAAAAGF2aWZtaWYxbWlhZk1BMUIAAADybWV0YQAAAAAAAAAoaGRscgAAAAAAAAAAcGljdAAAAAAAAAAAAAAAAGxpYmF2aWYAAAAADnBpdG0AAAAAAAEAAAAeaWxvYwAAAAAEQAABAAEAAAAAARYAAQAAABgAAAAoaWluZgAAAAAAAQAAABppbmZlAgAAAAABAABhdjAxQ29sb3IAAAAAamlwcnAAAABLaXBjbwAAABRpc3BlAAAAAAAAAAEAAAABAAAAEHBpeGkAAAAAAwgICAAAAAxhdjFDgQAMAAAAABNjb2xybmNseAACAAIABoAAAAAXaXBtYQAAAAAAAAABAAEEAQKDBAAAACBtZGF0EgAKCBgABogQEDQgMgkQAAAAB8dSLfI='
-        );
-    }
-    return _avifSupportPromise;
+    avifSupport ??= detectFormatSupport(
+        // 1x1 AVIF (under 200 bytes), valid main image item.
+        'data:image/avif;base64,AAAAIGZ0eXBhdmlmAAAAAGF2aWZtaWYxbWlhZk1BMUIAAADybWV0YQAAAAAAAAAoaGRscgAAAAAAAAAAcGljdAAAAAAAAAAAAAAAAGxpYmF2aWYAAAAADnBpdG0AAAAAAAEAAAAeaWxvYwAAAAAEQAABAAEAAAAAARYAAQAAABgAAAAoaWluZgAAAAAAAQAAABppbmZlAgAAAAABAABhdjAxQ29sb3IAAAAAamlwcnAAAABLaXBjbwAAABRpc3BlAAAAAAAAAAEAAAABAAAAEHBpeGkAAAAAAwgICAAAAAxhdjFDgQAMAAAAABNjb2xybmNseAACAAIABoAAAAAXaXBtYQAAAAAAAAABAAEEAQKDBAAAACBtZGF0EgAKCBgABogQEDQgMgkQAAAAB8dSLfI='
+    );
+    return avifSupport;
 }
 
 /**
- * Pick the best supported source URL for a slide. Order of preference:
- * AVIF (smallest) -> WebP (universal) -> JPG (baseline). Each tier is
- * guarded by both the per-slide companion URL (server-side existence
- * check) and the per-session feature support flag.
+ * The best supported URL of a slide's `full` file: AVIF, then WebP, then the
+ * JPEG. A companion is only named when the server found it on disk.
  */
-async function pickBestSlideSrc(image) {
+export async function pickBestSlideSrc(image) {
     const fullJpg = image.full || image.img || '';
     if (image.fullAvif && (await supportsAVIF())) return image.fullAvif;
     if (image.fullWebp && (await supportsWebP())) return image.fullWebp;
     return fullJpg;
 }
 
-/**
- * Append a one-shot stylesheet with our PhotoSwipe theme overrides.
- * PhotoSwipe v5 attaches its own structures to <body>, so the override
- * has to live in document scope (not the gallery's Shadow DOM). Idempotent
- * via the `data-hyperion-pswp-theme` flag on <html> so reopening the
- * lightbox doesn't keep stacking <style> tags.
- *
- * Default PhotoSwipe ships a near-black overlay with white icons; we
- * invert that to a soft white scrim with dark icons so the storefront's
- * existing color palette stays cohesive when zoomed.
- */
-function injectPhotoSwipeThemeOverrides() {
-    const root = document.documentElement;
-    if (root.hasAttribute('data-hyperion-pswp-theme')) return;
-    root.setAttribute('data-hyperion-pswp-theme', 'true');
+const positiveInt = (value) => (Number.isInteger(+value) && +value > 0 ? +value : null);
 
-    const style = document.createElement('style');
-    style.setAttribute('data-hyperion', 'pswp-theme');
-    style.textContent = `
-        .pswp {
-            --pswp-bg: #ffffff;
-            --pswp-icon-color: #1f2937;
-            --pswp-icon-color-secondary: #ffffff;
-            --pswp-icon-stroke-color: #ffffff;
-            --pswp-icon-stroke-width: 2;
-            --pswp-placeholder-bg: #f4f4f5;
-            --pswp-error-text-color: #1f2937;
-            --pswp-root-z-index: 100000;
-        }
-        .pswp__bg {
-            background: #ffffff;
-        }
-        .pswp__counter,
-        .pswp__error-msg {
-            color: #1f2937;
-            text-shadow: none;
-        }
-        .pswp__button {
-            color: #1f2937;
-        }
-        .pswp__button:hover,
-        .pswp__button:focus-visible {
-            color: rgb(var(--color-primary, 37 99 235));
-        }
-    `;
-    document.head.appendChild(style);
+function normalizeSources(raw) {
+    if (!Array.isArray(raw)) return [];
+    return raw
+        .map((source) => ({
+            w: positiveInt(source?.w),
+            url: String(source?.url || ''),
+            webp: String(source?.webp || ''),
+            avif: String(source?.avif || ''),
+        }))
+        .filter((source) => source.w !== null && source.url !== '')
+        .sort((a, b) => a.w - b.w);
 }
 
 /**
- * Normalize a caller-supplied image descriptor to the canonical shape
- * used internally. Accepts the shape emitted by Hyperion\Catalog\
- * ViewModel\ProductView::getGalleryImages() (url + label + position)
- * AS WELL as the Magento configurable jsonConfig.images[productId][]
- * rows (thumb + img + full + caption + isMain). Returns `null` when
- * the input has no usable URL so bad data falls out of the gallery
- * rather than crashing the render loop.
+ * The canonical shape of an entry: the payload of the product page (with
+ * `label`) and the rows of core's configurable `jsonConfig.images` (with
+ * `caption`). Null for an entry without a usable URL.
  */
 function normalizeImage(raw) {
     if (!raw || typeof raw !== 'object') return null;
@@ -197,42 +159,39 @@ function normalizeImage(raw) {
     const img = raw.img || raw.url || raw.full || raw.thumb || '';
     const thumb = raw.thumb || raw.img || raw.url || raw.full || '';
     if (!img) return null;
+    const fullW = positiveInt(raw.fullW);
+    const fullH = positiveInt(raw.fullH);
     return {
         thumb,
         img,
         full,
-        // WebP / AVIF companion URLs. Empty string when the companion
-        // isn't on disk yet -- render only the JPG <img> for that slot
-        // since browsers don't fall through <picture> on a 404.
-        thumbWebp: (raw.thumbWebp || '').toString(),
-        imgWebp: (raw.imgWebp   || '').toString(),
-        fullWebp: (raw.fullWebp  || '').toString(),
-        thumbAvif: (raw.thumbAvif || '').toString(),
-        imgAvif: (raw.imgAvif   || '').toString(),
-        fullAvif: (raw.fullAvif  || '').toString(),
-        caption: (raw.caption || raw.label || '').toString(),
+        thumbWebp: String(raw.thumbWebp || ''),
+        imgWebp: String(raw.imgWebp || ''),
+        fullWebp: String(raw.fullWebp || ''),
+        thumbAvif: String(raw.thumbAvif || ''),
+        imgAvif: String(raw.imgAvif || ''),
+        fullAvif: String(raw.fullAvif || ''),
+        sources: normalizeSources(raw.sources),
+        fullW: fullW && fullH ? fullW : null,
+        fullH: fullW && fullH ? fullH : null,
+        caption: String(raw.caption || raw.label || ''),
         isMain: Boolean(raw.isMain),
         position: Number.isFinite(+raw.position) ? +raw.position : 0,
-        // Magento_ProductVideo entries (`type` is 'video' in the Hyperion
-        // payload and in core's configurable image rows); the image URLs
-        // above are the preview frame.
+        // Magento_ProductVideo entries; the image URLs are the preview frame.
         type: raw.videoUrl && String(raw.type || '').includes('video') ? 'video' : 'image',
-        videoUrl: (raw.videoUrl || '').toString(),
-        videoTitle: (raw.videoTitle || raw.caption || '').toString(),
+        videoUrl: String(raw.videoUrl || ''),
+        videoTitle: String(raw.videoTitle || ''),
     };
 }
 
 function parseImages(source) {
     if (!source) return [];
-    if (Array.isArray(source)) {
-        return source.map(normalizeImage).filter(Boolean);
-    }
+    if (Array.isArray(source)) return source.map(normalizeImage).filter(Boolean);
     if (typeof source === 'string') {
         const trimmed = source.trim();
         if (!trimmed) return [];
         try {
-            const parsed = JSON.parse(trimmed);
-            return parseImages(parsed);
+            return parseImages(JSON.parse(trimmed));
         } catch (_e) {
             return [];
         }
@@ -240,23 +199,60 @@ function parseImages(source) {
     return [];
 }
 
+/** `srcset` of one format: only the candidates that have that file. */
+function srcsetOf(sources, key) {
+    const listed = sources.filter((source) => source[key]);
+    return listed.map((source) => `${source[key]} ${source.w}w`).join(', ');
+}
+
+/** A URL inside `url("...")`: the characters that would end the string are encoded. */
+function cssUrl(url) {
+    return `url("${String(url).replace(/["\\\n\r]/g, (char) => encodeURIComponent(char))}")`;
+}
+
+/** Milliseconds of a CSS time value (`320ms`, `.32s`), null when unreadable. */
+function parseTime(value) {
+    const match = /^\s*(\d*\.?\d+)(ms|s)\s*$/.exec(String(value || ''));
+    if (!match) return null;
+    return Math.round(parseFloat(match[1]) * (match[2] === 's' ? 1000 : 1));
+}
+
+/** Open and close duration of the lightbox: the `slow` motion token, 0 under reduced motion. */
+export function lightboxDuration() {
+    if (prefersReducedMotion()) return 0;
+    const token = typeof getComputedStyle === 'function'
+        ? getComputedStyle(document.documentElement).getPropertyValue('--hyperion-motion-slow')
+        : '';
+    return parseTime(token) ?? SLOW_TOKEN_FALLBACK;
+}
+
+const raf = (callback) => (typeof requestAnimationFrame === 'function'
+    ? requestAnimationFrame(callback)
+    : setTimeout(callback, 16));
+const cancelRaf = (id) => (typeof cancelAnimationFrame === 'function' ? cancelAnimationFrame(id) : clearTimeout(id));
+
+let lightboxTokens = 0;
+
 export class HyperionGallery extends LitElement {
     static properties = {
         images: { type: String },
         alt: { type: String },
+        productId: { type: String, attribute: 'product-id' },
         zoomScale: { type: Number, attribute: 'zoom-scale', reflect: true },
         galleryLabel: { type: String, attribute: 'gallery-label' },
         expandLabel: { type: String, attribute: 'expand-label' },
         playLabel: { type: String, attribute: 'play-label' },
         closeLabel: { type: String, attribute: 'close-label' },
+        zoomLabel: { type: String, attribute: 'zoom-label' },
+        previousLabel: { type: String, attribute: 'previous-label' },
+        nextLabel: { type: String, attribute: 'next-label' },
         imageLabel: { type: String, attribute: 'image-label' },
         videoLabel: { type: String, attribute: 'video-label' },
+        positionLabel: { type: String, attribute: 'position-label' },
         _base: { state: true },
         _current: { state: true },
         _activeIndex: { state: true },
         _zoomActive: { state: true },
-        _originX: { state: true },
-        _originY: { state: true },
         _lightboxBusy: { state: true },
         _videoPlaying: { state: true },
     };
@@ -266,21 +262,96 @@ export class HyperionGallery extends LitElement {
             --hg-radius: 1rem;
             --hg-thumb-size: 5rem;
             --hg-zoom-scale: 2.5;
+            --hg-ratio: 4 / 5;
             --hg-border: rgb(var(--color-subtle));
             --hg-border-active: rgb(var(--color-primary));
+            --hg-surface: rgb(var(--color-surface));
             --hg-surface-raised: rgb(var(--color-surface-raised));
             display: block;
         }
 
+        @keyframes hg-fade-in {
+            from {
+                opacity: 0;
+            }
+        }
+
+        @keyframes hg-spin {
+            to {
+                transform: rotate(1turn);
+            }
+        }
+
+        /* The stage: the box of the server image (same ratio, same corners). The
+           pictures are framed on white into the ratio, so the plate is white too. */
         [part="main"] {
             position: relative;
-            aspect-ratio: 1 / 1;
-            background: var(--hg-surface-raised);
+            aspect-ratio: var(--hg-ratio);
+            background: var(--hg-surface);
             border-radius: var(--hg-radius);
             overflow: hidden;
+        }
+
+        /* The track is the scroll region and the one tab stop of the slides
+           (a scroll region must be keyboard reachable). Its ring is drawn
+           inside its box: the stage clips everything outside it. */
+        [part="track"]:focus-visible {
+            outline: 2px solid rgb(var(--color-primary));
+            outline-offset: -2px;
+        }
+
+        /* Where the stage can see the focused track, the ring goes around the
+           stage instead, outside the clip and above the slides. */
+        @supports selector(:has(*)) {
+            /* Replaced by the stage ring below (a transparent outline would
+               turn visible in forced colors and draw two rings). */
+            [part="track"]:focus-visible {
+                outline-style: none;
+            }
+
+            [part="main"]:has(> [part="track"]:focus-visible) {
+                outline: 2px solid rgb(var(--color-primary));
+                outline-offset: 2px;
+            }
+        }
+
+        /* One slide per view; a native scroll is the swipe, vertical drags stay the page's. */
+        [part="track"] {
+            display: flex;
+            height: 100%;
+            overflow-x: auto;
+            overflow-y: hidden;
+            scroll-snap-type: x mandatory;
+            scrollbar-width: none;
+            overscroll-behavior-x: contain;
+        }
+
+        [part="track"]::-webkit-scrollbar {
+            display: none;
+        }
+
+        [part="slide"] {
+            position: relative;
+            flex: 0 0 100%;
+            height: 100%;
+            scroll-snap-align: start;
+            scroll-snap-stop: always;
+        }
+
+        [part="slide"][data-type="image"] {
             cursor: zoom-in;
-            /* Horizontal drags are the swipe, vertical ones the page scroll. */
-            touch-action: pan-y;
+        }
+
+        ::slotted([slot="main"]) {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+
+        [part="slide"] picture {
+            display: block;
+            width: 100%;
+            height: 100%;
         }
 
         [part="main-image"] {
@@ -288,31 +359,31 @@ export class HyperionGallery extends LitElement {
             width: 100%;
             height: 100%;
             object-fit: contain;
-            transition: transform var(--hyperion-motion-fast) var(--hyperion-ease-out);
             user-select: none;
         }
 
         [part="zoom-overlay"] {
             position: absolute;
             inset: 0;
+            display: none;
             background-repeat: no-repeat;
+            background-size: calc(var(--hg-zoom-scale) * 100%);
+            background-position: var(--origin-x, 50%) var(--origin-y, 50%);
+            background-color: var(--hg-surface);
             pointer-events: none;
             opacity: 0;
             transition: opacity var(--hyperion-motion-fast) var(--hyperion-ease-standard);
         }
 
-        [part="zoom-overlay"][data-active="true"] {
-            opacity: 1;
-        }
-
-        /* Only show hover-zoom on fine-pointer devices. Touch users get
-           the lightbox instead (cleaner finger-friendly interaction). */
-        @media (any-pointer: coarse) {
+        /* The loupe needs a pointer that hovers precisely (a touch laptop with a
+           mouse included); touch screens get the lightbox. */
+        @media (hover: hover) and (pointer: fine) {
             [part="zoom-overlay"] {
-                display: none !important;
+                display: block;
             }
-            [part="main"] {
-                cursor: default;
+
+            [part="zoom-overlay"][data-active="true"] {
+                opacity: 1;
             }
         }
 
@@ -320,8 +391,8 @@ export class HyperionGallery extends LitElement {
             position: absolute;
             bottom: 0.75rem;
             inset-inline-end: 0.75rem;
-            width: 2.25rem;
-            height: 2.25rem;
+            width: 2.75rem;
+            height: 2.75rem;
             display: inline-flex;
             align-items: center;
             justify-content: center;
@@ -332,15 +403,18 @@ export class HyperionGallery extends LitElement {
             border-radius: 9999px;
             cursor: pointer;
             box-shadow: 0 1px 3px rgb(0 0 0 / 0.1);
-            transition: background-color var(--hyperion-motion-fast) var(--hyperion-ease-standard), color var(--hyperion-motion-fast) var(--hyperion-ease-standard), transform var(--hyperion-motion-fast) var(--hyperion-ease-standard);
+            transition: background-color var(--hyperion-motion-fast) var(--hyperion-ease-standard), color var(--hyperion-motion-fast) var(--hyperion-ease-standard);
         }
 
         [part="expand-button"]:hover,
         [part="expand-button"]:focus-visible {
-            background: rgb(var(--color-surface));
+            background: var(--hg-surface);
             color: rgb(var(--color-primary));
-            outline: none;
-            transform: scale(1.05);
+        }
+
+        [part="expand-button"]:focus-visible {
+            outline: 2px solid rgb(var(--color-primary));
+            outline-offset: 2px;
         }
 
         [part="expand-button"] svg {
@@ -353,34 +427,51 @@ export class HyperionGallery extends LitElement {
             stroke-linejoin: round;
         }
 
-        [part="thumbs"] {
-            display: flex;
-            gap: 0.75rem;
-            overflow-x: auto;
-            padding: 0.5rem 0;
-            scroll-behavior: smooth;
+        /* Shown while the lightbox chunk loads (first open only). */
+        [part="spinner"] {
+            width: 1rem;
+            height: 1rem;
+            border: 2px solid currentColor;
+            border-block-start-color: transparent;
+            border-radius: 9999px;
+            animation: hg-spin calc(var(--hyperion-motion-slow) * 2.5) linear infinite;
+        }
+
+        [part="status"] {
+            position: absolute;
+            width: 1px;
+            height: 1px;
+            overflow: hidden;
+            clip-path: inset(50%);
+            white-space: nowrap;
         }
 
         [part="video"] {
             position: relative;
             width: 100%;
-            aspect-ratio: 16 / 9;
+            height: 100%;
             overflow: hidden;
-            border-radius: 0.75rem;
             background: #000;
         }
+
+        [part="video"][data-player] {
+            display: flex;
+            align-items: center;
+        }
+
         [part="video-frame"] {
-            position: absolute;
-            inset: 0;
+            display: block;
             width: 100%;
-            height: 100%;
+            aspect-ratio: 16 / 9;
             border: 0;
         }
+
         [part="video"][data-poster] img {
             width: 100%;
             height: 100%;
             object-fit: cover;
         }
+
         [part="play-button"],
         [part="thumb-play"] {
             position: absolute;
@@ -392,6 +483,7 @@ export class HyperionGallery extends LitElement {
             color: #fff;
             border: 0;
         }
+
         [part="play-button"] {
             top: 50%;
             left: 50%;
@@ -400,16 +492,19 @@ export class HyperionGallery extends LitElement {
             transform: translate(-50%, -50%);
             cursor: pointer;
         }
+
         [part="play-button"]:focus-visible {
             outline: 2px solid #fff;
             outline-offset: 2px;
         }
+
         [part="play-button"] svg,
         [part="thumb-play"] svg {
             width: 55%;
             height: 55%;
             fill: currentColor;
         }
+
         [part="thumb-play"] {
             top: 50%;
             left: 50%;
@@ -419,34 +514,144 @@ export class HyperionGallery extends LitElement {
             pointer-events: none;
             z-index: 1;
         }
-        [part="thumb"] {
-            flex: 0 0 var(--hg-thumb-size);
-            width: var(--hg-thumb-size);
-            height: var(--hg-thumb-size);
+
+        /* Position cue. Below md: a row of dots, 44px high (8px marks in 24px wide
+           buttons whose padding makes the 44px hit height). From md: the strip of
+           5rem thumbnails, 0.75rem apart, 0.5rem above and below (96px). The
+           template's skeleton has the same two heights. */
+        [part="thumbs"] {
+            display: flex;
+            justify-content: center;
+            gap: 0.5rem;
+            height: 2.75rem;
             padding: 0;
-            background: var(--hg-surface-raised);
-            border: 2px solid transparent;
-            border-radius: 0.5rem;
-            overflow: hidden;
+            animation: hg-fade-in var(--hyperion-motion-fast) var(--hyperion-ease-out);
+        }
+
+        [part="thumb"] {
+            position: relative;
+            flex: 0 0 1.5rem;
+            width: 1.5rem;
+            height: 2.75rem;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            padding: 0;
+            background: transparent;
+            border: 0;
             cursor: pointer;
-            transition: border-color var(--hyperion-motion-fast) var(--hyperion-ease-standard);
         }
 
-        [part="thumb"]:hover,
+        [part="thumb"]::before {
+            content: '';
+            width: 0.5rem;
+            height: 0.5rem;
+            border-radius: 9999px;
+            background: rgb(var(--color-muted));
+        }
+
+        /* The current dot is wider as well as colored. */
+        [part="thumb"][aria-selected="true"]::before {
+            width: 1.25rem;
+            background: rgb(var(--color-primary));
+        }
+
         [part="thumb"]:focus-visible {
-            border-color: rgba(var(--color-primary), 0.4);
-            outline: none;
+            outline: 2px solid rgb(var(--color-primary));
+            outline-offset: -2px;
+            border-radius: 0.25rem;
         }
 
-        [part="thumb"][aria-current="true"] {
-            border-color: var(--hg-border-active);
+        [part="thumb"] picture,
+        [part="thumb-play"] {
+            display: none;
         }
 
-        [part="thumb"] img {
-            display: block;
-            width: 100%;
-            height: 100%;
-            object-fit: cover;
+        @media (min-width: 768px) {
+            [part="thumbs"] {
+                justify-content: flex-start;
+                gap: 0.75rem;
+                height: auto;
+                padding: 0.5rem 0.25rem;
+                overflow-x: auto;
+                scroll-behavior: smooth;
+                scrollbar-width: thin;
+            }
+
+            [part="thumb"] {
+                flex: 0 0 var(--hg-thumb-size);
+                width: var(--hg-thumb-size);
+                height: var(--hg-thumb-size);
+                display: block;
+                background: var(--hg-surface-raised);
+                border: 2px solid transparent;
+                border-radius: 0.5rem;
+                overflow: hidden;
+                transition: border-color var(--hyperion-motion-fast) var(--hyperion-ease-standard);
+            }
+
+            [part="thumb"]::before {
+                content: none;
+            }
+
+            [part="thumb"]:hover {
+                border-color: rgb(var(--color-primary) / 0.4);
+            }
+
+            [part="thumb"][aria-selected="true"] {
+                border-color: var(--hg-border-active);
+            }
+
+            [part="thumb"]:focus-visible {
+                outline-offset: 2px;
+                border-radius: 0.5rem;
+            }
+
+            [part="thumb"] picture {
+                display: block;
+                width: 100%;
+                height: 100%;
+            }
+
+            [part="thumb-play"] {
+                display: flex;
+            }
+
+            [part="thumb"] img {
+                display: block;
+                width: 100%;
+                height: 100%;
+                object-fit: cover;
+            }
+
+            /* The strip names the current thumbnail itself. */
+            [part="status"] {
+                display: none;
+            }
+        }
+
+        @media (forced-colors: active) {
+            [part="thumb"]::before {
+                forced-color-adjust: none;
+                background: CanvasText;
+            }
+
+            [part="thumb"][aria-selected="true"]::before {
+                background: Highlight;
+            }
+
+            [part="thumb"][aria-selected="true"] {
+                border-color: Highlight;
+            }
+
+            /* Two rules: an engine without :has() drops a list that holds it. */
+            [part="track"]:focus-visible {
+                outline-color: Highlight;
+            }
+
+            [part="main"]:has(> [part="track"]:focus-visible) {
+                outline-color: Highlight;
+            }
         }
     `, reducedMotion];
 
@@ -454,116 +659,291 @@ export class HyperionGallery extends LitElement {
         super();
         this.images = '';
         this.alt = '';
+        this.productId = '';
         this.zoomScale = DEFAULT_ZOOM_SCALE;
         this.galleryLabel = 'Product image gallery';
         this.expandLabel = 'Open fullscreen';
         this.playLabel = 'Play video';
         this.closeLabel = 'Close';
-        this.imageLabel = 'Image %1';
+        this.zoomLabel = 'Zoom';
+        this.previousLabel = 'Previous image';
+        this.nextLabel = 'Next image';
+        this.imageLabel = DEFAULT_IMAGE_LABEL;
         this.videoLabel = 'Video %1';
-        this._swipe = null;
-        this._swiped = false;
+        this.positionLabel = '';
         this._base = [];
         this._current = [];
         this._activeIndex = 0;
+        /** Indexes of the active set whose slide may request its image. */
+        this._armed = new Set();
         this._zoomActive = false;
-        this._originX = 50;
-        this._originY = 50;
         this._lightboxBusy = false;
+        this._videoPlaying = false;
         this._lightboxPromise = null;
+        this._probeCache = new Map();
+        this._mainSlotted = null;
+        this._sizes = DEFAULT_SIZES;
+        this._scrollTarget = null;
+        this._resetScroll = false;
+        this._observer = null;
+        this._zoomRect = null;
+        this._zoomPoint = null;
+        this._zoomFrame = 0;
+        this._lightbox = null;
+        this._historyToken = null;
+        this._closingFromHistory = false;
+        this._awaitingBack = false;
         this._onGalleryUpdate = this._onGalleryUpdate.bind(this);
+        this._onIntersect = this._onIntersect.bind(this);
+        this._onPopState = this._onPopState.bind(this);
+        this._onWindowScroll = () => { this._zoomRect = null; };
     }
 
     connectedCallback() {
         super.connectedCallback();
-        // Bubble + composed lets events cross <hyperion-swatches>'s
-        // Shadow DOM and land on the document without either component
-        // knowing about the other's internals.
+        this._adoptMainImage();
+        // Dispatched on the document with bubbles + composed by the swatches.
         document.addEventListener('hyperion:gallery-update', this._onGalleryUpdate);
     }
 
     disconnectedCallback() {
         super.disconnectedCallback();
         document.removeEventListener('hyperion:gallery-update', this._onGalleryUpdate);
+        window.removeEventListener('scroll', this._onWindowScroll);
+        this._observer?.disconnect();
+        this._observer = null;
+        if (this._zoomFrame) cancelRaf(this._zoomFrame);
+        this._zoomFrame = 0;
+        this._closeLightbox();
+    }
+
+    /**
+     * Find the server image and give it the `main` slot: the image itself, or
+     * the `<picture>` around it when that is the host's direct child. Its
+     * `width` / `height` give the stage ratio, its `sizes` the shadow slides'.
+     */
+    _adoptMainImage() {
+        const main = this.querySelector('[data-hyperion-gallery-main]');
+        if (!main) {
+            this._mainSlotted = null;
+            return;
+        }
+        const parent = main.parentElement;
+        const slotted = parent && parent !== this && parent.tagName === 'PICTURE' && parent.parentElement === this
+            ? parent
+            : main;
+        if (slotted.parentElement !== this) {
+            this._mainSlotted = null;
+            return;
+        }
+        if (slotted.getAttribute('slot') !== 'main') slotted.setAttribute('slot', 'main');
+        this._mainSlotted = slotted;
+        const width = positiveInt(main.getAttribute('width'));
+        const height = positiveInt(main.getAttribute('height'));
+        if (width && height) this.style.setProperty('--hg-ratio', `${width} / ${height}`);
+        const sizes = (main.getAttribute('sizes') || '').trim();
+        if (sizes) this._sizes = sizes;
     }
 
     willUpdate(changed) {
+        // An element created while the parser was still adding its children.
+        if (!this.hasUpdated && this._mainSlotted === null) this._adoptMainImage();
         if (changed.has('images')) {
             const parsed = parseImages(this.images);
             this._base = parsed;
             this._current = parsed;
             this._activeIndex = parsed.length ? Math.min(this._activeIndex, parsed.length - 1) : 0;
         }
+        // A new set starts from scratch; the active slide and its neighbors
+        // get their sources in the same render that shows them.
+        if (changed.has('_current') || changed.has('images')) this._armed = new Set();
+        this._armAround(this._activeIndex);
+        if (changed.has('zoomScale')) {
+            const scale = Number(this.zoomScale) > 0 ? Number(this.zoomScale) : DEFAULT_ZOOM_SCALE;
+            this.style.setProperty('--hg-zoom-scale', String(scale));
+        }
     }
 
-    /**
-     * Handler for the swatch-triggered gallery refresh. Payload contract
-     * is documented in the module header.
-     */
+    updated(changed) {
+        if (changed.has('_current')) {
+            this._observeSlides();
+            if (this._resetScroll) {
+                this._resetScroll = false;
+                this._scrollTarget = 0;
+                this._scrollToSlide(0, 'auto');
+            }
+        }
+        if (changed.has('_activeIndex') && changed.get('_activeIndex') !== undefined) {
+            this._revealThumb(this._activeIndex);
+        }
+    }
+
+    // -- Variant images --------------------------------------------------
+
     _onGalleryUpdate(event) {
         const detail = event?.detail || {};
-        const nextImages = parseImages(detail.images);
+        if (this.productId && String(detail.productId ?? '') !== String(this.productId)) return;
+        const next = parseImages(detail.images);
+        const images = next.length ? next : this._base;
+        this._closeLightbox();
         this._videoPlaying = false;
-        if (nextImages.length > 0) {
-            this._current = nextImages;
-            this._activeIndex = 0;
-            return;
-        }
-        // Empty payload => variant deselected or unknown product;
-        // restore the base product's gallery so the shopper never
-        // sees an empty stage.
-        this._current = this._base;
+        this._zoomActive = false;
+        this._setZoomBackground('');
+        this._current = images;
         this._activeIndex = 0;
+        this._scrollTarget = null;
+        this._resetScroll = true;
+    }
+
+    // -- Selection --------------------------------------------------------
+
+    _activeImage() {
+        return this._current[this._activeIndex] || null;
+    }
+
+    /** Let the slide at `index` and its direct neighbors request their image. */
+    _armAround(index) {
+        const count = this._current.length;
+        for (const i of [index - 1, index, index + 1]) {
+            if (i >= 0 && i < count) this._armed.add(i);
+        }
     }
 
     /**
-     * Forward click on a thumbnail to the active-index state. The main
-     * <img> is driven by the reactive index, so the swap is a single
-     * attribute update and keeps the zoom-overlay backdrop in sync.
+     * Make `index` the active slide. From a scroll (the shopper swiped) the
+     * track is already there; otherwise the slide is scrolled into view.
      */
-    _onThumbClick(index) {
-        if (index < 0 || index >= this._current.length) return;
-        this._activeIndex = index;
-        // Reset zoom on navigation so the overlay doesn't render a
-        // cached crop of the previous image.
-        this._zoomActive = false;
-        // A video slide picked by the shopper starts playing; the player
-        // is unmounted as soon as another slide is active.
-        this._videoPlaying = this._current[index]?.type === 'video';
+    _select(index, { fromScroll = false, play = false } = {}) {
+        const count = this._current.length;
+        if (!count) return;
+        const next = Math.max(0, Math.min(count - 1, index));
+        const changed = next !== this._activeIndex;
+        this._activeIndex = next;
+        this._videoPlaying = play && this._current[next]?.type === 'video';
+        if (changed) this._refreshZoom();
+        if (!fromScroll) {
+            this._scrollTarget = next;
+            this._scrollToSlide(next, scrollBehavior());
+        }
     }
 
-    /** Mount the player of the active video slide (the poster's play button). */
+    _slide(index) {
+        return this.renderRoot?.querySelector?.(`[part="slide"][data-index="${index}"]`) ?? null;
+    }
+
+    _scrollToSlide(index, behavior) {
+        const slide = this._slide(index);
+        if (typeof slide?.scrollIntoView !== 'function') {
+            if (this._scrollTarget === index) this._scrollTarget = null;
+            return;
+        }
+        // `container: 'nearest'` keeps the page still where it is supported.
+        slide.scrollIntoView({ inline: 'start', block: 'nearest', behavior, container: 'nearest' });
+    }
+
+    /** Scroll the strip so the active thumbnail is fully visible, never the page. */
+    _revealThumb(index) {
+        const strip = this.renderRoot?.querySelector?.('[part="thumbs"]');
+        const thumb = strip?.querySelectorAll('[part="thumb"]')[index];
+        if (!strip || typeof thumb?.scrollIntoView !== 'function') return;
+        if (strip.scrollWidth <= strip.clientWidth) return;
+        const stripBox = strip.getBoundingClientRect();
+        const box = thumb.getBoundingClientRect();
+        if (box.left >= stripBox.left && box.right <= stripBox.right) return;
+        // Without `container` support, block 'nearest' moves the page only when
+        // the thumbnail is outside the viewport vertically: skip that case.
+        if (box.top < 0 || box.bottom > (window.innerHeight || document.documentElement.clientHeight)) return;
+        thumb.scrollIntoView({ inline: 'nearest', block: 'nearest', behavior: scrollBehavior(), container: 'nearest' });
+    }
+
+    _observeSlides() {
+        this._observer?.disconnect();
+        this._observer = null;
+        const track = this.renderRoot?.querySelector?.('[part="track"]');
+        if (!track || typeof IntersectionObserver !== 'function' || this._current.length < 2) return;
+        this._observer = new IntersectionObserver(this._onIntersect, { root: track, threshold: 0.6 });
+        track.querySelectorAll('[part="slide"]').forEach((slide) => this._observer.observe(slide));
+    }
+
+    _onIntersect(entries) {
+        for (const entry of entries) {
+            if (!entry.isIntersecting || entry.intersectionRatio < 0.6) continue;
+            const index = Number(entry.target.getAttribute('data-index'));
+            if (!Number.isInteger(index)) continue;
+            if (this._scrollTarget !== null) {
+                // A programmatic scroll passes the slides in between: wait for its target.
+                if (index === this._scrollTarget) this._scrollTarget = null;
+                continue;
+            }
+            if (index !== this._activeIndex) this._select(index, { fromScroll: true });
+        }
+    }
+
+    /** The shopper takes the track over: a pending programmatic target no longer applies. */
+    _onTrackGesture() {
+        this._scrollTarget = null;
+    }
+
+    _isRtl() {
+        return typeof getComputedStyle === 'function' && getComputedStyle(this).direction === 'rtl';
+    }
+
+    /** The index an arrow, Home or End key asks for, or null for another key. */
+    _keyTarget(event) {
+        const last = this._current.length - 1;
+        const forward = this._isRtl() ? 'ArrowLeft' : 'ArrowRight';
+        const backward = this._isRtl() ? 'ArrowRight' : 'ArrowLeft';
+        switch (event.key) {
+            case forward: return Math.min(last, this._activeIndex + 1);
+            case backward: return Math.max(0, this._activeIndex - 1);
+            case 'Home': return 0;
+            case 'End': return last;
+            default: return null;
+        }
+    }
+
+    _onTrackKeydown(event) {
+        if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return;
+        const target = this._keyTarget(event);
+        if (target === null) return;
+        event.preventDefault();
+        this._select(target);
+    }
+
+    _onThumbsKeydown(event) {
+        if (event.altKey || event.ctrlKey || event.metaKey) return;
+        const target = this._keyTarget(event);
+        if (target === null) return;
+        event.preventDefault();
+        // Handled here: the stage must not move a second time.
+        event.stopPropagation();
+        this._select(target);
+        this.updateComplete.then(() => {
+            this.renderRoot.querySelectorAll('[part="thumb"]')[target]?.focus({ preventScroll: true });
+        });
+    }
+
+    /** A click (pointer, Enter or Space) on a thumbnail; a video picked that way plays. */
+    _onThumbClick(index) {
+        this._select(index, { play: true });
+    }
+
     _playVideo(event) {
         event?.stopPropagation();
         if (this._activeImage()?.type !== 'video') return;
         this._videoPlaying = true;
     }
 
-    _renderVideoStage(active) {
-        const embed = this._videoPlaying ? videoEmbedUrl(active.videoUrl, { autoplay: true }) : null;
-        if (embed) {
-            return html`
-                <div part="video" data-provider="${embed.includes('vimeo') ? 'vimeo' : 'youtube'}">
-                    <iframe part="video-frame"
-                            src="${embed}"
-                            title="${active.videoTitle || active.caption || this.alt || 'Product video'}"
-                            allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
-                            allowfullscreen
-                            loading="lazy"
-                            referrerpolicy="strict-origin-when-cross-origin"></iframe>
-                </div>`;
+    /** "Image 2 of 5": the position text for screen readers. */
+    _positionText(index) {
+        const count = this._current.length;
+        if (this.positionLabel) {
+            return this.positionLabel.replace('%1', String(index + 1)).replace('%2', String(count));
         }
-        return html`
-            <div part="video" data-poster>
-                <img part="main-image" src="${active.img || ''}" alt="${active.caption || this.alt || ''}" loading="eager">
-                <button type="button" part="play-button" aria-label="${this.playLabel}" @click=${this._playVideo}>
-                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>
-                </button>
-            </div>`;
-    }
-
-    _activeImage() {
-        return this._current[this._activeIndex] || null;
+        if (this.imageLabel && this.imageLabel !== DEFAULT_IMAGE_LABEL) {
+            return this._positionLabel(this.imageLabel, `${index + 1} / ${count}`);
+        }
+        return `Image ${index + 1} of ${count}`;
     }
 
     /** "Image %1" with the position, or the label followed by the position. */
@@ -572,152 +952,261 @@ export class HyperionGallery extends LitElement {
         return label.includes('%1') ? label.replace('%1', String(position)) : `${label} ${position}`.trim();
     }
 
-    // -- Touch swipe on the stage ------------------------------------
+    // -- Hover zoom -------------------------------------------------------
 
-    _onSwipeStart(event) {
-        if (event.pointerType === 'mouse') return;
-        this._swipe = { id: event.pointerId, x: event.clientX, y: event.clientY };
+    _overlay() {
+        return this.renderRoot?.querySelector?.('[part="zoom-overlay"]') ?? null;
     }
 
-    _onSwipeCancel() {
-        this._swipe = null;
+    _canZoom(event) {
+        if (event?.pointerType === 'touch') return false;
+        if (typeof matchMedia === 'function' && !matchMedia(FINE_POINTER).matches) return false;
+        return this._activeImage()?.type === 'image';
     }
 
-    _onSwipeEnd(event) {
-        const start = this._swipe;
-        this._swipe = null;
-        if (!start || start.id !== event.pointerId || this._current.length < 2) return;
-        const dx = event.clientX - start.x;
-        const dy = event.clientY - start.y;
-        if (Math.abs(dx) < SWIPE_THRESHOLD || Math.abs(dx) <= Math.abs(dy)) return;
-        // The click that may follow the gesture must not open the lightbox.
-        this._swiped = true;
-        const count = this._current.length;
-        this._onThumbClick((this._activeIndex + (dx < 0 ? 1 : count - 1)) % count);
-    }
-
-    // -- Hover zoom --------------------------------------------------
-
+    /** The first hover arms the zoom: only then is the `full` file requested. */
     _onPointerEnter(event) {
-        if (event.pointerType === 'touch') return;
+        if (!this._canZoom(event)) return;
+        this._zoomRect = event.currentTarget.getBoundingClientRect();
+        window.addEventListener('scroll', this._onWindowScroll, { passive: true });
         this._zoomActive = true;
-        this._updateOrigin(event);
+        this._queueOrigin(event);
+        this._loadZoomBackground();
+        this._warmLightbox();
     }
 
-    _updateOrigin(event) {
+    _onPointerMove(event) {
         if (!this._zoomActive) return;
-        const rect = event.currentTarget.getBoundingClientRect();
-        const x = ((event.clientX - rect.left) / rect.width) * 100;
-        const y = ((event.clientY - rect.top) / rect.height) * 100;
-        this._originX = Math.max(0, Math.min(100, x));
-        this._originY = Math.max(0, Math.min(100, y));
+        if (!this._zoomRect) this._zoomRect = event.currentTarget.getBoundingClientRect();
+        this._queueOrigin(event);
     }
 
     _onPointerLeave() {
-        this._zoomActive = false;
+        window.removeEventListener('scroll', this._onWindowScroll);
+        this._zoomRect = null;
+        if (this._zoomActive) this._zoomActive = false;
     }
 
-    // -- Lightbox (lazy) ---------------------------------------------
+    /** One write of the origin per animation frame, from the rect cached on enter. */
+    _queueOrigin(event) {
+        this._zoomPoint = { x: event.clientX, y: event.clientY };
+        if (this._zoomFrame) return;
+        this._zoomFrame = raf(() => {
+            this._zoomFrame = 0;
+            const rect = this._zoomRect;
+            const overlay = this._overlay();
+            const point = this._zoomPoint;
+            if (!rect || !overlay || !point || !rect.width || !rect.height) return;
+            const x = Math.max(0, Math.min(100, ((point.x - rect.left) / rect.width) * 100));
+            const y = Math.max(0, Math.min(100, ((point.y - rect.top) / rect.height) * 100));
+            overlay.style.setProperty('--origin-x', `${x}%`);
+            overlay.style.setProperty('--origin-y', `${y}%`);
+        });
+    }
+
+    async _loadZoomBackground() {
+        const image = this._activeImage();
+        if (!image || image.type !== 'image') return;
+        const src = await pickBestSlideSrc(image);
+        if (this._zoomActive && this._activeImage() === image) this._setZoomBackground(src);
+    }
+
+    _setZoomBackground(src) {
+        const overlay = this._overlay();
+        if (!overlay) return;
+        if (src) overlay.style.setProperty('background-image', cssUrl(src));
+        else overlay.style.removeProperty('background-image');
+    }
+
+    /** The active slide changed: the loupe follows while hovered, is cleared otherwise. */
+    _refreshZoom() {
+        this._setZoomBackground('');
+        if (this._zoomActive) this._loadZoomBackground();
+    }
+
+    // -- Lightbox (lazy) --------------------------------------------------
+
+    /** Load the PhotoSwipe scripts ahead of a likely open (hover or focus: no image is requested). */
+    _warmLightbox() {
+        this._loadPhotoSwipe().catch(() => {});
+    }
 
     async _openLightbox(event) {
-        if (event) event.preventDefault();
-        if (this._swiped) {
-            this._swiped = false;
-            return;
-        }
-        if (this._lightboxBusy) return;
+        event?.preventDefault();
+        if (this._lightboxBusy || this._lightbox) return;
         const images = this._current;
         if (!images.length) return;
+        const index = this._activeIndex;
+        // The inline slide behind the lightbox and its neighbors have their image.
+        this._armAround(index);
 
         this._lightboxBusy = true;
         try {
-            const { PhotoSwipeLightbox } = await this._loadPhotoSwipe();
+            const [{ PhotoSwipeLightbox, PhotoSwipe }, srcs] = await Promise.all([
+                this._loadPhotoSwipe(),
+                Promise.all(images.map((image) => pickBestSlideSrc(image))),
+            ]);
 
-            // Probe the real intrinsic dimensions of every slide before
-            // opening. PhotoSwipe needs accurate width/height to fit
-            // the image without the 1:1 letterbox stretch we used as a
-            // placeholder before this fix (see img_19). We preload via
-            // in-memory Image objects and kick off the lightbox as soon
-            // as every probe has settled. A probe that fails falls back
-            // to the natural size of the inline <img> (if available)
-            // and finally to a 1:1 1600px frame so the viewer still
-            // opens rather than aborting on one broken asset. */
-            const fallbackImg = this.shadowRoot?.querySelector('[part="main-image"]');
-            const fallbackRatio = fallbackImg?.naturalWidth && fallbackImg?.naturalHeight
-                ? { w: fallbackImg.naturalWidth, h: fallbackImg.naturalHeight }
-                : { w: 1600, h: 1600 };
+            // Sizes from the payload. Only the ACTIVE slide is probed when its size
+            // is missing (the probe is the request PhotoSwipe then reuses); the
+            // others start with a known size and are corrected when they load.
+            let activeSize = images[index].fullW ? { w: images[index].fullW, h: images[index].fullH } : null;
+            if (!activeSize) activeSize = await this._probeImage(srcs[index]);
+            const known = images.find((image) => image.fullW);
+            const provisional = activeSize
+                || (known ? { w: known.fullW, h: known.fullH } : null)
+                || this._stageSize();
 
-            // Resolve the best-supported source URL per slide once,
-            // ahead of probing -- that way the dimension probe and the
-            // PhotoSwipe `dataSource[].src` agree on a single resource
-            // (no double-fetch, no JPG vs WebP size mismatch).
-            const slideSrcs = await Promise.all(images.map((img) => pickBestSlideSrc(img)));
+            const dataSource = images.map((image, i) => {
+                const size = i === index ? activeSize : (image.fullW ? { w: image.fullW, h: image.fullH } : null);
+                return {
+                    src: srcs[i],
+                    alt: image.caption || this.alt || '',
+                    width: (size || provisional).w,
+                    height: (size || provisional).h,
+                    hyperionSized: Boolean(size),
+                };
+            });
 
-            const probed = await Promise.all(
-                slideSrcs.map((src) => this._probeImage(src, fallbackRatio))
-            );
-
-            const dataSource = images.map((img, index) => ({
-                src: slideSrcs[index],
-                alt: img.caption || this.alt || '',
-                width: probed[index].w,
-                height: probed[index].h,
-            }));
-
+            const duration = lightboxDuration();
             const lightbox = new PhotoSwipeLightbox({
                 dataSource,
-                pswpModule: () => import('photoswipe'),
+                pswpModule: PhotoSwipe,
                 showHideAnimationType: 'fade',
-                // White scrim painted by injectPhotoSwipeThemeOverrides;
-                // 0.92 keeps the page faintly visible behind the lightbox
-                // so the modal feels lighter than the default solid black.
+                showAnimationDuration: duration,
+                hideAnimationDuration: duration,
+                // The neighbors only: PhotoSwipe adds them once the open has ended.
+                preload: [1, 1],
                 bgOpacity: 0.92,
                 closeTitle: this.closeLabel,
-                zoomTitle: 'Zoom',
-                arrowPrevTitle: 'Previous image',
-                arrowNextTitle: 'Next image',
+                zoomTitle: this.zoomLabel,
+                arrowPrevTitle: this.previousLabel,
+                arrowNextTitle: this.nextLabel,
             });
 
-            lightbox.on('uiRegister', () => {
-                lightbox.pswp?.ui?.registerElement?.({
-                    name: 'download-button',
-                    ariaLabel: 'Download image',
-                    order: 8,
-                    isButton: false,
-                    tagName: 'div',
-                });
-            });
-
-            lightbox.on('close', () => {
-                lightbox.destroy();
+            lightbox.on('loadComplete', ({ content, slide }) => this._fitLoadedSlide(dataSource, content, slide));
+            lightbox.on('beforeOpen', () => this._pushLightboxState());
+            lightbox.on('close', () => this._onLightboxClose());
+            // PhotoSwipe destroys itself at the end of its close animation.
+            lightbox.on('destroy', () => {
+                if (this._lightbox === lightbox) this._lightbox = null;
             });
 
             lightbox.init();
-            lightbox.loadAndOpen(this._activeIndex);
+            this._lightbox = lightbox;
+            if (!lightbox.loadAndOpen(index)) {
+                // Another PhotoSwipe instance of the page is open.
+                this._lightbox = null;
+                lightbox.destroy();
+            }
         } catch (err) {
-            // Fail gracefully -- the shopper still has the inline image.
+            // The shopper keeps the inline image.
             console.error('hyperion-gallery: lightbox failed to load', err);
         } finally {
             this._lightboxBusy = false;
         }
     }
 
-    /**
-     * Load an image in-memory and report its intrinsic dimensions.
-     * Falls back to the provided frame on network failure so a single
-     * broken asset can't block the rest of the gallery from opening.
-     * Results are memoised on the component instance so reopening the
-     * lightbox doesn't re-probe the same URLs.
-     */
-    _probeImage(src, fallback) {
-        if (!src) return Promise.resolve(fallback);
-        if (!this._probeCache) this._probeCache = new Map();
-        if (this._probeCache.has(src)) return this._probeCache.get(src);
+    /** Close an open lightbox, or cancel one that is still opening. */
+    _closeLightbox() {
+        const lightbox = this._lightbox;
+        if (!lightbox) return;
+        if (lightbox.pswp) {
+            lightbox.pswp.close();
+            return;
+        }
+        this._lightbox = null;
+        lightbox.destroy();
+    }
 
+    /** A slide opened with a provisional size gets the size of its loaded file. */
+    _fitLoadedSlide(dataSource, content, slide) {
+        const item = dataSource[content?.index];
+        const element = content?.element;
+        if (!item || item.hyperionSized || !element?.naturalWidth || !element?.naturalHeight) return;
+        item.width = element.naturalWidth;
+        item.height = element.naturalHeight;
+        item.hyperionSized = true;
+        content.width = item.width;
+        content.height = item.height;
+        if (slide) {
+            slide.width = item.width;
+            slide.height = item.height;
+            slide.resize?.();
+        }
+    }
+
+    /** The stage box in device pixels: the size of last resort for the lightbox. */
+    _stageSize() {
+        const box = this.renderRoot?.querySelector?.('[part="main"]')?.getBoundingClientRect?.();
+        const ratio = window.devicePixelRatio || 1;
+        return box?.width && box?.height
+            ? { w: Math.round(box.width * ratio), h: Math.round(box.height * ratio) }
+            : { w: 1200, h: 1500 };
+    }
+
+    /**
+     * Back closes the lightbox (Android's back gesture first of all): opening
+     * pushes an entry with the same URL. The listener runs in the capture
+     * phase, before htmx's own popstate handler, and stops the event when it
+     * belongs to the lightbox, so htmx never treats it as a page navigation.
+     */
+    _pushLightboxState() {
+        if (typeof history?.pushState !== 'function') return;
+        lightboxTokens += 1;
+        this._historyToken = `${Date.now()}-${lightboxTokens}`;
+        this._closingFromHistory = false;
+        this._awaitingBack = false;
+        history.pushState({ [HISTORY_KEY]: this._historyToken }, '');
+        window.addEventListener('popstate', this._onPopState, { capture: true });
+    }
+
+    _onPopState(event) {
+        if (this._awaitingBack) {
+            // The entry removed by our own history.back() after a close.
+            this._awaitingBack = false;
+            event.stopImmediatePropagation();
+            this._releaseHistory();
+            return;
+        }
+        if (this._lightbox?.pswp && event.state?.[HISTORY_KEY] !== this._historyToken) {
+            event.stopImmediatePropagation();
+            this._closingFromHistory = true;
+            this._lightbox.pswp.close();
+        }
+    }
+
+    _onLightboxClose() {
+        if (this._historyToken === null) return;
+        const ours = history.state?.[HISTORY_KEY] === this._historyToken;
+        if (!this._closingFromHistory && ours) {
+            // Closed through its own UI: remove the entry it pushed.
+            this._awaitingBack = true;
+            history.back();
+            return;
+        }
+        this._releaseHistory();
+    }
+
+    _releaseHistory() {
+        window.removeEventListener('popstate', this._onPopState, { capture: true });
+        this._historyToken = null;
+        this._closingFromHistory = false;
+    }
+
+    /**
+     * Intrinsic size of one image, memoized per URL. Null when it does not load
+     * (the lightbox then opens on a known or provisional size).
+     */
+    _probeImage(src) {
+        if (!src) return Promise.resolve(null);
+        if (this._probeCache.has(src)) return this._probeCache.get(src);
         const promise = new Promise((resolve) => {
             const probe = new Image();
-            probe.onload = () => resolve({ w: probe.naturalWidth, h: probe.naturalHeight });
-            probe.onerror = () => resolve(fallback);
+            probe.onload = () => resolve(probe.naturalWidth && probe.naturalHeight
+                ? { w: probe.naturalWidth, h: probe.naturalHeight }
+                : null);
+            probe.onerror = () => resolve(null);
             probe.src = src;
         });
         this._probeCache.set(src, promise);
@@ -725,117 +1214,187 @@ export class HyperionGallery extends LitElement {
     }
 
     /**
-     * Memoise the dynamic import so reopening the lightbox does not
-     * refetch the chunk. `photoswipe/lightbox` and the stylesheet are
-     * separate chunks emitted by Vite -- the CSS import attaches a
-     * <link rel="stylesheet"> when the chunk first evaluates. After
-     * the stylesheet lands we inject our brand-overrides once so the
-     * default black overlay becomes a soft white scrim that matches
-     * the rest of the storefront.
+     * The lightbox, its core and its stylesheet, imported once. The theme of
+     * the lightbox is static CSS of the theme stylesheet (`_lightbox.css`).
      */
     _loadPhotoSwipe() {
         if (!this._lightboxPromise) {
             this._lightboxPromise = Promise.all([
                 import('photoswipe/lightbox'),
+                import('photoswipe'),
                 import('photoswipe/style.css'),
-            ]).then(([mod]) => {
-                injectPhotoSwipeThemeOverrides();
-                return { PhotoSwipeLightbox: mod.default };
-            });
+            ]).then(
+                ([lightbox, core]) => ({ PhotoSwipeLightbox: lightbox.default, PhotoSwipe: core.default }),
+                (err) => {
+                    // A failed chunk request is tried again on the next open.
+                    this._lightboxPromise = null;
+                    throw err;
+                },
+            );
         }
         return this._lightboxPromise;
     }
 
-    // -- Render ------------------------------------------------------
+    // -- Render -------------------------------------------------------------
 
-    _renderMainStage(active, scale, zoomBg) {
-        return html`
-            <div part="main"
-                 @pointerenter=${this._onPointerEnter}
-                 @pointermove=${this._updateOrigin}
-                 @pointerleave=${this._onPointerLeave}
-                 @pointerdown=${this._onSwipeStart}
-                 @pointerup=${this._onSwipeEnd}
-                 @pointercancel=${this._onSwipeCancel}
-                 @click=${this._openLightbox}>
+    /** The first slide shows the server image while the base set is shown. */
+    _usesMainSlot(index) {
+        return index === 0 && this._mainSlotted !== null && this._current === this._base;
+    }
+
+    _renderPicture(image, index) {
+        const sources = image.sources;
+        const eager = index === 0;
+        const alt = image.caption || this.alt || '';
+        if (!this._armed.has(index)) {
+            return html`
                 <picture>
-                    ${active?.imgAvif
-                        ? html`<source type="image/avif" srcset="${active.imgAvif}">`
-                        : ''}
-                    ${active?.imgWebp
-                        ? html`<source type="image/webp" srcset="${active.imgWebp}">`
-                        : ''}
-                    <img part="main-image"
-                         src="${active?.img || ''}"
-                         alt="${active?.caption || this.alt || ''}"
-                         loading="eager"
-                         fetchpriority="high"
-                         itemprop="image">
-                </picture>
-                <div part="zoom-overlay"
-                     data-active="${String(this._zoomActive)}"
-                     style="background-image:${zoomBg};
-                            background-size: calc(${scale} * 100%);
-                            background-position: ${this._originX}% ${this._originY}%;"
-                     aria-hidden="true"></div>
-                <button type="button"
-                        part="expand-button"
-                        aria-label="${this.expandLabel}"
-                        @click=${this._openLightbox}
-                        @pointerenter=${(e) => e.stopPropagation()}>
-                    <svg viewBox="0 0 24 24" aria-hidden="true">
-                        <polyline points="15 3 21 3 21 9"></polyline>
-                        <polyline points="9 21 3 21 3 15"></polyline>
-                        <line x1="21" y1="3" x2="14" y2="10"></line>
-                        <line x1="3" y1="21" x2="10" y2="14"></line>
-                    </svg>
+                    <img part="main-image" alt="${alt}" data-deferred loading="lazy" decoding="async">
+                </picture>`;
+        }
+        if (!sources.length) {
+            return html`
+                <picture>
+                    ${image.imgAvif ? html`<source type="image/avif" srcset="${image.imgAvif}">` : ''}
+                    ${image.imgWebp ? html`<source type="image/webp" srcset="${image.imgWebp}">` : ''}
+                    <img part="main-image" src="${image.img}" alt="${alt}"
+                         loading="${eager ? 'eager' : 'lazy'}" decoding="async">
+                </picture>`;
+        }
+        const avif = srcsetOf(sources, 'avif');
+        const webp = srcsetOf(sources, 'webp');
+        const src = (sources.find((source) => source.w >= DEFAULT_SRC_WIDTH) || sources[sources.length - 1]).url;
+        return html`
+            <picture>
+                ${avif ? html`<source type="image/avif" srcset="${avif}" sizes="${this._sizes}">` : ''}
+                ${webp ? html`<source type="image/webp" srcset="${webp}" sizes="${this._sizes}">` : ''}
+                <img part="main-image" src="${src}" srcset="${srcsetOf(sources, 'url')}" sizes="${this._sizes}"
+                     alt="${alt}" loading="${eager ? 'eager' : 'lazy'}" decoding="async">
+            </picture>`;
+    }
+
+    _renderVideo(image, index) {
+        const active = index === this._activeIndex;
+        const embed = active && this._videoPlaying ? videoEmbedUrl(image.videoUrl, { autoplay: true }) : null;
+        if (embed) {
+            return html`
+                <div part="video" data-player data-provider="${embed.includes('vimeo') ? 'vimeo' : 'youtube'}">
+                    <iframe part="video-frame"
+                            src="${embed}"
+                            title="${image.videoTitle || image.caption || this.alt || this._positionLabel(this.videoLabel, index + 1)}"
+                            allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
+                            allowfullscreen
+                            loading="lazy"
+                            referrerpolicy="strict-origin-when-cross-origin"></iframe>
+                </div>`;
+        }
+        return html`
+            <div part="video" data-poster>
+                <img part="main-image" src="${this._armed.has(index) && image.img ? image.img : nothing}"
+                     data-deferred="${this._armed.has(index) ? nothing : ''}"
+                     alt="${image.caption || this.alt || ''}"
+                     loading="${index === 0 ? 'eager' : 'lazy'}" decoding="async">
+                <button type="button" part="play-button" aria-label="${this.playLabel}"
+                        tabindex="${active ? '0' : '-1'}" @click=${this._playVideo}>
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>
                 </button>
-            </div>
-        `;
+            </div>`;
+    }
+
+    _renderSlide(image, index, many) {
+        let content;
+        if (image.type === 'video') content = this._renderVideo(image, index);
+        else if (this._usesMainSlot(index)) content = html`<slot name="main"></slot>`;
+        else content = this._renderPicture(image, index);
+        return html`
+            <div part="slide"
+                 id="hg-slide-${index}"
+                 data-index="${index}"
+                 data-type="${image.type}"
+                 role="${many ? 'tabpanel' : nothing}"
+                 aria-labelledby="${many ? `hg-tab-${index}` : nothing}"
+                 @click=${image.type === 'image' ? this._openLightbox : null}>
+                ${content}
+            </div>`;
+    }
+
+    _renderThumb(image, index) {
+        const selected = index === this._activeIndex;
+        const name = image.type === 'video'
+            ? (image.videoTitle || this._positionLabel(this.videoLabel, index + 1))
+            : (image.caption || this._positionLabel(this.imageLabel, index + 1));
+        return html`
+            <button type="button"
+                    part="thumb"
+                    id="hg-tab-${index}"
+                    role="tab"
+                    data-type="${image.type}"
+                    aria-selected="${selected ? 'true' : 'false'}"
+                    aria-controls="hg-slide-${index}"
+                    aria-label="${name}"
+                    tabindex="${selected ? '0' : '-1'}"
+                    @click=${() => this._onThumbClick(index)}>
+                ${image.type === 'video' ? html`<span part="thumb-play" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg></span>` : ''}
+                <picture>
+                    ${image.thumbAvif ? html`<source type="image/avif" srcset="${image.thumbAvif}">` : ''}
+                    ${image.thumbWebp ? html`<source type="image/webp" srcset="${image.thumbWebp}">` : ''}
+                    <img src="${image.thumb || image.img}" alt="" loading="lazy" decoding="async">
+                </picture>
+            </button>`;
     }
 
     render() {
         if (!this._current.length) {
-            return html`<slot></slot>`;
+            return html`<slot name="main"></slot><slot></slot>`;
         }
-
+        const many = this._current.length > 1;
         const active = this._activeImage();
-        const scale = this.zoomScale || DEFAULT_ZOOM_SCALE;
-        const zoomBg = active ? `url(${active.full || active.img})` : 'none';
-        const isVideo = active?.type === 'video';
+        const zoomable = active?.type === 'image';
 
         return html`
-            ${isVideo ? this._renderVideoStage(active) : this._renderMainStage(active, scale, zoomBg)}
-            ${this._current.length > 1
-                ? html`
-                    <div part="thumbs"
-                         role="group"
-                         aria-label="${this.galleryLabel}">
-                        ${this._current.map((img, idx) => html`
-                            <button type="button"
-                                    part="thumb"
-                                    data-type="${img.type}"
-                                    aria-current="${idx === this._activeIndex ? 'true' : 'false'}"
-                                    aria-label="${img.type === 'video' ? (img.videoTitle || this._positionLabel(this.videoLabel, idx + 1)) : (img.caption || this._positionLabel(this.imageLabel, idx + 1))}"
-                                    @click=${() => this._onThumbClick(idx)}>
-                                ${img.type === 'video' ? html`<span part="thumb-play" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg></span>` : ''}
-                                <picture>
-                                    ${img.thumbAvif
-                                        ? html`<source type="image/avif" srcset="${img.thumbAvif}">`
-                                        : ''}
-                                    ${img.thumbWebp
-                                        ? html`<source type="image/webp" srcset="${img.thumbWebp}">`
-                                        : ''}
-                                    <img src="${img.thumb || img.img}"
-                                         alt=""
-                                         loading="lazy"
-                                         decoding="async">
-                                </picture>
-                            </button>
-                        `)}
-                    </div>
-                `
-                : ''}
+            <div part="main"
+                 @pointerenter=${this._onPointerEnter}
+                 @pointermove=${this._onPointerMove}
+                 @pointerleave=${this._onPointerLeave}>
+                <div part="track"
+                     role="group"
+                     aria-roledescription="${many ? 'carousel' : nothing}"
+                     aria-label="${this.galleryLabel}"
+                     tabindex="${many ? '0' : nothing}"
+                     @keydown=${many ? this._onTrackKeydown : null}
+                     @pointerdown=${this._onTrackGesture}
+                     @wheel=${this._onTrackGesture}
+                     @touchstart=${this._onTrackGesture}>
+                    ${this._current.map((image, index) => this._renderSlide(image, index, many))}
+                </div>
+                <div part="zoom-overlay"
+                     data-active="${String(this._zoomActive && zoomable)}"
+                     aria-hidden="true"></div>
+                ${zoomable ? html`
+                    <button type="button"
+                            part="expand-button"
+                            aria-label="${this.expandLabel}"
+                            aria-busy="${this._lightboxBusy ? 'true' : 'false'}"
+                            @focus=${this._warmLightbox}
+                            @click=${this._openLightbox}>
+                        ${this._lightboxBusy
+                            ? html`<span part="spinner" aria-hidden="true"></span>`
+                            : html`<svg viewBox="0 0 24 24" aria-hidden="true">
+                                <polyline points="15 3 21 3 21 9"></polyline>
+                                <polyline points="9 21 3 21 3 15"></polyline>
+                                <line x1="21" y1="3" x2="14" y2="10"></line>
+                                <line x1="3" y1="21" x2="10" y2="14"></line>
+                            </svg>`}
+                    </button>` : ''}
+                ${many ? html`<span part="status" role="status">${this._positionText(this._activeIndex)}</span>` : ''}
+            </div>
+            ${many ? html`
+                <div part="thumbs"
+                     role="tablist"
+                     aria-label="${this.galleryLabel}"
+                     @keydown=${this._onThumbsKeydown}>
+                    ${this._current.map((image, index) => this._renderThumb(image, index))}
+                </div>` : ''}
         `;
     }
 }

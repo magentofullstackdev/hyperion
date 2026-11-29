@@ -1,0 +1,32 @@
+<?php
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 Sergiu Ro -- magentofullstackdev
+/**
+ * schema.org JSON-LD of the product page: the Product or ProductGroup
+ * (HyperionCatalog\ViewModel\StructuredData), printed inside the cached
+ * product block. The BreadcrumbList comes with the breadcrumbs
+ * (Magento_Theme::html/breadcrumbs.phtml). The JSON is encoded with every HTML
+ * special character as a \u escape, so it can never close the element; the
+ * content is passed as-is (`$textContent` false), an HTML escape would
+ * corrupt the JSON.
+ *
+ * @var \Magento\Framework\View\Element\Template $block
+ * @var \Magento\Framework\Escaper $escaper
+ * @var \Magento\Framework\View\Helper\SecureHtmlRenderer $secureRenderer
+ * @var \Magentofullstackdev\HyperionCore\Model\ViewModelRegistry $viewModels
+ */
+declare(strict_types=1);
+
+/** @var \Magentofullstackdev\HyperionCatalog\ViewModel\StructuredData $structuredData */
+$structuredData = $viewModels->require(\Magentofullstackdev\HyperionCatalog\ViewModel\StructuredData::class);
+$json = $structuredData->getProductJson();
+if ($json === '') {
+    return;
+}
+?>
+<?= /* @noEscape -- JSON with HTML special characters escaped by the view model */ $secureRenderer->renderTag(
+    'script',
+    ['type' => 'application/ld+json'],
+    $json,
+    false
+) ?>

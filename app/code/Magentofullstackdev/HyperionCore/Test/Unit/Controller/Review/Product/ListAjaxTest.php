@@ -8,11 +8,13 @@ namespace Magentofullstackdev\HyperionCore\Test\Unit\Controller\Review\Product;
 use Magento\Catalog\Api\ProductRepositoryInterface;
 use Magento\Catalog\Model\Product;
 use Magento\Catalog\Model\Product\Attribute\Source\Status;
+use Magento\Framework\App\Request\Http as HttpRequest;
 use Magento\Framework\App\RequestInterface;
 use Magento\Framework\Controller\Result\Raw;
 use Magento\Framework\Controller\Result\RawFactory;
 use Magento\Framework\Exception\NoSuchEntityException;
 use Magento\Framework\Registry;
+use Magento\Framework\Url\HostChecker;
 use Magento\Framework\View\Element\BlockInterface;
 use Magento\Framework\View\LayoutInterface;
 use Magento\Framework\View\Result\Page;
@@ -20,6 +22,7 @@ use Magento\Framework\View\Result\PageFactory;
 use Magento\Store\Api\Data\StoreInterface;
 use Magento\Store\Model\StoreManagerInterface;
 use Magentofullstackdev\HyperionCore\Controller\Review\Product\ListAjax;
+use Magentofullstackdev\HyperionCore\Model\Htmx\RequestContext;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\MockObject\Stub;
 use PHPUnit\Framework\TestCase;
@@ -67,7 +70,8 @@ class ListAjaxTest extends TestCase
             new Registry(),
             $pageFactory ?? $this->createStub(PageFactory::class),
             $rawFactory,
-            $this->createStub(LoggerInterface::class)
+            $this->createStub(LoggerInterface::class),
+            new RequestContext($this->createStub(HttpRequest::class), $this->createStub(HostChecker::class))
         );
     }
 

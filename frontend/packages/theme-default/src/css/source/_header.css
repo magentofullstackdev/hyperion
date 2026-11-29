@@ -1,0 +1,86 @@
+/* SPDX-License-Identifier: MIT */
+/* Copyright (c) 2026 Sergiu Ro -- magentofullstackdev */
+
+/*
+ * Hyperion header after the first paint: the header that leaves the screen
+ * while the shopper scrolls down on phones and tablets, the header while a
+ * panel inside it is open, and the search panel as a full screen sheet
+ * below lg.
+ *
+ * Imported by entry.css only: every rule here keys on a state that follows
+ * an interaction (a scroll, an open drawer or sheet), so the critical sheets
+ * leave it to the theme stylesheet. The announcement bar, part of the first
+ * paint, is in _announcement.css.
+ */
+
+/* --- Header that hides on scroll down (below lg) -------------------- */
+/* lib/header-scroll.js sets `data-hyperion-header-hidden` on <html> while
+   the shopper scrolls down, and removes it on any scroll up. The sticky
+   wrapper leaves by its own height (a translate: no reflow), and the sticky
+   filter and sort bar of the listings docks at the top of the screen in the
+   same move. A body scroll lock (an open drawer or sheet) brings the header
+   back at once: the drawers of the header are fixed inside it. */
+@media (max-width: 1023.98px) {
+    .page-header,
+    [data-hyperion-listing-bar] {
+        transition: translate var(--hyperion-motion-base) var(--hyperion-ease-standard);
+    }
+
+    html[data-hyperion-header-hidden] .page-header {
+        translate: 0 -100%;
+    }
+
+    html[data-hyperion-header-hidden] [data-hyperion-listing-bar] {
+        translate: 0 calc(-4rem - 1px);
+    }
+
+    /* A translated header is the containing block of every fixed panel
+       inside it: an open drawer, the mini-cart or the search sheet would be
+       laid out against the header box instead of the viewport. While one is
+       open or opening, the header carries nothing that makes it a
+       containing block, at once (no reveal transition), whether or not the
+       hidden flag is still set. Two rules: a browser without :has() drops
+       only the second one, the scroll lock still covers it. */
+    body[data-hyperion-scroll-locked] .page-header,
+    body[data-hyperion-scroll-locked] [data-hyperion-listing-bar] {
+        translate: none;
+        transform: none;
+        filter: none;
+        backdrop-filter: none;
+        will-change: auto;
+        transition: none;
+    }
+
+    .page-header:has(hyperion-dropdown[placement="drawer"][open], hyperion-mini-cart[open], [data-hyperion-search-panel]:not([hidden])) {
+        translate: none;
+        transform: none;
+        filter: none;
+        backdrop-filter: none;
+        will-change: auto;
+        transition: none;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    html[data-hyperion-header-hidden] .page-header,
+    html[data-hyperion-header-hidden] [data-hyperion-listing-bar] {
+        translate: none;
+    }
+}
+
+/* --- Search sheet (below lg) ---------------------------------------- */
+/* From lg the open search panel hangs under the header (utilities of
+   header.phtml). Below lg it covers the screen with its own scroll; its
+   header row holds the close button (`data-hyperion-search-close`). The
+   selector outranks the positioning utilities of the panel. */
+@media (max-width: 1023.98px) {
+    [data-hyperion-search-panel]:not([hidden]) {
+        position: fixed;
+        inset: 0;
+        z-index: 60;
+        overflow-y: auto;
+        overscroll-behavior: contain;
+        border-bottom: 0;
+        box-shadow: none;
+    }
+}

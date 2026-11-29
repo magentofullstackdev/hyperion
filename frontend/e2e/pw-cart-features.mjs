@@ -30,10 +30,11 @@
 // reCAPTCHA v3, carrier and tax display settings, the minimum order amount) and restores them
 // through e2e/lib/config-snapshot.mjs. The customer journeys use a customer created for the run
 // (e2e/fixtures/customer-fixture.php) and deleted at the end.
-//   --with-fpt           expects the FPT demo attribute to be in place (e2e/fixtures/weee-demo.php, then a price
-//                        reindex); turns `tax/weee/*` on for the run, checks the FPT lines of the cart, the mini-cart
-//                        and the checkout and the price box of the product page and of the listing in each of the
-//                        four FPT display modes, and puts the settings back.
+//   --with-fpt           applies the FPT demo (e2e/fixtures/weee-demo.php, then a price reindex; removed at the end
+//                        when the run created its attribute); turns `tax/weee/*` on for the run, checks the FPT lines
+//                        of the cart, the mini-cart and the checkout, the price box of the product page and of the
+//                        listing in each of the four FPT display modes, the FPT of each variant in the swatch
+//                        configuration of a configurable product page, and puts the settings back.
 //   --with-custom-total  installs a quote total the theme does not know (e2e/fixtures/custom-total-fixture.php: a
 //                        module written into the install, enabled and COMPILED, removed and compiled again at the
 //                        end; the storefront is down while it compiles) and checks that the cart and the checkout
@@ -41,8 +42,8 @@
 //   --keep-recaptcha     leaves `recaptcha_frontend/type_for/coupon_code` as it is (the coupon reCAPTCHA checks then
 //                        follow the setting found).
 //   --only=<part,...>    runs only the named parts (guest, quantity, minimum order, lines, multi-currency, error rate,
-//                        tax display, decimal quantity, customer, custom total, fpt display, redirect to cart,
-//                        rate limit).
+//                        tax display, decimal quantity, customer, custom total, fpt display, fpt variants,
+//                        toast action, redirect to cart, rate limit).
 // Clear the customer_login reCAPTCHA type for the run beforehand (see docs/development.md),
 // as for pw-suite.mjs. Exit code 1 on any failure.
 import { createRequire } from 'node:module';
@@ -115,17 +116,27 @@ const previous = Object.fromEntries([
     'hyperion/catalog/add_to_cart_from_listing',
 ].map((configPath) => [configPath, configSnapshot(configPath)]));
 const firstLine = (e) => String(e?.message ?? e).split('\n')[0];
-// An interrupted run puts every setting back too (the fixtures of the run are removed by the next run's --remove).
-for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) {
-    process.on(signal, () => {
-        console.error(`\n${signal}: restoring the settings of the run`);
-        for (const [configPath, snapshot] of Object.entries(previous)) {
-            try { restoreConfig(configPath, snapshot); } catch (e) { console.error(`RESTORE FAILED: ${configPath}: ${firstLine(e)}`); }
-        }
-        try { magento('cache:flush'); } catch { /* flushed by the next run */ }
-        process.exit(130);
-    });
-}
+// An interrupted run (a signal, an uncaught exception, an unhandled rejection: the `finally` of the run does not
+// run then) removes what the run created and puts every setting back too. `abortExtras` holds the removals of the
+// fixtures the run applied, registered before each is applied.
+const abortExtras = [];
+let aborting = false;
+const abortRun = (reason, code) => {
+    if (aborting) return;
+    aborting = true;
+    console.error(`\n${reason}: undoing the changes of the run`);
+    while (abortExtras.length) {
+        const [label, undo] = abortExtras.pop();
+        try { undo(); } catch (e) { console.error(`UNDO FAILED: ${label}: ${firstLine(e)}`); }
+    }
+    for (const [configPath, snapshot] of Object.entries(previous)) {
+        try { restoreConfig(configPath, snapshot); } catch (e) { console.error(`RESTORE FAILED: ${configPath}: ${firstLine(e)}`); }
+    }
+    try { magento('cache:flush'); } catch { /* flushed by the next run */ }
+    process.exit(code);
+};
+for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(signal, () => abortRun(signal, 130));
+for (const event of ['uncaughtException', 'unhandledRejection']) process.on(event, (error) => abortRun(`${event}: ${String(error?.stack ?? error).slice(0, 600)}`, 1));
 // Runs one part of the script: an error thrown inside is a failed check of that part, the parts after it still run.
 async function block(label, run) {
     if (only.length && !only.includes(label)) return;
@@ -156,6 +167,8 @@ const productPath = (sku) => {
 };
 
 let browser = null;
+// The summary of e2e/fixtures/weee-demo.php for --with-fpt: whether the attribute existed, the variants with an FPT.
+let fptDemo = null;
 
 async function newJourney() {
     const ctx = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1366, height: 1000 } });
@@ -321,9 +334,18 @@ try {
         // The FPT demo attribute carries no configuration: FPT on, kept out of the subtotal, shown with its description and the final price.
         for (const [configPath, value] of [['tax/weee/enable', 1], ['tax/weee/include_in_subtotal', 0], ['tax/weee/display', 2], ['tax/weee/display_list', 2], ['tax/weee/display_sales', 2]]) setConfig(configPath, value);
     }
+    if (withFpt) {
+        copyFixture('weee-demo.php');
+        // An attribute the store had before the run is left in place (the summary says whether it existed).
+        abortExtras.push(['FPT demo attribute of the run removed', () => { if (fptDemo && !fptDemo.existed) compose('php-fpm', 'cd /var/www/html && php /tmp/weee-demo.php /var/www/html --remove', 'www-data'); }]);
+        fptDemo = runFixture('weee-demo.php');
+        console.log('FPT demo:', JSON.stringify(fptDemo));
+        magento('indexer:reindex catalog_product_price 2>/dev/null | tail -1');
+    }
     magento('cache:flush');
     console.log(`config set: VAT visible, shipping policy on, coupon reCAPTCHA ${keepRecaptcha ? 'left as found' : 'v3'} (${hasV3Key ? 'keys present' : 'token checks skipped'})`);
     copyFixture('customer-fixture.php');
+    abortExtras.push(['customer of the run deleted', () => runFixture('customer-fixture.php', `${CUSTOMER.email} --remove`)]);
     console.log('customer fixture:', JSON.stringify(runFixture('customer-fixture.php', `${CUSTOMER.email} '${CUSTOMER.password}' --apply`)));
 
     browser = await chromium.launch({ headless: true, ...launchOptions() });
@@ -389,6 +411,43 @@ try {
                 ]);
             }
             check('fpt display: no page errors / HTTP 5xx', j.problems.length === 0, j.problems.slice(0, 4).join(' | '));
+            await j.ctx.close();
+        });
+    }
+
+    // ------------------------------------------------------------ guest: the FPT of each variant of a configurable
+    if (withFpt) {
+        await block('fpt variants', async () => {
+            const j = await newJourney();
+            const { page } = j;
+            const parentPath = productPath(fptDemo?.parent ?? 'MH02');
+            const weeeOf = async () => {
+                await page.goto(base + parentPath, { waitUntil: 'networkidle' });
+                return page.evaluate(() => {
+                    try { return JSON.parse(document.querySelector('hyperion-swatches')?.getAttribute('config') || 'null')?.weee ?? null; } catch { return 'unreadable'; }
+                });
+            };
+            const variants = fptDemo?.variants ?? [];
+            const weee = await weeeOf();
+            check(
+                'fpt variants: the product page configuration carries the FPT of each variant that has one, with its own amount and label',
+                variants.length === 2 && !!weee && typeof weee === 'object' && Object.keys(weee).length === variants.length
+                    && variants.every((v) => (weee[v.id] ?? []).length === 1 && Math.abs(weee[v.id][0].amount - v.amount) < 0.005 && weee[v.id][0].label === 'Recycling fee'
+                        && weee[v.id][0].amountInclTax >= weee[v.id][0].amount),
+                JSON.stringify({ path: parentPath, variants, weee }).slice(0, 220)
+            );
+            try {
+                setConfig('tax/weee/display', 0);
+                magento('cache:flush');
+                const hidden = await weeeOf();
+                check('fpt variants: with the display type that prints no FPT line the configuration carries none', hidden === null, JSON.stringify(hidden).slice(0, 160));
+            } finally {
+                await restoreAll([
+                    ['FPT display mode of the run set again', () => setConfig('tax/weee/display', 2)],
+                    ['cache flushed after the FPT variants', () => magento('cache:flush')],
+                ]);
+            }
+            check('fpt variants: no page errors / HTTP 5xx', j.problems.length === 0, j.problems.slice(0, 4).join(' | '));
             await j.ctx.close();
         });
     }
@@ -1302,6 +1361,7 @@ try {
     if (withCustomTotal) {
         await block('custom total', async () => {
             copyFixture('custom-total-fixture.php');
+            abortExtras.push(['custom total fixture removed', () => runFixture('custom-total-fixture.php', '--remove')]);
             try {
                 const applied = runFixture('custom-total-fixture.php', '--apply');
                 check('custom total: the fixture module is installed and compiled', applied.applied === true, JSON.stringify(applied));
@@ -1395,6 +1455,97 @@ try {
     }
 
     // ------------------------------------------------------------ guest and customer: "After Adding a Product Redirect to Shopping Cart"
+    // ------------------------------------------------------------ guest: the answer of an add, a refused add, a refused quantity
+    await block('toast action', async () => {
+        setConfig('checkout/cart/redirect_to_cart', 0);
+        magento('cache:flush');
+        const j = await newJourney();
+        const { page } = j;
+        try {
+            await page.goto(base + u('/affirm-water-bottle.html'), { waitUntil: 'networkidle' });
+            const productId = await page.locator('#product_addtocart_form input[name="product"]').getAttribute('value');
+            const [added] = await Promise.all([
+                page.waitForResponse((r) => r.url().includes('/checkout/cart/add') && r.request().method() === 'POST', { timeout: 30000 }),
+                page.click('#product_addtocart_form button[type="submit"]'),
+            ]);
+            let trigger = null;
+            try { trigger = JSON.parse(added.headers()['hx-trigger'] ?? 'null'); } catch { trigger = 'unreadable'; }
+            check('toast action: a successful add answers HX-Trigger hyperion:cart-added with the product id',
+                added.status() === 200 && JSON.stringify(trigger) === JSON.stringify({ 'hyperion:cart-added': { productId: Number(productId) } }),
+                JSON.stringify({ status: added.status(), trigger, productId }));
+            await toast(page);
+            const shown = await page.evaluate(() => {
+                const n = document.querySelector('#hyperion-notification');
+                const a = n?.querySelector('a[data-hyperion-notification-action]');
+                return { tone: n?.getAttribute('data-tone') ?? '', autoClose: n?.getAttribute('auto-close') ?? '', text: a?.textContent.trim() ?? '', href: a ? new URL(a.href).pathname : '' };
+            });
+            check('toast action: the success toast carries a "View cart" link to the cart and stays 6 s',
+                shown.tone === 'success' && shown.text === 'View cart' && /^\/checkout\/cart\/?$/.test(shown.href) && shown.autoClose === '6000', JSON.stringify(shown));
+            // A configurable without its options: refused, no trigger, no action link.
+            await page.goto(base + productPath(CONFIGURABLE_SKU), { waitUntil: 'networkidle' });
+            const refused = await page.evaluate(async () => {
+                const form = document.querySelector('#product_addtocart_form');
+                if (!(form instanceof HTMLFormElement)) return { error: 'no add to cart form' };
+                const data = new FormData(form);
+                for (const name of [...data.keys()]) if (name.startsWith('super_attribute')) data.delete(name);
+                const key = document.cookie.split('; ').find((part) => part.startsWith('form_key='));
+                if (key) data.set('form_key', decodeURIComponent(key.slice('form_key='.length)));
+                const response = await fetch(form.action, { method: 'POST', credentials: 'same-origin', headers: { 'X-Requested-With': 'XMLHttpRequest', 'HX-Request': 'true' }, body: data });
+                const doc = new DOMParser().parseFromString(await response.text(), 'text/html');
+                return {
+                    status: response.status, trigger: response.headers.get('HX-Trigger'),
+                    tone: doc.querySelector('#hyperion-notification')?.getAttribute('data-tone') ?? '', action: !!doc.querySelector('[data-hyperion-notification-action]'),
+                };
+            });
+            check('toast action: an add the store refuses (options missing) answers 422 with an error toast, no trigger and no action link',
+                refused.status === 422 && refused.trigger === null && refused.tone === 'error' && refused.action === false, JSON.stringify(refused));
+            // The cart refuses a quantity change whose form key does not validate. Only the key of that one
+            // request changes (the browser keeps its cookie, which the store adopts as the session key, and the
+            // page always sends the cookie's value): rewritten on its way out.
+            await page.goto(base + '/checkout/cart/', { waitUntil: 'networkidle' });
+            const before = await cartLines(page);
+            const line = before.find((l) => l.qty !== '');
+            if (!line) {
+                check('toast action: the cart has a line to change', false, JSON.stringify(before));
+            } else {
+                const updatePost = /\/checkout\/cart\/updatePost/;
+                const expireKey = async (route) => {
+                    const body = route.request().postData() ?? '';
+                    const rewritten = body.includes('form_key=')
+                        ? body.replace(/(^|&)form_key=[^&]*/, '$1form_key=expiredexpired00')
+                        : body.replace(/(name="form_key"\r?\n\r?\n)[^\r\n]*/, '$1expiredexpired00');
+                    await route.continue({ postData: rewritten });
+                };
+                await page.route(updatePost, expireKey);
+                const [answer] = await Promise.all([
+                    page.waitForResponse((r) => updatePost.test(r.url()), { timeout: 30000 }),
+                    page.locator(`[data-hyperion-cart-item][data-item-id="${line.id}"] [data-hyperion-qty-step="1"]`).click(),
+                ]);
+                // The same function object: Playwright removes a route handler by identity.
+                await page.unroute(updatePost, expireKey);
+                await page.waitForFunction(() => /session has expired/i.test(document.querySelector('#hyperion-notification')?.textContent ?? ''), null, { timeout: 10000 }).catch(() => {});
+                const after = await page.evaluate((id) => ({
+                    items: !!document.querySelector('#hyperion-cart-items [data-hyperion-cart-item]'),
+                    qty: document.querySelector(`[data-hyperion-cart-item][data-item-id="${id}"] [data-hyperion-qty]`)?.value ?? '',
+                    tone: document.querySelector('#hyperion-notification')?.getAttribute('data-tone') ?? '',
+                    text: (document.querySelector('#hyperion-notification')?.textContent ?? '').replace(/\s+/g, ' ').trim(),
+                }), line.id);
+                await page.goto(base + '/checkout/cart/', { waitUntil: 'networkidle' });
+                const reloaded = (await cartLines(page)).find((l) => l.id === line.id);
+                check('toast action: a quantity change with an expired form key answers 422, keeps the lines and the quantity, and says the session expired',
+                    answer.status() === 422 && after.items && after.qty === line.qty && after.tone === 'error' && /session has expired/i.test(after.text) && reloaded?.qty === line.qty,
+                    JSON.stringify({ status: answer.status(), before: line.qty, after, reloaded: reloaded?.qty }));
+            }
+        } finally {
+            await restoreAll([
+                ['redirect to cart setting put back', () => restoreConfig('checkout/cart/redirect_to_cart', previous['checkout/cart/redirect_to_cart'])],
+                ['cache flushed after the toast action', () => magento('cache:flush')],
+            ]);
+        }
+        check('toast action: no page errors / HTTP 5xx', j.problems.length === 0, j.problems.slice(0, 4).join(' | '));
+        await j.ctx.close();
+    });
+
     await block('redirect to cart', async () => {
         const PATHS = ['checkout/cart/redirect_to_cart', 'hyperion/catalog/add_to_cart_from_listing'];
         const set = (values) => { for (const [configPath, value] of Object.entries(values)) setConfig(configPath, value); magento('cache:flush'); };
@@ -1438,10 +1589,10 @@ try {
                     body: data,
                 });
                 const text = await response.text();
-                return { status: response.status, redirect: response.headers.get('HX-Redirect'), toast: text.includes('data-hyperion-notification'), path: new URL(response.url).pathname };
+                return { status: response.status, redirect: response.headers.get('HX-Redirect'), trigger: response.headers.get('HX-Trigger'), toast: text.includes('data-hyperion-notification'), path: new URL(response.url).pathname };
             }).catch((error) => ({ error: String(error) }));
-            check(`redirect to cart (${who}): an express add (X-Hyperion-Express: 1) is answered with the toast, not the redirect`,
-                express.status === 200 && express.redirect === null && express.toast === true && !/\/checkout\/cart\/?$/.test(express.path ?? ''), JSON.stringify(express));
+            check(`redirect to cart (${who}): an express add (X-Hyperion-Express: 1) is answered with the toast, not the redirect, and fires no cart-added trigger`,
+                express.status === 200 && express.redirect === null && express.trigger === null && express.toast === true && !/\/checkout\/cart\/?$/.test(express.path ?? ''), JSON.stringify(express));
         };
         try {
             set({ 'checkout/cart/redirect_to_cart': 1, 'hyperion/catalog/add_to_cart_from_listing': 1 });
@@ -1531,6 +1682,11 @@ try {
         ['browser closed', () => browser?.close()],
         ['customer of the run deleted', () => console.log('customer fixture:', JSON.stringify(runFixture('customer-fixture.php', `${CUSTOMER.email} --remove`)))],
         ['customer fixture file removed', () => compose('php-fpm', 'rm -f /tmp/customer-fixture.php')],
+        ...(withFpt && fptDemo && !fptDemo.existed ? [
+            ['FPT demo attribute of the run removed', () => console.log('FPT demo:', compose('php-fpm', 'cd /var/www/html && php /tmp/weee-demo.php /var/www/html --remove', 'www-data').trim())],
+            ['prices reindexed after the FPT demo', () => magento('indexer:reindex catalog_product_price 2>/dev/null | tail -1')],
+        ] : []),
+        ...(withFpt ? [['FPT demo file removed', () => compose('php-fpm', 'rm -f /tmp/weee-demo.php')]] : []),
         ...Object.entries(previous).map(([configPath, snapshot]) => [`${configPath} restored`, () => restoreConfig(configPath, snapshot)]),
         ['cache flushed', () => magento('cache:flush')],
     ]);

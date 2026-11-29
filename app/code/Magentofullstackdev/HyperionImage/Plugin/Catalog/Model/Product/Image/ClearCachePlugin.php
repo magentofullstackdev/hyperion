@@ -9,6 +9,7 @@ use FilesystemIterator;
 use Magento\Catalog\Model\Product\Image as ProductImage;
 use Magento\Framework\App\Filesystem\DirectoryList;
 use Magento\Framework\Filesystem;
+use Magentofullstackdev\HyperionImage\Model\Storage\MediaStorage;
 use Psr\Log\LoggerInterface;
 use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
@@ -24,7 +25,7 @@ use Throwable;
  * say which originals were cleared, only that the cache directory was
  * emptied, and it tolerates a directory it could not delete entirely. So
  * the plugin walks whatever is left of the tree and removes the `.webp` /
- * `.avif` files. The walk is STRICTLY scoped to
+ * `.avif` files and their `.skip` markers. The walk is STRICTLY scoped to
  * `pub/media/catalog/product/cache/`, never a parent directory, never a
  * wildcard above it: a media directory configured elsewhere still
  * constrains it to the `catalog/product/cache` sub-tree.
@@ -35,7 +36,8 @@ class ClearCachePlugin
 
     public function __construct(
         private readonly Filesystem $filesystem,
-        private readonly LoggerInterface $logger
+        private readonly LoggerInterface $logger,
+        private readonly MediaStorage $mediaStorage
     ) {
     }
 
@@ -46,6 +48,10 @@ class ClearCachePlugin
      */
     public function afterClearCache(ProductImage $subject, $result)
     {
+        if ($this->mediaStorage->isRemote()) {
+            // No companion is ever written on remote storage.
+            return $result;
+        }
         try {
             $mediaDir = $this->filesystem->getDirectoryWrite(DirectoryList::MEDIA);
             if (!$mediaDir->isDirectory(self::CACHE_PATH)) {
@@ -59,8 +65,8 @@ class ClearCachePlugin
             );
             foreach ($iterator as $file) {
                 $name = $file->getFilename();
-                if (str_ends_with($name, '.webp') || str_ends_with($name, '.avif')) {
-                    if ($this->safeUnlink($file->getPathname())) {
+                if (preg_match('/\.(webp|avif)(\.skip)?$/', $name) === 1) {
+                    if ($this->mediaStorage->delete($file->getPathname())) {
                         $removed++;
                     }
                 }
@@ -76,15 +82,5 @@ class ClearCachePlugin
         }
 
         return $result;
-    }
-
-    private function safeUnlink(string $path): bool
-    {
-        $previousHandler = set_error_handler(static fn (): bool => true);
-        try {
-            return unlink($path);
-        } finally {
-            restore_error_handler();
-        }
     }
 }

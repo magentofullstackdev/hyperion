@@ -20,7 +20,7 @@
                     <label>Enable WebP/AVIF generation</label>
                     <source_model>Magento\Config\Model\Config\Source\Yesno</source_model>
                 </field>
-                <field id="conversion_mode" type="select" sortOrder="20" showInDefault="1" showInWebsite="1" showInStore="0">
+                <field id="conversion_mode" type="select" sortOrder="20" showInDefault="1" showInWebsite="0" showInStore="0">
                     <label>Conversion mode</label>
                     <source_model>Magentofullstackdev\HyperionImage\Model\Config\Source\ConversionMode</source_model>
                     <comment>
@@ -35,7 +35,7 @@
                         When enabled, the CLI bulk command and the queue consumer invalidate, once at the end of their run, the cache tags (cat_p_ID) of the products whose images were converted, so their cached pages re-render with the new &lt;source&gt; tags. Only those products are invalidated, the cache is never flushed as a whole. Images that belong to no product (category, wysiwyg) are picked up when the cached page expires. When disabled, every page picks up the new formats when its cache lifetime ends or when the product is saved.
                     </comment>
                 </field>
-                <field id="max_pixels" type="text" sortOrder="40" showInDefault="1" showInWebsite="1" showInStore="0">
+                <field id="max_pixels" type="text" sortOrder="40" showInDefault="1" showInWebsite="0" showInStore="0">
                     <label>Maximum source image size (pixels)</label>
                     <validate>validate-digits</validate>
                     <comment>Images above this many pixels (width x height) are not converted. 0 disables the limit.</comment>
@@ -48,12 +48,12 @@
                     <label>Enable WebP</label>
                     <source_model>Magento\Config\Model\Config\Source\Yesno</source_model>
                 </field>
-                <field id="quality" type="text" sortOrder="20" showInDefault="1" showInWebsite="1" showInStore="0">
+                <field id="quality" type="text" sortOrder="20" showInDefault="1" showInWebsite="0" showInStore="0">
                     <label>WebP quality (1-100)</label>
                     <validate>validate-digits validate-digits-range digits-range-1-100</validate>
                     <comment>Recommended: 80-85. Default: 82. Lower values produce smaller files but visible artefacts under 70.</comment>
                 </field>
-                <field id="skip_if_larger" type="select" sortOrder="30" showInDefault="1" showInWebsite="1" showInStore="0">
+                <field id="skip_if_larger" type="select" sortOrder="30" showInDefault="1" showInWebsite="0" showInStore="0">
                     <label>Skip if larger than original</label>
                     <source_model>Magento\Config\Model\Config\Source\Yesno</source_model>
                     <comment>For very small images, WebP can occasionally be larger than JPG. Enable to discard such cases.</comment>
@@ -67,24 +67,24 @@
                     <source_model>Magento\Config\Model\Config\Source\Yesno</source_model>
                     <comment>AVIF produces ~30% smaller files than WebP but encoding is significantly slower (3-10x CPU). Recommended for static catalogs only.</comment>
                 </field>
-                <field id="quality" type="text" sortOrder="20" showInDefault="1" showInWebsite="1" showInStore="0">
+                <field id="quality" type="text" sortOrder="20" showInDefault="1" showInWebsite="0" showInStore="0">
                     <label>AVIF quality (1-100)</label>
                     <validate>validate-digits validate-digits-range digits-range-1-100</validate>
                 </field>
-                <field id="skip_if_larger" type="select" sortOrder="30" showInDefault="1" showInWebsite="1" showInStore="0">
+                <field id="skip_if_larger" type="select" sortOrder="30" showInDefault="1" showInWebsite="0" showInStore="0">
                     <label>Skip if larger than original</label>
                     <source_model>Magento\Config\Model\Config\Source\Yesno</source_model>
                 </field>
             </group>
 
-            <group id="variants" translate="label" sortOrder="35" showInDefault="1" showInWebsite="1" showInStore="0">
+            <group id="variants" translate="label" sortOrder="35" showInDefault="1" showInWebsite="0" showInStore="0">
                 <label>Responsive variants</label>
-                <field id="enabled" type="select" sortOrder="10" showInDefault="1" showInWebsite="1" showInStore="0">
+                <field id="enabled" type="select" sortOrder="10" showInDefault="1" showInWebsite="0" showInStore="0">
                     <label>Resized variants of content images</label>
                     <source_model>Magento\Config\Model\Config\Source\Yesno</source_model>
                     <comment>Writes a WebP / AVIF file at each width below next to the full size companion of every image under media/wysiwyg (CMS pages, blocks, PageBuilder) and emits srcset and sizes on the picture sources, so phones download a banner cut to their width.</comment>
                 </field>
-                <field id="widths" type="text" sortOrder="20" showInDefault="1" showInWebsite="1" showInStore="0">
+                <field id="widths" type="text" sortOrder="20" showInDefault="1" showInWebsite="0" showInStore="0">
                     <label>Variant widths (pixels)</label>
                     <comment>Comma separated, for example 640,960. A width is only generated when the source is wider.</comment>
                     <depends><field id="enabled">1</field></depends>

@@ -17,33 +17,65 @@ $cartData = $viewModels->require(\Magentofullstackdev\HyperionCheckout\ViewModel
 $blocker = $cartData->getCheckoutBlocker();
 $qtyBlock = $block->getLayout()->createBlock(\Magento\Framework\View\Element\Template::class);
 $qtyBlock->setTemplate('Magento_Checkout::cart/item/qty.phtml');
+/** @var \Magentofullstackdev\HyperionImage\ViewModel\ImageConfig|null $imageCfg */
+// HyperionImage may be disabled: the thumbnails stay plain <img>.
+$imageCfg = $viewModels->optional(\Magentofullstackdev\HyperionImage\ViewModel\ImageConfig::class);
+// The thumbnail is `mini_cart_product_thumbnail` (156 px square, twice the 64 px box) with its
+// WebP / AVIF companions when they exist; the dimensions keep the box from moving.
+$thumbnail = static function (string $url, string $alt) use ($escaper, $imageCfg): string {
+    $sources = '';
+    if ($imageCfg !== null && $url !== '') {
+        if ($imageCfg->hasAvifCompanion($url)) {
+            $sources .= '<source type="image/avif" srcset="' . $escaper->escapeUrl($imageCfg->getAvifUrl($url)) . '">';
+        }
+        if ($imageCfg->hasWebpCompanion($url)) {
+            $sources .= '<source type="image/webp" srcset="' . $escaper->escapeUrl($imageCfg->getWebpUrl($url)) . '">';
+        }
+    }
+    return '<picture>' . $sources
+        . '<img src="' . $escaper->escapeUrl($url) . '" alt="' . $escaper->escapeHtmlAttr($alt) . '"'
+        . ' loading="lazy" decoding="async" width="156" height="156" class="w-full h-full object-cover">'
+        . '</picture>';
+};
 ?>
-<section class="flex flex-col divide-y divide-subtle"
-         aria-label="<?= $escaper->escapeHtmlAttr(__('Your cart')) ?>">
-
-    <header class="flex items-center justify-between p-4">
-        <h2 class="font-semibold text-secondary">
-            <?= $escaper->escapeHtml(__('Your cart')) ?>
-        </h2>
-        <span class="text-sm text-muted" aria-live="polite">
-            <?= $escaper->escapeHtml(__('%1 items', $block->getItemCount())) ?>
-        </span>
-    </header>
+<?php /* The drawer reads `data-hyperion-minicart-count` for its title ("Cart (%1)", the count of the
+        header badge) and moves `data-hyperion-minicart-footer` into its pinned footer: everything
+        else is the scrolling list. */ ?>
+<div class="flex flex-col"
+     data-hyperion-minicart-body
+     data-hyperion-minicart-count="<?= $escaper->escapeHtmlAttr((string) $block->getItemCount()) ?>">
 
     <?php if (!($block->getItemCount() > 0)): ?>
 
-        <div class="p-6 text-center text-muted">
+        <?php if ($cartData->hasLoadFailure()): ?>
             <?php /* A quote or totals read that failed answers 0 items: say so instead of "empty". */ ?>
-            <?= $escaper->escapeHtml($cartData->hasLoadFailure()
-                ? __('Unable to load cart details right now. Please refresh the page.')
-                : __('Your cart is empty.')) ?>
-        </div>
+            <p class="m-4 rounded border border-error/40 bg-error/10 px-3 py-2 text-sm font-medium text-error-strong"
+               role="alert">
+                <?= $escaper->escapeHtml(__('Unable to load cart details right now. Please refresh the page.')) ?>
+            </p>
+        <?php else: ?>
+            <?php /* The same markup the drawer renders without a session (mini-cart.js). */ ?>
+            <div class="flex flex-col items-center gap-4 px-6 py-10 text-center" data-hyperion-minicart-empty>
+                <svg class="w-12 h-12 text-muted" fill="none" stroke="currentColor" stroke-width="1.5"
+                     viewBox="0 0 24 24" aria-hidden="true">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M3 3h2l.4 2M7 13h10l4-8H5.4M7 13L5.4 5M7 13l-2.293 2.293c-.63.63-.184 1.707.707 1.707H17m0 0a2 2 0 100 4 2 2 0 000-4zm-8 2a2 2 0 11-4 0 2 2 0 014 0z"/>
+                </svg>
+                <p class="text-sm text-muted"><?= $escaper->escapeHtml(__('Your cart is empty.')) ?></p>
+                <?php /* Closes the drawer (mini-cart.js). */ ?>
+                <button type="button" data-hyperion-minicart-continue
+                        class="inline-flex min-h-11 items-center justify-center rounded bg-primary px-5 text-sm font-medium
+                               text-on-primary hover:bg-primary-hover
+                               focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-2">
+                    <?= $escaper->escapeHtml(__('Continue shopping')) ?>
+                </button>
+            </div>
+        <?php endif; ?>
 
     <?php else: ?>
 
         <?php /* The quantity steppers below post to core's checkout/cart/updatePost (the cart page's
                 "Update Cart" action, answered for HTMX by HyperionCore's UpdatePostPlugin). */ ?>
-        <ul role="list" class="flex flex-col divide-y divide-subtle max-h-80 overflow-y-auto"
+        <ul role="list" class="flex flex-col divide-y divide-subtle"
             data-hyperion-minicart-update-url="<?= $escaper->escapeUrl($block->getUrl('checkout/cart/updatePost')) ?>">
             <?php foreach ($block->getItems() as $item): ?>
                 <li class="flex gap-3 p-4"
@@ -57,19 +89,13 @@ $qtyBlock->setTemplate('Magento_Checkout::cart/item/qty.phtml');
                            class="shrink-0 w-16 h-16 rounded overflow-hidden bg-surface-raised
                                   border border-subtle
                                   focus:outline-none focus:ring-2 focus:ring-primary">
-                            <img src="<?= $escaper->escapeUrl($item['image_url']) ?>"
-                                 alt="<?= $escaper->escapeHtmlAttr($item['name']) ?>"
-                                 loading="lazy"
-                                 class="w-full h-full object-cover">
+                            <?= /* @noEscape */ $thumbnail((string) $item['image_url'], (string) $item['name']) ?>
                         </a>
                     <?php else: ?>
                         <span class="shrink-0 w-16 h-16 rounded overflow-hidden bg-surface-raised
                                      border border-subtle"
                               data-hyperion-minicart-item-unlinked>
-                            <img src="<?= $escaper->escapeUrl($item['image_url']) ?>"
-                                 alt=""
-                                 loading="lazy"
-                                 class="w-full h-full object-cover">
+                            <?= /* @noEscape */ $thumbnail((string) $item['image_url'], '') ?>
                         </span>
                     <?php endif; ?>
 
@@ -162,19 +188,27 @@ $qtyBlock->setTemplate('Magento_Checkout::cart/item/qty.phtml');
                             data-remove-url="<?= $escaper->escapeUrl($item['remove_url']) ?>"
                             aria-label="<?= $escaper->escapeHtmlAttr(__('Remove %1 from cart', $item['name'])) ?>"
                             title="<?= $escaper->escapeHtmlAttr(__('Remove')) ?>"
-                            class="shrink-0 self-start -me-1 p-1 rounded text-muted hover:text-error
-                                   focus:outline-none focus:ring-2 focus:ring-error transition-colors">
-                        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2"
-                             viewBox="0 0 24 24" aria-hidden="true">
-                            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/>
-                        </svg>
+                            class="group shrink-0 self-start -me-2 -mt-2 inline-flex items-center justify-center
+                                   w-11 h-11 rounded-full text-muted hover:text-error focus:outline-none">
+                        <?php /* 44 px hit area around a 32 px visible control. */ ?>
+                        <span class="inline-flex items-center justify-center w-8 h-8 rounded-full transition-colors
+                                     group-hover:bg-surface-raised group-focus-visible:ring-2 group-focus-visible:ring-error">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2"
+                                 viewBox="0 0 24 24" aria-hidden="true">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/>
+                            </svg>
+                        </span>
                     </button>
 
                 </li>
             <?php endforeach; ?>
         </ul>
 
-        <footer class="p-4 flex flex-col gap-3 bg-surface-raised">
+        <?php /* Cross-sell row (block hyperion.minicart.crosssell), inside the scrolling list. */ ?>
+        <?= $block->getChildHtml('crosssell') ?>
+
+        <?php /* Pinned footer of the drawer (moved there by mini-cart.js). */ ?>
+        <footer class="p-4 flex flex-col gap-3 bg-surface border-t border-subtle" data-hyperion-minicart-footer>
             <div class="flex items-center justify-between text-sm">
                 <span class="text-muted">
                     <?= $escaper->escapeHtml(__('Subtotal')) ?>
@@ -239,4 +273,4 @@ $qtyBlock->setTemplate('Magento_Checkout::cart/item/qty.phtml');
 
     <?php endif; ?>
 
-</section>
+</div>

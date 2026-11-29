@@ -2,10 +2,15 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Sergiu Ro -- magentofullstackdev
 /**
- * Hyperion breadcrumbs -- Tailwind-styled, schema.org BreadcrumbList.
+ * Hyperion breadcrumbs -- Tailwind-styled. No microdata: the trail is
+ * also printed as a schema.org BreadcrumbList in JSON-LD, built from the
+ * same crumbs (HyperionCore\ViewModel\JsonLd), on every page that shows
+ * breadcrumbs. The JSON escapes every HTML special character, so it is
+ * passed to the renderer as-is (`$textContent` false).
  *
  * @var \Magento\Theme\Block\Html\Breadcrumbs $block
  * @var \Magento\Framework\Escaper $escaper
+ * @var \Magento\Framework\View\Helper\SecureHtmlRenderer $secureRenderer
  * @var \Magentofullstackdev\HyperionCore\Model\ViewModelRegistry $viewModels
  */
 $icons = $viewModels->require(\Magentofullstackdev\HyperionCore\ViewModel\Icon::class);
@@ -25,33 +30,36 @@ if (!is_array($crumbs) || empty($crumbs)) {
     return;
 }
 ?>
-<nav class="mb-4" aria-label="<?= $escaper->escapeHtmlAttr(__('Breadcrumb')) ?>">
-    <ol class="flex flex-wrap items-center gap-1.5 text-sm text-muted"
-        itemscope itemtype="https://schema.org/BreadcrumbList">
-        <?php $position = 1; $total = count($crumbs); $i = 0; ?>
+<nav class="mb-4" data-hyperion-breadcrumbs aria-label="<?= $escaper->escapeHtmlAttr(__('Breadcrumb')) ?>">
+    <ol class="flex flex-wrap items-center gap-1.5 text-sm text-muted">
+        <?php $total = count($crumbs); $i = 0; ?>
         <?php foreach ($crumbs as $crumbInfo): ?>
             <?php $i++; $isLast = $i === $total; ?>
-            <li class="flex items-center gap-1.5"
-                itemprop="itemListElement"
-                itemscope
-                itemtype="https://schema.org/ListItem">
+            <li class="flex items-center gap-1.5">
                 <?php if (!empty($crumbInfo['link']) && !$isLast): ?>
                     <a href="<?= $escaper->escapeUrl($crumbInfo['link']) ?>"
-                       class="text-primary hover:text-primary-hover hover:underline transition-colors"
-                       itemprop="item">
-                        <span itemprop="name"><?= $escaper->escapeHtml($crumbInfo['label'] ?? '') ?></span>
+                       class="text-primary hover:text-primary-hover hover:underline transition-colors">
+                        <span><?= $escaper->escapeHtml($crumbInfo['label'] ?? '') ?></span>
                     </a>
                 <?php else: ?>
-                    <span class="<?= $isLast ? 'text-secondary font-medium' : '' ?>" itemprop="name">
+                    <span class="<?= $isLast ? 'text-secondary font-medium' : '' ?>">
                         <?= $escaper->escapeHtml($crumbInfo['label'] ?? '') ?>
                     </span>
                 <?php endif; ?>
-                <meta itemprop="position" content="<?= (int) $position ?>" />
                 <?php if (!$isLast): ?>
                     <?= /* @noEscape */ $icons->render('chevron-right', 'w-3.5 h-3.5 text-muted') ?>
                 <?php endif; ?>
             </li>
-            <?php $position++; ?>
         <?php endforeach; ?>
     </ol>
 </nav>
+<?php $breadcrumbJson = $viewModels->require(\Magentofullstackdev\HyperionCore\ViewModel\JsonLd::class)
+    ->getBreadcrumbJson($crumbs); ?>
+<?php if ($breadcrumbJson !== ''): ?>
+    <?= /* @noEscape -- JSON with HTML special characters escaped by the view model */ $secureRenderer->renderTag(
+        'script',
+        ['type' => 'application/ld+json'],
+        $breadcrumbJson,
+        false
+    ) ?>
+<?php endif; ?>

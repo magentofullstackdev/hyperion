@@ -9,17 +9,31 @@ declare(strict_types=1);
  *
  *   1. `#hyperion-notification`: the persistent, hidden toast placeholder
  *      every HTMX action response swaps (`hx-target="#hyperion-notification"`
- *      or `hx-swap-oob`). It used to be rendered per page (PDP, PLP, cart,
- *      account shell), which left pages such as the home page without a
- *      target: an action fired from the header (mini-cart remove) had
- *      nowhere to show its message.
+ *      or `hx-swap-oob`). Every page has it, so an action fired from the
+ *      header (mini-cart remove) has somewhere to show its message. The
+ *      component shows it in the top layer while it is not `hidden`.
+ *      The `data-error-*` attributes are the translated texts of the error
+ *      toasts the theme script raises itself (`%1` is the HTTP status, or
+ *      the seconds to wait after a 429); the component copies them onto
+ *      every toast an answer swaps in, so they stay readable on the target.
  *   2. `<hyperion-confirm>`: the site-styled confirmation dialog used in
  *      place of `window.confirm()` for every `hx-confirm` and by the
  *      mini-cart remove buttons (see entry.js and hyperion-confirm.js).
+ *   3. `<hyperion-quick-add>`: the options dialog of the product tiles,
+ *      only while the quick add is on (`ProductList::isQuickAddEnabled()`).
+ *      Its body loads `hyperion/product/quickadd?id=` (product/list/quick-add.phtml)
+ *      behind the component's skeleton; the body reserves the height of that
+ *      content (image row 120px, two option groups, the quantity row and the
+ *      button), so nothing inside the dialog moves when the content arrives.
+ *      Below `sm` a bottom sheet, from `sm` a card under the header.
  *
  * @var \Magento\Framework\View\Element\Template $block
  * @var \Magento\Framework\Escaper $escaper
+ * @var \Magentofullstackdev\HyperionCore\Model\ViewModelRegistry $viewModels
  */
+$productList = $viewModels->optional(\Magentofullstackdev\HyperionCatalog\ViewModel\ProductList::class);
+$quickAdd = $productList instanceof \Magentofullstackdev\HyperionCatalog\ViewModel\ProductList
+    && $productList->isQuickAddEnabled();
 ?>
 <hyperion-notification id="hyperion-notification"
      data-hyperion-notification
@@ -27,6 +41,36 @@ declare(strict_types=1);
      aria-live="polite"
      auto-close="0"
      close-label="<?= $escaper->escapeHtmlAttr(__('Dismiss notification')) ?>"
+     data-error-generic="<?= $escaper->escapeHtmlAttr(__('Something went wrong. Please try again.')) ?>"
+     data-error-network="<?= $escaper->escapeHtmlAttr(__('Network error. Please check your connection and try again.')) ?>"
+     data-error-status="<?= $escaper->escapeHtmlAttr(__('Request failed (%1). Please try again.')) ?>"
+     data-error-rate-limit="<?= $escaper->escapeHtmlAttr(__('Too many requests. Please try again in %1 seconds.')) ?>"
      hidden></hyperion-notification>
 <hyperion-confirm confirm-label="<?= $escaper->escapeHtmlAttr(__('OK')) ?>"
                   cancel-label="<?= $escaper->escapeHtmlAttr(__('Cancel')) ?>"></hyperion-confirm>
+<?php if ($quickAdd): ?>
+<?php $icons = $viewModels->require(\Magentofullstackdev\HyperionCore\ViewModel\Icon::class); ?>
+<hyperion-quick-add fragment-url="<?= $escaper->escapeUrl($block->getUrl('hyperion/product/quickadd', ['_nosid' => true])) ?>"
+                    loading-label="<?= $escaper->escapeHtmlAttr(__('Loading product...')) ?>"
+                    error-label="<?= $escaper->escapeHtmlAttr(__('We could not load this product. Try again.')) ?>"
+                    retry-label="<?= $escaper->escapeHtmlAttr(__('Try again')) ?>"
+                    details-label="<?= $escaper->escapeHtmlAttr(__('View full details')) ?>"
+                    close-label="<?= $escaper->escapeHtmlAttr(__('Close')) ?>">
+    <dialog id="hyperion-quick-add"
+            class="m-0 mt-auto max-h-[85dvh] w-full max-w-full overflow-y-auto overscroll-contain rounded-t-2xl border-0 bg-surface p-0 text-secondary shadow-xl backdrop:bg-black/50 sm:mx-auto sm:mb-auto sm:mt-16 sm:max-h-[calc(100dvh-8rem)] sm:w-[calc(100%-2rem)] sm:max-w-md sm:rounded-2xl"
+            aria-labelledby="hyperion-quick-add-title"
+            data-hyperion-quick-add-dialog>
+        <div class="sticky top-0 z-10 flex items-center justify-between gap-4 border-b border-subtle bg-surface px-4 py-2">
+            <h2 id="hyperion-quick-add-title" class="text-base font-bold leading-6 text-secondary"><?= $escaper->escapeHtml(__('Quick add')) ?></h2>
+            <button type="button"
+                    class="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded text-muted hover:text-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                    data-hyperion-quick-add-close
+                    aria-label="<?= $escaper->escapeHtmlAttr(__('Close')) ?>"><?= /* @noEscape */ $icons->render('close', 'h-5 w-5') ?></button>
+        </div>
+        <div class="min-h-[26.875rem] px-4 pt-4" data-hyperion-quick-add-body></div>
+        <p class="sr-only" role="status" data-hyperion-quick-add-status></p>
+        <p class="min-h-5 px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-2 text-sm font-medium text-error-strong sm:pb-4"
+           role="alert" data-hyperion-quick-add-alert></p>
+    </dialog>
+</hyperion-quick-add>
+<?php endif; ?>

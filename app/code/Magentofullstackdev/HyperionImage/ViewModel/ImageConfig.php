@@ -13,6 +13,7 @@ use Magento\Store\Model\Store;
 use Magento\Store\Model\StoreManagerInterface;
 use Magentofullstackdev\HyperionImage\Model\Config;
 use Magentofullstackdev\HyperionImage\Model\Format\FormatInterface;
+use Magentofullstackdev\HyperionImage\Model\Storage\MediaStorage;
 use Magentofullstackdev\HyperionImage\Model\Variants;
 use Magentofullstackdev\HyperionImage\Service\CompanionScheduler;
 use Psr\Log\LoggerInterface;
@@ -30,9 +31,9 @@ use Throwable;
  * `<img>` JPG as the safe baseline is to omit the `<source>` tag
  * entirely when the companion isn't available yet.
  *
- * Cost: one `file_exists()` per image per render. With Tailwind/PHP
+ * Cost: one `is_file()` per image per render. With Tailwind/PHP
  * opcache hot, a category page with 12 tiles costs ~12 stat() calls.
- * Per-request memoised below so the same URL only stats once.
+ * Per-request memoized below so the same URL only stats once.
  *
  * Safety net: a companion that is missing while the source exists is
  * handed to `CompanionScheduler::scheduleOnceIfMissing()` (queue or
@@ -58,23 +59,29 @@ class ImageConfig implements ArgumentInterface
         private readonly StoreManagerInterface $storeManager,
         private readonly LoggerInterface $logger,
         private readonly CompanionScheduler $companionScheduler,
-        private readonly Variants $variants
+        private readonly Variants $variants,
+        private readonly MediaStorage $mediaStorage
     ) {
     }
 
+    /**
+     * True when this store view prints `<source>` elements (the store view
+     * value of the switches). False on remote media storage too: nothing
+     * is converted there, so no `<source>` is ever printed.
+     */
     public function isEnabled(): bool
     {
-        return $this->config->isEnabled();
+        return $this->config->isMarkupEnabled() && !$this->mediaStorage->isRemote();
     }
 
     public function isWebpEnabled(): bool
     {
-        return $this->isEnabled() && $this->config->isWebpEnabled();
+        return $this->isEnabled() && $this->config->isWebpMarkupEnabled();
     }
 
     public function isAvifEnabled(): bool
     {
-        return $this->isEnabled() && $this->config->isAvifEnabled();
+        return $this->isEnabled() && $this->config->isAvifMarkupEnabled();
     }
 
     /**
@@ -118,6 +125,37 @@ class ImageConfig implements ArgumentInterface
     }
 
     /**
+     * The companion URLs of a set of width candidates in one format
+     * (`webp` or `avif`), keys and order kept, or an empty array unless
+     * EVERY candidate has its companion. A `<source>` is chosen by its type
+     * alone, so a partial set would serve its narrowest file to a screen
+     * that needs the widest: the format is then left out and the `<img>`
+     * candidates serve. Every candidate is checked (no early return), so
+     * each missing companion is scheduled as `hasWebpCompanion()` does.
+     *
+     * @param array<int|string, string> $urls candidate URLs, in the order of the `<img>` srcset
+     * @return array<int|string, string>
+     */
+    public function getCompanionUrls(array $urls, string $format): array
+    {
+        if ($urls === [] || !in_array($format, ['webp', 'avif'], true)) {
+            return [];
+        }
+        $companions = [];
+        $complete = true;
+        foreach ($urls as $key => $url) {
+            $exists = $format === 'webp' ? $this->hasWebpCompanion($url) : $this->hasAvifCompanion($url);
+            if (!$exists) {
+                $complete = false;
+                continue;
+            }
+            $companions[$key] = $format === 'webp' ? $this->getWebpUrl($url) : $this->getAvifUrl($url);
+        }
+
+        return $complete ? $companions : [];
+    }
+
+    /**
      * True when `<source>.<extension>` exists next to the local source
      * file. A miss for an existing source schedules the conversion once
      * (see the class doc) so a later render finds the companion.
@@ -133,7 +171,7 @@ class ImageConfig implements ArgumentInterface
             return $this->existsCache[$absolutePath];
         }
         try {
-            $exists = file_exists($absolutePath) && is_file($absolutePath);
+            $exists = $this->mediaStorage->isFile($absolutePath);
             if (!$exists) {
                 $this->companionScheduler->scheduleOnceIfMissing($sourcePath);
             }
@@ -164,11 +202,11 @@ class ImageConfig implements ArgumentInterface
      */
     /**
      * The `srcset` of a content image's companion in one format: every
-     * resized variant that exists on disk plus the full size companion, each
-     * with its width descriptor. Empty while no variant exists yet (the
-     * plain companion is then the only source) or when the width of the
-     * source is unknown; a missing variant is scheduled like a missing
-     * companion.
+     * resized variant plus the full size companion, each with its width
+     * descriptor. Empty unless EVERY variant exists (the plain companion is
+     * then the only source, as for an image without variants) or when the
+     * width of the source is unknown; a missing variant is scheduled like a
+     * missing companion.
      */
     public function getSrcset(string $sourceUrl, FormatInterface $format): string
     {
@@ -188,7 +226,7 @@ class ImageConfig implements ArgumentInterface
         $missing = false;
         foreach ($widths as $width) {
             $suffix = '.w' . $width . '.' . $format->getExtension();
-            if (is_file($sourcePath . $suffix)) {
+            if ($this->mediaStorage->isFile($sourcePath . $suffix)) {
                 $candidates[] = $sourceUrl . $suffix . ' ' . $width . 'w';
             } else {
                 $missing = true;
@@ -201,7 +239,7 @@ class ImageConfig implements ArgumentInterface
                 $this->logger->error('ImageConfig::getSrcset could not schedule ' . $sourcePath, ['exception' => $e]);
             }
         }
-        if ($candidates === []) {
+        if ($missing || $candidates === []) {
             return '';
         }
         $candidates[] = $sourceUrl . '.' . $format->getExtension() . ' ' . $size[0] . 'w';
@@ -230,10 +268,13 @@ class ImageConfig implements ArgumentInterface
         }
         $size = null;
         try {
-            $path = $this->urlToAbsolutePath($url);
+            // Remote media storage: no local file to read the header from.
+            $path = $this->mediaStorage->isRemote() ? null : $this->urlToAbsolutePath($url);
             // Raster formats getimagesize() reads; anything else (SVG, a missing or foreign file) has no size here.
             $extension = strtolower((string) pathinfo((string) parse_url($url, PHP_URL_PATH), PATHINFO_EXTENSION));
-            if ($path !== null && in_array($extension, ['jpg', 'jpeg', 'png', 'gif', 'webp', 'avif', 'bmp'], true) && is_file($path)) {
+            if ($path !== null && in_array($extension, ['jpg', 'jpeg', 'png', 'gif', 'webp', 'avif', 'bmp'], true)
+                && $this->mediaStorage->isFile($path)
+            ) {
                 // phpcs:ignore Magento2.Functions.DiscouragedFunction
                 $info = getimagesize($path);
                 if (is_array($info) && (int) $info[0] > 0 && (int) $info[1] > 0) {

@@ -8,11 +8,13 @@ namespace Magentofullstackdev\HyperionCore\Plugin\Checkout\Controller\Cart;
 use Magentofullstackdev\HyperionCore\Model\CacheHeadersInterface;
 use Magentofullstackdev\HyperionCore\Model\Htmx\ActionResponse;
 use Magentofullstackdev\HyperionCore\Model\Htmx\MessageCollector;
+use Magentofullstackdev\HyperionCore\Model\Htmx\NotificationRendererInterface;
 use Magento\Checkout\Controller\Cart\Add;
 use Magento\Checkout\Model\Session as CheckoutSession;
 use Magento\Framework\App\Config\ScopeConfigInterface;
 use Magento\Framework\App\Request\Http as HttpRequest;
 use Magento\Framework\Controller\Result\RawFactory;
+use Magento\Framework\Escaper;
 use Magento\Framework\UrlInterface;
 use Magento\Framework\View\Element\BlockFactory;
 use Magento\Framework\View\Element\Template;
@@ -61,12 +63,21 @@ use Psr\Log\LoggerInterface;
  * with any non-empty value) is never redirected: the button goes on with its
  * own flow on the same page, so it gets the toast answer of an ordinary add.
  *
+ * The toast comes from NotificationRendererInterface (passed to the template
+ * as `notification_html`); a successful add carries the "View cart" action and
+ * the `HX-Trigger: {"hyperion:cart-added":{"productId":N}}` header, which htmx
+ * dispatches on the requesting form (the button's "Added" state, the optional
+ * mini-cart opening). An express add gets no trigger: its own flow goes on and
+ * must not open the mini-cart over it.
+ *
  * @internal
  */
 class AddPlugin
 {
     private const HTMX_HEADER = 'HX-Request';
     private const EXPRESS_HEADER = 'X-Hyperion-Express';
+    private const TRIGGER_HEADER = 'HX-Trigger';
+    private const EVENT_CART_ADDED = 'hyperion:cart-added';
     private const RESPONSE_TEMPLATE = 'Magentofullstackdev_HyperionCatalog::product/addtocart-response.phtml';
 
     /**
@@ -81,6 +92,8 @@ class AddPlugin
      * @param ActionResponse $actionResponse
      * @param ScopeConfigInterface $scopeConfig
      * @param UrlInterface $urlBuilder
+     * @param NotificationRendererInterface $notificationRenderer
+     * @param Escaper $escaper
      */
     public function __construct(
         private readonly HttpRequest $request,
@@ -93,7 +106,9 @@ class AddPlugin
         private readonly GoogleGtag $gtag,
         private readonly ActionResponse $actionResponse,
         private readonly ScopeConfigInterface $scopeConfig,
-        private readonly UrlInterface $urlBuilder
+        private readonly UrlInterface $urlBuilder,
+        private readonly NotificationRendererInterface $notificationRenderer,
+        private readonly Escaper $escaper
     ) {
     }
 
@@ -130,6 +145,9 @@ class AddPlugin
             $response = $this->resultRawFactory->create();
             $response->setHttpResponseCode($isError ? 422 : 200);
             $response->setHeader('Content-Type', 'text/html; charset=UTF-8', true);
+            if (!$isError && !$this->isExpressAdd()) {
+                $response->setHeader(self::TRIGGER_HEADER, $this->cartAddedTrigger(), true);
+            }
             $response->setContents($html);
 
             return $this->cacheHeaders->applyPrivate($response);
@@ -186,11 +204,58 @@ class AddPlugin
         $block = $this->blockFactory->createBlock(Template::class);
         $block->setTemplate(self::RESPONSE_TEMPLATE);
         $block->setData('message_html', $messageHtml);
+        $block->setData('notification_html', $this->renderNotification($messageHtml, $isError));
         $block->setData('is_error', $isError);
         $block->setData('item_count', $this->resolveItemCount());
         $block->setData('gtag_event_json', $isError ? '' : $this->resolveGtagEvent());
 
         return (string) $block->toHtml();
+    }
+
+    /**
+     * The toast of this answer: the collected messages (a default phrase when
+     * the queue held none), and the "View cart" action after a successful add.
+     *
+     * @param string $messageHtml Escaped by MessageCollector.
+     * @param bool $isError
+     * @return string
+     */
+    private function renderNotification(string $messageHtml, bool $isError): string
+    {
+        if (trim($messageHtml) === '') {
+            $messageHtml = (string) $this->escaper->escapeHtml(
+                $isError
+                    ? (string) __('Sorry, we could not add this item to your cart.')
+                    : (string) __('Added to your cart.')
+            );
+        }
+        if ($isError) {
+            return $this->notificationRenderer->render($messageHtml, NotificationRendererInterface::TONE_ERROR);
+        }
+
+        return $this->notificationRenderer->render(
+            $messageHtml,
+            NotificationRendererInterface::TONE_SUCCESS,
+            false,
+            ['label' => (string) __('View cart'), 'url' => $this->urlBuilder->getUrl('checkout/cart')]
+        );
+    }
+
+    /**
+     * The `HX-Trigger` value of a successful add: the product the request added
+     * (`last_added_product_id` of the checkout session, the `product` parameter
+     * otherwise).
+     *
+     * @return string
+     */
+    private function cartAddedTrigger(): string
+    {
+        $productId = (int) $this->checkoutSession->getData('last_added_product_id');
+        if ($productId <= 0) {
+            $productId = (int) $this->request->getParam('product');
+        }
+
+        return (string) json_encode([self::EVENT_CART_ADDED => ['productId' => $productId]]);
     }
 
     /**

@@ -8,7 +8,7 @@
 
     <!--
         Post-process PageBuilder's filtered HTML and swap the content types the
-        pool knows (slider, accordion, map) for Hyperion elements. Frontend area
+        pool knows (slider, map) for Hyperion elements. Frontend area
         only: adminhtml previews, cron and web API never render the theme.
         sortOrder 1000 keeps it after Magento_PageBuilder's own plugins.
         The plugin also checks the active theme at runtime (see enabledThemes):
@@ -18,6 +18,15 @@
         <plugin name="hyperion_pagebuilder_renderer_pool"
                 type="Magentofullstackdev\HyperionCms\PageBuilder\Filter\TemplateFilterPlugin"
                 sortOrder="1000"/>
+    </type>
+
+    <!-- The size guide fragment is store content only (Controller\Block\SizeGuide): public at the edge. -->
+    <type name="Magentofullstackdev\HyperionCore\Model\PublicRouteRegistry">
+        <arguments>
+            <argument name="paths" xsi:type="array">
+                <item name="cms_size_guide" xsi:type="string">/hyperion/block/sizeguide</item>
+            </argument>
+        </arguments>
     </type>
 
     <!-- Themes whose rendering the plugin may rewrite; child themes of a listed theme qualify too. -->

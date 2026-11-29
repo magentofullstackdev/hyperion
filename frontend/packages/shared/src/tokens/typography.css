@@ -6,10 +6,16 @@
  *
  * Single source of truth for type-scale and font stacks across the
  * Hyperion suite. Override in a child theme's `_theme.css` to swap the
- * font stack without touching markup.
+ * font stack without touching markup: the preset's `font-sans` (and with
+ * it the document font) reads `--font-family-base`.
+ *
+ * The default is the system stack: the platform UI font where the browser
+ * knows `ui-sans-serif` / `system-ui`, then the usual named fallbacks, then
+ * the color emoji fonts Tailwind's default stack ends with.
  */
 :root {
-    --font-family-base: ui-sans-serif, system-ui, sans-serif;
+    --font-family-base: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif,
+        "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";
     --font-size-base: 1rem;
 
     /* --- Checkout font alias --- */

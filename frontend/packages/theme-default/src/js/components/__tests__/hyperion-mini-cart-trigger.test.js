@@ -52,6 +52,23 @@ describe('<hyperion-mini-cart> slotted trigger link', () => {
         expect(button.getAttribute('aria-controls')).toBe('hyperion-mini-cart-panel');
     });
 
+    test('a link named by its content keeps its text and gains no parked label', async () => {
+        spyFetch();
+        const el = document.createElement('hyperion-mini-cart');
+        el.setAttribute('trigger-label', 'Shopping cart');
+        el.setAttribute('trigger-url', '/checkout/cart/');
+        el.innerHTML = TRIGGER.replace(' aria-label="Shopping cart"', '').replace('>Cart<', '>Shopping cart<');
+        await mount(el);
+        const link = el.querySelector('#cart-link');
+        expect(link.hasAttribute('href')).toBe(false);
+        expect(link.hasAttribute('aria-label')).toBe(false);
+        expect(link.hasAttribute('data-hyperion-aria-label')).toBe(false);
+        expect(link.querySelector('.sr-only').textContent).toBe('Shopping cart');
+        el.remove();
+        expect(link.getAttribute('href')).toBe('/checkout/cart/');
+        expect(link.hasAttribute('aria-label')).toBe(false);
+    });
+
     test('restores the link when the element leaves the document and neutralizes it again on reconnect', async () => {
         spyFetch();
         const el = await mount(create());
@@ -170,12 +187,18 @@ describe('<hyperion-mini-cart> trigger name', () => {
         el.remove();
     });
 
-    test('the dialog keeps the plain label whatever the count', async () => {
+    test('the dialog is named by its title, which carries the count', async () => {
         spyFetch();
-        const el = await mount(createCounted());
+        const el = createCounted();
+        el.setAttribute('title-label', 'Cart (%1)');
+        await mount(el);
         el.querySelector(BADGE).textContent = '4';
         await settle(el);
-        expect(el.shadowRoot.querySelector('[part="panel"]').getAttribute('aria-label')).toBe('Shopping cart');
+        const panel = el.shadowRoot.querySelector('[part="panel"]');
+        expect(panel.hasAttribute('aria-label')).toBe(false);
+        const title = el.shadowRoot.getElementById(panel.getAttribute('aria-labelledby'));
+        expect(title.localName).toBe('p');
+        expect(title.textContent).toBe('Cart (4)');
         el.remove();
     });
 

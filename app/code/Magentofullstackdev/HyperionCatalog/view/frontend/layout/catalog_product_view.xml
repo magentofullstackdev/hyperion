@@ -25,5 +25,16 @@
              Hyperion ships <hyperion-swatches> instead - see SwatchConfig
              ViewModel + the theme's product/view/swatches.phtml. -->
         <referenceBlock name="product.info.options.swatches" remove="true"/>
+
+        <!-- schema.org JSON-LD of the product (ViewModel\StructuredData). Catalog data only, so it
+             lives inside the block cached product view (its cache key carries the HTTP context vary
+             string: currency and customer group). The BreadcrumbList is printed by the breadcrumbs
+             template, from the trail the page shows. -->
+        <referenceContainer name="hyperion.product.info.extra">
+            <block class="Magento\Framework\View\Element\Template"
+                   name="hyperion.product.structured_data"
+                   template="Magento_Catalog::product/view/structured-data.phtml"
+                   after="-"/>
+        </referenceContainer>
     </body>
 </page>

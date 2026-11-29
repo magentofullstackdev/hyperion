@@ -177,14 +177,15 @@ export class HyperionAccordion extends LitElement {
     _onSlotChange() {
         const items = this._getItems();
         this._itemCount = items.length;
-        // Pass CSS custom properties down via host
-        items.forEach(item => {
-            item.style.setProperty('--accordion-header-background', 'var(--accordion-header-background)');
-            item.style.setProperty('--accordion-header-color',      'var(--accordion-header-color)');
-            item.style.setProperty('--accordion-header-padding',    'var(--accordion-header-padding)');
-            item.style.setProperty('--accordion-body-padding',      'var(--accordion-body-padding)');
-            item.style.setProperty('--accordion-border-color',      'var(--accordion-border-color)');
+        // The items inherit the host's `--accordion-*` properties as light DOM
+        // children. Items rendered `open` are the initial state; a single-open
+        // accordion keeps the first of them.
+        const open = items.flatMap((item, index) => (item.open || item.hasAttribute('open') ? [index] : []));
+        const kept = this.allowMultiple ? open : open.slice(0, 1);
+        items.forEach((item, index) => {
+            if (!kept.includes(index)) item.open = false;
         });
+        this._openItems = new Set(kept);
     }
 
     _onItemToggle(e) {

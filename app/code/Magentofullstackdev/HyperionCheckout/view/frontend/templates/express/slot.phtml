@@ -18,7 +18,10 @@ declare(strict_types=1);
  * and the mini-cart arrive through htmx swaps, which drop `<script>` elements.
  *
  * On the product placement the block is a child of the cached product view:
- * the buttons depend on configuration and the product only.
+ * the buttons depend on configuration and the product only. There each box
+ * also holds a placeholder bar (`data-hyperion-express-skeleton`, hidden from
+ * assistive technology, styled by the theme's `_product.css`) that lies over
+ * the reserved room until the button reports ready.
  *
  * @var \Magento\Framework\View\Element\Template $block
  * @var \Magento\Framework\Escaper $escaper
@@ -47,6 +50,7 @@ $slot = $express->getSlot($placement, $product);
 if ($slot['buttons'] === []) {
     return;
 }
+$skeletonLabel = (string) __('Express checkout');
 ?>
 <hyperion-express-slot class="block mt-3 space-y-2"
     placement="<?= $escaper->escapeHtmlAttr($placement) ?>"
@@ -60,6 +64,6 @@ if ($slot['buttons'] === []) {
     <?php endif; ?>>
     <?php foreach ($slot['buttons'] as $button): ?>
         <div data-hyperion-express-button="<?= $escaper->escapeHtmlAttr((string) $button['id']) ?>"
-             style="min-height: <?= (int) $button['reservedHeight'] ?>px"></div>
+             style="min-height: <?= (int) $button['reservedHeight'] ?>px"><?php if ($placement === 'product'): ?><span data-hyperion-express-skeleton aria-hidden="true"><?= $escaper->escapeHtml($skeletonLabel) ?></span><?php endif; ?></div>
     <?php endforeach; ?>
 </hyperion-express-slot>

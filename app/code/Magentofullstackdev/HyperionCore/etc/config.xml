@@ -14,14 +14,37 @@
             <catalog>
                 <add_to_cart_from_listing>1</add_to_cart_from_listing>
             </catalog>
+            <cart>
+                <open_minicart_after_add>0</open_minicart_after_add>
+                <minicart_crosssell>1</minicart_crosssell>
+            </cart>
+            <design>
+                <header_autohide>1</header_autohide>
+            </design>
+            <navigation>
+                <max_depth>4</max_depth>
+            </navigation>
+            <performance>
+                <speculation_prefetch>1</speculation_prefetch>
+                <speculation_prerender>0</speculation_prerender>
+                <product_transition>1</product_transition>
+            </performance>
             <seo>
                 <meta_description_fallback>1</meta_description_fallback>
+                <brand_attribute></brand_attribute>
+                <gtin_attribute></gtin_attribute>
+                <return_days></return_days>
+                <return_fees></return_fees>
+                <shipping_rate></shipping_rate>
+                <shipping_country></shipping_country>
             </seo>
             <security>
                 <rate_limit_enabled>1</rate_limit_enabled>
                 <search_suggest_limit>30</search_suggest_limit>
                 <catalog_filter_limit>25</catalog_filter_limit>
+                <review_list_limit>30</review_list_limit>
                 <trusted_proxies></trusted_proxies>
+                <debug_token></debug_token>
             </security>
         </hyperion>
         <dev>
@@ -43,10 +66,5 @@
                 </minify_exclude>
             </css>
         </dev>
-        <catalog>
-            <navigation>
-                <max_depth>4</max_depth>
-            </navigation>
-        </catalog>
     </default>
 </config>

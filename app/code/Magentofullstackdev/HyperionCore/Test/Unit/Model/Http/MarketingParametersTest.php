@@ -102,7 +102,7 @@ class MarketingParametersTest extends TestCase
         );
         self::assertSame(
             1,
-            preg_match('/set req\.url = regsuball\(req\.url, "\(([^)"]+)\)=\[/', $vcl, $strip),
+            preg_match('/set req\.url = regsuball\(req\.url, "\(\?<=\[\?&\]\)\(([^)"]+)\)=\[/', $vcl, $strip),
             'the VCL carries one marketing parameter substitution'
         );
 

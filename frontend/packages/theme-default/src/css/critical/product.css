@@ -11,13 +11,22 @@
  * uses: the gallery and swatch skeletons, the price box, the add to cart
  * form and the PayPal placement. Utilities come from the templates listed
  * in tailwind.ts.
+ *
+ * Left to the theme stylesheet (states that follow an interaction, pages
+ * without a critical sheet): _topmenu-open.css, _component-states.css,
+ * _cart-account.css, _header.css, _motion-patterns.css. Where admin content
+ * is in the fold, _prose-core.css stands in for _prose.css. The Tailwind
+ * pass reads the fold templates without their interaction variants and
+ * keeps the part of the typography scale a fold uses (tailwind.ts).
  */
 @import '../source/_theme.css';
 @import '../source/_motion.css';
 @import '../source/_topmenu.css';
 @import '../source/_pricing.css';
 @import '../source/_components.css';
+@import '../source/_product.css';
 @import '../source/_stars.css';
+@import '../source/_announcement.css';
 
 /* After the imports: postcss-import drops an @import that follows another at-rule. */
 @config "./tailwind.product.ts";

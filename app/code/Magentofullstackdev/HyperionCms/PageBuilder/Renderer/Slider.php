@@ -23,6 +23,10 @@ class Slider extends AbstractRenderer implements RendererInterface
                 'prev-label' => (string) __('Previous'),
                 'next-label' => (string) __('Next'),
                 'dot-label' => (string) __('Go to slide'),
+                'roledescription-label' => (string) __('carousel'),
+                'slide-label' => (string) __('%1 of %2'),
+                'pause-label' => (string) __('Stop automatic slide show'),
+                'play-label' => (string) __('Start automatic slide show'),
             ]);
             $xpath = new \DOMXPath($element->ownerDocument);
             $slides = $xpath->query('.//*[@data-content-type="slide"]', $element);

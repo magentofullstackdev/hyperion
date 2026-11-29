@@ -7,3 +7,4 @@
 "Queue (recommended) -- async via cron consumer","Coadă (recomandat) -- asincron prin consumatorul cron"
 "Sync -- immediate (slow first render; only for envs without cron)","Sincron -- imediat (prima randare lentă; doar pentru medii fără cron)"
 "WebP","WebP"
+"Responsive variants","Variante responsive"
