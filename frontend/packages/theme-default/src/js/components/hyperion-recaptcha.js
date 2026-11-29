@@ -2,9 +2,12 @@
 // Copyright (c) 2026 Sergiu Ro -- magentofullstackdev
 
 // Registers <hyperion-recaptcha> through `hyperion.define()`
-// (lib/registry.js): a tag a child theme claimed first keeps the child's class.
-// Before the theme entry has run, the definition waits in `window.hyperionQueue`.
+// (lib/registry.js). A tag that is already claimed (a child theme defined
+// it first) is left alone without a warning: the module also runs when
+// another element of its chunk was requested. Before the theme entry has
+// run, the definition waits in `window.hyperionQueue`.
 import { HyperionRecaptcha } from './recaptcha.js';
 
+const TAG = 'hyperion-recaptcha';
 const define = window.hyperion?.define ?? ((tag, cls) => (window.hyperionQueue = window.hyperionQueue || []).push([tag, cls]));
-define('hyperion-recaptcha', HyperionRecaptcha);
+if (!window.hyperion?.isClaimed?.(TAG)) define(TAG, HyperionRecaptcha);

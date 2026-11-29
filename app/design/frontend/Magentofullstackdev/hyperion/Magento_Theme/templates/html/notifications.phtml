@@ -22,10 +22,14 @@ declare(strict_types=1);
  *   3. `<hyperion-quick-add>`: the options dialog of the product tiles,
  *      only while the quick add is on (`ProductList::isQuickAddEnabled()`).
  *      Its body loads `hyperion/product/quickadd?id=` (product/list/quick-add.phtml)
- *      behind the component's skeleton; the body reserves the height of that
- *      content (image row 120px, two option groups, the quantity row and the
- *      button), so nothing inside the dialog moves when the content arrives.
- *      Below `sm` a bottom sheet, from `sm` a card under the header.
+ *      behind the component's skeleton. Below `sm` a bottom sheet of a fixed
+ *      height whose body scrolls, from `sm` a card under the header that
+ *      grows downward. The markup is printed on every page, so it is as short
+ *      as it can be: no class (`_quick-add.css` styles it from the host tag and
+ *      the data attributes), no `type` on the close button (no form holds it),
+ *      and the component adds the status and alert lines. Label attributes are
+ *      written with escapeHtml() inside double quotes (escapeHtmlAttr()
+ *      writes every space as a six character entity).
  *
  * @var \Magento\Framework\View\Element\Template $block
  * @var \Magento\Framework\Escaper $escaper
@@ -49,28 +53,9 @@ $quickAdd = $productList instanceof \Magentofullstackdev\HyperionCatalog\ViewMod
 <hyperion-confirm confirm-label="<?= $escaper->escapeHtmlAttr(__('OK')) ?>"
                   cancel-label="<?= $escaper->escapeHtmlAttr(__('Cancel')) ?>"></hyperion-confirm>
 <?php if ($quickAdd): ?>
-<?php $icons = $viewModels->require(\Magentofullstackdev\HyperionCore\ViewModel\Icon::class); ?>
-<hyperion-quick-add fragment-url="<?= $escaper->escapeUrl($block->getUrl('hyperion/product/quickadd', ['_nosid' => true])) ?>"
-                    loading-label="<?= $escaper->escapeHtmlAttr(__('Loading product...')) ?>"
-                    error-label="<?= $escaper->escapeHtmlAttr(__('We could not load this product. Try again.')) ?>"
-                    retry-label="<?= $escaper->escapeHtmlAttr(__('Try again')) ?>"
-                    details-label="<?= $escaper->escapeHtmlAttr(__('View full details')) ?>"
-                    close-label="<?= $escaper->escapeHtmlAttr(__('Close')) ?>">
-    <dialog id="hyperion-quick-add"
-            class="m-0 mt-auto max-h-[85dvh] w-full max-w-full overflow-y-auto overscroll-contain rounded-t-2xl border-0 bg-surface p-0 text-secondary shadow-xl backdrop:bg-black/50 sm:mx-auto sm:mb-auto sm:mt-16 sm:max-h-[calc(100dvh-8rem)] sm:w-[calc(100%-2rem)] sm:max-w-md sm:rounded-2xl"
-            aria-labelledby="hyperion-quick-add-title"
-            data-hyperion-quick-add-dialog>
-        <div class="sticky top-0 z-10 flex items-center justify-between gap-4 border-b border-subtle bg-surface px-4 py-2">
-            <h2 id="hyperion-quick-add-title" class="text-base font-bold leading-6 text-secondary"><?= $escaper->escapeHtml(__('Quick add')) ?></h2>
-            <button type="button"
-                    class="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded text-muted hover:text-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-                    data-hyperion-quick-add-close
-                    aria-label="<?= $escaper->escapeHtmlAttr(__('Close')) ?>"><?= /* @noEscape */ $icons->render('close', 'h-5 w-5') ?></button>
-        </div>
-        <div class="min-h-[26.875rem] px-4 pt-4" data-hyperion-quick-add-body></div>
-        <p class="sr-only" role="status" data-hyperion-quick-add-status></p>
-        <p class="min-h-5 px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-2 text-sm font-medium text-error-strong sm:pb-4"
-           role="alert" data-hyperion-quick-add-alert></p>
-    </dialog>
-</hyperion-quick-add>
+<?php
+    $icons = $viewModels->require(\Magentofullstackdev\HyperionCore\ViewModel\Icon::class);
+    $closeLabel = $escaper->escapeHtml(__('Close'));
+?>
+<hyperion-quick-add fragment-url="<?= $escaper->escapeUrl($block->getUrl('hyperion/product/quickadd', ['_nosid' => true])) ?>" loading-label="<?= $escaper->escapeHtml(__('Loading product...')) ?>" error-label="<?= $escaper->escapeHtml(__('We could not load this product. Try again.')) ?>" retry-label="<?= $escaper->escapeHtml(__('Try again')) ?>" details-label="<?= $escaper->escapeHtml(__('View full details')) ?>" close-label="<?= /* @noEscape */ $closeLabel ?>"><dialog id="hyperion-quick-add" aria-labelledby="hyperion-quick-add-title"><div><h2 id="hyperion-quick-add-title"><?= $escaper->escapeHtml(__('Quick add')) ?></h2><button data-hyperion-quick-add-close aria-label="<?= /* @noEscape */ $closeLabel ?>"><?= /* @noEscape */ $icons->render('close', '') ?></button></div><div data-hyperion-quick-add-body></div></dialog></hyperion-quick-add>
 <?php endif; ?>

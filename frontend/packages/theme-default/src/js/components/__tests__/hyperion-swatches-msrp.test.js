@@ -2,8 +2,7 @@
 // Copyright (c) 2026 Sergiu Ro -- magentofullstackdev
 //
 // MAP guard: a variant whose price is hidden (config.msrp[id]) never writes
-// its real price into the page; the schema.org meta tags survive a normal
-// price swap.
+// its real price into the page; a normal variant writes its price.
 import { describe, test, expect, beforeEach } from 'vitest';
 import '../hyperion-swatches.js';
 import '../hyperion-msrp-popup.js';
@@ -24,7 +23,7 @@ const config = {
 function fixture(priceHtml) {
     document.body.innerHTML = `
         <form id="product_addtocart_form"><input type="hidden" name="super_attribute[93]"></form>
-        <div id="hyperion-product-price">${priceHtml}<meta itemprop="priceCurrency" content="USD"></div>`;
+        <div id="hyperion-product-price">${priceHtml}</div>`;
     const el = document.createElement('hyperion-swatches');
     el.setAttribute('config', JSON.stringify(config));
     el.setAttribute('form-id', 'product_addtocart_form');
@@ -38,37 +37,12 @@ describe('<hyperion-swatches> MAP guard', () => {
         document.body.innerHTML = '';
     });
 
-    test('a normal variant writes its price and keeps the schema meta tags', async () => {
+    test('a normal variant writes its price', async () => {
         const el = await mount(fixture('<span class="price">$9.00</span>'));
         pick(el, '49');
         await el.updateComplete;
         const target = document.getElementById('hyperion-product-price');
         expect(target.textContent).toContain('$10.00');
-        expect(target.querySelector('meta[itemprop="priceCurrency"]')).not.toBeNull();
-    });
-
-    test('the meta tags of the price scope survive the swap with the variant price', async () => {
-        const el = await mount(fixture(`
-            <div class="price-box"><span class="normal-price">
-                <span class="price-container" data-hyperion-price-scope>
-                    <span class="price-wrapper"><span class="price">$9.00</span></span>
-                    <meta itemprop="price" content="9">
-                    <meta itemprop="priceCurrency" content="USD">
-                    <meta itemprop="availability" content="https://schema.org/InStock">
-                </span>
-            </span></div>`));
-        pick(el, '49');
-        await el.updateComplete;
-        const target = document.getElementById('hyperion-product-price');
-        expect(target.textContent).toContain('$10.00');
-        expect(target.textContent).not.toContain('$9.00');
-        const offers = target.querySelectorAll('[data-hyperion-price-scope]');
-        expect(offers.length).toBe(1);
-        expect(offers[0].querySelector('meta[itemprop="price"]').getAttribute('content')).toBe('10');
-        expect(offers[0].querySelector('meta[itemprop="priceCurrency"]').getAttribute('content')).toBe('USD');
-        expect(offers[0].querySelector('meta[itemprop="availability"]').getAttribute('content')).toBe('https://schema.org/InStock');
-        // The fixture's direct child meta (the old contract) is kept as well, inside the scope.
-        expect(target.querySelectorAll('meta[itemprop="priceCurrency"]').length).toBe(2);
     });
 
     test('a MAP variant updates the struck MSRP and the popup, never the visible price', async () => {

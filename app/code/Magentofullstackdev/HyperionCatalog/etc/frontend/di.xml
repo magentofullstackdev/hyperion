@@ -14,6 +14,12 @@
         <plugin name="hyperion_catalog_opengraph_head"
                 type="Magentofullstackdev\HyperionCatalog\Plugin\Framework\View\Page\Config\RendererPlugin"/>
     </type>
+    <!-- Core's products list widget prints the theme's tiles: its block cache key gets the tile settings entry
+         (Model\Listing\TileSettings, also in the category list block's key). -->
+    <type name="Magento\CatalogWidget\Block\Product\ProductsList">
+        <plugin name="hyperion_catalog_products_list_tile_settings"
+                type="Magentofullstackdev\HyperionCatalog\Plugin\CatalogWidget\ProductsListCacheKeyPlugin"/>
+    </type>
     <!-- The list block's sort defaults reach the toolbar before any block hands it the collection
          (the layered navigation renders before the list on Hyperion's listings, see the plugin). -->
     <type name="Magento\Catalog\Block\Product\ProductList\Toolbar">

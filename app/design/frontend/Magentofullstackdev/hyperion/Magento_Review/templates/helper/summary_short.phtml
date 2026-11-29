@@ -5,14 +5,32 @@
  * Hyperion short review summary: one link to the reviews holding the star
  * rating (one `hyperion-stars` element drawn by _stars.css) and the review
  * count in parentheses; the link's name says both ("4 out of 5 stars, 12
- * reviews"). Prints nothing for a product without reviews. Rendered on the
- * product tiles, the review pages and the wish list.
+ * reviews"). Rendered on the product tiles, the review pages and the wish list.
+ *
+ * A product without reviews prints nothing, unless the caller asks for the
+ * summary even without reviews (`displayIfNoReviews`, the product tiles): then
+ * one line links to the review form of the product page (the reviews tab opens
+ * on the `#review-form` hash). Its visible text is truncated to the tile width;
+ * the name starts with that text and adds the product name, so a list of links
+ * tells the products apart. Nothing at all while reviews are disabled.
  *
  * @var \Magento\Review\Block\Product\ReviewRenderer $block
  * @var \Magento\Framework\Escaper $escaper
  */
+if (!$block->isReviewEnabled()) {
+    return;
+}
 $count = (int) $block->getReviewsCount();
-if (!$block->isReviewEnabled() || $count <= 0) {
+if ($count <= 0) {
+    if (!$block->getDisplayIfEmpty()) {
+        return;
+    }
+    $firstReview = (string) __('Be the first to review this product');
+    $productName = (string) $block->getProduct()->getName();
+?>
+<a href="<?= $escaper->escapeUrl($block->getReviewsUrl() . '#review-form') ?>" class="inline-flex max-w-full text-xs leading-4 text-muted hover:text-primary hover:underline"
+data-hyperion-review-link aria-label="<?= $escaper->escapeHtml($firstReview . ', ' . $productName) ?>"><span class="truncate"><?= $escaper->escapeHtml($firstReview) ?></span></a>
+<?php
     return;
 }
 $steps = 5;

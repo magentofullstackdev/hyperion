@@ -64,18 +64,20 @@
         }
     }
 
-    /* The quick add sheet of phones rises from the bottom edge. */
+    /* The quick add sheet of phones (_quick-add.css) rises from the bottom
+       edge by its whole height and leaves the same way. The host tag in the
+       selectors outranks the generic dialog rules above. */
     @media (max-width: 639.98px) {
-        dialog[data-hyperion-quick-add-dialog] {
+        hyperion-quick-add > dialog {
             translate: 0 100%;
         }
 
-        dialog[data-hyperion-quick-add-dialog][open] {
+        hyperion-quick-add > dialog[open] {
             translate: 0 0;
         }
 
         @starting-style {
-            dialog[data-hyperion-quick-add-dialog][open] {
+            hyperion-quick-add > dialog[open] {
                 translate: 0 100%;
             }
         }

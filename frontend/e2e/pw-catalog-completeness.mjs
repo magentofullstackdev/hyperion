@@ -14,8 +14,9 @@
 // same trail whatever category the visitor saw before, guest and customer);
 // the gallery's main image candidate per viewport and density, the large
 // image only after a hover, the lightbox, the arrow keys and the focus
-// indicators; a sparse swatch matrix (every option reachable, deselect,
-// conflict reset, a single size preselected).
+// indicators; the variant image sets of the product page config and the
+// list a color pick hands the gallery; a sparse swatch matrix (every option
+// reachable, deselect, conflict reset, a single size preselected).
 // node e2e/pw-catalog-completeness.mjs <baseUrl> <slotDir>
 // Applies e2e/fixtures/sprint1-fixtures.php (MAP on MH01, a video on
 // 24-MB01, stock config), e2e/fixtures/sparse-configurable-fixture.php (the
@@ -625,6 +626,54 @@ try {
             check(`gallery (${label}): no page errors`, problems.length === 0, problems.slice(0, 3).join(' | '));
             await ctx.close();
         }
+    }
+
+    // ---- variant images: the product page config lists each image set once (`imageSets`, `images` maps a child
+    // to its index) and a variant pick still hands the gallery the full list of that set
+    {
+        const v = await newJourney();
+        await v.page.goto(base + u('/juno-jacket.html'), { waitUntil: 'networkidle' });
+        await v.page.waitForFunction(() => document.querySelector('hyperion-swatches')?.shadowRoot?.querySelector('[data-option-id]'), null, { timeout: 20000 }).catch(() => {});
+        const sets = await v.page.evaluate(async () => {
+            const sw = document.querySelector('hyperion-swatches');
+            if (!sw) return null;
+            const cfg = JSON.parse(sw.getAttribute('config'));
+            const updates = [];
+            const changes = [];
+            const onUpdate = (e) => updates.push(e.detail);
+            const onChange = (e) => changes.push(e.detail);
+            document.addEventListener('hyperion:gallery-update', onUpdate);
+            sw.addEventListener('hyperion-swatch-change', onChange);
+            const [first, ...rest] = Object.values(cfg.attributes).sort((a, b) => Number(a.position) - Number(b.position));
+            const picks = [];
+            for (const option of first?.options ?? []) {
+                updates.length = 0;
+                changes.length = 0;
+                sw._selectOption(String(first.id), String(option.id));
+                for (const other of rest) {
+                    const o = other.options.find((x) => sw._isOptionAvailable(other.id, x.id));
+                    if (o) sw._selectOption(String(other.id), String(o.id));
+                }
+                await sw.updateComplete;
+                await new Promise((resolve) => setTimeout(resolve, 50));
+                const child = changes.at(-1)?.productId ?? null;
+                const index = child === null ? undefined : cfg.images?.[String(child)];
+                const expected = Number.isInteger(index) ? (cfg.imageSets?.[index] ?? []).map((row) => row.img || row.full || row.thumb) : null;
+                const got = updates.at(-1)?.images?.map((image) => image.img) ?? null;
+                picks.push({ option: option.label, child, index, rows: expected?.length ?? null, same: !!expected && !!got && expected.length > 0 && JSON.stringify(expected) === JSON.stringify(got) });
+            }
+            document.removeEventListener('hyperion:gallery-update', onUpdate);
+            sw.removeEventListener('hyperion-swatch-change', onChange);
+            const refs = Object.values(cfg.images ?? {});
+            return { sets: Array.isArray(cfg.imageSets) ? cfg.imageSets.length : -1, refs: refs.length, badRefs: refs.filter((r) => !Number.isInteger(r) || r < 0 || r >= (cfg.imageSets?.length ?? 0)).length, picks };
+        });
+        check('variant images: the product page config lists the image sets once and maps every child to an index into them',
+            !!sets && sets.sets > 0 && sets.refs >= sets.sets && sets.badRefs === 0, JSON.stringify(sets && { sets: sets.sets, refs: sets.refs, badRefs: sets.badRefs }));
+        const withImages = (sets?.picks ?? []).filter((p) => Number.isInteger(p.index));
+        check('variant images: each color pick hands the gallery the full list of its image set',
+            withImages.length > 0 && withImages.every((p) => p.same), JSON.stringify(sets?.picks ?? null));
+        check('variant images: no page errors', v.problems.length === 0, v.problems.slice(0, 3).join(' | '));
+        await v.ctx.close();
     }
 
     // ---- a sparse swatch matrix (fixture: Red S, Red M, Blue M, Blue L, Green L)

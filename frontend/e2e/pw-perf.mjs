@@ -11,9 +11,9 @@
 // leading whitespace in its lines, the inline `<svg>` elements that draw paths, the JavaScript
 // requests of that first load and their transferred bytes. `--manifest <path>` (the theme's
 // `web/manifest.json`) adds the gzip size of the entry chunk plus its static imports.
-//   --assert           exit 1 when a threshold below is missed: the four default pages, or the explicit
-//                      paths, each written role=/path (home, category, product, cart; a path without a role
-//                      is refused with --assert)
+//   --assert           exit 1 when a threshold below is missed: the five default pages when no path is
+//                      given, or the explicit paths, each written role=/path (home, category, search,
+//                      product, cart; a path without a role is refused with --assert)
 //   --json <file>      also write the result to <file>
 //   --manifest <path>  read the entry size from that build manifest
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -27,12 +27,15 @@ const { chromium } = require('@playwright/test');
 // that is not in /etc/hosts yet (Chromium host resolver rules).
 const launchOptions = () => (process.env.PW_HOST_RESOLVER ? { args: [`--host-resolver-rules=${process.env.PW_HOST_RESOLVER}`] } : {});
 
-// JavaScript requests on a cold first load, per page role.
-const JS_REQUEST_LIMITS = { home: 14, category: 16, product: 18, cart: 16 };
-// Uncompressed document bytes, per page role.
-const HTML_BYTE_LIMITS = { category: 350 * 1024, product: 260 * 1024 };
+// JavaScript requests on a cold first load of a guest, per page role (`cart` is the empty cart). Every
+// script counts, third party included. The sample pages need 7 / 11 / 14 / 5 with analytics, reCAPTCHA and the
+// express buttons off; each of those adds one request or more, so the limits leave room for them and still
+// catch a page that loads its components one file each again (more than twenty requests).
+const JS_REQUEST_LIMITS = { home: 10, category: 14, product: 18, cart: 8 };
+// Uncompressed document bytes (decimal), per page role; the home page is recorded without a limit.
+const HTML_BYTE_LIMITS = { category: 350000, search: 350000, product: 260000 };
 // While false, a document above its byte limit is reported as a warning and does not fail `--assert`.
-const HTML_LIMITS_ENFORCED = false;
+const HTML_LIMITS_ENFORCED = true;
 // Gzip bytes of the entry chunk plus the chunks it imports statically (gzip level 9 per file).
 const ENTRY_GZIP_LIMIT = 18819;
 
@@ -59,9 +62,15 @@ if (!base) {
 const extended = flags.assert || flags.json !== '' || flags.manifest !== '';
 
 const u = makeUrl(await resolveUrlSuffix(base));
-const defaults = [['home', '/'], ['category', u('/women/tops-women.html')], ['product', u('/juno-jacket.html')], ['cart', '/checkout/cart/']];
+const defaults = [
+    ['home', '/'],
+    ['category', u('/women/tops-women.html')],
+    ['search', '/catalogsearch/result/?q=jacket'],
+    ['product', u('/juno-jacket.html')],
+    ['cart', '/checkout/cart/'],
+];
 // An explicit path may name the role its limits come from: `category=/gear/bags.html`.
-const ROLES = Object.keys(JS_REQUEST_LIMITS);
+const ROLES = [...new Set([...Object.keys(JS_REQUEST_LIMITS), ...Object.keys(HTML_BYTE_LIMITS)])];
 const given = paths.map((arg) => {
     const m = arg.match(/^([a-z]+)=(\/.*)$/);
     return m && ROLES.includes(m[1]) ? [m[1], m[2]] : [null, arg];
@@ -150,6 +159,8 @@ for (const path of pages) {
             jsTransferKB: Math.round(js.reduce((sum, r) => sum + (r.transferSize || 0), 0) / 1024),
         };
     });
+    // The navigation entry may report no decoded size (a redirect, a service worker): count the body then.
+    if (!timing.documentBytes) timing.documentBytes = Buffer.byteLength(html, 'utf8');
     cold[path] = { ...timing, ...documentFacts(html) };
     await coldCtx.close();
 }

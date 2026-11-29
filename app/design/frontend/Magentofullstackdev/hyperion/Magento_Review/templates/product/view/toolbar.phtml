@@ -36,35 +36,29 @@ $htmxAttrs = function (string $url): string {
 };
 ?>
 <nav class="flex items-center justify-center gap-1 mt-6" aria-label="<?= $escaper->escapeHtmlAttr(__('Reviews pagination')) ?>">
-    <?php if (!$block->isFirstPage()): ?>
-        <button type="button"
-                class="p-2 text-muted hover:text-primary hover:bg-primary/10 rounded-lg transition-colors"
-                aria-label="<?= $escaper->escapeHtmlAttr(__('Previous page')) ?>"
-                <?= /* @noEscape */ $htmxAttrs($makeUrl((int) $block->getCurrentPage() - 1)) ?>>
-            <?= /* @noEscape */ $icons->render('chevron-left', 'w-5 h-5') ?>
-        </button>
-    <?php endif; ?>
-
-    <?php foreach ($pages as $page): ?>
-        <?php if ($block->isPageCurrent($page)): ?>
-            <span class="w-10 h-10 flex items-center justify-center text-sm font-bold text-white bg-primary rounded-lg" aria-current="page">
-                <?= $escaper->escapeHtml($page) ?>
-            </span>
-        <?php else: ?>
-            <button type="button"
-                    class="w-10 h-10 flex items-center justify-center text-sm text-secondary hover:bg-primary/10 hover:text-primary rounded-lg transition-colors"
-                    <?= /* @noEscape */ $htmxAttrs($makeUrl((int) $page)) ?>>
-                <?= $escaper->escapeHtml($page) ?>
-            </button>
-        <?php endif; ?>
-    <?php endforeach; ?>
-
-    <?php if (!$block->isLastPage()): ?>
-        <button type="button"
-                class="p-2 text-muted hover:text-primary hover:bg-primary/10 rounded-lg transition-colors"
-                aria-label="<?= $escaper->escapeHtmlAttr(__('Next page')) ?>"
-                <?= /* @noEscape */ $htmxAttrs($makeUrl((int) $block->getCurrentPage() + 1)) ?>>
-            <?= /* @noEscape */ $icons->render('chevron-right', 'w-5 h-5') ?>
-        </button>
-    <?php endif; ?>
+<?php if (!$block->isFirstPage()): ?>
+<button type="button"
+class="p-2 text-muted hover:text-primary hover:bg-primary/10 rounded-lg transition-colors"
+aria-label="<?= $escaper->escapeHtmlAttr(__('Previous page')) ?>"
+<?= /* @noEscape */ $htmxAttrs($makeUrl((int) $block->getCurrentPage() - 1)) ?>>
+<?= /* @noEscape */ $icons->render('chevron-left', 'w-5 h-5') ?> </button>
+<?php endif; ?>
+<?php foreach ($pages as $page): ?>
+<?php if ($block->isPageCurrent($page)): ?>
+<span class="w-10 h-10 flex items-center justify-center text-sm font-bold text-white bg-primary rounded-lg" aria-current="page">
+<?= $escaper->escapeHtml($page) ?> </span>
+<?php else: ?>
+<button type="button"
+class="w-10 h-10 flex items-center justify-center text-sm text-secondary hover:bg-primary/10 hover:text-primary rounded-lg transition-colors"
+<?= /* @noEscape */ $htmxAttrs($makeUrl((int) $page)) ?>>
+<?= $escaper->escapeHtml($page) ?> </button>
+<?php endif; ?>
+<?php endforeach; ?>
+<?php if (!$block->isLastPage()): ?>
+<button type="button"
+class="p-2 text-muted hover:text-primary hover:bg-primary/10 rounded-lg transition-colors"
+aria-label="<?= $escaper->escapeHtmlAttr(__('Next page')) ?>"
+<?= /* @noEscape */ $htmxAttrs($makeUrl((int) $block->getCurrentPage() + 1)) ?>>
+<?= /* @noEscape */ $icons->render('chevron-right', 'w-5 h-5') ?> </button>
+<?php endif; ?>
 </nav>

@@ -27,11 +27,10 @@ $vm = $viewModels->require(CustomOptions::class);
 $basePrice = (string) $vm->getBasePrice($block->getProduct());
 ?>
 <hyperion-custom-options class="block space-y-5"
-                         data-base-price="<?= $escaper->escapeHtmlAttr($basePrice) ?>"
-                         data-currency="<?= $escaper->escapeHtmlAttr($vm->getCurrencyCode()) ?>"
-                         data-locale="<?= $escaper->escapeHtmlAttr($vm->getLocale()) ?>"
-                         data-price-target="#hyperion-product-price">
-    <?php foreach ($options as $option): ?>
-        <?= $block->getOptionHtml($option) ?>
-    <?php endforeach; ?>
+data-base-price="<?= $escaper->escapeHtmlAttr($basePrice) ?>"
+data-currency="<?= $escaper->escapeHtmlAttr($vm->getCurrencyCode()) ?>"
+data-locale="<?= $escaper->escapeHtmlAttr($vm->getLocale()) ?>"
+data-price-target="#hyperion-product-price">
+<?php foreach ($options as $option): ?>
+<?= $block->getOptionHtml($option) ?> <?php endforeach; ?>
 </hyperion-custom-options>

@@ -51,16 +51,18 @@
 
 /* The bar's button sits outside the form (`form` attribute), so the busy
    state of _components.css (`form.htmx-request [data-hyperion-atc]`) does not
-   reach it: the same switch, keyed on the form of the product view. */
+   reach it: the same switch, keyed on the form of the product view. While
+   the button still shows "Added" (a second add within that moment) the busy
+   text waits, so the two never share the cell. */
 [data-hyperion-product-view]:has(#product_addtocart_form.htmx-request) [data-hyperion-sticky-atc] [data-hyperion-atc] {
     cursor: progress;
 }
 
-[data-hyperion-product-view]:has(#product_addtocart_form.htmx-request) [data-hyperion-sticky-atc] [data-hyperion-atc] > [data-hyperion-atc-label] {
+[data-hyperion-product-view]:has(#product_addtocart_form.htmx-request) [data-hyperion-sticky-atc] [data-hyperion-atc]:not([data-hyperion-added]) > [data-hyperion-atc-label] {
     visibility: hidden;
 }
 
-[data-hyperion-product-view]:has(#product_addtocart_form.htmx-request) [data-hyperion-sticky-atc] [data-hyperion-atc] > [data-hyperion-atc-busy] {
+[data-hyperion-product-view]:has(#product_addtocart_form.htmx-request) [data-hyperion-sticky-atc] [data-hyperion-atc]:not([data-hyperion-added]) > [data-hyperion-atc-busy] {
     visibility: visible;
 }
 

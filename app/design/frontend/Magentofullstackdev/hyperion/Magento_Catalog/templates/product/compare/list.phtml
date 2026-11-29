@@ -16,6 +16,30 @@ $outputHelper = $this->helper(\Magento\Catalog\Helper\Output::class);
 $formKey = $viewModels->require(\Magentofullstackdev\HyperionCore\ViewModel\FormKey::class)->getFormKey();
 $canPurchase = $viewModels->require(\Magentofullstackdev\HyperionCore\ViewModel\Purchase::class)->canPurchase();
 $pricing = $viewModels->require(\Magentofullstackdev\HyperionCatalog\ViewModel\Pricing::class);
+// The thumbnail box takes the ratio of its image id (view.xml), reduced by the greatest common
+// divisor: a literal class per known ratio (Tailwind only sees literals). Another ratio gets no box
+// class and an h-auto image, whose width / height attributes reserve the box: the image is never
+// cropped to a ratio it does not have.
+$ratioClasses = [
+    '1/1' => 'aspect-square',
+    '4/5' => 'aspect-[4/5]',
+    '3/4' => 'aspect-[3/4]',
+    '2/3' => 'aspect-[2/3]',
+    '3/2' => 'aspect-[3/2]',
+    '4/3' => 'aspect-[4/3]',
+    '16/9' => 'aspect-video',
+];
+$ratioClassOf = static function (int $width, int $height) use ($ratioClasses): string {
+    if ($width <= 0 || $height <= 0) {
+        return '';
+    }
+    [$divisor, $rest] = [$width, $height];
+    while ($rest > 0) {
+        [$divisor, $rest] = [$rest, $divisor % $rest];
+    }
+
+    return $ratioClasses[intdiv($width, $divisor) . '/' . intdiv($height, $divisor)] ?? '';
+};
 ?>
 
 <?php if ($total): ?>
@@ -54,26 +78,34 @@ $pricing = $viewModels->require(\Magentofullstackdev\HyperionCatalog\ViewModel\P
                                 </button>
                             </form>
 
+                            <?php
+                                // The `product_comparison_list` image block gives the URL, label
+                                // and size; it is not printed (core's image templates rely on Luma
+                                // CSS). `getImage()` returns null when the image role is
+                                // unresolved: the image helper then gives `product_small_image`.
+                                $imgBlock = $block->getImage($item, 'product_comparison_list');
+                                if ($imgBlock) {
+                                    $imgUrl = (string) $imgBlock->getImageUrl();
+                                    $imgAlt = (string) ($imgBlock->getLabel() ?: $item->getName());
+                                    $imgW = (int) $imgBlock->getWidth();
+                                    $imgH = (int) $imgBlock->getHeight();
+                                } else {
+                                    $imgHelper = $this->helper(\Magento\Catalog\Helper\Image::class)
+                                        ->init($item, 'product_small_image');
+                                    $imgUrl = (string) $imgHelper->getUrl();
+                                    $imgAlt = (string) $item->getName();
+                                    $imgW = (int) $imgHelper->getWidth();
+                                    $imgH = (int) ($imgHelper->getHeight() ?: $imgW);
+                                }
+                                $imgBox = $ratioClassOf($imgW, $imgH);
+                            ?>
                             <a href="<?= $escaper->escapeUrl($block->getProductUrl($item)) ?>"
-                               class="block aspect-square bg-surface-raised rounded-lg overflow-hidden mb-3 max-w-[140px] mx-auto">
-                                <?php
-                                    // `getImage()` returns null when the
-                                    // image role is unresolved -- fall back
-                                    // to a direct image helper call so the
-                                    // tile always renders a thumbnail.
-                                    $imgBlock = $block->getImage($item, 'product_comparison_list');
-                                ?>
-                                <?php if ($imgBlock): ?>
-                                    <?= $imgBlock->toHtml() ?>
-                                <?php else: ?>
-                                    <img src="<?= $escaper->escapeUrl(
-                                        $this->helper(\Magento\Catalog\Helper\Image::class)
-                                             ->init($item, 'product_small_image')->getUrl()
-                                    ) ?>"
-                                         alt="<?= $escaper->escapeHtmlAttr((string) $item->getName()) ?>"
-                                         class="w-full h-full object-cover"
-                                         loading="lazy">
-                                <?php endif; ?>
+                               class="block <?= /* @noEscape -- a literal class */ $imgBox ?> bg-surface-raised rounded-lg overflow-hidden mb-3 max-w-[140px] mx-auto">
+                                <img src="<?= $escaper->escapeUrl($imgUrl) ?>"
+                                     alt="<?= $escaper->escapeHtmlAttr($imgAlt) ?>"
+                                     <?php if ($imgW > 0 && $imgH > 0): ?>width="<?= (int) $imgW ?>" height="<?= (int) $imgH ?>"<?php endif; ?>
+                                     class="w-full <?= $imgBox === '' ? 'h-auto' : 'h-full' ?> object-cover"
+                                     loading="lazy">
                             </a>
 
                             <a href="<?= $escaper->escapeUrl($block->getProductUrl($item)) ?>"

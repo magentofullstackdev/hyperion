@@ -93,11 +93,6 @@ const KEPT = [
         reason: 'Tailwind 3.4 draws the horizontal divide utilities with physical borders and has no logical variant; it changes with the direction-aware behavior.',
     },
     {
-        file: 'frontend/packages/theme-default/src/css/source/_components.css',
-        found: { 'border-left-width': 1 },
-        reason: 'Cancels the physical border the horizontal divide utility draws next to a hidden suggest column, so it names the same physical side.',
-    },
-    {
         file: 'frontend/packages/theme-default/src/css/source/_checkout-link.css',
         found: { left: 1 },
         reason: 'The busy spinner is centered with `left: 50%` and a negative margin of half its width: both halves of the centering stay physical.',

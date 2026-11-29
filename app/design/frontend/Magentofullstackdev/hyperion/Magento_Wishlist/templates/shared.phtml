@@ -37,6 +37,23 @@ $decodePostData = static function (string $json): array {
 };
 $canPurchase = $viewModels->require(\Magentofullstackdev\HyperionCore\ViewModel\Purchase::class)->canPurchase();
 $addAllPost = $canPurchase ? $decodePostData((string) $block->getSharedAddAllToCartUrl()) : ['action' => '', 'data' => []];
+// The card image box takes the ratio of the `wishlist_thumbnail` image id (view.xml), read from the
+// first item and reduced by the greatest common divisor: a literal class per known ratio (Tailwind
+// only sees literals). Another ratio gets no box class and an h-auto image, whose width / height
+// attributes reserve the box: the image is never cropped to a ratio it does not have.
+$imageHelper = $this->helper(\Magento\Catalog\Helper\Image::class);
+$ratioClasses = [
+    '1/1' => 'aspect-square',
+    '4/5' => 'aspect-[4/5]',
+    '3/4' => 'aspect-[3/4]',
+    '2/3' => 'aspect-[2/3]',
+    '3/2' => 'aspect-[3/2]',
+    '4/3' => 'aspect-[4/3]',
+    '16/9' => 'aspect-video',
+];
+$imgW = null;
+$imgH = null;
+$ratioClass = '';
 ?>
 <section class="space-y-6" aria-labelledby="hyperion-shared-wishlist-heading">
 
@@ -54,6 +71,16 @@ $addAllPost = $canPurchase ? $decodePostData((string) $block->getSharedAddAllToC
                     $qty = (float) $item->getQty();
                     $description = trim((string) $item->getDescription());
                     $imageUrl = $imageViewModel->getUrl($product, 'wishlist_thumbnail');
+                    if ($imgW === null) {
+                        $imageHelper->init($product, 'wishlist_thumbnail');
+                        $imgW = (int) $imageHelper->getWidth() ?: 240;
+                        $imgH = (int) $imageHelper->getHeight() ?: $imgW;
+                        [$divisor, $rest] = [$imgW, $imgH];
+                        while ($rest > 0) {
+                            [$divisor, $rest] = [$rest, $divisor % $rest];
+                        }
+                        $ratioClass = $ratioClasses[intdiv($imgW, $divisor) . '/' . intdiv($imgH, $divisor)] ?? '';
+                    }
                     $options = $optionsBlock ? $optionsBlock->setItem($item)->getConfiguredOptions() : [];
                     $canAddToCart = $canPurchase && $product->isSaleable() && $product->isVisibleInSiteVisibility();
                     $addToCartPost = $decodePostData((string) $block->getSharedItemAddToCartUrl($item));
@@ -64,16 +91,16 @@ $addAllPost = $canPurchase ? $decodePostData((string) $block->getSharedAddAllToC
                          id="shared-wishlist-item-<?= (int) $item->getId() ?>">
 
                     <a href="<?= $escaper->escapeUrl($productUrl) ?>"
-                       class="block aspect-square overflow-hidden bg-surface-raised
+                       class="block <?= /* @noEscape -- a literal class */ $ratioClass ?> overflow-hidden bg-surface-raised
                               focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                        tabindex="-1"
                        aria-hidden="true">
                         <img src="<?= $escaper->escapeUrl($imageUrl) ?>"
                              alt=""
                              loading="lazy"
-                             width="240"
-                             height="300"
-                             class="w-full h-full object-cover"/>
+                             width="<?= (int) $imgW ?>"
+                             height="<?= (int) $imgH ?>"
+                             class="w-full <?= $ratioClass === '' ? 'h-auto' : 'h-full' ?> object-cover"/>
                     </a>
 
                     <div class="flex flex-col gap-3 p-4 flex-1">

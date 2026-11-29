@@ -160,7 +160,7 @@ describe('hyperion-swatches price format', () => {
         expect(price.textContent).not.toContain('1234.50');
     });
 
-    test('a price target without microdata still gets the formatted variant price', async () => {
+    test('a price target gets the formatted variant price and nothing else', async () => {
         const { el, price } = fixture(config(german));
         price.innerHTML = '<span class="price">10,00\u00a0€</span>';
         await mount(el);
@@ -168,19 +168,6 @@ describe('hyperion-swatches price format', () => {
 
         expect(price.querySelector('meta')).toBeNull();
         expect(price.textContent).toBe('13,00\u00a0€');
-    });
-
-    test('meta children of the price scope keep a plain number while the text is localized', async () => {
-        const { el, price } = fixture(config(german));
-        price.innerHTML = '<span data-hyperion-price-scope>'
-            + '<span class="price">10,00\u00a0€</span>'
-            + '<meta itemprop="price" content="10"><meta itemprop="priceCurrency" content="EUR"></span>';
-        await mount(el);
-        await pick(el, '166', '50');
-
-        expect(price.querySelector('span').textContent).toBe('13,00\u00a0€');
-        expect(price.querySelector('[data-hyperion-price-scope] meta[itemprop="price"]').getAttribute('content')).toBe('13');
-        expect(price.querySelector('meta[itemprop="priceCurrency"]').getAttribute('content')).toBe('EUR');
     });
 
     test('a config without a price format keeps two decimals inside the currency pattern', async () => {
@@ -412,6 +399,42 @@ describe('hyperion-swatches selection on a sparse matrix', () => {
         expect(image.sources).toEqual(sources);
         expect(image.fullW).toBe(1600);
         expect(image.fullH).toBe(2000);
+    });
+
+    test('image lists shared through image sets reach the gallery exactly like per child lists', async () => {
+        const red = [{ img: '/red.jpg', full: '/red-full.jpg', isMain: true }, { img: '/red-back.jpg', position: '2' }];
+        const blue = [{
+            img: '/blue.jpg', isMain: true, fullW: 1600, fullH: 2000,
+            sources: [{ w: 400, url: '/blue-400.jpg', webp: '/blue-400.webp', avif: '' }],
+        }];
+        const run = async (cfg) => {
+            const updates = [];
+            const listener = (event) => updates.push(event.detail);
+            document.addEventListener('hyperion:gallery-update', listener);
+            const el = sparseFixture(cfg);
+            await mount(el);
+            await click(el, '2', '1', '10', '11');
+            document.removeEventListener('hyperion:gallery-update', listener);
+            return updates;
+        };
+        const lists = await run(sparse({ images: { 21: red, 22: red, 23: blue } }));
+        const sets = await run(sparse({ imageSets: [red, blue], images: { 21: 0, 22: 0, 23: 1 } }));
+        expect(sets).toEqual(lists);
+        expect(lists.at(-1).images.map((image) => image.img)).toEqual(['/red.jpg', '/red-back.jpg']);
+        expect(lists.some((detail) => detail.images[0]?.fullW === 1600)).toBe(true);
+    });
+
+    test('an image index out of range or a malformed image entry gives the gallery no images', async () => {
+        const el = sparseFixture(sparse({ imageSets: [[{ img: '/red.jpg' }]], images: { 21: 'red', 23: 4 } }));
+        const updates = [];
+        const listener = (event) => updates.push(event.detail);
+        document.addEventListener('hyperion:gallery-update', listener);
+        await mount(el);
+        await click(el, '2');
+        expect(updates.at(-1)).toEqual({ productId: 7, images: [] });
+        await click(el, '1', '10');
+        expect(updates.at(-1)).toEqual({ productId: 7, images: [] });
+        document.removeEventListener('hyperion:gallery-update', listener);
     });
 
     test('every element of the price target list and the summary target follow the selection', async () => {

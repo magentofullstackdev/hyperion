@@ -18,39 +18,33 @@ $steps = 5;
 
 ?>
 <section class="space-y-4" aria-labelledby="hyperion-dashboard-reviews-heading">
-
-    <div class="flex items-center justify-between gap-4 flex-wrap">
-        <h2 id="hyperion-dashboard-reviews-heading"
-            class="text-xl font-semibold text-secondary">
-            <?= $escaper->escapeHtml(__('My Recent Reviews')) ?>
-        </h2>
-
-        <a href="<?= $escaper->escapeUrl($block->getAllReviewsUrl()) ?>"
-           class="text-sm font-medium text-primary hover:text-primary-hover underline-offset-2 hover:underline">
-            <?= $escaper->escapeHtml(__('View All')) ?>
-        </a>
-    </div>
-
-    <ol class="bg-surface border border-subtle rounded-xl overflow-hidden" role="list">
-        <?php foreach ($reviews as $review): ?>
-            <?php
-                $voteCount = (int) $review->getCount();
-                $percent = $voteCount > 0 ? (int) round((int) $review->getSum() / $voteCount) : 0;
-                $filled = (int) floor($percent / 100 * $steps);
-            ?>
-            <li class="flex items-center justify-between gap-4 flex-wrap
-                       px-5 py-4 border-b border-subtle last:border-b-0">
-                <a href="<?= $escaper->escapeUrl($block->getReviewUrl($review->getReviewId())) ?>"
-                   class="text-sm font-medium text-secondary hover:text-primary transition-colors">
-                    <?= $escaper->escapeHtml($review->getName()) ?>
-                </a>
-                <?php if ($percent > 0): ?>
-                    <span class="hyperion-stars hyperion-stars-lg"
-                          role="img"
-                          aria-label="<?= $escaper->escapeHtmlAttr(__('%1 out of %2 stars', $filled, $steps)) ?>"
-                          data-rating="<?= (int) $filled * 2 ?>"></span>
-                <?php endif; ?>
-            </li>
-        <?php endforeach; ?>
-    </ol>
+<div class="flex items-center justify-between gap-4 flex-wrap">
+<h2 id="hyperion-dashboard-reviews-heading"
+class="text-xl font-semibold text-secondary">
+<?= $escaper->escapeHtml(__('My Recent Reviews')) ?> </h2>
+<a href="<?= $escaper->escapeUrl($block->getAllReviewsUrl()) ?>"
+class="text-sm font-medium text-primary hover:text-primary-hover underline-offset-2 hover:underline">
+<?= $escaper->escapeHtml(__('View All')) ?> </a>
+</div>
+<ol class="bg-surface border border-subtle rounded-xl overflow-hidden" role="list">
+<?php foreach ($reviews as $review): ?>
+<?php
+    $voteCount = (int) $review->getCount();
+    $percent = $voteCount > 0 ? (int) round((int) $review->getSum() / $voteCount) : 0;
+    $filled = (int) floor($percent / 100 * $steps);
+?>
+<li class="flex items-center justify-between gap-4 flex-wrap
+px-5 py-4 border-b border-subtle last:border-b-0">
+<a href="<?= $escaper->escapeUrl($block->getReviewUrl($review->getReviewId())) ?>"
+class="text-sm font-medium text-secondary hover:text-primary transition-colors">
+<?= $escaper->escapeHtml($review->getName()) ?> </a>
+<?php if ($percent > 0): ?>
+<span class="hyperion-stars hyperion-stars-lg"
+role="img"
+aria-label="<?= $escaper->escapeHtmlAttr(__('%1 out of %2 stars', $filled, $steps)) ?>"
+data-rating="<?= (int) $filled * 2 ?>"></span>
+<?php endif; ?>
+</li>
+<?php endforeach; ?>
+</ol>
 </section>

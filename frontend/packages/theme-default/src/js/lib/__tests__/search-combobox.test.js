@@ -347,6 +347,21 @@ describe('search-combobox', () => {
         expect(document.activeElement).toBe($('#search-toggle'));
     });
 
+    test('a field focused in the same task that opened the panel keeps the focus, on the sheet too', async () => {
+        for (const phone of [false, true]) {
+            await setup({ phone });
+            panel().hidden = false;
+            input().focus({ preventScroll: true });
+            await tick();
+            expect(document.activeElement).toBe(input());
+            expect($('#search-toggle').getAttribute('aria-expanded')).toBe('true');
+            expect(window.htmx.ajax).toHaveBeenCalledTimes(1);
+            expect(panel().hasAttribute('inert')).toBe(false);
+            expect($('main').hasAttribute('inert')).toBe(phone);
+            $('[data-hyperion-search-close]').click();
+        }
+    });
+
     test('a panel open before the module arrived is picked up, and a second install changes nothing', async () => {
         vi.resetModules();
         document.body.innerHTML = header();

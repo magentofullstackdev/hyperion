@@ -13,5 +13,8 @@
     <event name="layout_generate_blocks_after">
         <observer name="hyperion_core_populate_breadcrumbs"
                   instance="Magentofullstackdev\HyperionCore\Observer\PopulateBreadcrumbs"/>
+        <!-- Body class of the tile to product page transition (hyperion/performance/product_transition). -->
+        <observer name="hyperion_core_add_motion_body_class"
+                  instance="Magentofullstackdev\HyperionCore\Observer\AddMotionBodyClass"/>
     </event>
 </config>

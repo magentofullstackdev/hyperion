@@ -74,6 +74,46 @@ class RememberedToolbarTest extends TestCase
         self::assertSame(['current_currency' => 'EUR'], $listing->getData());
     }
 
+    public function testAValueStoredByTheActionReplacesTheRecordAndEntersTheContext(): void
+    {
+        $context = $this->context();
+        $context->setValue('product_list_limit', '36', false);
+        $remembered = new RememberedToolbar($context);
+        $remembered->record(['product_list_limit' => '36']);
+
+        $remembered->recordStored(['product_list_limit' => '12', 'product_list_order' => null]);
+        $context->setValue('product_list_limit', '12', '12');
+        $remembered->normalize();
+
+        self::assertSame(['current_currency' => 'EUR', 'product_list_limit' => '12'], $context->getData());
+    }
+
+    public function testAnEmptiedSessionKeepsTheRecordedValues(): void
+    {
+        $listing = $this->listingContext();
+        $remembered = new RememberedToolbar($listing);
+        $remembered->record(['product_list_limit' => '12']);
+
+        $remembered->recordStored(['product_list_limit' => null, 'product_list_order' => '']);
+        $remembered->normalize();
+
+        self::assertSame($this->menuContext()->getData(), $listing->getData());
+    }
+
+    public function testAnUnchangedStoredValueLeavesTheContextAsTheAnswerSetIt(): void
+    {
+        $context = $this->context();
+        $context->setValue('product_list_limit', '24', false);
+        $remembered = new RememberedToolbar($context);
+        $remembered->record(['product_list_limit' => '24']);
+        $context->setValue('product_list_limit', '12', '12');
+
+        $remembered->recordStored(['product_list_limit' => '24']);
+        $remembered->normalize();
+
+        self::assertSame(['current_currency' => 'EUR'], $context->getData(), 'the answer shows the default');
+    }
+
     public function testTheNextRequestStartsWithNothingRecorded(): void
     {
         $listing = $this->listingContext();

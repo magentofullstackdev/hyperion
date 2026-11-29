@@ -7,7 +7,8 @@
 //   * the layered navigation across a swap (open cards, focus, robots meta)
 //     and the focus of the toolbar, pager and chips row controls
 //     (lib/listing-filters.js);
-//   * the focus of the infinite loading link (lib/listing-load-more.js);
+//   * the focus of the infinite loading link and the cap of the automatic
+//     mode (lib/listing-load-more.js);
 //   * the filter drawer of the phones: the layered navigation sits inside
 //     `<hyperion-dropdown id="hyperion-filter-drawer" drawer-below="md">`, a
 //     drawer below `md` and the plain rail above it. The Filters button of
@@ -24,6 +25,9 @@
 //     the grid, the one live region of the listing;
 //   * Load previous, the range of the infinite loading status and the
 //     position after Back from a product (lib/listing-restore.js);
+//   * the tile image that grows into the product image on the way to a
+//     product page, when the body carries `hyperion-vt-product`
+//     (lib/product-transition.js);
 //   * the tile image on hover, for a mouse or another fine pointer only: a
 //     tile whose image carries `data-hover-src` (and `data-hover-srcset`)
 //     shows that second image while the pointer is inside, a color dot
@@ -38,8 +42,9 @@
 // Everything is delegated on the document, so a grid swapped in later needs
 // nothing; installListing() runs once per document.
 import { installListingFilters, installListingFocus } from './listing-filters.js';
-import { installLoadMoreFocus } from './listing-load-more.js';
+import { installLoadMoreCap, installLoadMoreFocus } from './listing-load-more.js';
 import { installListingRestore } from './listing-restore.js';
+import { installProductTransition } from './product-transition.js';
 import { scrollBehavior } from './reduced-motion.js';
 
 const DRAWER_ID = 'hyperion-filter-drawer';
@@ -273,8 +278,10 @@ export function installListing(root = document) {
     installListingFilters(root);
     installListingFocus(root, { scrollBehavior });
     installLoadMoreFocus(root);
+    installLoadMoreCap(root);
     installFilterDrawer(root);
     installListingStatus(root);
     installListingRestore(root);
     installTileHover(root);
+    installProductTransition(root);
 }

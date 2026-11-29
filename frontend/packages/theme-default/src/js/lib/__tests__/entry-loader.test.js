@@ -214,6 +214,93 @@ describe('chunk loader: intent', () => {
         expect(guide.mock.calls).toEqual([[tap]]);
     });
 
+    it('holds back a plain click on a link until its chunk performs it', async () => {
+        const doc = freshDocument('<a href="/product.html" data-quick>Choose options</a>');
+        let arrive;
+        const chunk = new Promise((resolve) => { arrive = resolve; });
+        const install = vi.fn();
+        const navigate = vi.fn();
+        installChunkLoader({ intent: { '[data-quick]': (event) => chunk.then(() => install(event)) } }, { doc, navigate });
+        const tap = new MouseEvent('click', { bubbles: true, cancelable: true });
+        doc.querySelector('a').dispatchEvent(tap);
+        expect(tap.defaultPrevented).toBe(true);
+        arrive();
+        await flush();
+        expect(install.mock.calls).toEqual([[tap]]);
+        expect(navigate).not.toHaveBeenCalled();
+    });
+
+    it('holds back a link click that comes while the chunk is loading', async () => {
+        const doc = freshDocument('<a href="/product.html" data-quick>Choose options</a>');
+        let arrive;
+        const chunk = new Promise((resolve) => { arrive = resolve; });
+        const install = vi.fn();
+        installChunkLoader({ intent: { '[data-quick]': (event) => chunk.then(() => install(event)) } }, { doc, navigate: vi.fn() });
+        const link = doc.querySelector('a');
+        const touch = new Event('touchstart', { bubbles: true });
+        link.dispatchEvent(touch);
+        await flush();
+        const tap = new MouseEvent('click', { bubbles: true, cancelable: true });
+        link.dispatchEvent(tap);
+        expect(tap.defaultPrevented).toBe(true);
+        arrive();
+        await flush();
+        expect(install.mock.calls.map(([event]) => event)).toEqual([touch, tap]);
+    });
+
+    it('leaves a modified click on a link and a click on a button to the browser', async () => {
+        const doc = freshDocument('<a href="/product.html" data-quick>Choose options</a><button data-guide>Size guide</button>');
+        installChunkLoader({ intent: { '[data-quick]': () => new Promise(() => {}), '[data-guide]': () => new Promise(() => {}) } }, { doc, navigate: vi.fn() });
+        const newTab = new MouseEvent('click', { bubbles: true, cancelable: true, ctrlKey: true });
+        doc.querySelector('a').dispatchEvent(newTab);
+        const press = new MouseEvent('click', { bubbles: true, cancelable: true });
+        doc.querySelector('button').dispatchEvent(press);
+        expect(newTab.defaultPrevented).toBe(false);
+        expect(press.defaultPrevented).toBe(false);
+    });
+
+    it('keeps a held click when a modified click on the same link follows it', async () => {
+        const doc = freshDocument('<a href="https://store.test/product.html" data-quick>Choose options</a>');
+        let arrive;
+        const chunk = new Promise((resolve) => { arrive = resolve; });
+        const install = vi.fn();
+        installChunkLoader({ intent: { '[data-quick]': (event) => chunk.then(() => install(event)) } }, { doc, navigate: vi.fn() });
+        const link = doc.querySelector('a');
+        link.dispatchEvent(new Event('touchstart', { bubbles: true }));
+        await flush();
+        const tap = new MouseEvent('click', { bubbles: true, cancelable: true });
+        link.dispatchEvent(tap);
+        const newTab = new MouseEvent('click', { bubbles: true, cancelable: true, ctrlKey: true });
+        link.dispatchEvent(newTab);
+        expect(newTab.defaultPrevented).toBe(false);
+        arrive();
+        await flush();
+        expect(install.mock.calls.at(-1)[0]).toBe(tap);
+    });
+
+    it('follows a held link when the loader reports that nobody performed the click', async () => {
+        const doc = freshDocument('<a href="https://store.test/product.html" data-quick>Choose options</a>');
+        const navigate = vi.fn();
+        vi.spyOn(console, 'error').mockImplementation(() => {});
+        const loader = (event) => Promise.resolve().then(() => {
+            if (event?.type === 'click' && event.defaultPrevented) throw new Error('not performed');
+        });
+        installChunkLoader({ intent: { '[data-quick]': loader } }, { doc, navigate });
+        doc.querySelector('a').dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+        await flush();
+        expect(navigate).toHaveBeenCalledWith('https://store.test/product.html');
+    });
+
+    it('follows a held link when its chunk fails to load', async () => {
+        const doc = freshDocument('<a href="https://store.test/product.html" data-quick>Choose options</a>');
+        const navigate = vi.fn();
+        vi.spyOn(console, 'error').mockImplementation(() => {});
+        installChunkLoader({ intent: { '[data-quick]': () => Promise.reject(new Error('chunk')) } }, { doc, navigate });
+        doc.querySelector('a').dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+        await flush();
+        expect(navigate).toHaveBeenCalledWith('https://store.test/product.html');
+    });
+
     it('passes no event to a presence loader', async () => {
         const doc = freshDocument('<div data-grid></div>');
         const grid = vi.fn(() => Promise.resolve());

@@ -21,15 +21,23 @@
  * Two paths, from `ProductList::isQuickAddEnabled()`:
  *   on   up to five color dots (links to the product page that preselect the color), a direct
  *        Add to Cart form only for a product that needs no choice, a "Choose options" link
- *        for every other one; no swatch component and no swatch JSON on the tile.
+ *        for every other one; no swatch component and no swatch JSON on the tile. The link of a
+ *        product the quick add dialog serves (`ProductList::isQuickAddServed()`) opens that
+ *        dialog (`data-hyperion-quick-add`); a modified click and a page without script still
+ *        follow its href to the product page.
  *   off  the option pickers (`<hyperion-swatches compact>` with its skeleton) for configurables
  *        with swatches and the Add to Cart form they fill; a "Select Options" link for a
  *        product that needs the product page.
  *
- * Geometry (CLS 0, mirrored by the listing skeleton): the image box has the ratio of the
- * `category_page_grid` image id; the name always takes two lines (min-h-10), the rating row is
- * h-4, the price row min-h-5, the dots row h-5, the cart control min-h-11, whether or not a
- * rating, dots or badges exist. Badges and the wish list / compare buttons sit on the image.
+ * Geometry (CLS 0, mirrored by the `content-visibility` estimate of _listing.css): the image
+ * box has the ratio of the `category_page_grid` image id (a literal class for the common ratios,
+ * otherwise the image's own width / height attributes hold the box); the name always takes two
+ * lines (min-h-10), the rating row is h-4, the price row min-h-5, the dots row h-5, the cart
+ * control min-h-11, whether or not a rating, dots or badges exist. The rating row holds the
+ * stars, or the link to write the first review while reviews are enabled; it is hidden below
+ * md when `ProductList::isTileRatingHiddenOnPhones()` says so (the article then carries
+ * `data-hyperion-tile-rating-md`, which picks the smaller estimate). Badges and the wish list /
+ * compare buttons sit on the image.
  *
  * Attribute values are written with escapeHtml() (htmlspecialchars with ENT_QUOTES; every value
  * sits in double quotes): escapeHtmlAttr() writes each space and punctuation mark as a six
@@ -78,6 +86,22 @@ if (!is_array($s)) {
     ksort($candidates);
     $list = $sizeOf('category_page_list');
     $quickAdd = $vm->isQuickAddEnabled();
+    // The image box by the reduced width / height ratio of the grid image. A ratio outside the
+    // map gets no box class: the image then sizes itself from its width / height attributes.
+    $ratioClasses = [
+        '1/1' => 'aspect-square',
+        '4/5' => 'aspect-[4/5]',
+        '3/4' => 'aspect-[3/4]',
+        '2/3' => 'aspect-[2/3]',
+        '3/2' => 'aspect-[3/2]',
+        '4/3' => 'aspect-[4/3]',
+        '16/9' => 'aspect-video',
+    ];
+    [$divisor, $rest] = $grid;
+    while ($rest > 0) {
+        [$divisor, $rest] = [$rest, $divisor % $rest];
+    }
+    $ratioKey = intdiv($grid[0], $divisor) . '/' . intdiv($grid[1], $divisor);
     $s = [
         'vm' => $vm,
         'logger' => $logger,
@@ -91,11 +115,8 @@ if (!is_array($s)) {
         'grid' => $grid,
         'candidates' => $candidates,
         'list' => $list[0] > 0 ? $list : [240, 300],
-        'ratio' => match (true) {
-            $grid[0] === $grid[1] => 'aspect-square',
-            $grid[0] * 5 === $grid[1] * 4 => 'aspect-[4/5]',
-            default => '',
-        },
+        'ratio' => $ratioClasses[$ratioKey] ?? '',
+        'ratingMd' => $vm->isTileRatingHiddenOnPhones(),
         'formKey' => (string) $block->getBlockHtml('formkey'),
         'showCart' => $vm->canAddToCartFromListing(),
         'quickAdd' => $quickAdd,
@@ -144,9 +165,12 @@ $call = static function (string $key) use ($opts, $product, $s): string {
         return '';
     }
 };
+// The stars, or (displayIfNoReviews) the link to write the first review: summary_short.phtml
+// prints nothing while reviews are disabled.
 $reviewsHtml = trim((string) $block->getReviewsSummaryHtml(
     $product,
-    \Magento\Catalog\Block\Product\ReviewRendererInterface::SHORT_VIEW
+    \Magento\Catalog\Block\Product\ReviewRendererInterface::SHORT_VIEW,
+    true
 ));
 
 // Image: the grid image with its siblings as srcset candidates, each companion format only when
@@ -209,8 +233,7 @@ if ($hover !== null) {
 $eager = $index < (int) ($opts['eager'] ?? 0);
 ?>
 <article class="card group relative flex w-full <?= $isList ? 'flex-row items-stretch' : 'flex-col' ?> overflow-hidden transition-shadow duration-base hover:shadow-lg"
-data-hyperion-tile
-data-product-id="<?= (int) $productId ?>"
+data-hyperion-tile<?= $s['ratingMd'] ? ' data-hyperion-tile-rating-md' : '' ?> data-product-id="<?= (int) $productId ?>"
 data-hyperion-product-meta="<?= $escaper->escapeHtml($s['summary']->toJson($s['summary']->fromProduct($product, 'product_small_image'))) ?>">
 <div class="relative <?= $isList ? 'w-32 shrink-0 sm:w-48' : '' ?>">
 <a href="<?= /* @noEscape */ $urlHtml ?>" tabindex="-1" aria-hidden="true" class="block <?= /* @noEscape -- a literal class */ $isList ? 'h-full' : $s['ratio'] ?> overflow-hidden bg-surface-raised">
@@ -222,7 +245,7 @@ data-hyperion-product-meta="<?= $escaper->escapeHtml($s['summary']->toJson($s['s
 <?php endif; ?>
 <img src="<?= $escaper->escapeUrl($src) ?>" alt="<?= /* @noEscape */ $nameHtml ?>" width="<?= (int) $imgW ?>" height="<?= (int) $imgH ?>"
 <?= /* @noEscape -- escaped above */ $imgExtra ?>loading="<?= $eager ? 'eager' : 'lazy' ?>"<?= $eager && $index === 0 ? ' fetchpriority="high"' : '' ?> decoding="async" data-tile-image
-class="h-full w-full object-cover transition-transform duration-slow ease-out group-hover:scale-105">
+class="<?= $isList || $s['ratio'] !== '' ? 'h-full' : 'h-auto' ?> w-full object-cover transition-transform duration-slow ease-out group-hover:scale-105">
 <?php if ($sources !== []): ?>
 </picture>
 <?php endif; ?>
@@ -239,7 +262,7 @@ class="h-full w-full object-cover transition-transform duration-slow ease-out gr
 <h2 class="line-clamp-2 min-h-10 text-sm font-medium leading-5 text-secondary">
 <a href="<?= /* @noEscape */ $urlHtml ?>" class="rounded-sm transition-colors hover:text-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"><?= /* @noEscape */ $nameHtml ?></a>
 </h2>
-<div class="h-4"><?= /* @noEscape -- rendered template */ $reviewsHtml ?></div>
+<div class="<?= $s['ratingMd'] ? 'flex h-4 items-center max-md:hidden' : 'flex h-4 items-center' ?>" data-hyperion-tile-rating><?= /* @noEscape -- rendered template */ $reviewsHtml ?></div>
 <?php if ($isList): ?>
 <?php
 // The short description, or an excerpt of the description when there is none.
@@ -316,11 +339,14 @@ hx-target="#hyperion-notification" hx-swap="outerHTML" hx-select="#hyperion-noti
 <input type="hidden" name="super_attribute[<?= (int) $attrId ?>]" value="" data-hyperion-super="<?= (int) $attrId ?>">
 <?php endforeach; ?>
 <button type="submit" data-hyperion-tile-cart data-hyperion-atc class="btn-primary w-full min-h-11 gap-2 px-3 py-2 text-sm leading-tight">
-<?= /* @noEscape */ $s['icons']->render('cart', 'h-4 w-4 shrink-0', ['data-hyperion-tile-cart-icon' => '']) ?><span data-hyperion-atc-label><?= $escaper->escapeHtml(__('Add to Cart')) ?></span><span data-hyperion-atc-busy aria-hidden="true"><?= $escaper->escapeHtml(__('Adding to cart...')) ?></span>
+<?= /* @noEscape */ $s['icons']->render('cart', 'h-4 w-4 shrink-0', ['data-hyperion-tile-cart-icon' => '']) ?><span data-hyperion-atc-label><?= $escaper->escapeHtml(__('Add to Cart')) ?></span><span data-hyperion-atc-busy aria-hidden="true"><?= $escaper->escapeHtml(__('Adding to cart...')) ?></span><span data-hyperion-atc-added class="inline-flex items-center gap-2" aria-hidden="true"><?= /* @noEscape */ $s['icons']->render('check', 'h-4 w-4') ?><?= $escaper->escapeHtml(__('Added')) ?></span>
 </button>
 </form>
 <?php elseif ($s['showCart'] && $saleable): ?>
-<a href="<?= /* @noEscape */ $urlHtml ?>" data-hyperion-tile-cart class="btn-secondary flex w-full min-h-11 items-center justify-center px-3 py-2 text-center text-sm leading-tight"><?= $escaper->escapeHtml($s['quickAdd'] ? __('Choose options') : __('Select Options')) ?></a>
+<?php $quickAddAttr = $s['quickAdd'] && $vm->isQuickAddServed($product)
+    ? ' data-hyperion-quick-add="' . (int) $productId . '" aria-haspopup="dialog" aria-controls="hyperion-quick-add"'
+    : ''; ?>
+<a href="<?= /* @noEscape */ $urlHtml ?>" data-hyperion-tile-cart<?= /* @noEscape -- literal attributes and an int */ $quickAddAttr ?> class="btn-secondary flex w-full min-h-11 items-center justify-center px-3 py-2 text-center text-sm leading-tight"><?= $escaper->escapeHtml($s['quickAdd'] ? __('Choose options') : __('Select Options')) ?></a>
 <?php elseif ($s['showCart']): ?>
 <p class="flex min-h-11 items-center justify-center rounded-control border border-subtle text-sm font-medium text-muted"><?= $escaper->escapeHtml(__('Out of stock')) ?></p>
 <?php endif; ?>

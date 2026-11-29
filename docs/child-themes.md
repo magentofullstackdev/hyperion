@@ -207,7 +207,11 @@ a grid in which the busy text overlays the row of the icon and the label, so
 the button has the size of the larger state from the first paint, and swaps
 them while the form has htmx's `htmx-request` class. An override of a tile, of the product page or of
 `product/view/addtocart.phtml` copies that markup; without the spans the
-form still works and only the busy text is missing. The wish list and
+form still works and only the busy text is missing. A third span is optional:
+`<span data-hyperion-atc-added aria-hidden="true">` with the text shown for
+a moment after a successful add ("Added" with the check icon on the tiles, the
+product page, its phone bar and the quick add dialog), while the button
+carries `data-hyperion-added`. A button without it keeps its label. The wish list and
 compare forms carry `hx-sync="this:drop"` too. The former
 `#hyperion-add-to-cart-indicator` element no longer exists.
 

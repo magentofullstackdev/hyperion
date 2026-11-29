@@ -30,7 +30,9 @@ class CatalogContextPluginTest extends TestCase
 
     public function testTheRememberedValuesReachTheContextWithCoreDefaults(): void
     {
-        $session = $this->session(['product_list_order' => 'name', 'product_list_limit' => '24', 'product_list_mode' => '']);
+        $session = $this->session(
+            ['product_list_order' => 'name', 'product_list_limit' => '24', 'product_list_mode' => '']
+        );
 
         $this->plugin(true, $session)->beforeExecute($this->createStub(ActionInterface::class));
 
@@ -86,8 +88,11 @@ class CatalogContextPluginTest extends TestCase
         return $session;
     }
 
-    private function plugin(bool $allowed, CatalogSession $session, ?LoggerInterface $logger = null): CatalogContextPlugin
-    {
+    private function plugin(
+        bool $allowed,
+        CatalogSession $session,
+        ?LoggerInterface $logger = null
+    ): CatalogContextPlugin {
         $memorizer = $this->createStub(ToolbarMemorizer::class);
         $memorizer->method('isMemorizingAllowed')->willReturn($allowed);
         $httpContext = $this->createStub(HttpContext::class);

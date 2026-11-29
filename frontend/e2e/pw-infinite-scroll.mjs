@@ -7,7 +7,8 @@
 // public URL of the page added, last page), Load previous on a listing opened
 // after page 1 (the link, the prepended page, the range status, the position
 // of the visible products, the focus after a keyboard activation), the
-// automatic mode and its cap, the category attribute override in both
+// automatic mode and its cap (counted from the page the listing was opened
+// at), the category attribute override in both
 // directions, the append and prepend fragments and their history headers, a
 // filter change after appends, the canonical tag, a logged in customer (the
 // caller clears the customer_login reCAPTCHA type for the run, see
@@ -133,6 +134,39 @@ const firstVisibleTile = () => page.evaluate(() => {
     return tile ? { id: tile.getAttribute('data-product-id'), top: tile.getBoundingClientRect().top } : null;
 });
 const tileTop = (id) => page.evaluate((productId) => document.querySelector(`#hyperion-product-grid [data-hyperion-tile][data-product-id="${productId}"]`)?.getBoundingClientRect().top ?? null, id);
+/** The foot of the grid: the attributes the cap of the automatic mode reads, and the trigger of its link. */
+const footFacts = () => page.evaluate(([footSel, buttonSel]) => {
+    const foot = document.querySelector(footSel);
+    return {
+        mode: foot?.getAttribute('data-hyperion-load-more-mode') ?? null,
+        autoPages: foot?.getAttribute('data-hyperion-load-more-auto-pages') ?? null,
+        first: foot?.getAttribute('data-hyperion-load-more-first') ?? null,
+        page: foot?.getAttribute('data-hyperion-load-more-page') ?? null,
+        trigger: foot?.querySelector(buttonSel)?.getAttribute('hx-trigger') ?? null,
+    };
+}, [FOOT, BUTTON]);
+/**
+ * Scrolls to the end of the listing until `expected` tiles are in or nothing more loads by itself; then waits 1.5 s
+ * at the end. Returns the pages the automatic loads asked for, the tiles and the foot.
+ */
+const autoAppends = async (expected) => {
+    const pages = [];
+    const onAppend = (r) => { if (/[?&]append=1(&|$)/.test(r.url())) pages.push(new URL(r.url()).searchParams.get('p')); };
+    page.on('request', onAppend);
+    try {
+        for (let round = 0; round < 6 && (await tiles()) < expected; round++) {
+            const count = await tiles();
+            await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+            await page.waitForFunction(([sel, n]) => document.querySelectorAll(sel).length > n, [TILES, count], { timeout: 8000 }).catch(() => {});
+            await swapSettled(page);
+        }
+        await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+        await sleep(1500);
+    } finally {
+        page.off('request', onAppend);
+    }
+    return { pages, tiles: await tiles(), foot: await footFacts() };
+};
 const firstTileId = () => page.getAttribute('#hyperion-product-grid [data-hyperion-tile]', 'data-product-id').catch(() => null);
 const canonical = () => page.getAttribute('link[rel="canonical"]', 'href').catch(() => null);
 const login = async () => {
@@ -343,6 +377,23 @@ try {
     await waitTiles(24);
     await sleep(600);
     check('scroll: reaching the end loads page 2 automatically; past the cap the button takes over', (await tiles()) === 24 && (await footMode()) === 'button' && !/intersect/.test((await page.getAttribute(BUTTON, 'hx-trigger')) || ''), `${await tiles()} tiles, foot ${await footMode()}`);
+    // The cap counts from the page the listing was opened at: landing on page 3 with a cap of 1, page 4 loads by
+    // itself and page 5 waits for the button.
+    await page.goto(`${base}${WOMEN}?p=3`, { waitUntil: 'networkidle' });
+    const landedFoot = await footFacts();
+    check('scroll: landing on page 3 the foot names page 3 as the first page of the grid and the link still triggers on intersect',
+        landedFoot.first === '3' && landedFoot.page === '3' && landedFoot.autoPages === '1' && landedFoot.mode === 'scroll' && /intersect/.test(landedFoot.trigger), JSON.stringify(landedFoot));
+    const fromThree = await autoAppends(24);
+    check('scroll: from page 3 with a cap of 1 page 4 loads by itself, then the button takes over and page 5 is not requested',
+        fromThree.tiles === 24 && fromThree.pages.join() === '4' && fromThree.foot.first === '3' && fromThree.foot.page === '4' && fromThree.foot.mode === 'button' && fromThree.foot.trigger === 'click',
+        JSON.stringify(fromThree));
+    setMode('scroll', 2);
+    await page.goto(base + WOMEN, { waitUntil: 'networkidle' });
+    const fromOne = await autoAppends(36);
+    check('scroll: from page 1 with a cap of 2 pages 2 and 3 load by themselves, then the button takes over',
+        fromOne.tiles === 36 && fromOne.pages.join() === '2,3' && fromOne.foot.first === '1' && fromOne.foot.page === '3' && fromOne.foot.mode === 'button' && fromOne.foot.trigger === 'click',
+        JSON.stringify(fromOne));
+    setMode('scroll', 1);
     const prependRequests = [];
     const onPrepend = (r) => { if (/append=prev/.test(r.url())) prependRequests.push(r.url()); };
     page.on('request', onPrepend);
@@ -406,6 +457,12 @@ try {
         customerPrevious.first.tiles === 24 && customerPrevious.first.headers.push === null && customerPrevious.first.headers.replace === null
         && customerPrevious.second.tiles === 36 && customerPrevious.second.url === customerPrevious.landed.url && customerPrevious.first.moved <= 2,
         `${customerPrevious.first.tiles} -> ${customerPrevious.second.tiles} tiles, moved ${customerPrevious.first.moved} px, ${customerPrevious.second.url.replace(base, '')}`);
+    setMode('scroll', 1);
+    await page.goto(`${base}${WOMEN}?p=3`, { waitUntil: 'networkidle' });
+    const customerCap = await autoAppends(24);
+    check('customer: from page 3 with a cap of 1 page 4 loads by itself, then the button takes over and page 5 is not requested',
+        customerCap.tiles === 24 && customerCap.pages.join() === '4' && customerCap.foot.first === '3' && customerCap.foot.page === '4' && customerCap.foot.mode === 'button' && customerCap.foot.trigger === 'click',
+        JSON.stringify(customerCap));
 
     check('no page errors / HTTP 5xx', problems.length === 0, problems.slice(0, 3).join(' | '));
 } catch (e) {

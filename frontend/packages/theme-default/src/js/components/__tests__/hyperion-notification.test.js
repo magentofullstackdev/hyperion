@@ -104,6 +104,14 @@ function stubPopover() {
 
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
 
+/** The comments of the document that mark the home of the page's toast. */
+function markers() {
+    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_COMMENT);
+    let count = 0;
+    while (walker.nextNode()) if (walker.currentNode.data.trim() === 'hyperion-notification') count += 1;
+    return count;
+}
+
 describe('<hyperion-notification> top layer', () => {
     let popover;
     beforeEach(() => { popover = stubPopover(); });
@@ -148,6 +156,260 @@ describe('<hyperion-notification> top layer', () => {
         await flush();
         expect(el.hasAttribute('hidden')).toBe(true);
         expect(popover.isOpen(el)).toBe(false);
+    });
+});
+
+// happy-dom knows neither `:modal` nor the top layer: the dialogs opened
+// with showModal() are recorded and answer `:modal`.
+function stubModal() {
+    const modals = new WeakSet();
+    const proto = HTMLDialogElement.prototype;
+    const originalShowModal = proto.showModal;
+    const originalMatches = Element.prototype.matches;
+    proto.showModal = function showModal() {
+        modals.add(this);
+        originalShowModal.call(this);
+    };
+    Element.prototype.matches = function matches(selector) {
+        if (selector === ':modal') return this.open && modals.has(this);
+        return originalMatches.call(this, selector);
+    };
+    return {
+        restore() {
+            proto.showModal = originalShowModal;
+            Element.prototype.matches = originalMatches;
+        },
+    };
+}
+
+describe('<hyperion-notification> over a modal dialog', () => {
+    let popover;
+    let modal;
+    beforeEach(() => {
+        popover = stubPopover();
+        modal = stubModal();
+        document.body.innerHTML = '<div id="home"><hyperion-notification id="hyperion-notification" data-hyperion-notification auto-close="0" hidden></hyperion-notification></div>'
+            + '<dialog id="sheet"><button id="inside" type="button">Inside</button></dialog><dialog id="plain"></dialog>';
+    });
+    afterEach(() => {
+        modal.restore();
+        popover.restore();
+        document.body.innerHTML = '';
+    });
+    const $ = (id) => document.getElementById(id);
+
+    test('a toast shown while a modal dialog is open moves into it and goes back when the dialog closes', async () => {
+        await $('hyperion-notification').updateComplete;
+        $('sheet').showModal();
+        notify({ tone: 'error', text: 'The requested qty is not available' });
+        await flush();
+        const toast = $('hyperion-notification');
+        expect($('sheet').contains(toast)).toBe(true);
+        expect(toast.hidden).toBe(false);
+        expect(toast.textContent).toContain('The requested qty is not available');
+
+        $('sheet').close();
+        expect($('home').contains(toast)).toBe(true);
+        expect($('home').childNodes).toHaveLength(1);
+        expect([...$('sheet').childNodes].some((node) => node.nodeType === Node.COMMENT_NODE)).toBe(false);
+    });
+
+    test('a toast swapped in by an answer while a modal dialog is open moves into it, its id kept', async () => {
+        $('sheet').showModal();
+        const swapped = document.createElement('hyperion-notification');
+        swapped.id = 'hyperion-notification';
+        swapped.setAttribute('data-hyperion-notification', '');
+        swapped.setAttribute('auto-close', '0');
+        swapped.innerHTML = '<p>Out of stock</p><a data-hyperion-notification-action href="/checkout/cart/">View cart</a>';
+        $('hyperion-notification').replaceWith(swapped);
+        await flush();
+        expect($('sheet').contains(swapped)).toBe(true);
+        expect(document.getElementById('hyperion-notification')).toBe(swapped);
+        expect(popover.isOpen(swapped)).toBe(true);
+        $('sheet').close();
+        expect($('home').contains(swapped)).toBe(true);
+    });
+
+    test('the hidden placeholder stays in place while a modal dialog is open', async () => {
+        await $('hyperion-notification').updateComplete;
+        $('sheet').showModal();
+        await flush();
+        expect($('home').contains($('hyperion-notification'))).toBe(true);
+    });
+
+    test('a dialog that is not modal leaves the toast in place', async () => {
+        await $('hyperion-notification').updateComplete;
+        $('plain').show();
+        notify({ tone: 'error', text: 'Something went wrong.' });
+        await flush();
+        expect($('home').contains($('hyperion-notification'))).toBe(true);
+    });
+
+    test('without the Popover API the toast stays in place', async () => {
+        popover.restore();
+        document.body.innerHTML = '<div id="home"><hyperion-notification id="hyperion-notification" data-hyperion-notification auto-close="0" hidden></hyperion-notification></div><dialog id="sheet"></dialog>';
+        await $('hyperion-notification').updateComplete;
+        $('sheet').showModal();
+        notify({ tone: 'error', text: 'Something went wrong.' });
+        await flush();
+        expect($('home').contains($('hyperion-notification'))).toBe(true);
+        popover = stubPopover();
+    });
+
+    test('a toast removed with the dialog that holds it comes back home and keeps working', async () => {
+        await $('hyperion-notification').updateComplete;
+        $('sheet').showModal();
+        notify({ tone: 'error', text: 'The requested qty is not available' });
+        await flush();
+        const toast = $('hyperion-notification');
+        expect($('sheet').contains(toast)).toBe(true);
+
+        // A swap of the region that holds the open dialog: no close event.
+        $('sheet').remove();
+        await flush();
+        expect($('home').contains(toast)).toBe(true);
+        expect(markers()).toBe(0);
+        expect(document.getElementById('hyperion-notification')).toBe(toast);
+
+        notify({ tone: 'success', text: 'Added to cart' });
+        await flush();
+        expect(toast.textContent).toContain('Added to cart');
+        expect(popover.isOpen(toast)).toBe(true);
+    });
+
+    test('a toast removed with its dialog after its home was swapped away comes back at the end of the body', async () => {
+        await $('hyperion-notification').updateComplete;
+        $('sheet').showModal();
+        notify({ tone: 'error', text: 'The requested qty is not available' });
+        await flush();
+        const toast = $('hyperion-notification');
+        expect($('sheet').contains(toast)).toBe(true);
+
+        // A swap replaces the region that holds the home marker, then the
+        // dialog goes away without a close event.
+        const region = document.createElement('div');
+        region.id = 'home';
+        $('home').replaceWith(region);
+        expect(markers()).toBe(0);
+        $('sheet').remove();
+        await flush();
+        expect(toast.parentNode).toBe(document.body);
+        expect(document.body.lastChild).toBe(toast);
+        expect(document.getElementById('hyperion-notification')).toBe(toast);
+
+        notify({ tone: 'success', text: 'Added to cart' });
+        await flush();
+        expect(toast.textContent).toContain('Added to cart');
+        expect(popover.isOpen(toast)).toBe(true);
+    });
+
+    test('a toast swapped by an answer inside the dialog stays there and the old one does not come back', async () => {
+        await $('hyperion-notification').updateComplete;
+        $('sheet').showModal();
+        notify({ tone: 'error', text: 'First' });
+        await flush();
+        const swapped = document.createElement('hyperion-notification');
+        swapped.id = 'hyperion-notification';
+        swapped.setAttribute('auto-close', '0');
+        swapped.innerHTML = '<p>Second</p>';
+        $('hyperion-notification').replaceWith(swapped);
+        await flush();
+        expect($('sheet').contains(swapped)).toBe(true);
+        expect(document.querySelectorAll('hyperion-notification')).toHaveLength(1);
+        expect(markers()).toBe(1);
+    });
+});
+
+describe('<hyperion-notification> over two modal dialogs', () => {
+    let popover;
+    let modal;
+    beforeEach(() => {
+        popover = stubPopover();
+        modal = stubModal();
+        document.body.innerHTML = '<div id="home"><hyperion-notification id="hyperion-notification" data-hyperion-notification auto-close="0" hidden></hyperion-notification></div>'
+            + '<dialog id="outer"><button id="in-outer" type="button">Outer</button><dialog id="inner"><button id="in-inner" type="button">Inner</button></dialog></dialog>'
+            + '<dialog id="first"><button id="in-first" type="button">First</button></dialog>'
+            + '<dialog id="second"><button id="in-second" type="button">Second</button></dialog>';
+    });
+    afterEach(() => {
+        modal.restore();
+        popover.restore();
+        document.body.innerHTML = '';
+    });
+    const $ = (id) => document.getElementById(id);
+    // showModal() moves the focus into the dialog it opens.
+    const open = (id, focus) => {
+        $(id).showModal();
+        $(focus).focus();
+    };
+    const raise = async (text) => {
+        notify({ tone: 'error', text });
+        await flush();
+        return $('hyperion-notification');
+    };
+
+    test('a nested modal gets the toast, its parent gets it back when it closes, then home', async () => {
+        await $('hyperion-notification').updateComplete;
+        open('outer', 'in-outer');
+        open('inner', 'in-inner');
+        const toast = await raise('Out of stock');
+        expect(toast.parentElement).toBe($('inner'));
+
+        $('inner').close();
+        await flush();
+        expect(toast.parentElement).toBe($('outer'));
+        expect(markers()).toBe(1);
+
+        $('outer').close();
+        await flush();
+        expect($('home').contains(toast)).toBe(true);
+        expect(markers()).toBe(0);
+    });
+
+    test('of two sibling modals the one opened last, which holds the focus, gets the toast', async () => {
+        await $('hyperion-notification').updateComplete;
+        open('second', 'in-second');
+        open('first', 'in-first');
+        const toast = await raise('Out of stock');
+        expect(toast.parentElement).toBe($('first'));
+    });
+
+    test('the lower modal closing first leaves the toast in the top one, then it goes home', async () => {
+        await $('hyperion-notification').updateComplete;
+        open('first', 'in-first');
+        open('second', 'in-second');
+        const toast = await raise('Out of stock');
+        expect(toast.parentElement).toBe($('second'));
+
+        $('first').close();
+        await flush();
+        expect(toast.parentElement).toBe($('second'));
+
+        $('second').close();
+        await flush();
+        expect($('home').contains(toast)).toBe(true);
+        expect(markers()).toBe(0);
+    });
+
+    test('the top modal closing hands the toast to the modal still open, one home marker throughout', async () => {
+        await $('hyperion-notification').updateComplete;
+        open('first', 'in-first');
+        open('second', 'in-second');
+        const toast = await raise('Out of stock');
+        expect(markers()).toBe(1);
+
+        $('second').close();
+        $('in-first').focus();
+        await flush();
+        expect(toast.parentElement).toBe($('first'));
+        expect(markers()).toBe(1);
+        expect($('home').firstChild.nodeType).toBe(Node.COMMENT_NODE);
+
+        $('first').close();
+        await flush();
+        expect($('home').contains(toast)).toBe(true);
+        expect($('home').childNodes).toHaveLength(1);
+        expect(markers()).toBe(0);
     });
 });
 

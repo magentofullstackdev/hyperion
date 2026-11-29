@@ -138,6 +138,39 @@ class SwatchConfigTest extends TestCase
         self::assertCount(4, $viewModel->getSkeletonRows($this->configurable())[0]['options']);
     }
 
+    public function testTheQuickAddConfigKeepsEveryOptionNextToTheLimitedTileConfig(): void
+    {
+        $this->swatchesPerProduct = '2';
+        $this->attributes = ['93' => ['id' => '93', 'label' => 'Color', 'options' => $this->options(4)]];
+        $viewModel = $this->viewModel($this->stockStub());
+
+        $tile = $this->decode(html_entity_decode($viewModel->getEncodedConfigAttribute($this->configurable(), true)));
+        $dialog = $this->decode(html_entity_decode($viewModel->getEncodedConfigAttribute($this->configurable(), true, true)));
+
+        self::assertSame(['1', '2'], array_column($tile['attributes']['93']['options'], 'id'));
+        self::assertSame(['1', '2', '3', '4'], array_column($dialog['attributes']['93']['options'], 'id'));
+        self::assertSame(
+            ['id', 'label', 'products'],
+            array_keys($dialog['attributes']['93']['options'][3]),
+            'still the compact keys'
+        );
+        self::assertCount(2, $viewModel->getSkeletonRows($this->configurable(), true)[0]['options']);
+        self::assertCount(4, $viewModel->getSkeletonRows($this->configurable(), true, true)[0]['options']);
+    }
+
+    public function testTheSkeletonOfTheQuickAddBuildsItsOwnConfigWhenNoneWasPrinted(): void
+    {
+        $this->swatchesPerProduct = '2';
+        $this->attributes = ['93' => ['id' => '93', 'label' => 'Color', 'options' => $this->options(4)]];
+        $viewModel = $this->viewModel($this->stockStub());
+        $viewModel->getSerializedConfig($this->configurable(), true);
+
+        $rows = $viewModel->getSkeletonRows($this->configurable(), true, true);
+
+        self::assertSame(['Option 1', 'Option 2', 'Option 3', 'Option 4'], array_column($rows[0]['options'], 'text'));
+        self::assertFalse($rows[0]['messageLine']);
+    }
+
     /**
      * @return array<string, array{string, int}>
      */
@@ -448,7 +481,10 @@ class SwatchConfigTest extends TestCase
         $full = $viewModel->getEncodedConfigAttribute($this->configurable());
 
         self::assertLessThanOrEqual(self::COMPACT_CEILING, strlen($encoded), 'compact config is ' . strlen($encoded) . ' bytes');
-        self::assertLessThan(strlen($full) / 2, strlen($encoded));
+        self::assertLessThan(strlen($full), strlen($encoded));
+        $fullConfig = $this->decode(html_entity_decode($full));
+        self::assertCount(3, $fullConfig['imageSets'], 'one image list per color on the product page');
+        self::assertCount(15, $fullConfig['images']);
         self::assertStringNotContainsString('tierPrices', $encoded);
         self::assertStringNotContainsString('\\/', $encoded, 'image URLs keep their plain slashes');
     }
@@ -613,7 +649,7 @@ class SwatchConfigTest extends TestCase
         $this->variantGalleries();
         $viewModel = $this->viewModel($this->stockStub());
 
-        $images = $this->decode($viewModel->getSerializedConfig($this->configurable()))['images'];
+        $images = $this->variantImages($this->decode($viewModel->getSerializedConfig($this->configurable())));
         $row = $images['301'][1];
 
         self::assertSame(
@@ -637,7 +673,7 @@ class SwatchConfigTest extends TestCase
     {
         $this->variantGalleries();
 
-        $images = $this->decode($this->viewModel($this->stockStub())->getSerializedConfig($this->configurable()))['images'];
+        $images = $this->variantImages($this->decode($this->viewModel($this->stockStub())->getSerializedConfig($this->configurable())));
 
         self::assertSame($images['301'][0]['sources'], $images['302'][0]['sources']);
         self::assertCount(8, $this->stageRequests, 'two files, four candidates each');
@@ -657,7 +693,7 @@ class SwatchConfigTest extends TestCase
     {
         $this->variantGalleries(false);
 
-        $images = $this->decode($this->viewModel($this->stockStub())->getSerializedConfig($this->configurable()))['images'];
+        $images = $this->variantImages($this->decode($this->viewModel($this->stockStub())->getSerializedConfig($this->configurable())));
 
         self::assertStringEndsWith('/hyperion_gallery_800/m/h/black_back.jpg', $images['301'][1]['sources'][2]['url']);
     }
@@ -667,11 +703,91 @@ class SwatchConfigTest extends TestCase
         $this->variantGalleries(false);
         $this->children[0] = $this->galleryChild(301, ['/m/h/black_main.jpg'], false);
 
-        $images = $this->decode($this->viewModel($this->stockStub())->getSerializedConfig($this->configurable()))['images'];
+        $images = $this->variantImages($this->decode($this->viewModel($this->stockStub())->getSerializedConfig($this->configurable())));
 
         self::assertArrayNotHasKey('sources', $images['301'][0]);
         self::assertArrayNotHasKey('fullW', $images['301'][1]);
         self::assertArrayHasKey('sources', $images['302'][0]);
+    }
+
+    public function testVariantsWithTheSameImageListShareOneSetOfTheProductPageConfig(): void
+    {
+        $this->variantGalleries();
+
+        $config = $this->decode($this->viewModel($this->stockStub())->getSerializedConfig($this->configurable()));
+
+        self::assertCount(1, $config['imageSets']);
+        self::assertSame(['301' => 0, '302' => 0], $config['images']);
+        self::assertSame([400, 600, 800, 1200], array_column($config['imageSets'][0][0]['sources'], 'w'));
+    }
+
+    public function testListsThatDifferInTheirSourcesAreNotShared(): void
+    {
+        $this->variantGalleries(false);
+        // Same rows of core, but the first child's gallery cannot name the files: no stage candidates.
+        $this->children[0] = $this->galleryChild(301, ['/m/h/black_main.jpg'], false);
+
+        $config = $this->decode($this->viewModel($this->stockStub())->getSerializedConfig($this->configurable()));
+
+        self::assertCount(2, $config['imageSets']);
+        self::assertSame(['301' => 0, '302' => 1], $config['images']);
+    }
+
+    public function testTheSameFilesInAnotherOrderAreAnotherSet(): void
+    {
+        $this->variantGalleries();
+        $reversed = array_reverse($this->jsonConfig['images']['302']);
+        $this->jsonConfig['images']['303'] = $reversed;
+        $this->jsonConfig['images']['304'] = $this->jsonConfig['images']['301'];
+        $files = ['/m/h/black_main.jpg', '/m/h/black_back.jpg'];
+        $this->children[] = $this->galleryChild(303, array_reverse($files), true);
+        $this->children[] = $this->galleryChild(304, $files, true);
+
+        $config = $this->decode($this->viewModel($this->stockStub())->getSerializedConfig($this->configurable()));
+
+        self::assertCount(2, $config['imageSets']);
+        self::assertSame(['301' => 0, '302' => 0, '303' => 1, '304' => 0], $config['images']);
+        self::assertSame(self::MEDIA . '/medium/m/h/black_back.jpg', $config['imageSets'][1][0]['img']);
+        self::assertCount(8, $this->stageRequests, 'two files, four candidates each, whatever the order');
+    }
+
+    public function testTheTileConfigKeepsItsImagesPerChild(): void
+    {
+        $this->variantGalleries();
+
+        $config = $this->decode($this->viewModel($this->stockStub())->getSerializedConfig($this->configurable(), true, true));
+
+        self::assertArrayNotHasKey('imageSets', $config);
+        self::assertSame(['301', '302'], array_map('strval', array_keys($config['images'])));
+        self::assertSame(['img' => self::MEDIA . '/medium/m/h/black_main.jpg'], $config['images']['302'][0]);
+    }
+
+    public function testAProductPageWithoutVariantImagesHasEmptySets(): void
+    {
+        $config = $this->decode($this->viewModel($this->stockStub())->getSerializedConfig($this->configurable()));
+
+        self::assertSame([], $config['imageSets']);
+        self::assertSame([], $config['images']);
+    }
+
+    public function testTheProductPageConfigIsSmallerThanOneListPerChild(): void
+    {
+        $this->variantGalleries();
+        $files = ['/m/h/black_main.jpg', '/m/h/black_back.jpg'];
+        for ($id = 303; $id <= 315; $id++) {
+            $this->jsonConfig['images'][(string) $id] = $this->jsonConfig['images']['301'];
+            $this->children[] = $this->galleryChild($id, $files, true);
+        }
+
+        $config = $this->decode($this->viewModel($this->stockStub())->getSerializedConfig($this->configurable()));
+        $oneListPerChild = (string) json_encode($this->variantImages($config));
+
+        self::assertCount(1, $config['imageSets']);
+        self::assertCount(15, $config['images']);
+        self::assertLessThan(
+            strlen($oneListPerChild) / 10,
+            strlen((string) json_encode(['imageSets' => $config['imageSets'], 'images' => $config['images']]))
+        );
     }
 
     /**
@@ -987,6 +1103,24 @@ class SwatchConfigTest extends TestCase
         }
 
         return count($sorted) === count($values) ? $sorted : $values;
+    }
+
+    /**
+     * The image rows of every child of a product page config, `{childId: rows}`,
+     * resolved through `images` (child id to index) and `imageSets`.
+     *
+     * @param array<string, mixed> $config
+     * @return array<int|string, array<int, array<string, mixed>>>
+     */
+    private function variantImages(array $config): array
+    {
+        $images = [];
+        foreach ((array) ($config['images'] ?? []) as $childId => $index) {
+            self::assertIsInt($index);
+            $images[$childId] = $config['imageSets'][$index];
+        }
+
+        return $images;
     }
 
     /**

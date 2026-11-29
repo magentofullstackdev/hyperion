@@ -242,6 +242,26 @@ class Listing implements ArgumentInterface
     }
 
     /**
+     * How many pages the listing loads on scroll before Load more takes over,
+     * counted from the first page on the page (`InfiniteScroll::getAutoPages()`,
+     * store view setting); 0 = no cap. $listBlock only names the listing in
+     * the failure log.
+     */
+    public function getAutoPages(?AbstractBlock $listBlock): int
+    {
+        try {
+            return $this->infiniteScroll->getAutoPages();
+        } catch (\Throwable $e) {
+            $this->logger->error(
+                'Hyperion Listing: automatic load cap failed for ' . ($listBlock?->getNameInLayout() ?? 'no list block')
+                . ' -- ' . $e->getMessage()
+            );
+
+            return 0;
+        }
+    }
+
+    /**
      * The request adds a page to a grid already on the page, after or before
      * its tiles (tiles only, the infinite loading blocks out of band).
      */

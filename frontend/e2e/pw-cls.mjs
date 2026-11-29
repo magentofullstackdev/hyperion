@@ -21,19 +21,34 @@
 // The interactions join, each measured with the layout shift observer: the
 // phone add bar and its reveal, the Add to Cart morph and the toast, the
 // confirm dialog, the search panel while typing, the filter drawer, the
-// toolbar summary row, the quick add dialog; the drawers on a phone (closed
+// toolbar summary row; the drawers on a phone (closed
 // panels take no box, a drawer opened while the header is hidden is laid
 // out against the viewport, no sideways scrolling, also right to left); the
 // checkout typed on a phone until the header hides, without the page ever
 // growing wider than the screen; and, with the Magento install directory,
 // the Load previous prepend of a listing (infinite loading switched to the
 // button for the run and put back as found).
+// The listing tiles: in every row the tiles have the same height and the
+// same inner rows, with and without reviews (a tile without reviews prints
+// the first review link in the rating row), with the rating row hidden on
+// phones (the default) and shown (the setting switched off for the run, with
+// the Magento install directory); the content-visibility estimate of the
+// deferred tiles follows. The quick add dialog opened from the "Choose
+// options" link of a real tile, on a throttled phone and on a desktop: no
+// layout shift from the click until the product shows, the phone sheet keeps
+// its fixed height, the desktop card keeps its top, closing returns the focus
+// to the link; and a first click on that link opens the dialog instead of
+// leaving the listing. The tile to product navigation runs the named view
+// transition without a page error and leaves no named element behind, and
+// runs no transition at all under reduced motion.
 // node e2e/pw-cls.mjs <baseUrl> [<slotDir>] [--only=<parts>] [--viewport=desktop|phone] [--dump=<file>] [--customer=<email>:<password>] [--coupon=<code>:<product path>]
-//   <slotDir>   the Magento install directory (Docker Compose project): only
-//               the prepend part needs it, and it is skipped without it
+//   <slotDir>   the Magento install directory (Docker Compose project): the
+//               prepend part and the tiles part with the rating row shown need
+//               it (they switch a setting for the run); skipped without it
 //   --only      comma separated: pages, skeletons, motion, coupon, interactions,
-//               drawers, overflow, prepend, checkout-flow, checkout-parity,
-//               checkout-customer (default: all of them)
+//               tiles, quick-add, transition, drawers, overflow, prepend,
+//               checkout-flow, checkout-parity, checkout-customer (default:
+//               all of them)
 //   --coupon    a valid coupon code and the product its rule applies to
 //               (default: the Luma sample data coupon H20 on the Affirm Water
 //               Bottle, /affirm-water-bottle.html)
@@ -50,6 +65,8 @@ import path from 'node:path';
 import { makeUrl, resolveUrlSuffix } from './lib/url-suffix.mjs';
 import { makeRunConfig } from './lib/run-config.mjs';
 import { drawerPanels, horizontalOverflow, noSidewaysScroll } from './lib/page-probes.mjs';
+import { builtChunkPatterns } from './lib/harness.mjs';
+import { QUICK_ADD_DIALOG, openQuickAddFromTile, quickAddBar, quickAddFacts, quickAddLoaded, rankQuickAddProducts, settled as dialogSettled } from './lib/quick-add.mjs';
 
 const require = createRequire(import.meta.url);
 const { chromium } = require('@playwright/test');
@@ -61,8 +78,8 @@ if (!/^https?:\/\//.test(base)) {
 }
 // Options are written --name=value.
 const option = (name) => (process.argv.find((a) => a.startsWith(name + '=')) ?? '').slice(name.length + 1);
-const PARTS = ['pages', 'skeletons', 'motion', 'coupon', 'interactions', 'drawers', 'overflow', 'prepend', 'checkout-flow', 'checkout-parity', 'checkout-customer'];
-// The install, for the prepend part only.
+const PARTS = ['pages', 'skeletons', 'motion', 'coupon', 'interactions', 'tiles', 'quick-add', 'transition', 'drawers', 'overflow', 'prepend', 'checkout-flow', 'checkout-parity', 'checkout-customer'];
+// The install, for the parts that switch a setting.
 const slotArg = process.argv.slice(3).find((a) => !a.startsWith('--'));
 const slotDir = slotArg ? path.resolve(slotArg) : '';
 const compose = (service, cmd, user) => execFileSync('docker', ['compose', '--project-directory', slotDir, 'exec', '-T', ...(user ? ['-u', user] : []), service, 'bash', '-c', cmd], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
@@ -518,7 +535,9 @@ try {
             const ctx = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1440, height: 900 } });
             const page = await ctx.newPage();
             await observeShifts(page);
-            await page.route(/\/hyperion-dropdown\.[^/]*\.js/, async (route) => { await sleep(2000); await route.continue(); });
+            // The chunk that holds the dropdown, read from the build manifest (it may be shared with other modules).
+            const dropdownChunk = builtChunkPatterns({ dropdown: ['theme', 'src/js/components/hyperion-dropdown.js'] }).dropdown;
+            if (dropdownChunk) await page.route(dropdownChunk, async (route) => { await sleep(2000); await route.continue(); });
             await page.goto(base + CATEGORY, { waitUntil: 'domcontentloaded' });
             await sleep(300);
             const rail = () => page.evaluate(() => {
@@ -532,8 +551,8 @@ try {
             const late = await rail();
             const shifts = await page.evaluate(() => window.__shifts);
             check('skeleton (desktop 1440): the filter rail is visible before the dropdown component defines (chunk held 2 s), and the rail and the grid keep their boxes when it does',
-                !early.defined && early.visible && late.defined && JSON.stringify(early.rail) === JSON.stringify(late.rail) && JSON.stringify(early.grid) === JSON.stringify(late.grid) && shifts.length === 0,
-                JSON.stringify({ early, late, shifts: shiftSummary(shifts) }));
+                !!dropdownChunk && !early.defined && early.visible && late.defined && JSON.stringify(early.rail) === JSON.stringify(late.rail) && JSON.stringify(early.grid) === JSON.stringify(late.grid) && shifts.length === 0,
+                JSON.stringify({ chunk: dropdownChunk ? String(dropdownChunk) : 'the theme manifest has no entry for the dropdown module', early, late, shifts: shiftSummary(shifts) }));
             await ctx.close();
         }
     }
@@ -711,6 +730,58 @@ try {
             return r ? [Math.round(r.x), Math.round(r.y), Math.round(r.width), Math.round(r.height)].join(',') : '';
         }, selector);
 
+        // A listing tile: the Add to Cart button always shows a text (busy, "Added", the label again).
+        {
+            const ctx = await context(false);
+            const page = await ctx.newPage();
+            const problems = [];
+            watch(page, problems);
+            try {
+                await page.goto(base + u('/gear/bags.html'), { waitUntil: 'networkidle' });
+                await sleep(1000);
+                const TILE_ATC = '[data-hyperion-tile] button[data-hyperion-tile-cart]';
+                // The text of the button's parts that are painted (visible and opaque), and its own box.
+                const shown = () => page.evaluate((sel) => {
+                    const button = document.querySelector(sel);
+                    if (!button) return null;
+                    const r = button.getBoundingClientRect();
+                    return {
+                        text: [...button.children].filter((el) => { const cs = getComputedStyle(el); return cs.visibility === 'visible' && Number(cs.opacity) > 0.9 && cs.display !== 'none'; })
+                            .map((el) => el.textContent.replace(/\s+/g, ' ').trim()).filter(Boolean).join(' | '),
+                        added: button.hasAttribute('data-hyperion-added'),
+                        box: [Math.round(r.width), Math.round(r.height)].join('x'),
+                    };
+                }, TILE_ATC);
+                const idle = await shown();
+                if (!idle) {
+                    console.log('SKIP  tile add to cart states  -- the listing prints no tile with an Add to Cart button');
+                } else {
+                    const holdAdd = async (route) => { await sleep(600); await route.continue(); };
+                    await page.route(/\/checkout\/cart\/add(\/|\?|$)/, holdAdd);
+                    await page.locator(TILE_ATC).first().scrollIntoViewIfNeeded();
+                    await page.locator(TILE_ATC).first().click();
+                    await sleep(350);
+                    const busy = await shown();
+                    const marked = await page.waitForFunction((sel) => document.querySelector(sel)?.hasAttribute('data-hyperion-added'), TILE_ATC, { timeout: 30000 }).then(() => true).catch(() => false);
+                    await sleep(400);
+                    const added = await shown();
+                    await page.waitForFunction((sel) => !document.querySelector(sel)?.hasAttribute('data-hyperion-added'), TILE_ATC, { timeout: 10000 }).catch(() => {});
+                    await sleep(400);
+                    const back = await shown();
+                    await page.unroute(/\/checkout\/cart\/add(\/|\?|$)/, holdAdd);
+                    check('tile add to cart (desktop): the button is never blank: its busy text while the request runs, a text of its own in the "Added" state, the label again, the same box throughout',
+                        idle.text !== '' && !!busy && busy.text !== '' && busy.text !== idle.text && marked && !!added && added.added && added.text !== '' && added.text !== busy.text
+                        && !!back && !back.added && back.text === idle.text && [busy, added, back].every((state) => state.box === idle.box),
+                        JSON.stringify({ idle, busy, added, back }));
+                }
+            } catch (e) {
+                check('tile add to cart states run completed', false, e.message);
+            } finally {
+                check('tile add to cart states: no page errors, no HTTP 5xx', problems.length === 0, problems.slice(0, 4).join(' | '));
+                await ctx.close();
+            }
+        }
+
         // Product page on a phone: the add bar, the Add to Cart morph, the toast, the confirm dialog.
         {
             const ctx = await context(true);
@@ -843,7 +914,7 @@ try {
             await ctx.close();
         }
 
-        // Desktop: the search panel while typing; the quick add dialog of a listing.
+        // Desktop: the search panel while typing.
         {
             const ctx = await context(false);
             const page = await ctx.newPage();
@@ -862,48 +933,313 @@ try {
             await page.keyboard.press('Escape');
             check('search panel (desktop): opening it and typing until the suggestions show produces no layout shift',
                 shown && suggested && sumShifts(searchShifts.counted) === 0, JSON.stringify({ shown, suggested, shifts: shiftSummary(searchShifts.counted) }));
-
-            await page.goto(base + CATEGORY, { waitUntil: 'networkidle' });
-            await sleep(1000);
-            const host = await page.evaluate(() => ({
-                hosts: document.querySelectorAll('hyperion-quick-add').length,
-                open: !!document.querySelector('dialog#hyperion-quick-add')?.open,
-                productId: document.querySelector('[data-hyperion-tile]:has([data-hyperion-tile-color])')?.getAttribute('data-product-id') ?? '',
-                definedAtLoad: !!customElements.get('hyperion-quick-add'),
-            }));
-            if (host.hosts === 0) {
-                console.log('SKIP  quick add: the dialog opens without a layout shift  -- the listing prints no quick add dialog (the quick add is off)');
-            } else {
-                check('quick add: one dialog host per page, closed and not yet defined at load (its chunk loads on intent)', host.hosts === 1 && !host.open && !host.definedAtLoad, JSON.stringify(host));
-                // A trigger of the tile contract, fixed in a corner for the check (no box in the flow).
-                await page.evaluate((id) => {
-                    const b = document.createElement('button');
-                    b.type = 'button';
-                    b.id = 'hyperion-e2e-quick-add';
-                    b.textContent = 'Quick add';
-                    b.setAttribute('data-hyperion-quick-add', id);
-                    b.style.cssText = 'position: fixed; inset-block-end: 8px; inset-inline-start: 8px; z-index: 2147483000;';
-                    document.body.appendChild(b);
-                }, host.productId);
-                await sleep(300);
-                await takeShifts(page);
-                await page.hover('#hyperion-e2e-quick-add');
-                await page.click('#hyperion-e2e-quick-add');
-                const opened = await page.waitForSelector('dialog#hyperion-quick-add[open]', { timeout: 15000 }).then(() => true).catch(() => false);
-                const loaded = await page.waitForFunction(() => {
-                    const content = document.querySelector('dialog#hyperion-quick-add [data-hyperion-quick-add-content]');
-                    return !!content && content.checkVisibility();
-                }, null, { timeout: 20000 }).then(() => true).catch(() => false);
-                await sleep(1000);
-                const quickShifts = await takeShifts(page);
-                const definedAfter = await page.evaluate(() => !!customElements.get('hyperion-quick-add'));
-                check('quick add: the element is defined once its trigger was used', definedAfter);
-                await page.keyboard.press('Escape');
-                check('quick add: the dialog opens on a tile trigger, shows the options of the product and its body causes no layout shift when they arrive',
-                    host.productId !== '' && opened && loaded && sumShifts(quickShifts.counted) === 0, JSON.stringify({ productId: host.productId, opened, loaded, shifts: shiftSummary(quickShifts.counted) }));
-            }
             check('interactions (desktop): no page errors, no HTTP 5xx', problems.length === 0, problems.slice(0, 4).join(' | '));
             await ctx.close();
+        }
+    }
+
+    // ---- listing tiles: one height per row with and without reviews, the rating row on phones, the deferred estimate
+    if (want('tiles')) {
+        const RATING_SETTING = 'hyperion/catalog/tile_hide_rating_mobile';
+        const measureTiles = async (mobile) => {
+            const ctx = await context(mobile);
+            const page = await ctx.newPage();
+            const problems = [];
+            watch(page, problems);
+            await page.goto(base + CATEGORY, { waitUntil: 'networkidle' });
+            await sleep(1000);
+            // Every tile rendered once: a deferred tile skips its rendering until it comes near the viewport.
+            await page.evaluate(async () => {
+                for (let y = 0; y < document.documentElement.scrollHeight; y += window.innerHeight / 2) {
+                    window.scrollTo(0, y);
+                    await new Promise((r) => setTimeout(r, 150));
+                }
+                window.scrollTo(0, 0);
+            });
+            await sleep(500);
+            const facts = await page.evaluate(() => {
+                const round = (v) => Math.round(v * 10) / 10;
+                const grid = document.querySelector('[data-hyperion-tiles]');
+                const items = [...(grid?.children ?? [])].filter((li) => li.querySelector(':scope > [data-hyperion-tile]'));
+                const tiles = items.map((li) => {
+                    const article = li.querySelector(':scope > [data-hyperion-tile]');
+                    const a = article.getBoundingClientRect();
+                    const rating = article.querySelector('[data-hyperion-tile-rating]');
+                    const shown = !!rating && getComputedStyle(rating).display !== 'none';
+                    const r = rating?.getBoundingClientRect();
+                    // Both the stars and the first review link carry the review link marker; only the stars draw `hyperion-stars`.
+                    const link = rating?.querySelector('[data-hyperion-review-link]');
+                    const firstReview = !!link && !link.querySelector('.hyperion-stars');
+                    const l = link?.getBoundingClientRect();
+                    return {
+                        id: article.getAttribute('data-product-id'),
+                        top: Math.round(li.getBoundingClientRect().top + window.scrollY),
+                        height: round(a.height),
+                        marker: article.hasAttribute('data-hyperion-tile-rating-md'),
+                        rating: rating ? getComputedStyle(rating).display : 'missing',
+                        ratingHeight: shown ? round(r.height) : 0,
+                        ratingOffset: shown ? round(r.top - a.top) : null,
+                        priceOffset: round((article.querySelector('[data-hyperion-tile-price]')?.getBoundingClientRect().top ?? a.top) - a.top),
+                        firstReview,
+                        stars: !!rating?.querySelector('.hyperion-stars'),
+                        linkInRow: !shown || !link || (l.height <= r.height + 0.5 && l.top >= r.top - 0.5 && l.bottom <= r.bottom + 0.5),
+                        estimate: li.hasAttribute('data-hyperion-tile-deferred') ? getComputedStyle(li).containIntrinsicBlockSize : '',
+                    };
+                });
+                // The heights the tiles ask for: the stretch of the row item turned off for the measurement.
+                items.forEach((li) => { li.style.alignItems = 'flex-start'; });
+                tiles.forEach((t, i) => { t.natural = round(items[i].querySelector(':scope > [data-hyperion-tile]').getBoundingClientRect().height); });
+                items.forEach((li) => li.style.removeProperty('align-items'));
+                return { mode: grid?.getAttribute('data-hyperion-list-mode') ?? '', tiles };
+            });
+            await ctx.close();
+            return { ...facts, problems };
+        };
+        const spread = (values) => (values.length ? Math.max(...values) - Math.min(...values) : 0);
+        const judge = (label, m, { hidden, marker, estimate }) => {
+            const rows = [...m.tiles.reduce((map, t) => map.set(t.top, [...(map.get(t.top) ?? []), t]), new Map()).values()];
+            const uneven = rows.filter((row) => row.length > 1 && (spread(row.map((t) => t.natural)) > 0.5
+                || spread(row.map((t) => t.priceOffset)) > 0.5
+                || spread(row.filter((t) => t.ratingOffset !== null).map((t) => t.ratingOffset)) > 0.5));
+            const mixed = rows.filter((row) => row.some((t) => t.firstReview) && row.some((t) => t.stars)).length;
+            const tallest = Math.max(0, ...m.tiles.map((t) => t.natural));
+            check(`tiles (${label}): every row of tiles has one height and the same inner rows, tiles with and without reviews alike`,
+                m.mode === 'grid' && rows.length > 1 && uneven.length === 0,
+                JSON.stringify({ tiles: m.tiles.length, rows: rows.length, tallest, firstReviewTiles: m.tiles.filter((t) => t.firstReview).length, rowsWithBoth: mixed, uneven: uneven.slice(0, 2).map((row) => row.map((t) => `${t.id}:${t.natural}/${t.priceOffset}/${t.ratingOffset}`)) }));
+            const rowState = hidden
+                ? m.tiles.every((t) => t.rating === 'none')
+                : m.tiles.every((t) => t.rating !== 'none' && t.rating !== 'missing' && Math.abs(t.ratingHeight - 16) <= 0.5);
+            check(`tiles (${label}): the rating row is ${hidden ? 'hidden on every tile' : 'shown 16 px high on every tile'}, the tiles ${marker ? 'carry' : 'do not carry'} the phone marker, a first review link stays on one line inside the row`,
+                m.tiles.length > 0 && rowState && m.tiles.every((t) => t.marker === marker && t.linkInRow),
+                JSON.stringify(m.tiles.slice(0, 4).map((t) => ({ id: t.id, rating: t.rating, h: t.ratingHeight, marker: t.marker, firstReview: t.firstReview, linkInRow: t.linkInRow }))));
+            const estimates = [...new Set(m.tiles.map((t) => t.estimate).filter(Boolean))];
+            check(`tiles (${label}): the deferred tiles estimate their block size as ${estimate} (measured tallest tile ${tallest} px)`,
+                estimates.length === 1 && estimates[0] === estimate, JSON.stringify({ estimates, tallest }));
+            check(`tiles (${label}): no page errors, no HTTP 5xx`, m.problems.length === 0, m.problems.slice(0, 4).join(' | '));
+        };
+        if (runConfig) {
+            try {
+                runConfig.set(RATING_SETTING, '1');
+                flushCaches();
+                judge('phone, rating hidden on phones', await measureTiles(true), { hidden: true, marker: true, estimate: 'auto 380px' });
+                judge('desktop, rating hidden on phones', await measureTiles(false), { hidden: false, marker: true, estimate: 'auto 460px' });
+                runConfig.set(RATING_SETTING, '0');
+                flushCaches();
+                judge('phone, rating shown on phones', await measureTiles(true), { hidden: false, marker: false, estimate: 'auto 400px' });
+                judge('desktop, rating shown on phones', await measureTiles(false), { hidden: false, marker: false, estimate: 'auto 460px' });
+            } catch (e) {
+                check('tiles run completed', false, e.message);
+            } finally {
+                runConfig.restore(RATING_SETTING);
+                flushCaches();
+            }
+        } else {
+            // The store as found: the phone marker tells which way the setting is.
+            const phone = await measureTiles(true);
+            const on = phone.tiles.length > 0 && phone.tiles.every((t) => t.marker);
+            judge(`phone, rating ${on ? 'hidden' : 'shown'} on phones as found`, phone, { hidden: on, marker: on, estimate: on ? 'auto 380px' : 'auto 400px' });
+            judge(`desktop, rating ${on ? 'hidden' : 'shown'} on phones as found`, await measureTiles(false), { hidden: false, marker: on, estimate: 'auto 460px' });
+            console.log(`SKIP  tiles with the rating row ${on ? 'shown' : 'hidden'} on phones  -- no <slotDir> argument (the check switches ${RATING_SETTING} for the run)`);
+        }
+    }
+
+    // ---- the quick add dialog opened from the "Choose options" link of a real tile
+    if (want('quick-add')) {
+        // The product with the largest dialog of the listing (most option groups, then most options).
+        let product = null;
+        let hosts = 0;
+        {
+            const ctx = await context(false);
+            const page = await ctx.newPage();
+            await page.goto(base + CATEGORY, { waitUntil: 'networkidle' });
+            await sleep(1000);
+            const host = await page.evaluate((dialog) => ({
+                hosts: document.querySelectorAll('hyperion-quick-add').length,
+                open: !!document.querySelector(dialog)?.open,
+                definedAtLoad: !!customElements.get('hyperion-quick-add'),
+                links: document.querySelectorAll('[data-hyperion-tile] a[data-hyperion-quick-add]').length,
+            }), QUICK_ADD_DIALOG);
+            hosts = host.hosts;
+            if (hosts > 0) {
+                check('quick add: one dialog host per page, closed and not yet defined at load (its chunk loads on intent), and the tiles offer it', host.hosts === 1 && !host.open && !host.definedAtLoad && host.links > 0, JSON.stringify(host));
+                const ranked = await rankQuickAddProducts(page);
+                product = ranked[0] ?? null;
+                console.log(`NOTE  quick add product: ${product ? `${product.name} (id ${product.id}), ${product.groups} option groups, ${product.options} options; ${ranked.filter((p) => p.groups >= 3).length} of ${ranked.length} tile products have three or more groups` : 'none of the tile links answered'}`);
+            }
+            await ctx.close();
+        }
+        if (hosts === 0) {
+            console.log('SKIP  quick add: the dialog opened from a tile  -- the listing prints no quick add dialog (the quick add is off)');
+        } else if (!product) {
+            check('quick add: a tile link of the listing leads to a dialog fragment', false, 'no tile link, or no fragment answered 200');
+        } else {
+            for (const mobile of [false, true]) {
+                const name = mobile ? 'phone, slow network, 4x slower CPU' : 'desktop';
+                const ctx = await context(mobile);
+                const page = await ctx.newPage();
+                const problems = [];
+                watch(page, problems);
+                if (mobile) await throttle(ctx, page);
+                await observeShifts(page);
+                try {
+                    await page.goto(base + CATEGORY, { waitUntil: 'load' });
+                    await page.waitForLoadState('networkidle', { timeout: 60000 }).catch(() => {});
+                    await sleep(1500);
+                    await takeShifts(page);
+                    const open = await openQuickAddFromTile(page, product.id, { tap: mobile, timeout: 30000 });
+                    // The box is read once the open transition has finished (the card slides into place), the
+                    // body shown right after the click is read at once.
+                    const opening = await quickAddFacts(page);
+                    const openMotion = open.opened ? await dialogSettled(page) : null;
+                    const first = await quickAddFacts(page);
+                    const loaded = open.opened && await quickAddLoaded(page, 60000);
+                    await sleep(800);
+                    if (open.opened) await dialogSettled(page);
+                    const ready = await quickAddFacts(page);
+                    // Every shift from the click until the product shows counts, the ones inside the input window too.
+                    const shifts = await takeShifts(page);
+                    const all = [...shifts.counted, ...shifts.input];
+                    check(`quick add (${name}): the "Choose options" link of a tile opens the dialog, the product's options replace the skeleton and nothing shifts on the way`,
+                        open.opened && !open.navigated && loaded && sumShifts(all) === 0,
+                        JSON.stringify({ product: product.id, groups: product.groups, open, skeletonFirst: opening?.skeleton, shifts: shiftSummary(all) }));
+                    const bar = await quickAddBar(page);
+                    // A body that scrolls lets its content pass under the bar; one that does not must show the row whole.
+                    if (ready?.bodyScrolls) {
+                        console.log(`NOTE  quick add (${name}): the dialog body scrolls, the bar over the quantity row is not judged`);
+                    } else {
+                        check(`quick add (${name}): the Add to Cart bar starts under the quantity row when the content fits`,
+                            bar.present && bar.qtyBottom !== null && bar.barTop >= bar.qtyBottom - 0.5,
+                            JSON.stringify(bar));
+                    }
+                    if (mobile) {
+                        const expected = Math.min(0.85 * (first?.innerHeight ?? 0), 544);
+                        check(`quick add (${name}): the sheet is min(85dvh, 34rem) high with the skeleton and with the product`,
+                            !!first && !!ready && Math.abs(first.height - expected) <= 1 && Math.abs(ready.height - expected) <= 1,
+                            JSON.stringify({ expected, skeleton: first?.height, product: ready?.height }));
+                        check(`quick add (${name}): the Add to Cart button can be pressed with the body at its top${ready?.bodyScrolls ? ' (the body scrolls: the bar sticks to its bottom edge)' : ''}`,
+                            bar.present && bar.hitTestable && (!ready?.bodyScrolls || Math.abs(bar.barBottom - bar.bodyBottom) <= 1),
+                            JSON.stringify({ bodyScrolls: ready?.bodyScrolls, ...bar }));
+                    } else {
+                        // Both boxes are settled ones. When the skeleton is still shown once the card is in place, its
+                        // top is the one the product must keep; when the product already replaced it, the settled
+                        // top is held to the fixed 64 px and the later sample must not move up or shrink.
+                        check(`quick add (${name}): the card keeps its top (64 px) and only grows downward when the product arrives`,
+                            !!first && !!ready && Math.abs(first.top - 64) <= 1 && Math.abs(ready.top - first.top) <= 0.5 && ready.height >= first.height - 0.5,
+                            JSON.stringify({ openMotion, skeletonWhenSettled: first?.skeleton, loading: first, product: ready }));
+                    }
+                    check(`quick add (${name}): the focus moves into the dialog`, !!ready?.focusInside, ready?.focused ?? '');
+                    await page.keyboard.press('Escape');
+                    const closed = await page.waitForFunction((dialog) => !document.querySelector(dialog)?.open, QUICK_ADD_DIALOG, { timeout: 10000 }).then(() => true).catch(() => false);
+                    await sleep(400);
+                    const after = await quickAddFacts(page);
+                    check(`quick add (${name}): Escape closes the dialog and the focus returns to the tile link`, closed && !!after?.focusOnOpener, JSON.stringify({ closed, focused: after?.focused }));
+                } catch (e) {
+                    check(`quick add run completed (${name})`, false, e.message);
+                } finally {
+                    check(`quick add (${name}): no page errors, no HTTP 5xx`, problems.length === 0, problems.slice(0, 4).join(' | '));
+                    await ctx.close();
+                }
+            }
+            // The first intent of a page: the chunk is requested by this very click or tap, the shopper stays on the listing.
+            for (const mobile of [false, true]) {
+                const ctx = await context(mobile);
+                const page = await ctx.newPage();
+                const problems = [];
+                watch(page, problems);
+                try {
+                    await page.goto(base + CATEGORY, { waitUntil: 'networkidle' });
+                    await sleep(1000);
+                    const open = await openQuickAddFromTile(page, product.id, { tap: mobile, warm: false, timeout: 20000 });
+                    await sleep(500);
+                    check(`quick add (${viewportName(mobile)}): a first ${mobile ? 'tap' : 'click'} on "Choose options", before the dialog chunk is loaded, opens the dialog and keeps the listing`,
+                        !open.defined && open.opened && !open.navigated && page.url().startsWith(base + CATEGORY),
+                        JSON.stringify({ ...open, url: page.url().replace(base, '') }));
+                } catch (e) {
+                    check(`quick add first intent run completed (${viewportName(mobile)})`, false, e.message);
+                } finally {
+                    check(`quick add first intent (${viewportName(mobile)}): no page errors, no HTTP 5xx`, problems.length === 0, problems.slice(0, 4).join(' | '));
+                    await ctx.close();
+                }
+            }
+        }
+    }
+
+    // ---- tile to product navigation: the shared image transition
+    if (want('transition')) {
+        // Written into sessionStorage (window globals do not survive the navigation): the reveal of each document.
+        const revealProbe = () => {
+            // Top frame only: a cross-origin frame of the page (a payment iframe) denies sessionStorage.
+            if (window !== window.top) return;
+            // The initial empty document of a tab has no storage either.
+            if (!/^https?:$/.test(location.protocol)) return;
+            const write = (patch) => {
+                const key = 'e2e-vt-reveal:' + location.pathname;
+                sessionStorage.setItem(key, JSON.stringify({ ...JSON.parse(sessionStorage.getItem(key) || '{}'), ...patch }));
+            };
+            addEventListener('pagereveal', (event) => {
+                const vt = event.viewTransition;
+                write({ vt: !!vt, active: 'activeViewTransition' in document ? !!document.activeViewTransition : null, ready: vt ? 'pending' : 'none' });
+                vt?.ready.then(() => write({ ready: 'ok' }), (e) => write({ ready: `rejected: ${e?.name ?? e}` }));
+            });
+            addEventListener('pageshow', (event) => { window.__e2ePersisted = event.persisted; });
+        };
+        const namedInline = (page) => page.evaluate(() => [...document.querySelectorAll('[style*="view-transition-name"]')].map((el) => `${el.localName}=${el.style.viewTransitionName}`));
+        for (const [mobile, reduced] of [[false, false], [true, false], [false, true]]) {
+            const name = `${viewportName(mobile)}${reduced ? ', reduced motion' : ''}`;
+            const ctx = await browser.newContext({ ignoreHTTPSErrors: true, viewport: mobile ? { width: 390, height: 844 } : { width: 1366, height: 900 }, deviceScaleFactor: mobile ? 2 : 1, isMobile: mobile, hasTouch: mobile, reducedMotion: reduced ? 'reduce' : 'no-preference' });
+            await ctx.addInitScript(revealProbe);
+            const page = await ctx.newPage();
+            const problems = [];
+            watch(page, problems);
+            try {
+                await page.goto(base + CATEGORY, { waitUntil: 'networkidle' });
+                await sleep(1000);
+                // A listener registered after the listing's own: it sees the name the listing gave in the same event.
+                const setup = await page.evaluate(() => {
+                    addEventListener('pageswap', (event) => {
+                        const named = [...document.querySelectorAll('img[data-tile-image]')].filter((img) => img.style.viewTransitionName === 'hyperion-product-image').length;
+                        sessionStorage.setItem('e2e-vt-swap', JSON.stringify({ vt: !!event.viewTransition, named, target: event.activation?.entry?.url ?? '' }));
+                    });
+                    const link = document.querySelector('[data-hyperion-tile] h2 a[href]');
+                    link?.closest('[data-hyperion-tile]')?.scrollIntoView({ block: 'center' });
+                    return { bodyClass: document.body.classList.contains('hyperion-vt-product'), pageswap: 'onpageswap' in window, href: link?.href ?? '' };
+                });
+                await sleep(400);
+                const link = page.locator('[data-hyperion-tile] h2 a[href]').first();
+                await Promise.all([page.waitForURL((url) => url.href === setup.href, { timeout: 30000 }), mobile ? link.tap() : link.click()]);
+                await page.waitForLoadState('networkidle').catch(() => {});
+                await sleep(1200);
+                const product = await page.evaluate(() => {
+                    const main = document.querySelector('img[data-hyperion-gallery-main]');
+                    return {
+                        swap: JSON.parse(sessionStorage.getItem('e2e-vt-swap') || 'null'),
+                        reveal: JSON.parse(sessionStorage.getItem('e2e-vt-reveal:' + location.pathname) || 'null'),
+                        mainName: main ? getComputedStyle(main).viewTransitionName : 'no main image',
+                    };
+                });
+                const productNamed = await namedInline(page);
+                if (reduced) {
+                    check(`product transition (${name}): a tile click names no image and runs no view transition, the product image is not named`,
+                        setup.pageswap && product.swap?.vt === false && product.swap?.named === 0 && product.reveal?.vt === false && product.mainName === 'none' && productNamed.length === 0,
+                        JSON.stringify({ setup, ...product, productNamed }));
+                } else {
+                    check(`product transition (${name}): tile to product navigation runs a named transition (one tile image named at the swap, the product image named, the transition ready) and raises no page error`,
+                        setup.bodyClass && setup.pageswap && product.swap?.vt === true && product.swap?.named === 1 && product.swap?.target === setup.href
+                            && product.reveal?.vt === true && product.reveal?.ready === 'ok' && product.mainName === 'hyperion-product-image' && productNamed.length === 0 && problems.length === 0,
+                        JSON.stringify({ setup, ...product, productNamed, problems: problems.slice(0, 2) }));
+                }
+                await page.goBack({ waitUntil: 'load' });
+                await page.waitForLoadState('networkidle').catch(() => {});
+                await sleep(800);
+                const back = { persisted: await page.evaluate(() => window.__e2ePersisted ?? null), named: await namedInline(page), path: new URL(page.url()).pathname };
+                check(`product transition (${name}): after Back no element of the listing keeps a view transition name`,
+                    back.path === new URL(base + CATEGORY).pathname && back.named.length === 0, JSON.stringify(back));
+            } catch (e) {
+                check(`product transition run completed (${name})`, false, e.message);
+            } finally {
+                check(`product transition (${name}): no page errors, no HTTP 5xx`, problems.length === 0, problems.slice(0, 4).join(' | '));
+                await ctx.close();
+            }
         }
     }
 

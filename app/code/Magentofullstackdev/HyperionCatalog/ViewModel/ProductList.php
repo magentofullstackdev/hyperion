@@ -18,6 +18,7 @@ use Magento\Framework\UrlInterface;
 use Magento\Framework\View\Element\Block\ArgumentInterface;
 use Magento\Store\Model\ScopeInterface;
 use Magento\Swatches\Model\SwatchAttributesProvider;
+use Magentofullstackdev\HyperionCatalog\Controller\Product\Quickadd;
 use Magentofullstackdev\HyperionCore\Model\Cache\DegradedResponse;
 use Magentofullstackdev\HyperionCore\Model\Purchase\Availability;
 use Magento\Wishlist\Helper\Data as WishlistHelper;
@@ -28,6 +29,7 @@ class ProductList implements ArgumentInterface
     private const XML_PATH_ADD_TO_CART_FROM_LISTING = 'hyperion/catalog/add_to_cart_from_listing';
     private const XML_PATH_SHOW_SWATCHES_IN_LIST = 'catalog/frontend/show_swatches_in_product_list';
     private const XML_PATH_QUICK_ADD = 'hyperion/catalog/quick_add';
+    private const XML_PATH_TILE_HIDE_RATING_MOBILE = 'hyperion/catalog/tile_hide_rating_mobile';
     private const XML_PATH_VIEWED_LIFETIME = 'catalog/recently_products/recently_viewed_lifetime';
     private const XML_PATH_COMPARED_LIFETIME = 'catalog/recently_products/recently_compared_lifetime';
 
@@ -85,6 +87,41 @@ class ProductList implements ArgumentInterface
             $this->logger->error('HyperionCatalog ProductList: quick add check failed -- ' . $e->getMessage());
 
             return false;
+        }
+    }
+
+    /**
+     * Whether the tile of $product opens the quick add dialog: the quick add
+     * is on (isQuickAddEnabled()), the dialog serves the product's type
+     * (Quickadd::SERVED_TYPES) and the product is salable. Other tiles keep
+     * their own link or form.
+     */
+    public function isQuickAddServed(Product $product): bool
+    {
+        try {
+            return $this->isQuickAddEnabled()
+                && in_array((string) $product->getTypeId(), Quickadd::SERVED_TYPES, true)
+                && $this->isSaleable($product);
+        } catch (\Throwable $e) {
+            $this->logger->error('HyperionCatalog ProductList: quick add product check failed -- ' . $e->getMessage());
+
+            return false;
+        }
+    }
+
+    /**
+     * Whether listing tiles hide their rating row below the tablet width
+     * (`hyperion/catalog/tile_hide_rating_mobile`, store view scope). The
+     * product page always shows its rating.
+     */
+    public function isTileRatingHiddenOnPhones(): bool
+    {
+        try {
+            return $this->scopeConfig->isSetFlag(self::XML_PATH_TILE_HIDE_RATING_MOBILE, ScopeInterface::SCOPE_STORE);
+        } catch (\Throwable $e) {
+            $this->logger->error('HyperionCatalog ProductList: tile rating setting failed -- ' . $e->getMessage());
+
+            return true;
         }
     }
 

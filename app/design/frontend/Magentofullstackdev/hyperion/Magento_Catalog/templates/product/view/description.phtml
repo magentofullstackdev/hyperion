@@ -14,9 +14,7 @@ $product = $block->getProduct();
 $productView = $viewModels->require(\Magentofullstackdev\HyperionCatalog\ViewModel\ProductView::class);
 $description = $productView->renderAttributeValue($product, (string) $product->getDescription(), 'description');
 ?>
-
 <?php if ($description !== ''): ?>
-    <div class="prose prose-sm max-w-none text-secondary leading-relaxed">
-        <?= /* @noEscape */ $description ?>
-    </div>
+<div class="prose prose-sm max-w-none text-secondary leading-relaxed">
+<?= /* @noEscape */ $description ?> </div>
 <?php endif; ?>

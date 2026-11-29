@@ -8,14 +8,20 @@
 // page number far past the end answers 200; the first and last page links of
 // the pager (with and without JavaScript, and the frame skip link); the
 // layered navigation of a category in the "Empty" page layout (outside the
-// grid, once in every fragment); and the toolbar values remembered by
-// "Remember Category Pagination" in the listing fragments.
+// grid, once in every fragment); the toolbar values remembered by
+// "Remember Category Pagination" in the listing fragments, and the vary
+// cookie when a remembered page size goes back to the listing default (one
+// value from the toolbar redirect on, the shared answers cached for it); a
+// tile setting changed with only the page cache cleaned reaches the next
+// cold category page and the product widget tiles of the home page (the
+// grid block cache follows the tile settings).
 //
 // Guest by default; `--with-customer` repeats the remembered values for
 // roni_cost@example.com (needs the customer_login reCAPTCHA relaxed). The
 // settings the run switches (`hyperion/catalog/infinite_scroll` and its cap,
 // `catalog/frontend/remember_pagination`, `design/pagination/pagination_frame`
-// and `pagination_frame_skip`) and the page layout of the category used for
+// and `pagination_frame_skip`, `hyperion/catalog/tile_hide_rating_mobile`)
+// and the page layout of the category used for
 // the "Empty" layout are put back as they were found, also when the run is
 // interrupted.
 // node e2e/pw-listing-state.mjs <baseUrl> <slotDir> [shotsDir] [--with-customer]
@@ -26,6 +32,7 @@ import path from 'node:path';
 import fs from 'node:fs';
 import { makeUrl, resolveUrlSuffix } from './lib/url-suffix.mjs';
 import { makeRunConfig } from './lib/run-config.mjs';
+import { varyCookieSet } from './lib/page-probes.mjs';
 
 const require = createRequire(import.meta.url);
 const { chromium } = require('@playwright/test');
@@ -63,6 +70,7 @@ const AUTO_PAGES = 'hyperion/catalog/infinite_scroll_auto_pages';
 const REMEMBER = 'catalog/frontend/remember_pagination';
 const FRAME = 'design/pagination/pagination_frame';
 const FRAME_SKIP = 'design/pagination/pagination_frame_skip';
+const TILE_RATING = 'hyperion/catalog/tile_hide_rating_mobile';
 let currentMode = '';
 const setMode = (mode, cap) => {
     if (mode === currentMode && cap === undefined) return;
@@ -657,6 +665,86 @@ try {
             repeat.status === 200 && /public/.test(cacheVerdict(repeat.headers)) && repeatSecond.headers['x-magento-cache-debug'] === 'HIT',
             `${repeat.status} ${cacheVerdict(repeat.headers)}, then ${repeatSecond.headers['x-magento-cache-debug']}`);
     };
+    // ---- the vary cookie when a remembered page size goes back to the listing default: from the toolbar
+    // redirect on every answer sets one value (or none), and the shared answers are cached for it
+    const varySequence = async (label, p, seqCtx) => {
+        const cookie = async () => (await seqCtx.cookies(base)).find((c) => c.name === 'X-Magento-Vary')?.value ?? '';
+        let pending = [];
+        // The header reads are asynchronous: each answer of a step is judged in a promise awaited by the step.
+        const onResponse = (r) => {
+            pending.push(varyCookieSet(r).then((value) => (value === null ? null : { url: r.url().replace(base, '').slice(0, 80), value })).catch(() => null));
+        };
+        p.on('response', onResponse);
+        const steps = [];
+        const step = async (name, run) => {
+            pending = [];
+            // A fragment step hands back what its answer set (`{ vary }`); a navigation step returns its own result.
+            const extra = await run();
+            await p.waitForLoadState('networkidle').catch(() => {});
+            const set = [...(await Promise.all(pending)).filter(Boolean), ...(Array.isArray(extra?.vary) ? extra.vary : [])];
+            steps.push({ name, cookie: await cookie(), set });
+        };
+        // A shared fragment through the context's request client (its answers do not reach the page listener).
+        const fragment = async (path) => {
+            const r = await seqCtx.request.get(base + path, { headers: { 'HX-Request': 'true', ...DEBUG }, maxRedirects: 0 });
+            const value = await varyCookieSet(r);
+            return { status: r.status(), cache: r.headers()['x-magento-cache-debug'] ?? '', set: value === null ? [] : [{ url: path, value }] };
+        };
+        try {
+            await step('listing', () => p.goto(base + TOPS, { waitUntil: 'networkidle' }));
+            const sizes = await pageSizes(p);
+            let listingDefault = '';
+            try { listingDefault = magento('config:show catalog/frontend/grid_per_page').trim(); } catch { /* read from the toolbar below */ }
+            if (!sizes.includes(Number(listingDefault))) listingDefault = String(sizes[0] ?? '');
+            const larger = String(Math.max(...sizes));
+            if (!listingDefault || larger === listingDefault) throw new Error(`the toolbar offers no page size besides the default (${sizes.join(', ')})`);
+            // A display currency other than the current one (the default), so the value stays non-empty from here
+            // on. The switcher marks the current currency on its button; the configured default stands in when no
+            // button carries the mark.
+            const offered = await p.evaluate(() => [...document.querySelectorAll('form[action*="directory/currency/switch"]')].map((form) => ({
+                code: form.querySelector('input[name="currency"]')?.value ?? '',
+                current: form.querySelector('button[aria-current="true"]') !== null,
+            })).filter((c) => c.code !== ''));
+            let current = offered.find((c) => c.current)?.code ?? '';
+            if (!current) {
+                try { current = magento('config:show currency/options/default').trim(); } catch { /* no default read: any offered code differs from '' */ }
+            }
+            const currency = offered.find((c) => c.code !== current)?.code ?? null;
+            if (currency) {
+                await step(`currency ${currency}`, () => Promise.all([
+                    p.waitForEvent('load', { timeout: 20000 }),
+                    p.evaluate((code) => document.querySelector(`form[action*="directory/currency/switch"] input[name="currency"][value="${code}"]`)?.form.requestSubmit(), currency),
+                ]));
+            } else {
+                console.log(`NOTE  ${label}: one display currency only${offered.length ? ` (${offered.map((c) => c.code).join(', ')}, current ${current})` : ''}, the currency step is skipped and the value may be empty from the default page size on`);
+            }
+            // Core answers a remembered toolbar change with a redirect to the referring page.
+            await step(`page size ${larger}`, () => p.goto(`${base}${TOPS}?product_list_limit=${larger}`, { waitUntil: 'networkidle', referer: base + TOPS }));
+            await step(`page size ${listingDefault} (the default)`, () => p.goto(`${base}${TOPS}?product_list_limit=${listingDefault}`, { waitUntil: 'networkidle', referer: base + TOPS }));
+            const menTops = { first: null, second: null };
+            await step('another category', async () => { menTops.first = await p.goto(base + MEN_TOPS, { waitUntil: 'networkidle' }); });
+            const menu = { first: null, second: null };
+            await step('navigation fragment', async () => { menu.first = await fragment('/hyperion/navigation/menu/'); return { vary: menu.first.set }; });
+            await step('bags', () => p.goto(base + BAGS, { waitUntil: 'networkidle' }));
+            await step('product page', () => p.goto(base + u('/joust-duffle-bag.html'), { waitUntil: 'networkidle' }));
+            await step('navigation fragment again', async () => { menu.second = await fragment('/hyperion/navigation/menu/'); return { vary: menu.second.set }; });
+            await step('another category again', async () => { menTops.second = await p.goto(base + MEN_TOPS, { waitUntil: 'networkidle' }); });
+            const from = steps.findIndex((s) => s.name.endsWith('(the default)'));
+            const afterLarger = steps[from - 1];
+            const settled = steps.slice(from);
+            const value = settled[0].cookie;
+            const others = settled.flatMap((s) => s.set.filter((x) => x.value !== value).map((x) => `${s.name}: ${x.url} set ${x.value}`));
+            check(`${label}: from the redirect of the default page size on, every page and fragment keeps one vary value and no answer sets another or deletes it`,
+                settled.every((s) => s.cookie === value) && others.length === 0 && value !== afterLarger.cookie && (!currency || value !== ''),
+                JSON.stringify({ value, before: afterLarger.cookie, others: others.slice(0, 3), cookies: settled.map((s) => `${s.name}=${s.cookie.slice(0, 8)}`) }));
+            const menHit = menTops.second ? (await menTops.second.allHeaders())['x-magento-cache-debug'] ?? '' : '';
+            check(`${label}: with that value the navigation fragment and the second view of another category are cache HITs`,
+                menu.second?.status === 200 && menu.second.cache === 'HIT' && menHit === 'HIT',
+                `menu ${menu.first?.cache} then ${menu.second?.cache}, category ${menTops.first ? (await menTops.first.allHeaders())['x-magento-cache-debug'] : '?'} then ${menHit}`);
+        } finally {
+            p.off('response', onResponse);
+        }
+    };
     await section('remembered', async () => {
         const overridden = scopedOverrides([REMEMBER]);
         if (overridden !== '') {
@@ -688,6 +776,21 @@ try {
         } else {
             skip('remembered (customer)', 'run with --with-customer (needs the customer_login reCAPTCHA relaxed)');
         }
+        // The vary sequence in fresh contexts (nothing remembered yet).
+        for (const who of withCustomer ? ['guest', 'customer'] : ['guest']) {
+            const seqCtx = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1366, height: 900 }, extraHTTPHeaders: DEBUG });
+            try {
+                const p = await seqCtx.newPage();
+                watch(p);
+                if (who === 'customer' && !check('remembered default vary (customer): login', await login(p), p.url().replace(base, ''))) continue;
+                await varySequence(`remembered default vary (${who})`, p, seqCtx);
+            } catch (e) {
+                check(`remembered default vary (${who}): ran to its end`, false, String(e?.message ?? e).split('\n')[0]);
+            } finally {
+                await seqCtx.close();
+            }
+        }
+        if (!withCustomer) skip('remembered default vary (customer)', 'run with --with-customer (needs the customer_login reCAPTCHA relaxed)');
         runConfig.restore(REMEMBER);
         flushAll();
         const fresh = await browser.newContext({ ignoreHTTPSErrors: true });
@@ -699,6 +802,68 @@ try {
                 `${r.status()} ${cacheVerdict(headers)}; set-cookie ${(headers['set-cookie'] || '(none)').split(';')[0]}`);
         } finally {
             await fresh.close();
+        }
+    });
+
+    // ---- a tile setting reaches the next cold listing and the home page widget tiles with only the page cache
+    // cleaned: the grid and widget block caches carry the tile settings in their key
+    await section('tile settings', async () => {
+        const overridden = scopedOverrides([TILE_RATING]);
+        if (overridden !== '') {
+            skip('tile settings: page cache clean only', `${TILE_RATING} is set for a website or store view (${overridden.split('\n').join(', ')})`);
+            return;
+        }
+        // The attribute on the tile article, never the selector of the same name in the inline critical sheet.
+        const markers = (html) => (html.match(/\sdata-hyperion-tile-rating-md(?=[\s>])/g) || []).length;
+        const tiles = (html) => (html.match(/\sdata-hyperion-tile(?=[\s>])/g) || []).length;
+        const read = async (c, path) => {
+            const r = await c.request.get(base + path, { headers: DEBUG });
+            const html = await r.text();
+            return { status: r.status(), cache: r.headers()['x-magento-cache-debug'] ?? '', tiles: tiles(html), markers: markers(html) };
+        };
+        // What a configuration save leaves behind: the stored value is read again (config) and the page cache is
+        // refreshed (full_page and the edge); the block cache stays as it is.
+        const pageCacheOnly = () => { magento('cache:clean config full_page >/dev/null'); ban(); };
+        const visitors = [['guest', await browser.newContext({ ignoreHTTPSErrors: true })]];
+        try {
+            if (withCustomer) {
+                const customerCtx = await browser.newContext({ ignoreHTTPSErrors: true });
+                visitors.push(['customer', customerCtx]);
+                const p = await customerCtx.newPage();
+                watch(p);
+                check('tile settings (customer): login', await login(p), p.url().replace(base, ''));
+                await p.close();
+            } else {
+                skip('tile settings (customer)', 'run with --with-customer (needs the customer_login reCAPTCHA relaxed)');
+            }
+            runConfig.set(TILE_RATING, 1);
+            flushAll();
+            const states = { warm: {}, off: {}, on: {} };
+            // Twice: the first view fills the block caches, the second is served from them.
+            for (const [who, c] of visitors) {
+                for (const path of [TOPS, '/']) await read(c, path);
+                states.warm[who] = { category: await read(c, TOPS), home: await read(c, '/') };
+            }
+            runConfig.set(TILE_RATING, 0);
+            pageCacheOnly();
+            for (const [who, c] of visitors) states.off[who] = { category: await read(c, TOPS), home: await read(c, '/') };
+            runConfig.set(TILE_RATING, 1);
+            pageCacheOnly();
+            for (const [who, c] of visitors) states.on[who] = { category: await read(c, TOPS), home: await read(c, '/') };
+            for (const [who] of visitors) {
+                const { warm, off, on } = { warm: states.warm[who], off: states.off[who], on: states.on[who] };
+                const marked = (x) => x.status === 200 && x.tiles > 0 && x.markers === x.tiles;
+                const unmarked = (x) => x.status === 200 && x.tiles > 0 && x.markers === 0;
+                check(`tile settings (${who}): with the rating row hidden on phones every category and home page widget tile carries the phone marker`,
+                    marked(warm.category) && marked(warm.home), JSON.stringify(warm));
+                check(`tile settings (${who}): switched off with only the page cache cleaned, the next cold category page and the home page widget tiles drop the marker`,
+                    unmarked(off.category) && unmarked(off.home), JSON.stringify(off));
+                check(`tile settings (${who}): switched on again the same way, both carry it again`, marked(on.category) && marked(on.home), JSON.stringify(on));
+            }
+        } finally {
+            for (const [, c] of visitors) await c.close();
+            runConfig.restore(TILE_RATING);
+            flushAll();
         }
     });
 

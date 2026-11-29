@@ -13,7 +13,9 @@
  *
  *   * Page to page: cross-document view transitions (`@view-transition`),
  *     a cross-fade between two same-origin pages. Chrome, Edge and Safari
- *     animate; a browser without the feature navigates as before.
+ *     animate; a browser without the feature navigates as before. From a
+ *     listing tile to its product page the image moves as a shared element
+ *     (on `--hyperion-motion-slow`).
  *   * Fragment swaps: the content htmx adds (a swapped grid, appended tiles,
  *     a header fragment) fades in through the `htmx-added` settle class, no
  *     View Transitions API here: a swap overlapping another transition made
@@ -63,6 +65,30 @@
         overflow-x: clip;
     }
 
+    /*
+     * Shared element from a listing tile to the product page: the main image
+     * of the product page carries the name from its first render, the tile
+     * image of the listing gets it from lib/product-transition.js only for
+     * the navigation the shopper started from that tile. The body class is
+     * the setting (`hyperion/performance/product_transition`). The tile is
+     * cropped to cover and the stage contains the image: both snapshots fill
+     * the group box and cover it, so neither is stretched while it morphs.
+     */
+    .hyperion-vt-product img[data-hyperion-gallery-main] {
+        view-transition-name: hyperion-product-image;
+    }
+
+    ::view-transition-group(hyperion-product-image) {
+        animation-duration: var(--hyperion-motion-slow);
+        animation-timing-function: var(--hyperion-ease-out);
+    }
+
+    ::view-transition-old(hyperion-product-image),
+    ::view-transition-new(hyperion-product-image) {
+        height: 100%;
+        object-fit: cover;
+    }
+
     @keyframes hyperion-fade-in {
         from {
             opacity: 0;
@@ -102,7 +128,9 @@
  * grid of _components.css): `<span data-hyperion-atc-added>` spans every
  * track of the row like the busy text, so the button is as wide as the
  * widest of the three from the first paint, and shows while the button
- * carries `data-hyperion-added`.
+ * carries `data-hyperion-added`. A button without that span (a client side
+ * card, a template of a child theme) keeps its label: the label only gives
+ * way where the "Added" text can take its place.
  */
 [data-hyperion-atc] > [data-hyperion-atc-added] {
     grid-area: 1 / 1 / 2 / -1;
@@ -111,9 +139,9 @@
     opacity: 0;
 }
 
-[data-hyperion-atc][data-hyperion-added] > svg,
-[data-hyperion-atc][data-hyperion-added] > [data-hyperion-atc-label],
-[data-hyperion-atc][data-hyperion-added] > [data-hyperion-atc-busy] {
+[data-hyperion-atc][data-hyperion-added]:has(> [data-hyperion-atc-added]) > svg,
+[data-hyperion-atc][data-hyperion-added]:has(> [data-hyperion-atc-added]) > [data-hyperion-atc-label],
+[data-hyperion-atc][data-hyperion-added]:has(> [data-hyperion-atc-added]) > [data-hyperion-atc-busy] {
     visibility: hidden;
     opacity: 0;
 }

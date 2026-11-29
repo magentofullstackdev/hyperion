@@ -2,8 +2,8 @@
 // Copyright (c) 2026 Sergiu Ro -- magentofullstackdev
 
 // The entry's own handlers: error toasts with the texts the template prints,
-// the quiet header state failure, the search shortcut and the confirmed
-// plain form.
+// the quiet header state failure, a swap another listener canceled, the
+// search shortcut and the confirmed plain form.
 
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
@@ -33,8 +33,11 @@ const onNotify = (event) => notices.push(event.detail);
 beforeAll(async () => {
     document.body.innerHTML = PLACEHOLDER;
     await import('../../entry.js');
-    // The header state gate arrives in a chunk of its own.
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    // The header state gate arrives in a chunk of its own: wait for the same
+    // module, then for the entry's callback that keeps it (a fixed delay
+    // can be too short under load).
+    await import('../page-lifecycle.js');
+    await new Promise((resolve) => setTimeout(resolve, 0));
     document.addEventListener('hyperion:notify', onNotify);
 });
 
@@ -102,6 +105,56 @@ describe('entry: error toasts', () => {
     });
 });
 
+// The whole path with htmx and the dialog: components/__tests__/hyperion-quick-add-swap.test.js.
+describe('entry: a swap claimed by a component', () => {
+    const REFUSAL = '<div id="hyperion-notification" data-hyperion-notification data-tone="error"><p>Not available</p></div>';
+    // What htmx dispatches on the swap target before it swaps an answer.
+    const beforeSwap = (form, status, body = '') => {
+        const event = new CustomEvent('htmx:beforeSwap', {
+            bubbles: true,
+            cancelable: true,
+            detail: { xhr: { ...xhr(status), responseText: body }, requestConfig: { elt: form }, shouldSwap: status < 400, isError: status >= 400 },
+        });
+        placeholder().dispatchEvent(event);
+        return event;
+    };
+
+    it('leaves a swap another listener canceled alone', () => {
+        vi.spyOn(customElements, 'get').mockReturnValue(class extends HTMLElement {});
+        document.body.innerHTML = PLACEHOLDER;
+        notices = [];
+        const cancel = (event) => event.preventDefault();
+        document.addEventListener('htmx:beforeSwap', cancel, true);
+        try {
+            const page = beforeSwap(document.body, 200, '<!doctype html><html><body></body></html>');
+            expect(page.detail.shouldSwap).toBe(true);
+            const refusal = beforeSwap(document.body, 422, REFUSAL);
+            expect(refusal.detail.shouldSwap).toBe(false);
+        } finally {
+            document.removeEventListener('htmx:beforeSwap', cancel, true);
+        }
+        expect(notices).toEqual([]);
+    });
+
+    it('keeps the answer a component rewrote for a 422 and only sets the same two flags', () => {
+        vi.spyOn(customElements, 'get').mockReturnValue(class extends HTMLElement {});
+        document.body.innerHTML = PLACEHOLDER;
+        notices = [];
+        const rewrite = (event) => {
+            Object.assign(event.detail, { serverResponse: '<span id="count" hx-swap-oob="true">2</span>', swapOverride: 'none', shouldSwap: true, isError: false });
+        };
+        document.addEventListener('htmx:beforeSwap', rewrite, true);
+        try {
+            const refusal = beforeSwap(document.body, 422, REFUSAL);
+            expect(refusal.defaultPrevented).toBe(false);
+            expect(refusal.detail).toMatchObject({ serverResponse: '<span id="count" hx-swap-oob="true">2</span>', swapOverride: 'none', shouldSwap: true, isError: false });
+        } finally {
+            document.removeEventListener('htmx:beforeSwap', rewrite, true);
+        }
+        expect(notices).toEqual([]);
+    });
+});
+
 describe('entry: search shortcut', () => {
     const keydown = (target) => target.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true, bubbles: true, cancelable: true }));
 
@@ -122,6 +175,17 @@ describe('entry: search shortcut', () => {
         document.body.innerHTML = SEARCH;
         document.querySelector('[data-hyperion-search-toggle]').click();
         expect(document.querySelector('[data-hyperion-search-panel]').hidden).toBe(false);
+    });
+
+    it('focuses the field before the next key arrives', () => {
+        document.body.innerHTML = SEARCH;
+        const field = document.querySelector('input[name="q"]');
+        document.querySelector('[data-hyperion-search-toggle]').click();
+        expect(document.activeElement).toBe(field);
+        field.blur();
+        document.querySelector('[data-hyperion-search-panel]').hidden = true;
+        keydown(document.body);
+        expect(document.activeElement).toBe(field);
     });
 });
 

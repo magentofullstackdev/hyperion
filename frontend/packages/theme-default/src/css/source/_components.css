@@ -325,16 +325,10 @@ hyperion-list-toggle[active] button svg {
 /* Search autocomplete sidebar (HyperionSearch::suggest.phtml): the recent
  * searches section is hidden until lib/search-history.js fills it from
  * localStorage, and a store nobody searched yet has no popular terms. With
- * every section hidden the column goes, and the product column loses the
- * divider it would otherwise keep against an invisible sibling. */
+ * every section hidden the column goes, and its own divider against the
+ * products with it. */
 [data-hyperion-suggest-aside]:not(:has(> :not([hidden]))) {
     display: none;
-}
-/* Specificity above the `divide-*` utilities (0,3,0), which would keep the
- * border against the hidden column. */
-[data-hyperion-search-suggest] > [data-hyperion-suggest-aside]:not(:has(> :not([hidden]))) + [data-hyperion-suggest-section] {
-    border-top-width: 0;
-    border-left-width: 0;
 }
 
 /* --- Hyperion switch (animated iOS-style toggle) -----------------

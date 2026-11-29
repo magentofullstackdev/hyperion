@@ -15,9 +15,19 @@ declare(strict_types=1);
  * is added in the browser after the swap). Prices and the purchase policy follow the HTTP
  * context (currency, customer group, login state), which is part of the cache key.
  *
- * Geometry: the image row is 120px (a 6rem box at 4:5), the options are the swatches with
- * the skeleton of their final rows, the form is the quantity row and the full width button
- * (44px each). The dialog's skeleton mirrors these heights.
+ * Geometry: the image row is a 6rem wide box at the ratio of the `category_page_grid` image id
+ * of view.xml (120px at the default 4:5; the image is never cropped: a common ratio gets its
+ * literal box class, any other no box and the image keeps its own width / height ratio) beside
+ * a text column of at least 104px; the options are the swatches with
+ * the skeleton of their final rows, then the quantity row and the full width button (44px
+ * each, 12px apart). The dialog's skeleton mirrors these heights. The form holds the options
+ * too, so the button bar can stick to the bottom of the dialog body while the options scroll
+ * (a sticky box never leaves its parent): its negative margins equal its padding, so it takes
+ * the button's place in the layout and only paints the surface around it.
+ *
+ * The options are the full lists (no "Swatches per Product" limit: every variant can be
+ * bought here). Outside the compact mode the swatches read the page URL: on a filtered
+ * listing (`?color=49`) the dialog preselects the filtered option, as the product page does.
  *
  * Every id carries the product id: the dialog keeps the content of every product it showed.
  *
@@ -56,6 +66,23 @@ try {
 } catch (\Throwable $e) {
     $logger->error('product/list/quick-add.phtml: image of product ' . $productId, $e);
 }
+// The image box by the reduced width / height ratio of the image id (the map of
+// product/list/tile.phtml). A ratio outside the map gets no box class.
+$ratioClasses = [
+    '1/1' => 'aspect-square',
+    '4/5' => 'aspect-[4/5]',
+    '3/4' => 'aspect-[3/4]',
+    '2/3' => 'aspect-[2/3]',
+    '3/2' => 'aspect-[3/2]',
+    '4/3' => 'aspect-[4/3]',
+    '16/9' => 'aspect-video',
+];
+[$divisor, $rest] = [$imageWidth, $imageHeight];
+while ($rest > 0) {
+    [$divisor, $rest] = [$rest, $divisor % $rest];
+}
+$ratioKey = intdiv($imageWidth, $divisor) . '/' . intdiv($imageHeight, $divisor);
+$ratioClass = $ratioClasses[$ratioKey] ?? '';
 
 // Its own price id: the tile of the same product on the page prints `product-price-<id>`.
 $priceHtml = $pricing->getCustomHtml($product, [
@@ -73,12 +100,12 @@ $qtyRules = ['min' => 1.0, 'max' => 0.0, 'step' => 0.0, 'value' => 1.0];
 if ($showForm) {
     /** @var \Magentofullstackdev\HyperionCatalog\ViewModel\SwatchConfig $swatchVm */
     $swatchVm = $viewModels->require(\Magentofullstackdev\HyperionCatalog\ViewModel\SwatchConfig::class);
-    $swatchConfig = $swatchVm->getEncodedConfigAttribute($product, true);
+    $swatchConfig = $swatchVm->getEncodedConfigAttribute($product, true, true);
     // The dialog shows the labels and the validation line of each group (as the product
     // page does), from the rows of the compact config.
     $skeletonRows = array_map(
         static fn (array $row): array => ['messageLine' => true] + $row,
-        $swatchVm->getSkeletonRows($product, true)
+        $swatchVm->getSkeletonRows($product, true, true)
     );
     try {
         foreach ($product->getTypeInstance()->getConfigurableAttributes($product) as $attribute) {
@@ -99,13 +126,13 @@ $qtyId = 'hyperion-quick-add-qty-' . $productId;
 <div class="flex flex-col gap-4" data-hyperion-quick-add-content="<?= (int) $productId ?>">
     <div class="flex gap-4">
         <a href="<?= $escaper->escapeUrl($url) ?>" tabindex="-1" aria-hidden="true"
-           class="block aspect-[4/5] w-24 shrink-0 overflow-hidden rounded-lg bg-surface-raised">
+           class="block <?= /* @noEscape -- a literal class */ $ratioClass ?> w-24 shrink-0 self-start overflow-hidden rounded-lg bg-surface-raised">
             <?php if ($imageUrl !== ''): ?>
                 <img id="hyperion-quick-add-image-<?= (int) $productId ?>"
                      src="<?= $escaper->escapeUrl($imageUrl) ?>"
                      width="<?= (int) $imageWidth ?>" height="<?= (int) $imageHeight ?>"
                      alt="" decoding="async"
-                     class="h-full w-full object-cover">
+                     class="<?= $ratioClass !== '' ? 'h-full' : 'h-auto' ?> w-full object-cover">
             <?php endif; ?>
         </a>
         <div class="flex min-w-0 flex-1 flex-col gap-1">
@@ -131,25 +158,25 @@ $qtyId = 'hyperion-quick-add-qty-' . $productId;
         <p class="flex min-h-11 items-center justify-center rounded-lg border border-subtle text-sm font-medium text-muted"
            data-hyperion-quick-add-stock><?= $escaper->escapeHtml(__('Out of stock')) ?></p>
     <?php elseif ($showForm): ?>
-        <?php /* The options fill the hidden super_attribute inputs of the form below, validate its
-                 submit, write the variant price into the price box and the variant image into the
-                 image above (never the gallery of a product page: its update names this product). */ ?>
-        <hyperion-swatches class="block"
-                           config="<?= /* @noEscape -- htmlspecialchars in SwatchConfig::getEncodedConfigAttribute() */ $swatchConfig ?>"
-                           form-id="<?= /* @noEscape */ $formId ?>"
-                           price-target="#hyperion-quick-add-price-<?= (int) $productId ?>"
-                           gallery-target="#hyperion-quick-add-image-<?= (int) $productId ?>"
-                           select-label="<?= $escaper->escapeHtmlAttr(__('Select %1', '%1')) ?>">
-            <?= /* @noEscape -- a rendered template */ $block->setData('skeleton_rows', $skeletonRows)->setData('skeleton_compact', false)->fetchView($block->getTemplateFile('Magento_Catalog::product/swatches/skeleton.phtml')) ?>
-        </hyperion-swatches>
         <?php $cartUrl = $productList->getAddToCartUrl($product); ?>
         <form id="<?= /* @noEscape */ $formId ?>" action="<?= $escaper->escapeUrl($cartUrl) ?>" method="post"
               hx-post="<?= $escaper->escapeUrl($cartUrl) ?>" hx-target="#hyperion-notification" hx-swap="outerHTML"
-              hx-select="#hyperion-notification" hx-sync="this:drop" class="flex flex-col gap-3" novalidate>
+              hx-select="#hyperion-notification" hx-sync="this:drop" class="flex flex-col gap-4" novalidate>
             <input type="hidden" name="product" value="<?= (int) $productId ?>">
             <?php foreach ($superAttributeIds as $attributeId): ?>
                 <input type="hidden" name="super_attribute[<?= (int) $attributeId ?>]" value="" data-hyperion-super="<?= (int) $attributeId ?>">
             <?php endforeach; ?>
+            <?php /* The options fill the hidden super_attribute inputs above, validate the submit,
+                     write the variant price into the price box and the variant image into the
+                     image above (never the gallery of a product page: its update names this product). */ ?>
+            <hyperion-swatches class="block"
+                               config="<?= /* @noEscape -- htmlspecialchars in SwatchConfig::getEncodedConfigAttribute() */ $swatchConfig ?>"
+                               form-id="<?= /* @noEscape */ $formId ?>"
+                               price-target="#hyperion-quick-add-price-<?= (int) $productId ?>"
+                               gallery-target="#hyperion-quick-add-image-<?= (int) $productId ?>"
+                               select-label="<?= $escaper->escapeHtmlAttr(__('Select %1', '%1')) ?>">
+                <?= /* @noEscape -- a rendered template */ $block->setData('skeleton_rows', $skeletonRows)->setData('skeleton_compact', false)->fetchView($block->getTemplateFile('Magento_Catalog::product/swatches/skeleton.phtml')) ?>
+            </hyperion-swatches>
             <?php /* The stepper of the product page (lib/qty-stepper.js): 44px buttons around a 16px field. */ ?>
             <div class="flex items-center gap-3">
                 <label for="<?= /* @noEscape */ $qtyId ?>" class="text-sm font-medium text-secondary"><?= $escaper->escapeHtml(__('Qty')) ?></label>
@@ -169,11 +196,18 @@ $qtyId = 'hyperion-quick-add-qty-' . $productId;
                             class="w-11 rounded-e-lg text-lg text-muted hover:bg-surface-raised hover:text-primary focus:outline-none focus:ring-2 focus:ring-primary">+</button>
                 </div>
             </div>
-            <?php /* The busy and added states of every Add to Cart button (_components.css, _motion.css). */ ?>
-            <button type="submit" data-hyperion-atc
-                    class="btn-primary inline-flex min-h-11 w-full items-center justify-center gap-2 px-4 py-2 text-sm font-bold">
-                <?= /* @noEscape */ $icons->render('cart', 'h-4 w-4 shrink-0') ?><span data-hyperion-atc-label><?= $escaper->escapeHtml(__('Add to Cart')) ?></span><span data-hyperion-atc-busy aria-hidden="true"><?= $escaper->escapeHtml(__('Adding to cart...')) ?></span><span data-hyperion-atc-added class="inline-flex items-center gap-2" aria-hidden="true"><?= /* @noEscape */ $icons->render('check', 'h-4 w-4') ?><?= $escaper->escapeHtml(__('Added')) ?></span>
-            </button>
+            <?php /* The button bar: sticky at the bottom of the dialog body, 12px under the
+                     quantity row in the layout (the gap minus the bar's top margin plus its
+                     padding). Its bottom offset is the negative of the body's end padding: a
+                     sticky box is held inside the CONTENT box of its scroller, so an offset of
+                     0 would lift the bar by that padding, over the quantity row. The busy and
+                     added states of every Add to Cart button: _components.css, _motion.css. */ ?>
+            <div class="sticky -bottom-3 z-10 -mx-4 -mb-3 -mt-4 bg-surface px-4 py-3" data-hyperion-quick-add-bar>
+                <button type="submit" data-hyperion-atc
+                        class="btn-primary inline-flex min-h-11 w-full items-center justify-center gap-2 px-4 py-2 text-sm font-bold">
+                    <?= /* @noEscape */ $icons->render('cart', 'h-4 w-4 shrink-0') ?><span data-hyperion-atc-label><?= $escaper->escapeHtml(__('Add to Cart')) ?></span><span data-hyperion-atc-busy aria-hidden="true"><?= $escaper->escapeHtml(__('Adding to cart...')) ?></span><span data-hyperion-atc-added class="inline-flex items-center gap-2" aria-hidden="true"><?= /* @noEscape */ $icons->render('check', 'h-4 w-4') ?><?= $escaper->escapeHtml(__('Added')) ?></span>
+                </button>
+            </div>
         </form>
     <?php endif; ?>
 </div>

@@ -235,10 +235,42 @@ class ListingTest extends TestCase
     }
 
     /**
+     * @return array<string, array{int}>
+     */
+    public static function automaticLoadCaps(): array
+    {
+        return ['three pages' => [3], 'no cap' => [0]];
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('automaticLoadCaps')]
+    public function testTheAutomaticLoadCapIsTheInfiniteScrollSetting(int $cap): void
+    {
+        $infiniteScroll = $this->createStub(InfiniteScroll::class);
+        $infiniteScroll->method('getAutoPages')->willReturn($cap);
+        $block = $this->listBlock($this->categoryLayer([]));
+
+        self::assertSame($cap, $this->listing([], null, $infiniteScroll)->getAutoPages($block));
+        self::assertSame($cap, $this->listing([], null, $infiniteScroll)->getAutoPages(null));
+    }
+
+    public function testAFailingCapIsLoggedAndMeansNoCap(): void
+    {
+        $infiniteScroll = $this->createStub(InfiniteScroll::class);
+        $infiniteScroll->method('getAutoPages')->willThrowException(new \RuntimeException('config unavailable'));
+        $logger = $this->createMock(LoggerInterface::class);
+        $logger->expects(self::once())->method('error')->with(self::stringContains('config unavailable'));
+
+        self::assertSame(0, $this->listing([], $logger, $infiniteScroll)->getAutoPages(null));
+    }
+
+    /**
      * @param array<string, mixed> $requestParams
      */
-    private function listing(array $requestParams = [], ?LoggerInterface $logger = null): Listing
-    {
+    private function listing(
+        array $requestParams = [],
+        ?LoggerInterface $logger = null,
+        ?InfiniteScroll $infiniteScroll = null
+    ): Listing {
         $logger ??= $this->createStub(LoggerInterface::class);
         $request = $this->createStub(RequestInterface::class);
         $request->method('getParam')->willReturnCallback(
@@ -259,7 +291,7 @@ class ListingTest extends TestCase
         return new Listing(
             $request,
             new ListingUrl($urlBuilder, $queryFactory, $logger),
-            $this->createStub(InfiniteScroll::class),
+            $infiniteScroll ?? $this->createStub(InfiniteScroll::class),
             $logger,
             $filterGuard,
             $this->degradedResponse

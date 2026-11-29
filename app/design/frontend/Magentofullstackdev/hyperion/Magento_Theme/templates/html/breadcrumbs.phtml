@@ -31,35 +31,33 @@ if (!is_array($crumbs) || empty($crumbs)) {
 }
 ?>
 <nav class="mb-4" data-hyperion-breadcrumbs aria-label="<?= $escaper->escapeHtmlAttr(__('Breadcrumb')) ?>">
-    <ol class="flex flex-wrap items-center gap-1.5 text-sm text-muted">
-        <?php $total = count($crumbs); $i = 0; ?>
-        <?php foreach ($crumbs as $crumbInfo): ?>
-            <?php $i++; $isLast = $i === $total; ?>
-            <li class="flex items-center gap-1.5">
-                <?php if (!empty($crumbInfo['link']) && !$isLast): ?>
-                    <a href="<?= $escaper->escapeUrl($crumbInfo['link']) ?>"
-                       class="text-primary hover:text-primary-hover hover:underline transition-colors">
-                        <span><?= $escaper->escapeHtml($crumbInfo['label'] ?? '') ?></span>
-                    </a>
-                <?php else: ?>
-                    <span class="<?= $isLast ? 'text-secondary font-medium' : '' ?>">
-                        <?= $escaper->escapeHtml($crumbInfo['label'] ?? '') ?>
-                    </span>
-                <?php endif; ?>
-                <?php if (!$isLast): ?>
-                    <?= /* @noEscape */ $icons->render('chevron-right', 'w-3.5 h-3.5 text-muted') ?>
-                <?php endif; ?>
-            </li>
-        <?php endforeach; ?>
-    </ol>
+<ol class="flex flex-wrap items-center gap-1.5 text-sm text-muted">
+<?php $total = count($crumbs); $i = 0; ?>
+<?php foreach ($crumbs as $crumbInfo): ?>
+<?php $i++; $isLast = $i === $total; ?>
+<li class="flex items-center gap-1.5">
+<?php if (!empty($crumbInfo['link']) && !$isLast): ?>
+<a href="<?= $escaper->escapeUrl($crumbInfo['link']) ?>"
+class="text-primary hover:text-primary-hover hover:underline transition-colors">
+<span><?= $escaper->escapeHtml($crumbInfo['label'] ?? '') ?></span>
+</a>
+<?php else: ?>
+<span class="<?= $isLast ? 'text-secondary font-medium' : '' ?>">
+<?= $escaper->escapeHtml($crumbInfo['label'] ?? '') ?> </span>
+<?php endif; ?>
+<?php if (!$isLast): ?>
+<?= /* @noEscape */ $icons->render('chevron-right', 'w-3.5 h-3.5 text-muted') ?> <?php endif; ?>
+</li>
+<?php endforeach; ?>
+</ol>
 </nav>
 <?php $breadcrumbJson = $viewModels->require(\Magentofullstackdev\HyperionCore\ViewModel\JsonLd::class)
     ->getBreadcrumbJson($crumbs); ?>
 <?php if ($breadcrumbJson !== ''): ?>
-    <?= /* @noEscape -- JSON with HTML special characters escaped by the view model */ $secureRenderer->renderTag(
-        'script',
-        ['type' => 'application/ld+json'],
-        $breadcrumbJson,
-        false
-    ) ?>
+<?= /* @noEscape -- JSON with HTML special characters escaped by the view model */ $secureRenderer->renderTag(
+    'script',
+    ['type' => 'application/ld+json'],
+    $breadcrumbJson,
+    false
+) ?>
 <?php endif; ?>

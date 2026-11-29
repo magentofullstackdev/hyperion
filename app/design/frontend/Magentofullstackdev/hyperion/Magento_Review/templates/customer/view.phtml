@@ -31,79 +31,64 @@ $steps = 5;
 
 ?>
 <section class="space-y-4" aria-labelledby="hyperion-review-heading">
-
-    <h2 id="hyperion-review-heading" class="text-xl font-semibold text-secondary">
-        <?= $escaper->escapeHtml(__('Review Details')) ?>
-    </h2>
-
-    <article class="bg-surface border border-subtle rounded-xl p-5 flex items-start gap-4">
-        <a href="<?= $escaper->escapeUrl($productUrl) ?>"
-           class="block w-24 h-24 shrink-0 overflow-hidden rounded-lg bg-surface-raised"
-           tabindex="-1"
-           aria-hidden="true">
-            <img src="<?= $escaper->escapeUrl($imageUrl) ?>"
-                 alt=""
-                 loading="lazy"
-                 width="135"
-                 height="135"
-                 class="w-full h-full object-cover"/>
-        </a>
-        <div class="min-w-0 space-y-2">
-            <h3 class="text-sm font-semibold text-secondary">
-                <a href="<?= $escaper->escapeUrl($productUrl) ?>"
-                   class="hover:text-primary transition-colors">
-                    <?= $escaper->escapeHtml($product->getName()) ?>
-                </a>
-            </h3>
-            <?php if ($hasRatings): ?>
-                <p class="text-xs uppercase tracking-wider text-muted font-semibold">
-                    <?= $escaper->escapeHtml(__('Average Customer Rating:')) ?>
-                </p>
-                <?= $block->getReviewsSummaryHtml($product, ReviewRendererInterface::SHORT_VIEW) ?>
-            <?php endif; ?>
-        </div>
-    </article>
-
-    <article class="bg-surface border border-subtle rounded-xl p-5 space-y-3">
-        <?php if ($hasRatings): ?>
-            <h3 class="text-sm font-semibold text-secondary">
-                <?= $escaper->escapeHtml(__('Your Review')) ?>
-            </h3>
-            <div class="space-y-1">
-                <?php foreach ($ratings as $rating): ?>
-                    <?php if ($rating->getPercent()): ?>
-                        <?php
-                            $filled = (int) floor((float) $rating->getPercent() / 100 * $steps);
-                        ?>
-                        <div class="flex items-center gap-2">
-                            <span class="text-xs text-muted w-16">
-                                <?= $escaper->escapeHtml($rating->getRatingCode()) ?>
-                            </span>
-                            <span class="hyperion-stars hyperion-stars-lg"
-                                  role="img"
-                                  aria-label="<?= $escaper->escapeHtmlAttr(__('%1 out of %2 stars', $filled, $steps)) ?>"
-                                  data-rating="<?= (int) $filled * 2 ?>"></span>
-                        </div>
-                    <?php endif; ?>
-                <?php endforeach; ?>
-            </div>
-        <?php endif; ?>
-
-        <p class="font-semibold text-secondary">
-            <?= $escaper->escapeHtml($review->getTitle()) ?>
-        </p>
-        <div class="text-sm text-secondary leading-relaxed">
-            <?= /* @noEscape */ nl2br($escaper->escapeHtml((string) $review->getDetail())) ?>
-        </div>
-        <p class="text-sm text-muted">
-            <?= $escaper->escapeHtml(__('Submitted on %1', $block->dateFormat($review->getCreatedAt()))) ?>
-        </p>
-    </article>
-
-    <div class="flex items-center justify-end pt-4 border-t border-subtle">
-        <a href="<?= $escaper->escapeUrl($block->getBackUrl()) ?>"
-           class="text-sm font-medium text-primary hover:text-primary-hover underline-offset-2 hover:underline">
-            <?= $escaper->escapeHtml(__('Back to My Reviews')) ?>
-        </a>
-    </div>
+<h2 id="hyperion-review-heading" class="text-xl font-semibold text-secondary">
+<?= $escaper->escapeHtml(__('Review Details')) ?> </h2>
+<article class="bg-surface border border-subtle rounded-xl p-5 flex items-start gap-4">
+<a href="<?= $escaper->escapeUrl($productUrl) ?>"
+class="block w-24 h-24 shrink-0 overflow-hidden rounded-lg bg-surface-raised"
+tabindex="-1"
+aria-hidden="true">
+<img src="<?= $escaper->escapeUrl($imageUrl) ?>"
+alt=""
+loading="lazy"
+width="135"
+height="135"
+class="w-full h-full object-cover"/>
+</a>
+<div class="min-w-0 space-y-2">
+<h3 class="text-sm font-semibold text-secondary">
+<a href="<?= $escaper->escapeUrl($productUrl) ?>"
+class="hover:text-primary transition-colors">
+<?= $escaper->escapeHtml($product->getName()) ?> </a>
+</h3>
+<?php if ($hasRatings): ?>
+<p class="text-xs uppercase tracking-wider text-muted font-semibold">
+<?= $escaper->escapeHtml(__('Average Customer Rating:')) ?> </p>
+<?= $block->getReviewsSummaryHtml($product, ReviewRendererInterface::SHORT_VIEW) ?> <?php endif; ?>
+</div>
+</article>
+<article class="bg-surface border border-subtle rounded-xl p-5 space-y-3">
+<?php if ($hasRatings): ?>
+<h3 class="text-sm font-semibold text-secondary">
+<?= $escaper->escapeHtml(__('Your Review')) ?> </h3>
+<div class="space-y-1">
+<?php foreach ($ratings as $rating): ?>
+<?php if ($rating->getPercent()): ?>
+<?php
+    $filled = (int) floor((float) $rating->getPercent() / 100 * $steps);
+?>
+<div class="flex items-center gap-2">
+<span class="text-xs text-muted w-16">
+<?= $escaper->escapeHtml($rating->getRatingCode()) ?> </span>
+<span class="hyperion-stars hyperion-stars-lg"
+role="img"
+aria-label="<?= $escaper->escapeHtmlAttr(__('%1 out of %2 stars', $filled, $steps)) ?>"
+data-rating="<?= (int) $filled * 2 ?>"></span>
+</div>
+<?php endif; ?>
+<?php endforeach; ?>
+</div>
+<?php endif; ?>
+<p class="font-semibold text-secondary">
+<?= $escaper->escapeHtml($review->getTitle()) ?> </p>
+<div class="text-sm text-secondary leading-relaxed">
+<?= /* @noEscape */ nl2br($escaper->escapeHtml((string) $review->getDetail())) ?> </div>
+<p class="text-sm text-muted">
+<?= $escaper->escapeHtml(__('Submitted on %1', $block->dateFormat($review->getCreatedAt()))) ?> </p>
+</article>
+<div class="flex items-center justify-end pt-4 border-t border-subtle">
+<a href="<?= $escaper->escapeUrl($block->getBackUrl()) ?>"
+class="text-sm font-medium text-primary hover:text-primary-hover underline-offset-2 hover:underline">
+<?= $escaper->escapeHtml(__('Back to My Reviews')) ?> </a>
+</div>
 </section>

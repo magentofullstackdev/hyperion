@@ -14,6 +14,7 @@ use Magento\Framework\App\Http\Context as HttpContext;
 use Magento\Framework\Data\Helper\PostHelper;
 use Magento\Framework\Url\Helper\Data as UrlHelper;
 use Magentofullstackdev\HyperionCatalog\Model\InfiniteScroll;
+use Magentofullstackdev\HyperionCatalog\Model\Listing\TileSettings;
 use Psr\Log\LoggerInterface;
 
 class ListProduct extends \Magento\Catalog\Block\Product\ListProduct
@@ -27,6 +28,7 @@ class ListProduct extends \Magento\Catalog\Block\Product\ListProduct
      * @param LoggerInterface $logger
      * @param HttpContext $httpContext
      * @param InfiniteScroll $infiniteScroll
+     * @param TileSettings $tileSettings
      * @param array $data
      * @param OutputHelper|null $outputHelper
      */
@@ -39,6 +41,7 @@ class ListProduct extends \Magento\Catalog\Block\Product\ListProduct
         private readonly LoggerInterface $logger,
         private readonly HttpContext $httpContext,
         private readonly InfiniteScroll $infiniteScroll,
+        private readonly TileSettings $tileSettings,
         array $data = [],
         ?OutputHelper $outputHelper = null
     ) {
@@ -214,8 +217,9 @@ class ListProduct extends \Magento\Catalog\Block\Product\ListProduct
      * HTTP context vary string (currency,
      * customer group, logged-in state: the same set the full page cache
      * varies on, so prices rendered for one currency or customer group never
-     * reach another). Without these fields the Magento block cache pins the
-     * first-rendered grid's HTML and serves it to everyone thereafter.
+     * reach another) + the tile settings entry (Model\Listing\TileSettings).
+     * Without these fields the Magento block cache pins the first-rendered
+     * grid's HTML and serves it to everyone thereafter.
      *
      * @return array
      */
@@ -270,7 +274,11 @@ class ListProduct extends \Magento\Catalog\Block\Product\ListProduct
         return array_merge(
             parent::getCacheKeyInfo(),
             $context,
-            ['vary=' . (string) $this->httpContext->getVaryString(), 'hyperion_plp_v1']
+            [
+                'vary=' . (string) $this->httpContext->getVaryString(),
+                'hyperion_plp_v1',
+            ],
+            array_filter([$this->tileSettings->getCacheKeyEntry()])
         );
     }
 }

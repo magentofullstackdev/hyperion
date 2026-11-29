@@ -14,15 +14,38 @@ declare(strict_types=1);
 $item = $block->getItem();
 $productName = (string) $item->getProduct()->getName();
 $image = $block->getImage($block->getProductForThumbnail($item), 'wishlist_thumbnail');
+// The box takes the ratio of the `wishlist_thumbnail` image id (view.xml), reduced by the greatest
+// common divisor: a literal class per known ratio (Tailwind only sees literals). Another ratio gets
+// no box class and an h-auto image, whose width / height attributes reserve the box: the image is
+// never cropped to a ratio it does not have.
+$ratioClasses = [
+    '1/1' => 'aspect-square',
+    '4/5' => 'aspect-[4/5]',
+    '3/4' => 'aspect-[3/4]',
+    '2/3' => 'aspect-[2/3]',
+    '3/2' => 'aspect-[3/2]',
+    '4/3' => 'aspect-[4/3]',
+    '16/9' => 'aspect-video',
+];
+$imgW = (int) $image->getWidth();
+$imgH = (int) $image->getHeight();
+$ratioClass = '';
+if ($imgW > 0 && $imgH > 0) {
+    [$divisor, $rest] = [$imgW, $imgH];
+    while ($rest > 0) {
+        [$divisor, $rest] = [$rest, $divisor % $rest];
+    }
+    $ratioClass = $ratioClasses[intdiv($imgW, $divisor) . '/' . intdiv($imgH, $divisor)] ?? '';
+}
 ?>
 <a href="<?= $escaper->escapeUrl($block->getProductUrl($item)) ?>"
-   class="block aspect-square overflow-hidden bg-surface-raised"
+   class="block <?= /* @noEscape -- a literal class */ $ratioClass ?> overflow-hidden bg-surface-raised"
    tabindex="-1">
     <img src="<?= $escaper->escapeUrl($image->getImageUrl()) ?>"
          alt="<?= $escaper->escapeHtmlAttr($image->getLabel() ?: $productName) ?>"
-         width="<?= (int) $image->getWidth() ?>"
-         height="<?= (int) $image->getHeight() ?>"
-         class="w-full h-full object-cover"
+         width="<?= (int) $imgW ?>"
+         height="<?= (int) $imgH ?>"
+         class="w-full <?= $ratioClass === '' ? 'h-auto' : 'h-full' ?> object-cover"
          loading="lazy"
          decoding="async">
 </a>

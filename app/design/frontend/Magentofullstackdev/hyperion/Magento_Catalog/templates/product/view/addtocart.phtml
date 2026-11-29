@@ -17,39 +17,35 @@ if ($formKeyViewModel) {
     $formKey = $block->getFormKey();
 }
 ?>
-
 <?php if ($product->isSaleable() && $viewModels->require(\Magentofullstackdev\HyperionCore\ViewModel\Purchase::class)->canPurchase()): ?>
-    <?php $submitUrl = $block->getSubmitUrl($product); ?>
-    <form method="post"
-          action="<?= $escaper->escapeUrl($submitUrl) ?>"
-          class="space-y-4"
-          id="product_addtocart_form"
-          hx-post="<?= $escaper->escapeUrl($submitUrl) ?>"
-          hx-target="body"
-          hx-swap="beforeend"
-          hx-include="[data-swatch-input]"
-          hx-sync="this:drop">
-        <input type="hidden" name="product" value="<?= $escaper->escapeHtmlAttr($product->getId()) ?>"/>
-        <input type="hidden" name="form_key" value="<?= $escaper->escapeHtmlAttr($formKey) ?>"/>
-
-        <div class="flex items-center gap-3">
-            <label for="qty" class="text-sm font-medium text-secondary"><?= $escaper->escapeHtml(__('Qty')) ?></label>
-            <input type="number"
-                   id="qty"
-                   name="qty"
-                   value="1"
-                   min="1"
-                   class="w-20 px-3 py-2 text-center border border-subtle rounded-lg focus:ring-2 focus:ring-primary focus:border-primary"/>
-        </div>
-
-        <button type="submit"
-                data-hyperion-atc
-                class="w-full py-3 px-6 bg-primary text-white font-bold rounded-lg hover:bg-primary-hover transition-colors shadow-md hover:shadow-lg text-sm uppercase tracking-wider">
-            <span data-hyperion-atc-label><?= $escaper->escapeHtml(__('Add to Cart')) ?></span><span data-hyperion-atc-busy aria-hidden="true"><?= $escaper->escapeHtml(__('Adding to cart...')) ?></span>
-        </button>
-    </form>
+<?php $submitUrl = $block->getSubmitUrl($product); ?>
+<form method="post"
+action="<?= $escaper->escapeUrl($submitUrl) ?>"
+class="space-y-4"
+id="product_addtocart_form"
+hx-post="<?= $escaper->escapeUrl($submitUrl) ?>"
+hx-target="body"
+hx-swap="beforeend"
+hx-include="[data-swatch-input]"
+hx-sync="this:drop">
+<input type="hidden" name="product" value="<?= $escaper->escapeHtmlAttr($product->getId()) ?>"/>
+<input type="hidden" name="form_key" value="<?= $escaper->escapeHtmlAttr($formKey) ?>"/>
+<div class="flex items-center gap-3">
+<label for="qty" class="text-sm font-medium text-secondary"><?= $escaper->escapeHtml(__('Qty')) ?></label>
+<input type="number"
+id="qty"
+name="qty"
+value="1"
+min="1"
+class="w-20 px-3 py-2 text-center border border-subtle rounded-lg focus:ring-2 focus:ring-primary focus:border-primary"/>
+</div>
+<button type="submit"
+data-hyperion-atc
+class="w-full py-3 px-6 bg-primary text-white font-bold rounded-lg hover:bg-primary-hover transition-colors shadow-md hover:shadow-lg text-sm uppercase tracking-wider">
+<span data-hyperion-atc-label><?= $escaper->escapeHtml(__('Add to Cart')) ?></span><span data-hyperion-atc-busy aria-hidden="true"><?= $escaper->escapeHtml(__('Adding to cart...')) ?></span>
+</button>
+</form>
 <?php else: ?>
-    <div class="py-3 px-6 bg-surface-raised text-muted font-medium rounded-lg text-center text-sm">
-        <?= $escaper->escapeHtml(__('This product is currently out of stock.')) ?>
-    </div>
+<div class="py-3 px-6 bg-surface-raised text-muted font-medium rounded-lg text-center text-sm">
+<?= $escaper->escapeHtml(__('This product is currently out of stock.')) ?> </div>
 <?php endif; ?>

@@ -74,7 +74,9 @@ body:has(#hyperion-filter-drawer[hidden]) [data-hyperion-filter-open] {
  * from the viewport; the `auto` keyword keeps the height a tile had once
  * rendered, the length is the estimate before that: a two column phone tile
  * (4:5 image of about 170 px plus the fixed rows of product/list/tile.phtml)
- * is about 400 px, a tile of the three and four column grids about 460 px.
+ * is about 400 px, about 380 px when the tile hides its rating row below md
+ * (`data-hyperion-tile-rating-md` on the tile), a tile of the three and four
+ * column grids about 460 px.
  * product/list.phtml prints the marker from the ninth tile of a page on and
  * never on a page inserted before the tiles (Load previous): those land above
  * the reading position and must have their real height when they arrive. A
@@ -83,6 +85,12 @@ body:has(#hyperion-filter-drawer[hidden]) [data-hyperion-filter-open] {
 [data-hyperion-tiles][data-hyperion-list-mode="grid"] > li[data-hyperion-tile-deferred] {
     content-visibility: auto;
     contain-intrinsic-block-size: auto 400px;
+}
+
+@media (max-width: 767.98px) {
+    [data-hyperion-tiles][data-hyperion-list-mode="grid"] > li[data-hyperion-tile-deferred]:has(> [data-hyperion-tile-rating-md]) {
+        contain-intrinsic-block-size: auto 380px;
+    }
 }
 
 @media (min-width: 768px) {

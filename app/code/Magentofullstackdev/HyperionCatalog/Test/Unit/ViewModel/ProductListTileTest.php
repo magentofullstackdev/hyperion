@@ -67,6 +67,67 @@ class ProductListTileTest extends TestCase
         self::assertSame($expected, $this->viewModel()->isQuickAddEnabled());
     }
 
+    /**
+     * @return array<string, array{bool, string, bool, bool}>
+     */
+    public static function quickAddTiles(): array
+    {
+        return [
+            'a salable configurable' => [true, 'configurable', true, true],
+            'quick add off' => [false, 'configurable', true, false],
+            'a simple product' => [true, 'simple', true, false],
+            'a bundle' => [true, 'bundle', true, false],
+            'a configurable that is not salable' => [true, 'configurable', false, false],
+        ];
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('quickAddTiles')]
+    public function testATileOpensTheQuickAddForASalableProductOfAServedType(
+        bool $quickAdd,
+        string $type,
+        bool $salable,
+        bool $expected
+    ): void {
+        $this->flags = [
+            'hyperion/catalog/quick_add' => $quickAdd,
+            'hyperion/catalog/add_to_cart_from_listing' => true,
+        ];
+        $product = $this->createStub(Product::class);
+        $product->method('getTypeId')->willReturn($type);
+        $product->method('isSaleable')->willReturn($salable);
+
+        self::assertSame($expected, $this->viewModel()->isQuickAddServed($product));
+    }
+
+    public function testAProductWhoseSalabilityFailsOpensNoQuickAdd(): void
+    {
+        $this->flags = [
+            'hyperion/catalog/quick_add' => true,
+            'hyperion/catalog/add_to_cart_from_listing' => true,
+        ];
+        $product = $this->createStub(Product::class);
+        $product->method('getTypeId')->willReturn('configurable');
+        $product->method('isSaleable')->willThrowException(new \RuntimeException('stock index missing'));
+
+        self::assertFalse($this->viewModel()->isQuickAddServed($product));
+    }
+
+    /**
+     * @return array<string, array{bool}>
+     */
+    public static function ratingOnPhones(): array
+    {
+        return ['hidden' => [true], 'shown' => [false]];
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('ratingOnPhones')]
+    public function testTheTileRatingOnPhonesFollowsItsStoreSetting(bool $hidden): void
+    {
+        $this->flags = ['hyperion/catalog/tile_hide_rating_mobile' => $hidden];
+
+        self::assertSame($hidden, $this->viewModel()->isTileRatingHiddenOnPhones());
+    }
+
     public function testTheHoverImageIsTheFirstOtherEnabledImageByPosition(): void
     {
         $product = $this->product('/m/h/main.jpg', [

@@ -13,6 +13,7 @@
                 <infinite_scroll_auto_pages>3</infinite_scroll_auto_pages>
                 <quick_add>1</quick_add>
                 <tile_badges>new,sale</tile_badges>
+                <tile_hide_rating_mobile>1</tile_hide_rating_mobile>
                 <size_guide_block>hyperion_size_guide</size_guide_block>
             </catalog>
         </hyperion>

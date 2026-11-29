@@ -12,14 +12,45 @@ $_item = $block->getItem();
 $product = $_item->getProduct();
 $options = $block->getOptionList();
 $formKey = $viewModels->require(\Magentofullstackdev\HyperionCore\ViewModel\FormKey::class)->getFormKey();
+// The `cart_page_product_thumbnail` image block gives the URL, label and size; it is not printed
+// (core's image templates rely on Luma CSS). The 5rem wide box takes the ratio of that image id
+// (view.xml), reduced by the greatest common divisor: a literal class per known ratio (Tailwind only
+// sees literals). Another ratio gets no box class and an h-auto image, whose width / height
+// attributes reserve the box: the image is never cropped to a ratio it does not have.
+$image = $block->getImage($block->getProductForThumbnail(), 'cart_page_product_thumbnail');
+$imgW = (int) $image->getWidth();
+$imgH = (int) $image->getHeight();
+$ratioClasses = [
+    '1/1' => 'aspect-square',
+    '4/5' => 'aspect-[4/5]',
+    '3/4' => 'aspect-[3/4]',
+    '2/3' => 'aspect-[2/3]',
+    '3/2' => 'aspect-[3/2]',
+    '4/3' => 'aspect-[4/3]',
+    '16/9' => 'aspect-video',
+];
+$ratioClass = '';
+if ($imgW > 0 && $imgH > 0) {
+    [$divisor, $rest] = [$imgW, $imgH];
+    while ($rest > 0) {
+        [$divisor, $rest] = [$rest, $divisor % $rest];
+    }
+    $ratioClass = $ratioClasses[intdiv($imgW, $divisor) . '/' . intdiv($imgH, $divisor)] ?? '';
+}
 ?>
 <tbody class="divide-y divide-divider">
     <tr class="align-top">
         <td class="px-6 py-6">
             <div class="flex gap-4">
                 <a href="<?= $escaper->escapeUrl($block->getProductUrl()) ?>"
-                   class="flex-shrink-0 w-20 h-20 bg-surface-raised rounded-lg overflow-hidden">
-                    <?= /* @noEscape */ $block->getImage($block->getProductForThumbnail(), 'cart_page_product_thumbnail')->toHtml() ?>
+                   class="block flex-shrink-0 self-start w-20 <?= /* @noEscape -- a literal class */ $ratioClass ?> bg-surface-raised rounded-lg overflow-hidden">
+                    <img src="<?= $escaper->escapeUrl((string) $image->getImageUrl()) ?>"
+                         alt="<?= $escaper->escapeHtmlAttr((string) ($image->getLabel() ?: $block->getProductName())) ?>"
+                         width="<?= (int) $imgW ?>"
+                         height="<?= (int) $imgH ?>"
+                         class="w-full <?= $ratioClass === '' ? 'h-auto' : 'h-full' ?> object-cover"
+                         loading="lazy"
+                         decoding="async">
                 </a>
                 <div class="min-w-0 flex-1 space-y-1">
                     <a href="<?= $escaper->escapeUrl($block->getProductUrl()) ?>"

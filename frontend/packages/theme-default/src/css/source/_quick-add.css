@@ -1,0 +1,124 @@
+/* SPDX-License-Identifier: MIT */
+/* Copyright (c) 2026 Sergiu Ro -- magentofullstackdev */
+
+/*
+ * The quick add dialog: `<hyperion-quick-add>` and its `<dialog>`, printed on
+ * every page by Magento_Theme::html/notifications.phtml without a class (the
+ * host stays a few hundred bytes), the lines the component adds and the body
+ * that receives Magento_Catalog::product/list/quick-add.phtml.
+ *
+ * Full sheet only, never a critical sheet: the dialog is closed at first paint
+ * and the browser's own `dialog:not([open])` rule hides it, so the empty host
+ * takes no space with or without this sheet. Motion: _motion-patterns.css.
+ *
+ * Phones (below sm): a bottom sheet of a FIXED height, so nothing moves when
+ * the content arrives or holds more option groups than the skeleton: the
+ * body scrolls inside and the Add to Cart bar of the content sticks to its
+ * bottom. From sm: a card anchored 4rem under the top edge that grows
+ * downward with its content (the top never moves) up to the viewport height
+ * minus 8rem, then the body scrolls the same way. A window lower than 44rem
+ * (a small laptop window, a phone held sideways) anchors the card 1rem under
+ * the top edge and lets it take the height minus 2rem, so a product with two
+ * option groups still shows whole.
+ */
+
+hyperion-quick-add > dialog {
+    @apply rounded-t-2xl border-0 bg-surface p-0 text-secondary shadow-xl;
+    margin: 0;
+    margin-block-start: auto;
+    inline-size: 100%;
+    max-inline-size: 100%;
+    block-size: min(85dvh, 34rem);
+    max-block-size: none;
+    overflow: hidden;
+}
+
+/* Only the open dialog is a column: the closed one keeps the browser's
+   `display: none`. */
+hyperion-quick-add > dialog[open] {
+    display: flex;
+    flex-direction: column;
+}
+
+hyperion-quick-add > dialog::backdrop {
+    background-color: rgb(0 0 0 / 0.5);
+}
+
+/* The title row: the heading and the 44px close button. */
+hyperion-quick-add > dialog > div:first-child {
+    @apply flex flex-none items-center justify-between gap-4 border-b border-subtle px-4 py-2;
+}
+
+hyperion-quick-add > dialog > div:first-child > h2 {
+    @apply text-base font-bold leading-6 text-secondary;
+}
+
+[data-hyperion-quick-add-close] {
+    @apply inline-flex h-11 w-11 shrink-0 items-center justify-center rounded text-muted
+        hover:text-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-primary;
+}
+
+[data-hyperion-quick-add-close] > svg {
+    @apply h-5 w-5;
+}
+
+/* The content area: it takes the height the sheet leaves and scrolls. Its
+   end padding holds the bottom padding of the sticky button bar (the bar's
+   negative bottom offset in the template is this padding). A focused field
+   scrolls clear of the bar: the scroll padding is the bar's height. */
+[data-hyperion-quick-add-body] {
+    flex: 1 1 auto;
+    min-block-size: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 1rem 1rem 0.75rem;
+    scroll-padding-block-end: 4.25rem;
+}
+
+/* The alert line of a refused add, under the body. On phones it always
+   keeps one line and the safe area: filling it never moves the button bar. */
+[data-hyperion-quick-add-alert] {
+    @apply text-sm font-medium text-error-strong;
+    flex: none;
+    min-block-size: 1.25rem;
+    padding: 0 1rem max(1rem, env(safe-area-inset-bottom));
+}
+
+@media (min-width: 640px) {
+    hyperion-quick-add > dialog {
+        @apply rounded-2xl;
+        margin: 4rem auto auto;
+        inline-size: calc(100% - 2rem);
+        max-inline-size: 28rem;
+        /* fit-content, not auto: a dialog is positioned with both block
+           insets at 0, so an auto size would stretch to the maximum. */
+        block-size: fit-content;
+        max-block-size: calc(100dvh - 8rem);
+    }
+
+    /* The card grows downward when a refusal fills the line; empty, the line
+       has no box area. */
+    [data-hyperion-quick-add-alert] {
+        padding-block-end: 1rem;
+    }
+
+    [data-hyperion-quick-add-alert]:empty {
+        min-block-size: 0;
+        padding-block-end: 0;
+    }
+}
+
+@media (min-width: 640px) and (max-height: 703px) {
+    hyperion-quick-add > dialog {
+        margin-block-start: 1rem;
+        max-block-size: calc(100dvh - 2rem);
+    }
+}
+
+/* An element the component hides with the `hidden` attribute stays hidden
+ * whatever display utility its class list carries (the loading skeleton is
+ * a flex column: without this rule it stayed above the product it stood in
+ * for). */
+hyperion-quick-add [hidden] {
+    display: none;
+}

@@ -12,7 +12,12 @@
  *   the listing as it is filtered now, Listing::getAppendFragmentUrl()) and
  *   append its tiles to the list. In the automatic mode the link also triggers
  *   when it enters the viewport, until the configured number of automatic loads
- *   is reached, counted from the first page of the grid.
+ *   is reached, counted from the first page of the grid. A Load more answer is
+ *   cached by its URL and cannot know that page: it always prints the automatic
+ *   trigger, and lib/listing-load-more.js removes it before the answer is
+ *   inserted once the page it brings is past the cap
+ *   (`data-hyperion-load-more-auto-pages`, `-page`, and `-first` printed by the
+ *   page or the grid swap and carried from foot to foot by the script).
  * - `previous`: when the grid starts after page 1, the "Load previous products"
  *   link above the tiles, a real anchor to the page before carrying the HTMX
  *   attributes that fetch it with `append=prev` (Listing::getPrependFragmentUrl())
@@ -110,10 +115,12 @@ $shown = min($total, max(0, (int) $toolbar->getLastNum()));
 $hasMore = $current < $last;
 $next = $current + 1;
 $appendUrl = $listing->getAppendFragmentUrl($list, $next);
-// The grid of a full page starts at the current page; an appended page cannot know where it starts and
-// counts from page 1 (it stops the automatic loads earlier, never later).
+// The status of an appended page counts from page 1 (lib/listing-restore.js writes the range).
 $firstPage = $append ? 1 : $current;
-$automatic = $hasMore && $listing->isAutomaticLoad($list, $current - $firstPage + 1);
+// One page loaded so far is always within the cap: a full page or a grid swap starts its own count, and an
+// appended page leaves the cap to the script, which knows the first page of the grid.
+$automatic = $hasMore && $listing->isAutomaticLoad($list, 1);
+$autoPages = max(0, $listing->getAutoPages($list));
 // Inside an append answer core builds the pager URL on the fragment route: the view model gives the page URL.
 $nextUrl = $listing->toPublicUrl($list, (string) $toolbar->getPagerUrl(['p' => $next]));
 $rangeText = (string) __('Showing %1 to %2 of %3 products', '{first}', '{last}', '{total}');
@@ -121,6 +128,11 @@ $rangeText = (string) __('Showing %1 to %2 of %3 products', '{first}', '{last}',
 <div id="hyperion-load-more"
      data-hyperion-load-more
      data-hyperion-load-more-mode="<?= $escaper->escapeHtmlAttr($automatic ? 'scroll' : 'button') ?>"
+     data-hyperion-load-more-auto-pages="<?= (int) $autoPages ?>"
+     data-hyperion-load-more-page="<?= (int) $current ?>"
+<?php if (!$append): ?>
+     data-hyperion-load-more-first="<?= (int) $current ?>"
+<?php endif; ?>
      data-hyperion-load-more-last="<?= (int) $shown ?>"
      data-hyperion-load-more-total="<?= (int) $total ?>"
      data-hyperion-load-more-text="<?= $escaper->escapeHtmlAttr($listing->getStatusText(1, $current, $pageSize, $total)) ?>"

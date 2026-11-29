@@ -19,25 +19,22 @@ $filled = $rating > 0 ? (int) floor($rating / 100 * $steps) : 0;
 
 ?>
 <?php if ($block->isReviewEnabled() && $count > 0): ?>
-    <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted">
-        <span class="hyperion-stars hyperion-stars-lg"
-              role="img"
-              aria-label="<?= $escaper->escapeHtmlAttr(__('%1 out of %2 stars', $filled, $steps)) ?>"
-              data-rating="<?= (int) $filled * 2 ?>"></span>
-        <a href="<?= $escaper->escapeUrl($url) ?>"
-           class="text-primary hover:text-primary-hover hover:underline transition-colors">
-            <?= $count === 1
-                ? $escaper->escapeHtml(__('1 Review'))
-                : $escaper->escapeHtml(__('%1 Reviews', $count)) ?>
-        </a>
-        <a href="<?= $escaper->escapeUrl($urlForm) ?>"
-           class="text-primary hover:text-primary-hover hover:underline transition-colors">
-            <?= $escaper->escapeHtml(__('Add Your Review')) ?>
-        </a>
-    </div>
+<div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted">
+<span class="hyperion-stars hyperion-stars-lg"
+role="img"
+aria-label="<?= $escaper->escapeHtmlAttr(__('%1 out of %2 stars', $filled, $steps)) ?>"
+data-rating="<?= (int) $filled * 2 ?>"></span>
+<a href="<?= $escaper->escapeUrl($url) ?>"
+class="text-primary hover:text-primary-hover hover:underline transition-colors">
+<?= $count === 1
+    ? $escaper->escapeHtml(__('1 Review'))
+    : $escaper->escapeHtml(__('%1 Reviews', $count)) ?> </a>
+<a href="<?= $escaper->escapeUrl($urlForm) ?>"
+class="text-primary hover:text-primary-hover hover:underline transition-colors">
+<?= $escaper->escapeHtml(__('Add Your Review')) ?> </a>
+</div>
 <?php elseif ($block->isReviewEnabled() && $block->getDisplayIfEmpty()): ?>
-    <a href="<?= $escaper->escapeUrl($urlForm) ?>"
-       class="text-sm text-primary hover:text-primary-hover hover:underline transition-colors">
-        <?= $escaper->escapeHtml(__('Be the first to review this product')) ?>
-    </a>
+<a href="<?= $escaper->escapeUrl($urlForm) ?>"
+class="text-sm text-primary hover:text-primary-hover hover:underline transition-colors">
+<?= $escaper->escapeHtml(__('Be the first to review this product')) ?> </a>
 <?php endif; ?>

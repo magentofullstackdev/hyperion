@@ -8,8 +8,9 @@
 //
 // Capture: a fixed list of pages and states (home, listings, product types,
 // cart with one item, customer pages, the 404, the open mini-cart, the open
-// navigation drawer, the open filter drawer of a listing on a phone and the
-// open mega menu panel, plus the account dashboard
+// navigation drawer, the open filter drawer of a listing on a phone, the
+// open mega menu panel and the quick add dialog opened from the first tile
+// that offers it, plus the account dashboard
 // and an order view of the Luma sample customer) on four viewports, one full
 // page and one fold (viewport) screenshot each, named
 // `<page>-<viewport>.png` and `<page>-<viewport>-fold.png`. Every page opens
@@ -47,6 +48,7 @@ import { createRequire } from 'node:module';
 import path from 'node:path';
 import { makeUrl, resolveUrlSuffix } from './lib/url-suffix.mjs';
 import { componentState, waitForEagerComponents } from './lib/page-probes.mjs';
+import { QUICK_ADD_LINK, openQuickAddFromTile, quickAddLoaded } from './lib/quick-add.mjs';
 
 const require = createRequire(import.meta.url);
 const { chromium } = require('@playwright/test');
@@ -159,6 +161,7 @@ async function runCapture() {
         { id: 'drawer-open', path: '/', state: 'drawer', when: (vp) => vp.width < LG, reason: 'the navigation drawer exists below 1024px only' },
         { id: 'filter-drawer-open', path: u('/women/tops-women.html'), state: 'filters', when: (vp) => vp.width < MD, reason: 'the filter drawer exists below 768px only' },
         { id: 'mega-open', path: '/', state: 'mega', when: (vp) => vp.width >= LG, reason: 'the desktop menu panels exist from 1024px only' },
+        { id: 'quick-add-open', path: u('/women/tops-women.html'), state: 'quickadd' },
         { id: 'account-dashboard', path: '/customer/account/', signedIn: true },
         { id: 'order-view', path: (run) => `/sales/order/view/order_id/${run.orderId}/`, signedIn: true, needsOrder: true },
     ];
@@ -344,6 +347,15 @@ async function runCapture() {
             }, item, { timeout: 10000 }).then(() => true).catch(() => false);
             await quiet(500);
             return open ? null : 'the menu panel did not open';
+        }
+        if (entry.state === 'quickadd') {
+            const productId = await page.evaluate((link) => (document.querySelector('hyperion-quick-add') ? document.querySelector(link)?.getAttribute('data-hyperion-quick-add') ?? '' : null), QUICK_ADD_LINK);
+            if (productId === null) return 'the listing prints no quick add dialog (the quick add is off)';
+            if (productId === '') return 'no tile of the listing carries a quick add link';
+            const open = await openQuickAddFromTile(page, productId);
+            const loaded = open.opened && await quickAddLoaded(page, 20000);
+            await quiet(800);
+            return loaded ? null : `the quick add dialog of product ${productId} did not show the product`;
         }
         return null;
     };

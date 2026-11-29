@@ -173,6 +173,11 @@
                 type="Magentofullstackdev\HyperionCore\Plugin\Framework\App\Action\RateLimitPlugin"
                 sortOrder="10"/>
     </type>
+    <!-- Remembered toolbar values recorded as soon as the memorizer stored them (Model\Http\RememberedToolbar). -->
+    <type name="Magento\Catalog\Model\Product\ProductList\ToolbarMemorizer">
+        <plugin name="hyperion_core_toolbar_memorizer"
+                type="Magentofullstackdev\HyperionCore\Plugin\Catalog\Model\Product\ProductList\ToolbarMemorizerPlugin"/>
+    </type>
     <type name="Magentofullstackdev\HyperionCore\Model\Security\RateLimiter">
         <arguments>
             <argument name="groups" xsi:type="array">

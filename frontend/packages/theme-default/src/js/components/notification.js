@@ -26,6 +26,14 @@
  *     `#hyperion-notification` with `outerHTML`, the drawers dismiss the
  *     visible toasts through `lib/scroll-lock.js`); without the API the
  *     host keeps the fixed positioning of `_components.css`.
+ *   * Stay operable over a modal dialog: everything outside an open modal
+ *     `<dialog>` is inert, a top layer toast included, so the page's toast
+ *     moves into that dialog while it shows (still in the top layer, above
+ *     the dialog) and back to its place when the dialog closes, or into the
+ *     modal that is then on top. A comment marks its place while it is away;
+ *     a toast removed with its dialog (no close event) comes back to it. The
+ *     id goes with it, so the `#hyperion-notification` swap targets keep
+ *     working.
  *   * Keep the layout contract of the pre-existing plain `<div>` -- the
  *     host still carries `id="hyperion-notification"` and the data
  *     attributes the theme stylesheet positions and colors.
@@ -86,6 +94,72 @@ const pageToast = (doc) => doc.getElementById('hyperion-notification')
 let errorStrings = null;
 const installed = new WeakSet();
 const addedTimers = new WeakMap();
+// Document -> the comment that marks the place the page's toast left while
+// it is inside a modal dialog. One per document: created at the first move,
+// removed when the toast comes back.
+const homes = new WeakMap();
+// The modal dialogs the page's toast entered, each with its close listener.
+const watched = new WeakSet();
+
+/**
+ * The topmost open modal dialog of a document, or null: among the open
+ * modals that hold no other open modal, the one that holds the focus, else
+ * the last in tree order. Everything outside the topmost modal is inert and
+ * showModal() moves the focus into the dialog it opens, so the focus tells
+ * sibling modals apart; a nested modal is always above the one that holds it.
+ */
+function topModal(doc) {
+    let open;
+    try {
+        open = [...doc.querySelectorAll('dialog[open]')].filter((dialog) => dialog.matches(':modal'));
+    } catch (_error) {
+        return null;
+    }
+    const leaves = open.filter((dialog) => !open.some((other) => other !== dialog && dialog.contains(other)));
+    const active = doc.activeElement;
+    return leaves.find((dialog) => active && dialog.contains(active)) ?? leaves.at(-1) ?? null;
+}
+
+/** The home marker of a document while it is in the document, or null. */
+function homeOf(doc) {
+    const marker = homes.get(doc);
+    if (marker?.isConnected) return marker;
+    homes.delete(doc);
+    return null;
+}
+
+/**
+ * Puts the page's toast back at its home marker and drops the marker; a
+ * marker swapped away leaves the end of the body as the home.
+ */
+function returnHome(toast) {
+    const doc = toast.ownerDocument;
+    const marker = homeOf(doc);
+    homes.delete(doc);
+    if (marker) marker.replaceWith(toast);
+    else doc.body?.append(toast);
+}
+
+/**
+ * A modal that closes while it holds the page's toast hands it to the modal
+ * that is now on top, or back home.
+ */
+function onModalClose(event) {
+    const modal = event.currentTarget;
+    const toast = pageToast(modal.ownerDocument);
+    if (!toast || !modal.contains(toast)) return;
+    const next = topModal(modal.ownerDocument);
+    if (next && !toast.hidden && toast.hasAttribute('popover')) enterModal(toast, next);
+    else returnHome(toast);
+}
+
+function enterModal(toast, modal) {
+    if (!watched.has(modal)) {
+        watched.add(modal);
+        modal.addEventListener('close', onModalClose);
+    }
+    modal.append(toast);
+}
 
 function onNotify(event) {
     const doc = event.currentTarget;
@@ -280,6 +354,8 @@ export class HyperionNotification extends LitElement {
         }
         this._syncPopover(false);
         this._startTimer();
+        // After the connection (a swap, a move back): a modal open now gets it.
+        queueMicrotask(() => this._followModal());
         // Watch the host's `hidden` attribute so a JS-driven reveal
         // (a `hyperion:notify` event, or the entry's own write before the
         // component is defined, toggling `hidden`) restarts the auto-close
@@ -287,6 +363,8 @@ export class HyperionNotification extends LitElement {
         // attributes, so we use a MutationObserver instead of
         // attributeChangedCallback.
         this._hiddenObserver = new MutationObserver(() => {
+            // A move reconnects the toast, and the connection does the rest.
+            if (this._followModal()) return;
             this._clearTimer();
             this._syncPopover(true);
             this._startTimer();
@@ -309,6 +387,7 @@ export class HyperionNotification extends LitElement {
             this._hiddenObserver.disconnect();
             this._hiddenObserver = null;
         }
+        queueMicrotask(() => this._returnIfLost());
     }
 
     // Restart the timer when auto-close changes at runtime. HTMX swaps
@@ -350,6 +429,45 @@ export class HyperionNotification extends LitElement {
             this._popover = false;
             this.removeAttribute('popover');
         }
+    }
+
+    /**
+     * Moves the visible page toast into the open modal dialog (see the class
+     * docblock). Only a popover toast moves: the fixed fallback would be
+     * placed and clipped by the dialog. Returns whether it moved.
+     */
+    _followModal() {
+        if (!this._popover || !this.isConnected || this.hasAttribute('hidden')) return false;
+        const doc = this.ownerDocument;
+        if (pageToast(doc) !== this) return false;
+        const modal = topModal(doc);
+        if (!modal || modal.contains(this)) return false;
+        if (!homeOf(doc)) {
+            const marker = doc.createComment(' hyperion-notification ');
+            // A toast inside a dialog (its home was swapped away) keeps a
+            // home at the end of the body.
+            if (this.closest('dialog')) doc.body.append(marker);
+            else this.before(marker);
+            homes.set(doc, marker);
+        }
+        enterModal(this, modal);
+        return true;
+    }
+
+    /**
+     * A toast removed with the modal that held it (a swap of the region of
+     * an open dialog fires no close event) goes back home, so the page keeps
+     * its toast and its swap target. A move or a swap of the toast itself
+     * leaves it connected, or leaves another page toast in the document.
+     * The entry of `homes` tells that the toast was away from home, even
+     * when its marker was swapped away (`returnHome()` then uses the end of
+     * the body).
+     */
+    _returnIfLost() {
+        if (this.isConnected) return;
+        const doc = this.ownerDocument;
+        if (!homes.has(doc) || pageToast(doc)) return;
+        returnHome(this);
     }
 
     _startTimer() {

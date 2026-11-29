@@ -33,37 +33,33 @@ $inputClass = 'px-4 py-2.5 text-sm border border-subtle rounded-lg bg-surface te
     . ' focus:outline-none focus:ring-2 focus:ring-primary focus:border-primary';
 ?>
 <fieldset class="space-y-1">
-    <legend class="text-sm font-medium text-secondary">
-        <?= $escaper->escapeHtml($option->getTitle()) ?>
-        <?php if ($isRequired): ?>
-            <span class="text-error" aria-hidden="true">*</span>
-        <?php endif; ?>
-        <span class="font-normal text-muted"><?= $escaper->escapeHtml($vm->formatNotice($price)) ?></span>
-    </legend>
-    <div class="flex flex-wrap items-center gap-3">
-        <?php if ($hasDate): ?>
-            <input type="date"
-                   id="<?= $escaper->escapeHtmlAttr($fieldId) ?>"
-                   name="options[<?= (int) $optionId ?>][date]"
-                   value="<?= $escaper->escapeHtmlAttr(substr($internal, 0, 10)) ?>"
-                   <?php if ($yearRange): ?>
-                       min="<?= (int) $yearRange[0] ?>-01-01"
-                       max="<?= (int) $yearRange[1] ?>-12-31"
-                   <?php endif; ?>
-                   data-price="<?= $escaper->escapeHtmlAttr((string) $price) ?>"
-                   aria-label="<?= $escaper->escapeHtmlAttr(__('%1 date', $option->getTitle())) ?>"
-                   <?php if ($isRequired): ?>required<?php endif; ?>
-                   class="<?= $escaper->escapeHtmlAttr($inputClass) ?>">
-        <?php endif; ?>
-        <?php if ($hasTime): ?>
-            <input type="time"
-                   id="<?= $escaper->escapeHtmlAttr($fieldId) ?>_time"
-                   name="options[<?= (int) $optionId ?>][time]"
-                   value="<?= $escaper->escapeHtmlAttr(substr($internal, 11, 5)) ?>"
-                   <?php if (!$hasDate): ?>data-price="<?= $escaper->escapeHtmlAttr((string) $price) ?>"<?php endif; ?>
-                   aria-label="<?= $escaper->escapeHtmlAttr(__('%1 time', $option->getTitle())) ?>"
-                   <?php if ($isRequired): ?>required<?php endif; ?>
-                   class="<?= $escaper->escapeHtmlAttr($inputClass) ?>">
-        <?php endif; ?>
-    </div>
+<legend class="text-sm font-medium text-secondary">
+<?= $escaper->escapeHtml($option->getTitle()) ?> <?php if ($isRequired): ?>
+<span class="text-error" aria-hidden="true">*</span>
+<?php endif; ?>
+<span class="font-normal text-muted"><?= $escaper->escapeHtml($vm->formatNotice($price)) ?></span>
+</legend>
+<div class="flex flex-wrap items-center gap-3">
+<?php if ($hasDate): ?>
+<input type="date"
+id="<?= $escaper->escapeHtmlAttr($fieldId) ?>"
+name="options[<?= (int) $optionId ?>][date]"
+value="<?= $escaper->escapeHtmlAttr(substr($internal, 0, 10)) ?>"
+<?php if ($yearRange): ?>
+min="<?= (int) $yearRange[0] ?>-01-01"
+max="<?= (int) $yearRange[1] ?>-12-31"
+<?php endif; ?>
+data-price="<?= $escaper->escapeHtmlAttr((string) $price) ?>"
+aria-label="<?= $escaper->escapeHtmlAttr(__('%1 date', $option->getTitle())) ?>"
+<?php if ($isRequired): ?>required<?php endif; ?> class="<?= $escaper->escapeHtmlAttr($inputClass) ?>">
+<?php endif; ?>
+<?php if ($hasTime): ?>
+<input type="time"
+id="<?= $escaper->escapeHtmlAttr($fieldId) ?>_time"
+name="options[<?= (int) $optionId ?>][time]"
+value="<?= $escaper->escapeHtmlAttr(substr($internal, 11, 5)) ?>"
+<?php if (!$hasDate): ?>data-price="<?= $escaper->escapeHtmlAttr((string) $price) ?>"<?php endif; ?> aria-label="<?= $escaper->escapeHtmlAttr(__('%1 time', $option->getTitle())) ?>"
+<?php if ($isRequired): ?>required<?php endif; ?> class="<?= $escaper->escapeHtmlAttr($inputClass) ?>">
+<?php endif; ?>
+</div>
 </fieldset>

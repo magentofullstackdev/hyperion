@@ -25,27 +25,27 @@ if ($rows === []) {
 }
 ?>
 <div class="flex flex-col <?= $compact ? 'gap-1.5' : 'gap-4' ?>" data-hyperion-swatch-skeleton aria-hidden="true">
-    <?php foreach ($rows as $row): ?>
-        <?php /* No gap under the label: the component's label line, options row and (product page) message line
-                 stack without one, a row measures 53px = 21 + 32, 73px with the 20px message line. */ ?>
-        <div class="flex flex-col">
-            <?php if (!$compact): ?>
-                <?php /* A text-like bar inside the 1.3125rem label line (0.8125rem bar + 0.5rem below). */ ?>
-                <span class="mb-2 block h-[0.8125rem] w-16 rounded bg-surface-raised"></span>
-            <?php endif; ?>
-            <div class="flex flex-wrap gap-2">
-                <?php foreach ($row['options'] as $option): ?>
-                    <?php if (!empty($option['visual'])): ?>
-                        <span class="inline-flex h-8 items-center"><span class="block h-[1.375rem] w-[1.375rem] rounded-full bg-surface-raised"></span></span>
-                    <?php else: ?>
-                        <span class="inline-flex h-8 min-w-8 items-center justify-center rounded border border-transparent bg-surface-raised px-3 text-sm text-transparent select-none"><?= $escaper->escapeHtml((string) ($option['text'] ?? '')) ?></span>
-                    <?php endif; ?>
-                <?php endforeach; ?>
-            </div>
-            <?php if (!empty($row['messageLine'])): ?>
-                <?php /* The validation line the component keeps under each group of the product page (1.25rem). */ ?>
-                <span class="block min-h-5"></span>
-            <?php endif; ?>
-        </div>
-    <?php endforeach; ?>
+<?php foreach ($rows as $row): ?>
+<?php /* No gap under the label: the component's label line, options row and (product page) message line
+         stack without one, a row measures 53px = 21 + 32, 73px with the 20px message line. */ ?>
+<div class="flex flex-col">
+<?php if (!$compact): ?>
+<?php /* A text-like bar inside the 1.3125rem label line (0.8125rem bar + 0.5rem below). */ ?>
+<span class="mb-2 block h-[0.8125rem] w-16 rounded bg-surface-raised"></span>
+<?php endif; ?>
+<div class="flex flex-wrap gap-2">
+<?php foreach ($row['options'] as $option): ?>
+<?php if (!empty($option['visual'])): ?>
+<span class="inline-flex h-8 items-center"><span class="block h-[1.375rem] w-[1.375rem] rounded-full bg-surface-raised"></span></span>
+<?php else: ?>
+<span class="inline-flex h-8 min-w-8 items-center justify-center rounded border border-transparent bg-surface-raised px-3 text-sm text-transparent select-none"><?= $escaper->escapeHtml((string) ($option['text'] ?? '')) ?></span>
+<?php endif; ?>
+<?php endforeach; ?>
+</div>
+<?php if (!empty($row['messageLine'])): ?>
+<?php /* The validation line the component keeps under each group of the product page (1.25rem). */ ?>
+<span class="block min-h-5"></span>
+<?php endif; ?>
+</div>
+<?php endforeach; ?>
 </div>

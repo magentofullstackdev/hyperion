@@ -12,10 +12,11 @@
  * `setup:static-content:deploy` then mirrors `web/` into
  * `pub/static/frontend/Magentofullstackdev/hyperion/`.
  *
- *   • Auto-discovers every `hyperion-*` file in `src/js/components/`
- *     (the registration module of a component) as an independent chunk;
- *     the class modules next to them are bundled into the chunk that
- *     imports them.
+ *   • Has ONE script input, the entry: every component and page library is
+ *     a dynamic import of its chunk loader (src/js/entry.js), so the
+ *     modules the entry imports statically live in the entry chunk itself.
+ *     Rollup gives each dynamically imported module its own chunk, except
+ *     the modules of `CHUNK_GROUPS`, which share one chunk per group.
  *   • Writes a manifest.json consumed by Hyperion\Core\Block\AssetManifest.
  *   • Produces ES-module output for native <script type="module">
  *     loading.
@@ -28,7 +29,7 @@
  *     bundled library, htmx included) through ../../build/third-party-licenses.ts.
  */
 import { defineConfig } from 'vite';
-import { resolve, dirname, basename, extname } from 'node:path';
+import { resolve, dirname, basename, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readFileSync, existsSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -40,13 +41,6 @@ const packageDir = dirname(fileURLToPath(import.meta.url));
 const repoRoot = resolve(packageDir, '../../..');
 const themeSourceDir = resolve(repoRoot, 'app/design/frontend/Magentofullstackdev/hyperion');
 const outDir = resolve(themeSourceDir, 'web');
-
-const componentInputs = Object.fromEntries(
-    globSync('src/js/components/hyperion-*.{ts,js}', { cwd: packageDir }).map((file) => [
-        basename(file, extname(file)),
-        resolve(packageDir, file),
-    ])
-);
 
 const input = {
     entry: resolve(packageDir, 'src/js/entry.js'),
@@ -61,8 +55,106 @@ const input = {
     'critical-cms': resolve(packageDir, 'src/css/critical/cms.css'),
     'critical-category': resolve(packageDir, 'src/css/critical/category.css'),
     'critical-product': resolve(packageDir, 'src/css/critical/product.css'),
-    ...componentInputs,
 };
+
+/**
+ * Modules that share one chunk, by path relative to this package. Each group
+ * is a set of modules that the same pages load together, so one request
+ * replaces several. A module of no group gets the chunk Rollup gives it: its
+ * own when one dynamic import reaches it, a shared one when several do.
+ *
+ *   header       the drawers, the toast and the page messages with the
+ *                libraries they share; every page loads them once the theme
+ *                stylesheet applied. `page-lifecycle.js` stays out: the entry
+ *                imports it before that moment, and it would upgrade the
+ *                header elements before their styles.
+ *   lists        the wish list / compare toggles and the browser lists.
+ *   express      the express checkout slot and the PayPal buttons it loads.
+ *   product-bar  the sticky add bar and the quantity steppers.
+ *
+ * The chunks a shopper's first intent loads (`ON_INTENT` in entry.js) are in
+ * no group: they stay as small as their own code. The mini-cart stays alone
+ * too, so that a child theme that replaces it does not download it.
+ */
+export const CHUNK_GROUPS: Record<string, string[]> = {
+    header: [
+        'src/js/components/hyperion-dropdown.js',
+        'src/js/components/dropdown.js',
+        'src/js/components/hyperion-notification.js',
+        'src/js/components/notification.js',
+        'src/js/components/hyperion-messages.js',
+        'src/js/components/messages.js',
+        'src/js/lib/focus-trap.js',
+        'src/js/lib/scroll-lock.js',
+        'src/js/lib/motion-styles.js',
+        'src/js/lib/reduced-motion.js',
+        'src/js/lib/mega-hover.js',
+        'src/js/lib/header-scroll.js',
+        '../shared/src/lit/HyperionLightElement.ts',
+        '../shared/src/html/sanitize.ts',
+    ],
+    lists: [
+        'src/js/components/hyperion-list-toggle.js',
+        'src/js/components/list-toggle.js',
+        'src/js/lib/list-state.js',
+        'src/js/lib/product-history.js',
+    ],
+    express: [
+        'src/js/components/hyperion-express-slot.js',
+        'src/js/components/express-slot.js',
+        'src/js/lib/paypal-sdk.js',
+        'src/js/lib/express-context.js',
+        'src/js/components/hyperion-paypal-buttons.js',
+        'src/js/components/paypal-buttons.js',
+    ],
+    'product-bar': [
+        'src/js/lib/sticky-atc.js',
+        'src/js/lib/qty-stepper.js',
+    ],
+};
+
+const chunkGroupOf = new Map(
+    Object.entries(CHUNK_GROUPS).flatMap(([group, files]) => files.map((file) => [resolve(packageDir, file), group]))
+);
+
+/** The group of a module id, undefined for a module of no group. */
+export function chunkGroup(id: string): string | undefined {
+    return chunkGroupOf.get(id.split('?')[0]);
+}
+
+interface ModuleGraph {
+    getModuleInfo: (id: string) => { importedIds: readonly string[] } | null;
+}
+
+/**
+ * `output.manualChunks`: the groups above, plus the static imports of the
+ * entry, which stay in the entry chunk. Rollup adds to a group every module
+ * that a member imports and no other rule places, so without the second rule
+ * Lit and the preload helper would move into `header` and `express`, and the
+ * entry would import those chunks at load (the header elements would then
+ * upgrade before the theme stylesheet applied). A group member that the
+ * entry imports statically fails the build for the same reason.
+ */
+export function createManualChunks(entryId: string) {
+    let entryGraph: Set<string> | null = null;
+    return (id: string, { getModuleInfo }: ModuleGraph): string | undefined => {
+        if (!entryGraph) {
+            entryGraph = new Set();
+            const pending = [entryId];
+            while (pending.length) {
+                const next = pending.pop() as string;
+                if (entryGraph.has(next)) continue;
+                entryGraph.add(next);
+                pending.push(...(getModuleInfo(next)?.importedIds ?? []));
+            }
+            const imported = [...entryGraph].filter((module) => chunkGroup(module));
+            if (imported.length) {
+                throw new Error(`the entry imports a module of a chunk group statically: ${imported.join(', ')}`);
+            }
+        }
+        return chunkGroup(id) ?? (entryGraph.has(id) ? 'entry' : undefined);
+    };
+}
 
 /**
  * Emit the raw UMD build of `htmx.org` as a standalone, cache-busted
@@ -105,6 +197,49 @@ function hyperionHtmxAssetPlugin() {
                 src: 'node_modules/htmx.org/dist/htmx.min.js',
                 version: htmxPkg.version,
             };
+            writeFileSync(manifestPath, JSON.stringify(manifest, null, 2));
+        },
+    };
+}
+
+/**
+ * Keep a manifest key per module that a dynamic import loads, also inside a
+ * group. Vite keys a chunk that holds several such modules by its file name
+ * (`_header.<hash>.js`); this plugin adds the source path of each of them
+ * (`src/js/components/hyperion-dropdown.js`) as a second key of the same
+ * chunk, so a tool that looks a component up by its source still finds the
+ * file the browser requests.
+ */
+function hyperionGroupedEntriesPlugin() {
+    const sources = new Map<string, string[]>();
+
+    return {
+        name: 'hyperion-grouped-entries',
+        apply: 'build' as const,
+        // @ts-expect-error - rollup plugin context and bundle typed at build time
+        generateBundle(_options, bundle) {
+            sources.clear();
+            for (const chunk of Object.values(bundle) as Array<{ type: string; name: string; fileName: string; moduleIds: string[] }>) {
+                if (chunk.type !== 'chunk' || !(chunk.name in CHUNK_GROUPS)) continue;
+                const loaded = chunk.moduleIds.filter((id) => {
+                    // @ts-expect-error - rollup plugin context typed at build time
+                    const info = this.getModuleInfo(id);
+                    return (info?.dynamicImporters?.length ?? 0) > 0;
+                });
+                sources.set(chunk.fileName, loaded.map((id) => relative(packageDir, id).split(sep).join('/')));
+            }
+        },
+        writeBundle() {
+            const manifestPath = resolve(outDir, 'manifest.json');
+            if (!existsSync(manifestPath) || !sources.size) return;
+            const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'));
+            for (const [fileName, srcs] of sources) {
+                const chunk = Object.values(manifest).find((entry) => (entry as { file?: string }).file === fileName);
+                if (!chunk) continue;
+                for (const src of srcs) {
+                    if (!manifest[src]) manifest[src] = { ...(chunk as object), src, isDynamicEntry: true };
+                }
+            }
             writeFileSync(manifestPath, JSON.stringify(manifest, null, 2));
         },
     };
@@ -328,6 +463,7 @@ export default defineConfig({
         hyperionHtmxAssetPlugin(),
         hyperionIconSpritePlugin(),
         hyperionEmailCssPlugin(),
+        hyperionGroupedEntriesPlugin(),
         // web/THIRD_PARTY_LICENSES.txt: the full license text of every bundled
         // library, for Composer consumers who never see the npm packages. The
         // htmx UMD copy is not in the module graph and the `lit` facade leaves
@@ -352,6 +488,7 @@ export default defineConfig({
                 entryFileNames: 'assets/[name].[hash].js',
                 chunkFileNames: 'assets/[name].[hash].js',
                 assetFileNames: 'assets/[name].[hash][extname]',
+                manualChunks: createManualChunks(input.entry),
             },
         },
     },

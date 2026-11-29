@@ -37,6 +37,11 @@
                     <can_be_empty>1</can_be_empty>
                     <comment>Badges a product tile may show, at most two per tile: New (inside the product's Set Product as New dates), On sale (the discount in percent) and Low stock (only a few left, under the Only X Left threshold; it reads the stock of every simple tile). Nothing selected shows no badge. Flush the page cache after changing it.</comment>
                 </field>
+                <field id="tile_hide_rating_mobile" translate="label comment" type="select" sortOrder="65" showInDefault="1" showInWebsite="1" showInStore="1" canRestore="1">
+                    <label>Hide Reviews on Product Tiles on Phones</label>
+                    <source_model>Magento\Config\Model\Config\Source\Yesno</source_model>
+                    <comment>Listing tiles hide their rating row on screens below the tablet width (the product page keeps it); saving marks the Page Cache invalid, and the change shows once that cache is refreshed in Cache Management.</comment>
+                </field>
                 <field id="size_guide_block" translate="label comment" type="text" sortOrder="70" showInDefault="1" showInWebsite="1" showInStore="1" canRestore="1">
                     <label>Size guide CMS block</label>
                     <comment>Identifier of the CMS block the product page opens from its Size guide button. The button shows only when an enabled block with this identifier exists for the store view. Leave empty to hide it.</comment>

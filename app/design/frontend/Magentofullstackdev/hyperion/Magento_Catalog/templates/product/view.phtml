@@ -117,19 +117,24 @@ $mainSrcset = static function (string $key) use ($mainSources, $escaper): string
 $mainSrcsetJpeg = $mainSizes !== '' ? $mainSrcset('url') : '';
 $mainSrcsetAvif = $mainSizes !== '' ? $mainSrcset('avif') : '';
 $mainSrcsetWebp = $mainSizes !== '' ? $mainSrcset('webp') : '';
-// The stage ratio (`[4, 5]` for the 400 x 500 box): `width` / `height` of the
-// main image and the aspect class of the stage, from a fixed map (literal
-// classes, an inline style is not allowed by the CSP); any other ratio is a
-// square stage, the picture is then contained in it.
+// The stage ratio (`[4, 5]` for the 400 x 500 box, reduced by the greatest
+// common divisor): `width` / `height` of the main image and the aspect class of
+// the stage, from a fixed map (literal classes, an inline style is not allowed
+// by the CSP). Any other ratio gets no aspect class: the stage is then held by
+// the image's `width` / `height` attributes, the ratio the component gives its
+// stage when it upgrades.
 [$ratioW, $ratioH] = $vm?->getGalleryRatio() ?? [1, 1];
 $ratioW = max(1, (int) $ratioW);
 $ratioH = max(1, (int) $ratioH);
-$aspectClass = match ($ratioW . '/' . $ratioH) {
+$aspectClass = [
+    '1/1' => 'aspect-square',
     '4/5' => 'aspect-[4/5]',
     '3/4' => 'aspect-[3/4]',
     '2/3' => 'aspect-[2/3]',
-    default => 'aspect-square',
-};
+    '3/2' => 'aspect-[3/2]',
+    '4/3' => 'aspect-[4/3]',
+    '16/9' => 'aspect-video',
+][$ratioW . '/' . $ratioH] ?? '';
 $mainWidth = 800;
 $mainHeight = (int) round(800 * $ratioH / $ratioW);
 // `data-hyperion-product-meta` is the record lib/product-history.js stores
@@ -204,565 +209,498 @@ try {
 }
 ?>
 <section id="<?= $escaper->escapeHtmlAttr($block->getFragmentTargetId()) ?>"
-         aria-labelledby="hyperion-product-title"
-         data-hyperion-product-view
-         data-hyperion-product-meta="<?= $escaper->escapeHtmlAttr($productMeta) ?>"
-         class="py-6 lg:py-10">
+aria-labelledby="hyperion-product-title"
+data-hyperion-product-view
+data-hyperion-product-meta="<?= $escaper->escapeHtmlAttr($productMeta) ?>"
+class="py-6 lg:py-10">
+<?php if ($viewItemJson !== ''): ?>
+<span data-hyperion-gtag-event="view_item" data-hyperion-gtag-payload="<?= $escaper->escapeHtmlAttr($viewItemJson) ?>" hidden></span>
+<?php endif; ?>
+<?php if ($isFullWidth): ?><div class="<?= $escaper->escapeHtmlAttr($containerClass) ?>"><?php endif; ?> <div class="grid grid-cols-1 lg:grid-cols-2 gap-8 lg:gap-12 mb-12">
+<?php /* -- Gallery ------------------------------------- */ ?>
+<div class="space-y-4" data-product-gallery>
+<?php /*
+    <hyperion-gallery> drives the entire PDP media column:
+      * Reads the base product's images from its `images`
+        attribute (bridged above from the ProductView VM).
+      * Listens for `hyperion:gallery-update` to swap in the
+        selected variant's image set (dispatched by
+        <hyperion-swatches>).
+      * Lazy-loads PhotoSwipe v5 on first main-image click
+        via dynamic `import('photoswipe/lightbox')` + the
+        matching stylesheet -- zero lightbox bytes on initial
+        PDP paint.
+      * Shows a hover-zoom loupe on fine-pointer devices.
 
-    <?php if ($viewItemJson !== ''): ?>
-        <span data-hyperion-gtag-event="view_item" data-hyperion-gtag-payload="<?= $escaper->escapeHtmlAttr($viewItemJson) ?>" hidden></span>
-    <?php endif; ?>
-    <?php if ($isFullWidth): ?><div class="<?= $escaper->escapeHtmlAttr($containerClass) ?>"><?php endif; ?>
-    <div class="grid grid-cols-1 lg:grid-cols-2 gap-8 lg:gap-12 mb-12">
+    The `<picture>` child is the first image of the gallery: it
+    renders before the element upgrades and stays the painted
+    image afterwards (the component projects it through its
+    `main` slot), so the largest paint of the page is never
+    requested twice.
+*/ ?>
+<?php /* The labels the component prints in its shadow DOM, translated here (the
+         chunk has no catalog); the English defaults live in the component. */ ?>
+<hyperion-gallery
+class="block"
+product-id="<?= (int) $productId ?>"
+alt="<?= /* @noEscape -- escaped above */ $productNameAttr ?>"
+zoom-scale="2.5"
+gallery-label="<?= $escaper->escapeHtmlAttr(__('Product image gallery')) ?>"
+zoom-label="<?= $escaper->escapeHtmlAttr(__('Zoom')) ?>"
+previous-label="<?= $escaper->escapeHtmlAttr(__('Previous image')) ?>"
+next-label="<?= $escaper->escapeHtmlAttr(__('Next image')) ?>"
+expand-label="<?= $escaper->escapeHtmlAttr(__('Open fullscreen')) ?>"
+play-label="<?= $escaper->escapeHtmlAttr(__('Play video')) ?>"
+close-label="<?= $escaper->escapeHtmlAttr(__('Close')) ?>"
+image-label="<?= $escaper->escapeHtmlAttr(__('Image %1', '%1')) ?>"
+video-label="<?= $escaper->escapeHtmlAttr(__('Video %1', '%1')) ?>"
+position-label="<?= $escaper->escapeHtmlAttr(__('Image %1 of %2', '%1', '%2')) ?>"
+images="<?= $escaper->escapeHtmlAttr($galleryJson) ?>">
+<?php if ($mainImage !== ''): ?>
+<?php /* `slot="main"` on the picture (the direct child of the host, the element a slot
+         projects) and on the image (the element the component adopts). Each <source>
+         lists only the candidates whose companion is on disk; one with none is left out. */ ?>
+<picture slot="main">
+<?php if ($mainSrcsetAvif !== ''): ?>
+<source type="image/avif"
+srcset="<?= /* @noEscape -- each URL escaped by the closure */ $mainSrcsetAvif ?>"
+sizes="<?= $escaper->escapeHtmlAttr($mainSizes) ?>">
+<?php endif; ?>
+<?php if ($mainSrcsetWebp !== ''): ?>
+<source type="image/webp"
+srcset="<?= /* @noEscape -- each URL escaped by the closure */ $mainSrcsetWebp ?>"
+sizes="<?= $escaper->escapeHtmlAttr($mainSizes) ?>">
+<?php endif; ?>
+<?php /* `width` / `height` carry the stage ratio (the candidates are framed into it);
+         the box on the page comes from `w-full` and the aspect class. */ ?>
+<img src="<?= $escaper->escapeUrl($mainImage) ?>"
+<?php if ($mainSrcsetJpeg !== ''): ?>
+srcset="<?= /* @noEscape -- each URL escaped by the closure */ $mainSrcsetJpeg ?>"
+sizes="<?= $escaper->escapeHtmlAttr($mainSizes) ?>"
+<?php endif; ?>
+width="<?= (int) $mainWidth ?>"
+height="<?= (int) $mainHeight ?>"
+alt="<?= /* @noEscape -- escaped above */ $productNameAttr ?>"
+class="block w-full <?= /* @noEscape -- literal from the map above */ $aspectClass ?> object-contain rounded-2xl bg-surface-raised"
+loading="eager"
+fetchpriority="high"
+decoding="async"
+slot="main"
+data-hyperion-gallery-main>
+</picture>
+<?php endif; ?>
+<?php if (count($galleryImages) > 1): ?>
+<?php /* Skeletons of the position cue the component renders under the main image, so
+         the media column has its final height before the chunk arrives (no layout
+         shift). From md the thumbnail strip (5rem thumbs, 0.75rem apart, 0.5rem of
+         padding above and below: 96px); below md the dots row (an 8px dot centered in
+         a 24px wide, 44px tall button per image: 44px). */ ?>
+<div class="hidden md:flex gap-3 overflow-hidden py-2" data-hyperion-gallery-skeleton="strip" aria-hidden="true">
+<?php foreach ($galleryImages as $skeletonImage): ?>
+<span class="h-20 w-20 shrink-0 rounded-2xl bg-surface-raised"></span>
+<?php endforeach; ?>
+</div>
+<div class="flex h-11 justify-center md:hidden" data-hyperion-gallery-skeleton="dots" aria-hidden="true">
+<?php foreach ($galleryImages as $skeletonImage): ?>
+<span class="flex h-11 w-6 shrink-0 items-center justify-center"><span class="h-2 w-2 rounded-full bg-subtle"></span></span>
+<?php endforeach; ?>
+</div>
+<?php endif; ?>
+</hyperion-gallery>
+<?php /* Extension points: the containers of catalog_product_view.xml print no wrapper, so an
+         empty one adds nothing to the page. */ ?>
+<?= $block->getChildHtml('media_after') ?> </div>
+<?php /* -- Info column -------------------------------- */ ?>
+<div class="space-y-6">
+<header class="space-y-2">
+<h1 id="hyperion-product-title"
+class="text-3xl font-bold text-secondary tracking-tight">
+<?= /* @noEscape -- escaped above (ProductView view model or escapeHtml fallback) */ $productName ?> </h1>
+<?php if ($sku !== ''): ?>
+<p class="text-sm text-muted">
+<?= $escaper->escapeHtml(__('SKU:')) ?> <span><?= /* @noEscape -- escaped above (ProductView view model or escapeHtml fallback) */ $sku ?></span>
+</p>
+<?php endif; ?>
+<?php /* Reviews summary (stars + count or "be the first") */ ?>
+<?= $block->getReviewsSummaryHtml($product, false, true) ?> </header>
+<?= $block->getChildHtml('info_top') ?>
 
-        <?php /* -- Gallery ------------------------------------- */ ?>
-        <div class="space-y-4" data-product-gallery>
+<?php /* -- Price ----------------------------------- */ ?>
+<div id="hyperion-product-price"
+data-hyperion-pdp-price
+aria-live="polite">
+<?= /* @noEscape */ $priceHtml ?> </div>
+<?= $block->getChildHtml('info_after_price') ?>
 
-            <?php /*
-                <hyperion-gallery> drives the entire PDP media column:
-                  * Reads the base product's images from its `images`
-                    attribute (bridged above from the ProductView VM).
-                  * Listens for `hyperion:gallery-update` to swap in the
-                    selected variant's image set (dispatched by
-                    <hyperion-swatches>).
-                  * Lazy-loads PhotoSwipe v5 on first main-image click
-                    via dynamic `import('photoswipe/lightbox')` + the
-                    matching stylesheet -- zero lightbox bytes on initial
-                    PDP paint.
-                  * Shows a hover-zoom loupe on fine-pointer devices.
+<?php /* -- Quantity discounts ---------------------- */ ?>
+<?php $tierPrices = $pricing?->getTierPrices($product) ?? []; ?>
+<?php /* The target <hyperion-swatches> renders the tiers of the selected variant into (and
+         puts this list back while no variant is resolved): always printed, without any
+         whitespace when it lists nothing, so `empty:hidden` takes it out of the flow. */ ?>
+<div data-hyperion-tier-prices class="empty:hidden"><?php if ($tierPrices): ?> <ul class="space-y-1 rounded-lg border border-subtle bg-surface-raised px-4 py-3 text-sm text-secondary"
+aria-label="<?= $escaper->escapeHtmlAttr(__('Quantity discounts')) ?>">
+<?php foreach ($tierPrices as $tier): ?>
+<li>
+<?= $escaper->escapeHtml(__('Buy %1 for %2 each', $tier['qty'] * 1, $tier['price'])) ?> <?php if ($tier['save_percent'] > 0): ?>
+<span class="font-semibold text-success-strong">
+<?= $escaper->escapeHtml(__('save %1%', $tier['save_percent'])) ?> </span>
+<?php endif; ?>
+</li>
+<?php endforeach; ?>
+</ul>
+<?php endif; ?></div>
+<?php /* Short description */ ?>
+<?php if ($shortDescription): ?>
+<div class="text-secondary leading-relaxed prose prose-sm max-w-none">
+<?= /* @noEscape */ $shortDescription ?> </div>
+<?php endif; ?>
+<?php /* -- Configurable swatches ------------------- */ ?>
+<?php if ($isConfigurable): ?>
+<?= $block->getChildHtml('product.info.swatches') ?> <?php endif; ?>
+<?php /* -- Downloadable "Trailers" (preview files) -
+        Only emits when the product is a downloadable type with
+        samples attached -- see Hyperion's Magento_Downloadable
+        override layout handle. Rendered above the add-to-cart
+        so the shopper can audition trailers before buying. */ ?>
+<?= $block->getChildHtml('samples') ?> <?= $block->getChildHtml('info_before_addtocart') ?>
 
-                The `<picture>` child is the first image of the gallery: it
-                renders before the element upgrades and stays the painted
-                image afterwards (the component projects it through its
-                `main` slot), so the largest paint of the page is never
-                requested twice.
-            */ ?>
-            <?php /* The labels the component prints in its shadow DOM, translated here (the
-                     chunk has no catalog); the English defaults live in the component. */ ?>
-            <hyperion-gallery
-                    class="block"
-                    product-id="<?= (int) $productId ?>"
-                    alt="<?= /* @noEscape -- escaped above */ $productNameAttr ?>"
-                    zoom-scale="2.5"
-                    gallery-label="<?= $escaper->escapeHtmlAttr(__('Product image gallery')) ?>"
-                    zoom-label="<?= $escaper->escapeHtmlAttr(__('Zoom')) ?>"
-                    previous-label="<?= $escaper->escapeHtmlAttr(__('Previous image')) ?>"
-                    next-label="<?= $escaper->escapeHtmlAttr(__('Next image')) ?>"
-                    expand-label="<?= $escaper->escapeHtmlAttr(__('Open fullscreen')) ?>"
-                    play-label="<?= $escaper->escapeHtmlAttr(__('Play video')) ?>"
-                    close-label="<?= $escaper->escapeHtmlAttr(__('Close')) ?>"
-                    image-label="<?= $escaper->escapeHtmlAttr(__('Image %1', '%1')) ?>"
-                    video-label="<?= $escaper->escapeHtmlAttr(__('Video %1', '%1')) ?>"
-                    position-label="<?= $escaper->escapeHtmlAttr(__('Image %1 of %2', '%1', '%2')) ?>"
-                    images="<?= $escaper->escapeHtmlAttr($galleryJson) ?>">
-                <?php if ($mainImage !== ''): ?>
-                <?php /* `slot="main"` on the picture (the direct child of the host, the element a slot
-                         projects) and on the image (the element the component adopts). Each <source>
-                         lists only the candidates whose companion is on disk; one with none is left out. */ ?>
-                <picture slot="main">
-                    <?php if ($mainSrcsetAvif !== ''): ?>
-                        <source type="image/avif"
-                                srcset="<?= /* @noEscape -- each URL escaped by the closure */ $mainSrcsetAvif ?>"
-                                sizes="<?= $escaper->escapeHtmlAttr($mainSizes) ?>">
-                    <?php endif; ?>
-                    <?php if ($mainSrcsetWebp !== ''): ?>
-                        <source type="image/webp"
-                                srcset="<?= /* @noEscape -- each URL escaped by the closure */ $mainSrcsetWebp ?>"
-                                sizes="<?= $escaper->escapeHtmlAttr($mainSizes) ?>">
-                    <?php endif; ?>
-                    <?php /* `width` / `height` carry the stage ratio (the candidates are framed into it);
-                             the box on the page comes from `w-full` and the aspect class. */ ?>
-                    <img src="<?= $escaper->escapeUrl($mainImage) ?>"
-                         <?php if ($mainSrcsetJpeg !== ''): ?>
-                             srcset="<?= /* @noEscape -- each URL escaped by the closure */ $mainSrcsetJpeg ?>"
-                             sizes="<?= $escaper->escapeHtmlAttr($mainSizes) ?>"
-                         <?php endif; ?>
-                         width="<?= (int) $mainWidth ?>"
-                         height="<?= (int) $mainHeight ?>"
-                         alt="<?= /* @noEscape -- escaped above */ $productNameAttr ?>"
-                         class="block w-full <?= /* @noEscape -- literal from the map above */ $aspectClass ?> object-contain rounded-2xl bg-surface-raised"
-                         loading="eager"
-                         fetchpriority="high"
-                         decoding="async"
-                         slot="main"
-                         data-hyperion-gallery-main>
-                </picture>
-                <?php endif; ?>
-                <?php if (count($galleryImages) > 1): ?>
-                    <?php /* Skeletons of the position cue the component renders under the main image, so
-                             the media column has its final height before the chunk arrives (no layout
-                             shift). From md the thumbnail strip (5rem thumbs, 0.75rem apart, 0.5rem of
-                             padding above and below: 96px); below md the dots row (an 8px dot centered in
-                             a 24px wide, 44px tall button per image: 44px). */ ?>
-                    <div class="hidden md:flex gap-3 overflow-hidden py-2" data-hyperion-gallery-skeleton="strip" aria-hidden="true">
-                        <?php foreach ($galleryImages as $skeletonImage): ?>
-                            <span class="h-20 w-20 shrink-0 rounded-2xl bg-surface-raised"></span>
-                        <?php endforeach; ?>
-                    </div>
-                    <div class="flex h-11 justify-center md:hidden" data-hyperion-gallery-skeleton="dots" aria-hidden="true">
-                        <?php foreach ($galleryImages as $skeletonImage): ?>
-                            <span class="flex h-11 w-6 shrink-0 items-center justify-center"><span class="h-2 w-2 rounded-full bg-subtle"></span></span>
-                        <?php endforeach; ?>
-                    </div>
-                <?php endif; ?>
-            </hyperion-gallery>
-            <?php /* Extension points: the containers of catalog_product_view.xml print no wrapper, so an
-                     empty one adds nothing to the page. */ ?>
-            <?= $block->getChildHtml('media_after') ?>
-        </div>
+<?php /* Persistent notification target for HTMX swaps.
+        Emitted as <hyperion-notification> (Lit component) so
+        an outerHTML swap from the HTMX add-to-cart / wishlist
+        / compare response produces a dismissable toast with
+        auto-hide. The placeholder itself carries `auto-close=0`
+        so the hidden shell never tries to self-dismiss. */ ?>
+<?php /* #hyperion-notification is global now: Magento_Theme::html/notifications.phtml */ ?>
+<?php /* -- Add-to-cart form ------------------------ */ ?>
+<?php if (!$canPurchase): ?>
+<?php /* Purchasing is restricted for this visitor (catalog mode): the price stays, the form goes. */ ?>
+<?php $restrictionMessage = $purchase->getRestrictionMessage(); ?>
+<?php if ($restrictionMessage !== ''): ?>
+<p class="rounded-lg border border-subtle py-3 text-center text-sm font-medium text-muted"
+data-hyperion-purchase-restricted>
+<?= $escaper->escapeHtml($restrictionMessage) ?> </p>
+<?php endif; ?>
+<?php elseif ($isAvailable): ?>
+<?php if ($isCartConfigure): ?>
+<p class="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-subtle
+bg-surface-raised px-4 py-3 text-sm text-secondary"
+data-hyperion-cart-configure-notice>
+<span><?= $escaper->escapeHtml(__('You are editing an item of your shopping cart.')) ?></span>
+<a href="<?= $escaper->escapeUrl($cartConfigure->getCartUrl()) ?>"
+class="font-medium text-primary hover:text-primary-hover underline-offset-2 hover:underline">
+<?= $escaper->escapeHtml(__('Back to Cart')) ?> </a>
+</p>
+<?php endif; ?>
+<form id="product_addtocart_form"
+action="<?= $escaper->escapeUrl($actionUrl) ?>"
+method="post"
+<?php if ($hasFileOption): ?>
+enctype="multipart/form-data"
+<?php endif; ?>
+<?php if ($isCartConfigure): ?>
+data-hyperion-cart-configure="<?= (int) $cartConfigure->getItemId() ?>"
+<?php else: ?>
+<?php if ($hasFileOption): ?>
+hx-encoding="multipart/form-data"
+<?php endif; ?>
+hx-post="<?= $escaper->escapeUrl($actionUrl) ?>"
+hx-target="#hyperion-notification"
+hx-swap="outerHTML"
+hx-select="#hyperion-notification"
+hx-sync="this:drop"
+<?php endif; ?>
+class="space-y-4"
+novalidate>
+<?= $block->getBlockHtml('formkey') ?> <input type="hidden" name="product" value="<?= (int) $productId ?>">
+<?php if ($isConfigurable && $superAttributeIds !== []): ?>
+<?php /* A buy request (wish list item edit) preselects the options. */ ?>
+<?php $preselected = (array) $product->getPreconfiguredValues()->getData('super_attribute'); ?>
+<?php foreach ($superAttributeIds as $attrId): ?>
+<input type="hidden"
+name="super_attribute[<?= (int) $attrId ?>]"
+value="<?= $escaper->escapeHtmlAttr(is_scalar($preselected[$attrId] ?? null) ? (string) $preselected[$attrId] : '') ?>"
+data-hyperion-super="<?= (int) $attrId ?>">
+<?php endforeach; ?>
+<?php endif; ?>
+<?php /* -- Downloadable "Downloads" (purchaseable links) -
+        Must live INSIDE the form so the `links[]` checkboxes
+        post with the cart add. Renders nothing for
+        non-downloadable products (the child block is only
+        registered by the downloadable layout handle). */ ?>
+<?= $block->getChildHtml('type_downloadable_options') ?> <?php /* Bundle, grouped and customizable options: same rule, they must post with the cart add. */ ?>
+<?= $block->getChildHtml('type_bundle_options') ?> <?= $block->getChildHtml('type_grouped_options') ?> <?= $block->getChildHtml('custom_options') ?> <?php /* Inputs that must post with the cart add. */ ?>
+<?= $block->getChildHtml('form_additional') ?>
 
-        <?php /* -- Info column -------------------------------- */ ?>
-        <div class="space-y-6">
+<?php /* A grouped product has one quantity per associated product instead.
+         The stepper: 44px buttons around a 16px field (a smaller font makes iOS zoom
+         on focus), fixed height whatever the buttons do. lib/qty-stepper.js moves the
+         field by its `step` inside `min` / `max`; without it the field works alone. */ ?>
+<?php $qtyStepIsDecimal = $qtyRules['step'] > 0 && floor($qtyRules['step']) !== (float) $qtyRules['step']; ?>
+<div class="flex items-center gap-3<?= $isGrouped ? ' hidden' : '' ?>">
+<label for="qty" class="text-sm font-medium text-secondary">
+<?= $escaper->escapeHtml(__('Qty')) ?> </label>
+<div class="inline-flex h-11 shrink-0 items-stretch rounded-lg border border-subtle bg-surface">
+<button type="button"
+data-hyperion-qty-step="-1"
+aria-controls="qty"
+aria-label="<?= $escaper->escapeHtmlAttr(__('Decrease quantity')) ?>"
+class="w-11 rounded-s-lg text-lg text-muted hover:text-primary hover:bg-surface-raised
+focus:outline-none focus:ring-2 focus:ring-primary">&minus;</button>
+<input type="number"
+id="qty" name="qty"
+value="<?= $escaper->escapeHtmlAttr($qtyText(max((float) $block->getProductDefaultQty(), $qtyRules['value']))) ?>"
+min="<?= $escaper->escapeHtmlAttr($qtyText($qtyRules['min'])) ?>"
+<?php if ($qtyRules['max'] > 0): ?>max="<?= $escaper->escapeHtmlAttr($qtyText($qtyRules['max'])) ?>"<?php endif; ?> <?php if ($qtyRules['step'] > 0): ?>step="<?= $escaper->escapeHtmlAttr($qtyText($qtyRules['step'])) ?>"<?php endif; ?> inputmode="<?= $qtyStepIsDecimal ? 'decimal' : 'numeric' ?>"
+class="w-14 text-center text-base text-secondary bg-surface border-x border-subtle
+[appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none
+[&::-webkit-outer-spin-button]:appearance-none
+focus:outline-none focus:ring-2 focus:ring-primary">
+<button type="button"
+data-hyperion-qty-step="1"
+aria-controls="qty"
+aria-label="<?= $escaper->escapeHtmlAttr(__('Increase quantity')) ?>"
+class="w-11 rounded-e-lg text-lg text-muted hover:text-primary hover:bg-surface-raised
+focus:outline-none focus:ring-2 focus:ring-primary">+</button>
+</div>
+</div>
+<?php if ($qtyIncrement > 0 && !$isGrouped): ?>
+<p class="text-xs text-muted w-full" data-hyperion-qty-increments>
+<?= $escaper->escapeHtml(__('%1 is available to buy in increments of %2', $product->getName(), $qtyText($qtyIncrement))) ?> </p>
+<?php endif; ?>
+<?php /* While the add runs the busy text replaces the icon and the label (same grid
+         row, `_components.css`); the button stays enabled and keeps the focus. After a
+         successful add the "Added" text shows for a moment (`data-hyperion-added`, set
+         by the notification component, `_motion.css`). The id is the element the phone
+         add bar watches (product/view/sticky-bar.phtml). */ ?>
+<button type="submit"
+id="product-addtocart-button"
+<?php if (!$isCartConfigure): ?>data-hyperion-atc<?php endif; ?> class="inline-flex w-full items-center justify-center gap-2
+px-6 py-3 rounded-lg font-bold uppercase tracking-wider
+bg-primary text-on-primary shadow-sm
+hover:bg-primary-hover hover:shadow-md
+focus:outline-none focus:ring-2 focus:ring-primary
+disabled:opacity-50 transition-all">
+<?= /* @noEscape */ $icons->render('cart', 'w-4 h-4') ?> <?php if ($isCartConfigure): ?>
+<span><?= $escaper->escapeHtml(__('Update Cart')) ?></span>
+<?php else: ?>
+<span data-hyperion-atc-label><?= $escaper->escapeHtml(__('Add to Cart')) ?></span><span data-hyperion-atc-busy aria-hidden="true"><?= $escaper->escapeHtml(__('Adding to cart...')) ?></span><span data-hyperion-atc-added class="inline-flex items-center gap-2" aria-hidden="true"><?= /* @noEscape */ $icons->render('check', 'w-4 h-4') ?><?= $escaper->escapeHtml(__('Added')) ?></span>
+<?php endif; ?>
+</button>
+</form>
+<?php /* The form key of an edge cached page is repaired by lib/form-key.js before a
+         submit; without scripting the baked key is refused and the redirect's message
+         cookie is never read (docs/known-limitations.md). */ ?>
+<noscript>
+<p class="text-xs text-muted">
+<?= $escaper->escapeHtml(__('JavaScript is required to add this product to the cart.')) ?> </p>
+</noscript>
+<?php if (!$isCartConfigure): ?>
+<?php /* Express buttons: container hyperion.express.product */ ?>
+<?= $block->getChildHtml('express') ?> <?= $block->getChildHtml('info_after_addtocart') ?> <?php /* The phone add bar (product/view/sticky-bar.phtml): its button submits the form
+         above through the `form` attribute, so it posts the same inputs. */ ?>
+<?php $stickyBar = $block->getChildBlock('sticky_atc'); ?>
+<?php if ($stickyBar instanceof \Magento\Framework\View\Element\AbstractBlock): ?>
+<?php /* The compact price box of the list zone: "As low as" / "From" labels and
+         the minimum advertised price rules as on a tile, ids of its own. */ ?>
+<?php $stickyBar->addData([
+    'product_name' => (string) $product->getName(),
+    'price_html' => $pricing?->getTileHtml($product) ?? '',
+]); ?>
+<?= $block->getChildHtml('sticky_atc') ?> <?php endif; ?>
+<?php endif; ?>
+<?php else: ?>
+<?php /* The stock row below says "Out of stock"; without it (availability not displayed)
+         this box takes the place of the button, so the message is printed once. */ ?>
+<?php if (!$stockStatusDisplayed): ?>
+<p class="rounded-lg border border-subtle py-3 text-center text-sm font-medium text-muted"
+data-hyperion-out-of-stock>
+<?= $escaper->escapeHtml(__('Out of stock')) ?> </p>
+<?php endif; ?>
+<?= $block->getChildHtml('productalert_stock') ?> <?php endif; ?>
+<?php /* -- Wishlist + Compare action row -----------
+        Each form is wrapped in <hyperion-list-toggle>: the
+        component reads membership from the header fragments
+        (edge-cached pages cannot know it server-side), paints
+        the `active` state and turns the click into a remove
+        (`remove-url`) when the product is already listed.
+        Without JS the form still POSTs the native add action. */ ?>
+<?php /* Translated labels are long ("Zur Wunschliste hinzufügen"): the buttons never
+         break their label, the row wraps instead. */ ?>
+<div class="flex flex-wrap items-center gap-3 pt-6 border-t border-subtle">
+<hyperion-list-toggle kind="wishlist"
+product-id="<?= (int) $productId ?>"
+remove-url="<?= $escaper->escapeUrl($block->getUrl('wishlist/index/remove')) ?>"
+remove-param="item"
+add-label="<?= $escaper->escapeHtmlAttr(__('Add to Wish List')) ?>"
+remove-label="<?= $escaper->escapeHtmlAttr(__('Remove from Wish List')) ?>">
+<?php /* The product form travels along so the wish list item keeps the chosen options and qty. */ ?>
+<form action="<?= $escaper->escapeUrl($block->getUrl('wishlist/index/add')) ?>"
+method="post"
+hx-post="<?= $escaper->escapeUrl($block->getUrl('wishlist/index/add')) ?>"
+hx-include="#product_addtocart_form"
+hx-target="#hyperion-notification"
+hx-swap="outerHTML"
+hx-select="#hyperion-notification"
+hx-sync="this:drop">
+<?= $block->getBlockHtml('formkey') ?> <input type="hidden" name="product" value="<?= (int) $productId ?>">
+<button type="submit"
+title="<?= $escaper->escapeHtmlAttr(__('Add to Wish List')) ?>"
+class="inline-flex items-center gap-2 px-4 py-2 text-sm whitespace-nowrap
+text-muted hover:text-primary
+border border-subtle rounded-lg hover:border-primary/40
+focus:outline-none focus:ring-2 focus:ring-primary
+transition-colors">
+<?= /* @noEscape */ $icons->render('heart', 'w-4 h-4', ['fill' => 'none']) ?> <span data-hyperion-toggle-label><?= $escaper->escapeHtml(__('Add to Wish List')) ?></span>
+</button>
+</form>
+</hyperion-list-toggle>
+<hyperion-list-toggle kind="compare"
+product-id="<?= (int) $productId ?>"
+remove-url="<?= $escaper->escapeUrl($block->getUrl('catalog/product_compare/remove')) ?>"
+add-label="<?= $escaper->escapeHtmlAttr(__('Compare')) ?>"
+remove-label="<?= $escaper->escapeHtmlAttr(__('Remove from Compare')) ?>">
+<form action="<?= $escaper->escapeUrl($block->getUrl('catalog/product_compare/add')) ?>"
+method="post"
+hx-post="<?= $escaper->escapeUrl($block->getUrl('catalog/product_compare/add')) ?>"
+hx-target="#hyperion-notification"
+hx-swap="outerHTML"
+hx-select="#hyperion-notification"
+hx-sync="this:drop">
+<?= $block->getBlockHtml('formkey') ?> <input type="hidden" name="product" value="<?= (int) $productId ?>">
+<button type="submit"
+title="<?= $escaper->escapeHtmlAttr(__('Add to Compare')) ?>"
+class="inline-flex items-center gap-2 px-4 py-2 text-sm whitespace-nowrap
+text-muted hover:text-primary
+border border-subtle rounded-lg hover:border-primary/40
+focus:outline-none focus:ring-2 focus:ring-primary
+transition-colors">
+<?= /* @noEscape */ $icons->render('arrows-right-left', 'w-4 h-4') ?> <span data-hyperion-toggle-label><?= $escaper->escapeHtml(__('Compare')) ?></span>
+</button>
+</form>
+</hyperion-list-toggle>
+<?= $block->getChildHtml('sendfriend') ?> </div>
+<?php /* -- Stock + price alerts --------------------
+        The availability follows the inventory setting; the "Only N left" notices
+        follow their own threshold, as in core. */ ?>
+<?php if ($stockStatusDisplayed || ($isAvailable && ($lowStockVisible || $isConfigurable))): ?>
+<div class="flex items-center gap-2 text-sm" data-hyperion-stock-status>
+<?php if ($isAvailable): ?>
+<?php if ($stockStatusDisplayed): ?>
+<?= /* @noEscape */ $icons->render('check', 'w-4 h-4 text-success') ?> <span class="text-success font-medium">
+<?= $escaper->escapeHtml(__('In Stock')) ?> </span>
+<?php endif; ?>
+<?php if ($lowStockVisible): ?>
+<span class="inline-flex items-center rounded-full bg-warning/10 px-2 py-0.5 text-xs font-semibold text-warning-strong"
+data-hyperion-low-stock="<?= $escaper->escapeHtmlAttr($qtyText($stockQtyLeft)) ?>">
+<?= $escaper->escapeHtml(__('Only %1 left', $qtyText($stockQtyLeft))) ?> </span>
+<?php endif; ?>
+<?php if ($isConfigurable): ?>
+<?php /* "Only N left" of the matched variant: <hyperion-swatches> (`stock-target`) fills it
+         from the `stockNotices` of its config and hides it while no variant matches. No
+         display utility here: the `hidden` attribute must keep winning. */ ?>
+<p id="hyperion-variant-stock"
+data-hyperion-variant-stock
+class="rounded-full bg-warning/10 px-2 py-0.5 text-xs font-semibold text-warning-strong"
+hidden></p>
+<?php endif; ?>
+<?php else: ?>
+<?= /* @noEscape */ $icons->render('close', 'w-4 h-4 text-error') ?> <span class="text-error font-medium" data-hyperion-out-of-stock>
+<?= $escaper->escapeHtml(__('Out of stock')) ?> </span>
+<?php endif; ?>
+</div>
+<?php endif; ?>
+<?= $block->getChildHtml('productalert_price') ?> <?= $block->getChildHtml('info_extra') ?>
 
-            <header class="space-y-2">
-                <h1 id="hyperion-product-title"
-                    class="text-3xl font-bold text-secondary tracking-tight">
-                    <?= /* @noEscape -- escaped above (ProductView view model or escapeHtml fallback) */ $productName ?>
-                </h1>
-
-                <?php if ($sku !== ''): ?>
-                    <p class="text-sm text-muted">
-                        <?= $escaper->escapeHtml(__('SKU:')) ?>
-                        <span><?= /* @noEscape -- escaped above (ProductView view model or escapeHtml fallback) */ $sku ?></span>
-                    </p>
-                <?php endif; ?>
-
-                <?php /* Reviews summary (stars + count or "be the first") */ ?>
-                <?= $block->getReviewsSummaryHtml($product, false, true) ?>
-            </header>
-            <?= $block->getChildHtml('info_top') ?>
-
-            <?php /* -- Price ----------------------------------- */ ?>
-            <div id="hyperion-product-price"
-                 data-hyperion-pdp-price
-                 aria-live="polite">
-                <?= /* @noEscape */ $priceHtml ?>
-            </div>
-            <?= $block->getChildHtml('info_after_price') ?>
-
-            <?php /* -- Quantity discounts ---------------------- */ ?>
-            <?php $tierPrices = $pricing?->getTierPrices($product) ?? []; ?>
-            <?php /* The target <hyperion-swatches> renders the tiers of the selected variant into (and
-                     puts this list back while no variant is resolved): always printed, without any
-                     whitespace when it lists nothing, so `empty:hidden` takes it out of the flow. */ ?>
-            <div data-hyperion-tier-prices class="empty:hidden"><?php if ($tierPrices): ?>
-                <ul class="space-y-1 rounded-lg border border-subtle bg-surface-raised px-4 py-3 text-sm text-secondary"
-                    aria-label="<?= $escaper->escapeHtmlAttr(__('Quantity discounts')) ?>">
-                    <?php foreach ($tierPrices as $tier): ?>
-                        <li>
-                            <?= $escaper->escapeHtml(__('Buy %1 for %2 each', $tier['qty'] * 1, $tier['price'])) ?>
-                            <?php if ($tier['save_percent'] > 0): ?>
-                                <span class="font-semibold text-success-strong">
-                                    <?= $escaper->escapeHtml(__('save %1%', $tier['save_percent'])) ?>
-                                </span>
-                            <?php endif; ?>
-                        </li>
-                    <?php endforeach; ?>
-                </ul>
-            <?php endif; ?></div>
-
-            <?php /* Short description */ ?>
-            <?php if ($shortDescription): ?>
-                <div class="text-secondary leading-relaxed prose prose-sm max-w-none">
-                    <?= /* @noEscape */ $shortDescription ?>
-                </div>
-            <?php endif; ?>
-
-            <?php /* -- Configurable swatches ------------------- */ ?>
-            <?php if ($isConfigurable): ?>
-                <?= $block->getChildHtml('product.info.swatches') ?>
-            <?php endif; ?>
-
-            <?php /* -- Downloadable "Trailers" (preview files) -
-                    Only emits when the product is a downloadable type with
-                    samples attached -- see Hyperion's Magento_Downloadable
-                    override layout handle. Rendered above the add-to-cart
-                    so the shopper can audition trailers before buying. */ ?>
-            <?= $block->getChildHtml('samples') ?>
-            <?= $block->getChildHtml('info_before_addtocart') ?>
-
-            <?php /* Persistent notification target for HTMX swaps.
-                    Emitted as <hyperion-notification> (Lit component) so
-                    an outerHTML swap from the HTMX add-to-cart / wishlist
-                    / compare response produces a dismissable toast with
-                    auto-hide. The placeholder itself carries `auto-close=0`
-                    so the hidden shell never tries to self-dismiss. */ ?>
-            <?php /* #hyperion-notification is global now: Magento_Theme::html/notifications.phtml */ ?>
-
-            <?php /* -- Add-to-cart form ------------------------ */ ?>
-            <?php if (!$canPurchase): ?>
-                <?php /* Purchasing is restricted for this visitor (catalog mode): the price stays, the form goes. */ ?>
-                <?php $restrictionMessage = $purchase->getRestrictionMessage(); ?>
-                <?php if ($restrictionMessage !== ''): ?>
-                    <p class="rounded-lg border border-subtle py-3 text-center text-sm font-medium text-muted"
-                       data-hyperion-purchase-restricted>
-                        <?= $escaper->escapeHtml($restrictionMessage) ?>
-                    </p>
-                <?php endif; ?>
-            <?php elseif ($isAvailable): ?>
-                <?php if ($isCartConfigure): ?>
-                    <p class="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-subtle
-                              bg-surface-raised px-4 py-3 text-sm text-secondary"
-                       data-hyperion-cart-configure-notice>
-                        <span><?= $escaper->escapeHtml(__('You are editing an item of your shopping cart.')) ?></span>
-                        <a href="<?= $escaper->escapeUrl($cartConfigure->getCartUrl()) ?>"
-                           class="font-medium text-primary hover:text-primary-hover underline-offset-2 hover:underline">
-                            <?= $escaper->escapeHtml(__('Back to Cart')) ?>
-                        </a>
-                    </p>
-                <?php endif; ?>
-                <form id="product_addtocart_form"
-                      action="<?= $escaper->escapeUrl($actionUrl) ?>"
-                      method="post"
-                      <?php if ($hasFileOption): ?>
-                          enctype="multipart/form-data"
-                      <?php endif; ?>
-                      <?php if ($isCartConfigure): ?>
-                          data-hyperion-cart-configure="<?= (int) $cartConfigure->getItemId() ?>"
-                      <?php else: ?>
-                          <?php if ($hasFileOption): ?>
-                              hx-encoding="multipart/form-data"
-                          <?php endif; ?>
-                          hx-post="<?= $escaper->escapeUrl($actionUrl) ?>"
-                          hx-target="#hyperion-notification"
-                          hx-swap="outerHTML"
-                          hx-select="#hyperion-notification"
-                          hx-sync="this:drop"
-                      <?php endif; ?>
-                      class="space-y-4"
-                      novalidate>
-
-                    <?= $block->getBlockHtml('formkey') ?>
-                    <input type="hidden" name="product" value="<?= (int) $productId ?>">
-
-                    <?php if ($isConfigurable && $superAttributeIds !== []): ?>
-                        <?php /* A buy request (wish list item edit) preselects the options. */ ?>
-                        <?php $preselected = (array) $product->getPreconfiguredValues()->getData('super_attribute'); ?>
-                        <?php foreach ($superAttributeIds as $attrId): ?>
-                            <input type="hidden"
-                                   name="super_attribute[<?= (int) $attrId ?>]"
-                                   value="<?= $escaper->escapeHtmlAttr(is_scalar($preselected[$attrId] ?? null) ? (string) $preselected[$attrId] : '') ?>"
-                                   data-hyperion-super="<?= (int) $attrId ?>">
-                        <?php endforeach; ?>
-                    <?php endif; ?>
-
-                    <?php /* -- Downloadable "Downloads" (purchaseable links) -
-                            Must live INSIDE the form so the `links[]` checkboxes
-                            post with the cart add. Renders nothing for
-                            non-downloadable products (the child block is only
-                            registered by the downloadable layout handle). */ ?>
-                    <?= $block->getChildHtml('type_downloadable_options') ?>
-                    <?php /* Bundle, grouped and customizable options: same rule, they must post with the cart add. */ ?>
-                    <?= $block->getChildHtml('type_bundle_options') ?>
-                    <?= $block->getChildHtml('type_grouped_options') ?>
-                    <?= $block->getChildHtml('custom_options') ?>
-                    <?php /* Inputs that must post with the cart add. */ ?>
-                    <?= $block->getChildHtml('form_additional') ?>
-
-                    <?php /* A grouped product has one quantity per associated product instead.
-                             The stepper: 44px buttons around a 16px field (a smaller font makes iOS zoom
-                             on focus), fixed height whatever the buttons do. lib/qty-stepper.js moves the
-                             field by its `step` inside `min` / `max`; without it the field works alone. */ ?>
-                    <?php $qtyStepIsDecimal = $qtyRules['step'] > 0 && floor($qtyRules['step']) !== (float) $qtyRules['step']; ?>
-                    <div class="flex items-center gap-3<?= $isGrouped ? ' hidden' : '' ?>">
-                        <label for="qty" class="text-sm font-medium text-secondary">
-                            <?= $escaper->escapeHtml(__('Qty')) ?>
-                        </label>
-                        <div class="inline-flex h-11 shrink-0 items-stretch rounded-lg border border-subtle bg-surface">
-                            <button type="button"
-                                    data-hyperion-qty-step="-1"
-                                    aria-controls="qty"
-                                    aria-label="<?= $escaper->escapeHtmlAttr(__('Decrease quantity')) ?>"
-                                    class="w-11 rounded-s-lg text-lg text-muted hover:text-primary hover:bg-surface-raised
-                                           focus:outline-none focus:ring-2 focus:ring-primary">&minus;</button>
-                            <input type="number"
-                                   id="qty" name="qty"
-                                   value="<?= $escaper->escapeHtmlAttr($qtyText(max((float) $block->getProductDefaultQty(), $qtyRules['value']))) ?>"
-                                   min="<?= $escaper->escapeHtmlAttr($qtyText($qtyRules['min'])) ?>"
-                                   <?php if ($qtyRules['max'] > 0): ?>max="<?= $escaper->escapeHtmlAttr($qtyText($qtyRules['max'])) ?>"<?php endif; ?>
-                                   <?php if ($qtyRules['step'] > 0): ?>step="<?= $escaper->escapeHtmlAttr($qtyText($qtyRules['step'])) ?>"<?php endif; ?>
-                                   inputmode="<?= $qtyStepIsDecimal ? 'decimal' : 'numeric' ?>"
-                                   class="w-14 text-center text-base text-secondary bg-surface border-x border-subtle
-                                          [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none
-                                          [&::-webkit-outer-spin-button]:appearance-none
-                                          focus:outline-none focus:ring-2 focus:ring-primary">
-                            <button type="button"
-                                    data-hyperion-qty-step="1"
-                                    aria-controls="qty"
-                                    aria-label="<?= $escaper->escapeHtmlAttr(__('Increase quantity')) ?>"
-                                    class="w-11 rounded-e-lg text-lg text-muted hover:text-primary hover:bg-surface-raised
-                                           focus:outline-none focus:ring-2 focus:ring-primary">+</button>
-                        </div>
-                    </div>
-                    <?php if ($qtyIncrement > 0 && !$isGrouped): ?>
-                        <p class="text-xs text-muted w-full" data-hyperion-qty-increments>
-                            <?= $escaper->escapeHtml(__('%1 is available to buy in increments of %2', $product->getName(), $qtyText($qtyIncrement))) ?>
-                        </p>
-                    <?php endif; ?>
-
-                    <?php /* While the add runs the busy text replaces the icon and the label (same grid
-                             row, `_components.css`); the button stays enabled and keeps the focus. After a
-                             successful add the "Added" text shows for a moment (`data-hyperion-added`, set
-                             by the notification component, `_motion.css`). The id is the element the phone
-                             add bar watches (product/view/sticky-bar.phtml). */ ?>
-                    <button type="submit"
-                            id="product-addtocart-button"
-                            <?php if (!$isCartConfigure): ?>data-hyperion-atc<?php endif; ?>
-                            class="inline-flex w-full items-center justify-center gap-2
-                                   px-6 py-3 rounded-lg font-bold uppercase tracking-wider
-                                   bg-primary text-on-primary shadow-sm
-                                   hover:bg-primary-hover hover:shadow-md
-                                   focus:outline-none focus:ring-2 focus:ring-primary
-                                   disabled:opacity-50 transition-all">
-                        <?= /* @noEscape */ $icons->render('cart', 'w-4 h-4') ?>
-                        <?php if ($isCartConfigure): ?>
-                            <span><?= $escaper->escapeHtml(__('Update Cart')) ?></span>
-                        <?php else: ?>
-                            <span data-hyperion-atc-label><?= $escaper->escapeHtml(__('Add to Cart')) ?></span><span data-hyperion-atc-busy aria-hidden="true"><?= $escaper->escapeHtml(__('Adding to cart...')) ?></span><span data-hyperion-atc-added class="inline-flex items-center gap-2" aria-hidden="true"><?= /* @noEscape */ $icons->render('check', 'w-4 h-4') ?><?= $escaper->escapeHtml(__('Added')) ?></span>
-                        <?php endif; ?>
-                    </button>
-                </form>
-                <?php /* The form key of an edge cached page is repaired by lib/form-key.js before a
-                         submit; without scripting the baked key is refused and the redirect's message
-                         cookie is never read (docs/known-limitations.md). */ ?>
-                <noscript>
-                    <p class="text-xs text-muted">
-                        <?= $escaper->escapeHtml(__('JavaScript is required to add this product to the cart.')) ?>
-                    </p>
-                </noscript>
-                <?php if (!$isCartConfigure): ?>
-                    <?php /* Express buttons: container hyperion.express.product */ ?>
-                    <?= $block->getChildHtml('express') ?>
-                    <?= $block->getChildHtml('info_after_addtocart') ?>
-                    <?php /* The phone add bar (product/view/sticky-bar.phtml): its button submits the form
-                             above through the `form` attribute, so it posts the same inputs. */ ?>
-                    <?php $stickyBar = $block->getChildBlock('sticky_atc'); ?>
-                    <?php if ($stickyBar instanceof \Magento\Framework\View\Element\AbstractBlock): ?>
-                        <?php /* The compact price box of the list zone: "As low as" / "From" labels and
-                                 the minimum advertised price rules as on a tile, ids of its own. */ ?>
-                        <?php $stickyBar->addData([
-                            'product_name' => (string) $product->getName(),
-                            'price_html' => $pricing?->getTileHtml($product) ?? '',
-                        ]); ?>
-                        <?= $block->getChildHtml('sticky_atc') ?>
-                    <?php endif; ?>
-                <?php endif; ?>
-            <?php else: ?>
-                <?php /* The stock row below says "Out of stock"; without it (availability not displayed)
-                         this box takes the place of the button, so the message is printed once. */ ?>
-                <?php if (!$stockStatusDisplayed): ?>
-                    <p class="rounded-lg border border-subtle py-3 text-center text-sm font-medium text-muted"
-                       data-hyperion-out-of-stock>
-                        <?= $escaper->escapeHtml(__('Out of stock')) ?>
-                    </p>
-                <?php endif; ?>
-                <?= $block->getChildHtml('productalert_stock') ?>
-            <?php endif; ?>
-
-            <?php /* -- Wishlist + Compare action row -----------
-                    Each form is wrapped in <hyperion-list-toggle>: the
-                    component reads membership from the header fragments
-                    (edge-cached pages cannot know it server-side), paints
-                    the `active` state and turns the click into a remove
-                    (`remove-url`) when the product is already listed.
-                    Without JS the form still POSTs the native add action. */ ?>
-            <?php /* Translated labels are long ("Zur Wunschliste hinzufügen"): the buttons never
-                     break their label, the row wraps instead. */ ?>
-            <div class="flex flex-wrap items-center gap-3 pt-6 border-t border-subtle">
-                <hyperion-list-toggle kind="wishlist"
-                                      product-id="<?= (int) $productId ?>"
-                                      remove-url="<?= $escaper->escapeUrl($block->getUrl('wishlist/index/remove')) ?>"
-                                      remove-param="item"
-                                      add-label="<?= $escaper->escapeHtmlAttr(__('Add to Wish List')) ?>"
-                                      remove-label="<?= $escaper->escapeHtmlAttr(__('Remove from Wish List')) ?>">
-                <?php /* The product form travels along so the wish list item keeps the chosen options and qty. */ ?>
-                <form action="<?= $escaper->escapeUrl($block->getUrl('wishlist/index/add')) ?>"
-                      method="post"
-                      hx-post="<?= $escaper->escapeUrl($block->getUrl('wishlist/index/add')) ?>"
-                      hx-include="#product_addtocart_form"
-                      hx-target="#hyperion-notification"
-                      hx-swap="outerHTML"
-                      hx-select="#hyperion-notification"
-                      hx-sync="this:drop">
-                    <?= $block->getBlockHtml('formkey') ?>
-                    <input type="hidden" name="product" value="<?= (int) $productId ?>">
-                    <button type="submit"
-                            title="<?= $escaper->escapeHtmlAttr(__('Add to Wish List')) ?>"
-                            class="inline-flex items-center gap-2 px-4 py-2 text-sm whitespace-nowrap
-                                   text-muted hover:text-primary
-                                   border border-subtle rounded-lg hover:border-primary/40
-                                   focus:outline-none focus:ring-2 focus:ring-primary
-                                   transition-colors">
-                        <?= /* @noEscape */ $icons->render('heart', 'w-4 h-4', ['fill' => 'none']) ?>
-                        <span data-hyperion-toggle-label><?= $escaper->escapeHtml(__('Add to Wish List')) ?></span>
-                    </button>
-                </form>
-                </hyperion-list-toggle>
-
-                <hyperion-list-toggle kind="compare"
-                                      product-id="<?= (int) $productId ?>"
-                                      remove-url="<?= $escaper->escapeUrl($block->getUrl('catalog/product_compare/remove')) ?>"
-                                      add-label="<?= $escaper->escapeHtmlAttr(__('Compare')) ?>"
-                                      remove-label="<?= $escaper->escapeHtmlAttr(__('Remove from Compare')) ?>">
-                <form action="<?= $escaper->escapeUrl($block->getUrl('catalog/product_compare/add')) ?>"
-                      method="post"
-                      hx-post="<?= $escaper->escapeUrl($block->getUrl('catalog/product_compare/add')) ?>"
-                      hx-target="#hyperion-notification"
-                      hx-swap="outerHTML"
-                      hx-select="#hyperion-notification"
-                      hx-sync="this:drop">
-                    <?= $block->getBlockHtml('formkey') ?>
-                    <input type="hidden" name="product" value="<?= (int) $productId ?>">
-                    <button type="submit"
-                            title="<?= $escaper->escapeHtmlAttr(__('Add to Compare')) ?>"
-                            class="inline-flex items-center gap-2 px-4 py-2 text-sm whitespace-nowrap
-                                   text-muted hover:text-primary
-                                   border border-subtle rounded-lg hover:border-primary/40
-                                   focus:outline-none focus:ring-2 focus:ring-primary
-                                   transition-colors">
-                        <?= /* @noEscape */ $icons->render('arrows-right-left', 'w-4 h-4') ?>
-                        <span data-hyperion-toggle-label><?= $escaper->escapeHtml(__('Compare')) ?></span>
-                    </button>
-                </form>
-                </hyperion-list-toggle>
-                <?= $block->getChildHtml('sendfriend') ?>
-            </div>
-
-            <?php /* -- Stock + price alerts --------------------
-                    The availability follows the inventory setting; the "Only N left" notices
-                    follow their own threshold, as in core. */ ?>
-            <?php if ($stockStatusDisplayed || ($isAvailable && ($lowStockVisible || $isConfigurable))): ?>
-            <div class="flex items-center gap-2 text-sm" data-hyperion-stock-status>
-                <?php if ($isAvailable): ?>
-                    <?php if ($stockStatusDisplayed): ?>
-                        <?= /* @noEscape */ $icons->render('check', 'w-4 h-4 text-success') ?>
-                        <span class="text-success font-medium">
-                            <?= $escaper->escapeHtml(__('In Stock')) ?>
-                        </span>
-                    <?php endif; ?>
-                    <?php if ($lowStockVisible): ?>
-                        <span class="inline-flex items-center rounded-full bg-warning/10 px-2 py-0.5 text-xs font-semibold text-warning-strong"
-                              data-hyperion-low-stock="<?= $escaper->escapeHtmlAttr($qtyText($stockQtyLeft)) ?>">
-                            <?= $escaper->escapeHtml(__('Only %1 left', $qtyText($stockQtyLeft))) ?>
-                        </span>
-                    <?php endif; ?>
-                    <?php if ($isConfigurable): ?>
-                        <?php /* "Only N left" of the matched variant: <hyperion-swatches> (`stock-target`) fills it
-                                 from the `stockNotices` of its config and hides it while no variant matches. No
-                                 display utility here: the `hidden` attribute must keep winning. */ ?>
-                        <p id="hyperion-variant-stock"
-                           data-hyperion-variant-stock
-                           class="rounded-full bg-warning/10 px-2 py-0.5 text-xs font-semibold text-warning-strong"
-                           hidden></p>
-                    <?php endif; ?>
-                <?php else: ?>
-                    <?= /* @noEscape */ $icons->render('close', 'w-4 h-4 text-error') ?>
-                    <span class="text-error font-medium" data-hyperion-out-of-stock>
-                        <?= $escaper->escapeHtml(__('Out of stock')) ?>
-                    </span>
-                <?php endif; ?>
-            </div>
-            <?php endif; ?>
-
-            <?= $block->getChildHtml('productalert_price') ?>
-            <?= $block->getChildHtml('info_extra') ?>
-
-        </div>
-    </div>
-
-    <?php if ($isFullWidth): ?>
-        </div>
-        <?php if ($description): ?>
-            <div id="description" class="product-full-width-section mb-12">
-                <?= /* @noEscape */ $description ?>
-            </div>
-        <?php endif; ?>
-        <?= $block->getChildHtml('product.attributes.pagebuilder') ?>
-        <div class="<?= $escaper->escapeHtmlAttr($containerClass) ?>">
-    <?php endif; ?>
-
-    <?php /* -- Detail tabs (description / attributes / reviews) -- */ ?>
-    <?php
-    $tabs = [];
-    if ($description && !$isFullWidth) {
-        $tabs[] = ['label' => __('Details'), 'html' => '<div class="prose prose-sm max-w-none text-secondary">' . $description . '</div>'];
+</div>
+</div>
+<?php if ($isFullWidth): ?>
+</div>
+<?php if ($description): ?>
+<div id="description" class="product-full-width-section mb-12">
+<?= /* @noEscape */ $description ?> </div>
+<?php endif; ?>
+<?= $block->getChildHtml('product.attributes.pagebuilder') ?> <div class="<?= $escaper->escapeHtmlAttr($containerClass) ?>">
+<?php endif; ?>
+<?php /* -- Detail tabs (description / attributes / reviews) -- */ ?>
+<?php
+$tabs = [];
+if ($description && !$isFullWidth) {
+    $tabs[] = ['label' => __('Details'), 'html' => '<div class="prose prose-sm max-w-none text-secondary">' . $description . '</div>'];
+}
+// trim(): a block without attributes still prints whitespace, which showed an empty tab
+$attributesHtml = trim((string) $block->getChildHtml(
+    $isFullWidth ? 'product.attributes.non_pagebuilder' : 'product.attributes'
+));
+if ($attributesHtml) {
+    $tabs[] = ['label' => __('Additional Information'), 'html' => $attributesHtml];
+}
+$reviewsHtml = trim((string) $block->getChildHtml('reviews.tab'));
+if ($reviewsHtml) {
+    $tabs[] = ['label' => __('Reviews'), 'html' => $reviewsHtml];
+}
+// Extension tabs: every child of the `hyperion.product.tabs` container that carries a `title`
+// argument and prints something becomes one more tab (the skeleton below iterates the same list).
+$layout = $block->getLayout();
+foreach ($layout->getChildNames('hyperion.product.tabs') as $tabChildName) {
+    $tabBlock = $layout->getBlock($tabChildName);
+    if (!$tabBlock instanceof \Magento\Framework\View\Element\AbstractBlock) {
+        continue;
     }
-    // trim(): a block without attributes still prints whitespace, which showed an empty tab
-    $attributesHtml = trim((string) $block->getChildHtml(
-        $isFullWidth ? 'product.attributes.non_pagebuilder' : 'product.attributes'
-    ));
-    if ($attributesHtml) {
-        $tabs[] = ['label' => __('Additional Information'), 'html' => $attributesHtml];
+    $tabTitle = trim((string) $tabBlock->getData('title'));
+    if ($tabTitle === '') {
+        continue;
     }
-    $reviewsHtml = trim((string) $block->getChildHtml('reviews.tab'));
-    if ($reviewsHtml) {
-        $tabs[] = ['label' => __('Reviews'), 'html' => $reviewsHtml];
+    $tabHtml = trim((string) $layout->renderElement($tabChildName));
+    if ($tabHtml !== '') {
+        $tabs[] = ['label' => $tabTitle, 'html' => $tabHtml];
     }
-    // Extension tabs: every child of the `hyperion.product.tabs` container that carries a `title`
-    // argument and prints something becomes one more tab (the skeleton below iterates the same list).
-    $layout = $block->getLayout();
-    foreach ($layout->getChildNames('hyperion.product.tabs') as $tabChildName) {
-        $tabBlock = $layout->getBlock($tabChildName);
-        if (!$tabBlock instanceof \Magento\Framework\View\Element\AbstractBlock) {
-            continue;
-        }
-        $tabTitle = trim((string) $tabBlock->getData('title'));
-        if ($tabTitle === '') {
-            continue;
-        }
-        $tabHtml = trim((string) $layout->renderElement($tabChildName));
-        if ($tabHtml !== '') {
-            $tabs[] = ['label' => $tabTitle, 'html' => $tabHtml];
-        }
-    }
-    ?>
-    <hyperion-tabs class="block border-t border-subtle pt-8" accordion-below="md">
-        <?php /* Skeleton of what the component renders: from md the tab strip (same text, padding and
-                 rule as its shadow buttons), below md the accordion headers (48px each with the rule
-                 under the item; the first one is open, so its header comes before the first panel and
-                 the other headers after it). Until the chunk arrives `_components.css` and
-                 `_product.css` show the skeleton and the first panel only, with the panel's padding,
-                 so the section has its final height from the first paint; once defined the skeleton
-                 is hidden (no layout shift). */ ?>
-        <div class="hidden md:flex flex-wrap border-b border-subtle" data-hyperion-tabs-skeleton aria-hidden="true">
-            <?php foreach ($tabs as $tab): ?>
-                <span class="-mb-px whitespace-nowrap border-b-2 border-transparent px-4 py-3 text-transparent"><?= $escaper->escapeHtml($tab['label']) ?></span>
-            <?php endforeach; ?>
-        </div>
-        <?php if ($tabs): ?>
-            <div class="md:hidden" data-hyperion-accordion-skeleton aria-hidden="true">
-                <span class="block py-3 pe-8 font-semibold text-heading"><?= $escaper->escapeHtml($tabs[0]['label']) ?></span>
-            </div>
-        <?php endif; ?>
-        <?php foreach ($tabs as $tab): ?>
-            <hyperion-tab label="<?= $escaper->escapeHtmlAttr($tab['label']) ?>">
-                <?= /* @noEscape */ $tab['html'] ?>
-            </hyperion-tab>
-        <?php endforeach; ?>
-        <?php if (count($tabs) > 1): ?>
-            <div class="md:hidden" data-hyperion-accordion-skeleton aria-hidden="true">
-                <?php foreach (array_slice($tabs, 1) as $tab): ?>
-                    <span class="block border-b border-subtle py-3 pe-8 font-semibold text-heading"><?= $escaper->escapeHtml($tab['label']) ?></span>
-                <?php endforeach; ?>
-            </div>
-        <?php endif; ?>
-    </hyperion-tabs>
-
-    <?php /* -- Related / Upsell carousels ----------------------
-        Fetch by block name rather than child alias -- Magento's native
-        layout attaches these blocks to `content.aside`, and our layout-
-        XML `<move>` doesn't reliably re-parent them into the PDP
-        getChildHtml pool under every merge ordering. `getLayout()
-        ->getBlock('catalog.product.related')` walks the block graph by
-        registered name and returns the resolved instance whatever its
-        current parent is. */ ?>
-    <?php /* Each row in a wrapper of its own: a stable hook for a child theme. */ ?>
-    <?php foreach (['catalog.product.related', 'product.info.upsell'] as $rowAlias): ?>
-        <?php $rowHtml = trim((string) $block->getChildHtml($rowAlias)); ?>
-        <?php if ($rowHtml !== ''): ?>
-            <div data-hyperion-product-row><?= /* @noEscape */ $rowHtml ?></div>
-        <?php endif; ?>
-    <?php endforeach; ?>
-    <?php if ($isFullWidth): ?></div><?php endif; ?>
+}
+?>
+<hyperion-tabs class="block border-t border-subtle pt-8" accordion-below="md">
+<?php /* Skeleton of what the component renders: from md the tab strip (same text, padding and
+         rule as its shadow buttons), below md the accordion headers (48px each with the rule
+         under the item; the first one is open, so its header comes before the first panel and
+         the other headers after it). Until the chunk arrives `_components.css` and
+         `_product.css` show the skeleton and the first panel only, with the panel's padding,
+         so the section has its final height from the first paint; once defined the skeleton
+         is hidden (no layout shift). */ ?>
+<div class="hidden md:flex flex-wrap border-b border-subtle" data-hyperion-tabs-skeleton aria-hidden="true">
+<?php foreach ($tabs as $tab): ?>
+<span class="-mb-px whitespace-nowrap border-b-2 border-transparent px-4 py-3 text-transparent"><?= $escaper->escapeHtml($tab['label']) ?></span>
+<?php endforeach; ?>
+</div>
+<?php if ($tabs): ?>
+<div class="md:hidden" data-hyperion-accordion-skeleton aria-hidden="true">
+<span class="block py-3 pe-8 font-semibold text-heading"><?= $escaper->escapeHtml($tabs[0]['label']) ?></span>
+</div>
+<?php endif; ?>
+<?php foreach ($tabs as $tab): ?>
+<hyperion-tab label="<?= $escaper->escapeHtmlAttr($tab['label']) ?>">
+<?= /* @noEscape */ $tab['html'] ?> </hyperion-tab>
+<?php endforeach; ?>
+<?php if (count($tabs) > 1): ?>
+<div class="md:hidden" data-hyperion-accordion-skeleton aria-hidden="true">
+<?php foreach (array_slice($tabs, 1) as $tab): ?>
+<span class="block border-b border-subtle py-3 pe-8 font-semibold text-heading"><?= $escaper->escapeHtml($tab['label']) ?></span>
+<?php endforeach; ?>
+</div>
+<?php endif; ?>
+</hyperion-tabs>
+<?php /* -- Related / Upsell carousels ----------------------
+    Fetch by block name rather than child alias -- Magento's native
+    layout attaches these blocks to `content.aside`, and our layout-
+    XML `<move>` doesn't reliably re-parent them into the PDP
+    getChildHtml pool under every merge ordering. `getLayout()
+    ->getBlock('catalog.product.related')` walks the block graph by
+    registered name and returns the resolved instance whatever its
+    current parent is. */ ?>
+<?php /* Each row in a wrapper of its own: a stable hook for a child theme. */ ?>
+<?php foreach (['catalog.product.related', 'product.info.upsell'] as $rowAlias): ?>
+<?php $rowHtml = trim((string) $block->getChildHtml($rowAlias)); ?>
+<?php if ($rowHtml !== ''): ?>
+<div data-hyperion-product-row><?= /* @noEscape */ $rowHtml ?></div>
+<?php endif; ?>
+<?php endforeach; ?>
+<?php if ($isFullWidth): ?></div><?php endif; ?>
 
 </section>

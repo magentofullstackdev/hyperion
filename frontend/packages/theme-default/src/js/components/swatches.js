@@ -607,9 +607,19 @@ export class HyperionSwatches extends LitElement {
             .replaceAll("'", '&#39;');
     }
 
+    // The image list of a child. The product page config maps the child id to
+    // an index into `imageSets` (the children of one color share a list), the
+    // compact config to the list itself; anything else is no images.
+    _imagesOf(productId) {
+        const config = this._parsedConfig;
+        let list = config?.images?.[String(productId)];
+        if (Number.isInteger(list)) list = config.imageSets?.[list];
+        return Array.isArray(list) ? list : [];
+    }
+
     _getMainImage(productId) {
         if (!productId) return null;
-        const images = this._parsedConfig?.images?.[String(productId)] ?? [];
+        const images = this._imagesOf(productId);
         if (!images.length) return null;
         return images.find(i => i.isMain) ?? images[0];
     }
@@ -627,9 +637,7 @@ export class HyperionSwatches extends LitElement {
      */
     _getImagesForProduct(productId) {
         if (!productId) return [];
-        const raw = this._parsedConfig?.images?.[String(productId)] ?? [];
-        if (!raw.length) return [];
-        return raw.map((image, index) => ({
+        return this._imagesOf(productId).map((image, index) => ({
             thumb: image.thumb || image.img || image.full || '',
             img: image.img   || image.full || image.thumb || '',
             full: image.full  || image.img || image.thumb || '',
@@ -932,31 +940,10 @@ export class HyperionSwatches extends LitElement {
                 this._syncMapPrice(target, msrp, amount);
                 continue;
             }
-            this._writePrice(target, productId, amount, state);
+            // innerHTML, so a discounted variant shows its original price struck
+            // through; _buildPriceHtml escapes every text fragment.
+            target.innerHTML = this._buildPriceHtml(productId, { exclTaxLabel: state.exclTaxLabel });
         }
-    }
-
-    // Use innerHTML so discounted variants render their original price
-    // struck-through next to the final price. The markup is built by
-    // _buildPriceHtml which escapes every text fragment. `<meta>` children
-    // of the target survive the swap: the `price` meta takes the variant's
-    // amount, and the metas go back into a `[data-hyperion-price-scope]`
-    // element when the server rendered one.
-    _writePrice(target, productId, amount, state) {
-        const meta = Array.from(target.querySelectorAll('meta[itemprop]'));
-        const scope = target.querySelector('[data-hyperion-price-scope]');
-        target.innerHTML = this._buildPriceHtml(productId, { exclTaxLabel: state.exclTaxLabel });
-        if (!meta.length) return;
-        let host = target;
-        if (scope) {
-            host = document.createElement('span');
-            host.setAttribute('data-hyperion-price-scope', scope.getAttribute('data-hyperion-price-scope') ?? '');
-            target.appendChild(host);
-        }
-        meta.forEach((el) => {
-            if (el.getAttribute('itemprop') === 'price') el.setAttribute('content', String(amount));
-            host.appendChild(el);
-        });
     }
 
     // A MAP variant never shows its real price in the page: the struck MSRP

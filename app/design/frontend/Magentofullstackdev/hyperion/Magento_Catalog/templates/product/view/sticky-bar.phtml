@@ -36,25 +36,25 @@ $productName = (string) $block->getData('product_name');
 $priceHtml = (string) $block->getData('price_html');
 ?>
 <div data-hyperion-sticky-atc
-     data-hyperion-sticky-for="product-addtocart-button"
-     role="region"
-     aria-label="<?= $escaper->escapeHtmlAttr(__('Add to Cart')) ?>"
-     class="md:hidden flex items-center gap-3 border-t border-subtle bg-surface px-4">
-    <div class="min-w-0 flex-1">
-        <p class="truncate text-sm font-semibold text-secondary"><?= $escaper->escapeHtml($productName) ?></p>
-        <?php /* A div: the price box may hold block elements (bundle, minimum advertised price). */ ?>
-        <div class="flex h-5 min-w-0 items-baseline gap-2 overflow-hidden text-sm text-secondary">
-            <div class="shrink-0 whitespace-nowrap" data-hyperion-sticky-price><?= /* @noEscape -- price render output */ $priceHtml ?></div>
-            <span class="truncate text-muted" data-hyperion-sticky-variant></span>
-        </div>
-    </div>
-    <button type="submit"
-            form="product_addtocart_form"
-            data-hyperion-atc
-            class="inline-flex h-12 shrink-0 items-center justify-center whitespace-nowrap
-                   px-5 rounded-lg text-sm font-bold uppercase tracking-wider
-                   bg-primary text-on-primary shadow-sm
-                   hover:bg-primary-hover
-                   focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-2
-                   transition-colors"><span data-hyperion-atc-label><?= $escaper->escapeHtml(__('Add to Cart')) ?></span><span data-hyperion-atc-busy aria-hidden="true"><?= $escaper->escapeHtml(__('Adding to cart...')) ?></span><span data-hyperion-atc-added aria-hidden="true"><?= $escaper->escapeHtml(__('Added')) ?></span></button>
+data-hyperion-sticky-for="product-addtocart-button"
+role="region"
+aria-label="<?= $escaper->escapeHtmlAttr(__('Add to Cart')) ?>"
+class="md:hidden flex items-center gap-3 border-t border-subtle bg-surface px-4">
+<div class="min-w-0 flex-1">
+<p class="truncate text-sm font-semibold text-secondary"><?= $escaper->escapeHtml($productName) ?></p>
+<?php /* A div: the price box may hold block elements (bundle, minimum advertised price). */ ?>
+<div class="flex h-5 min-w-0 items-baseline gap-2 overflow-hidden text-sm text-secondary">
+<div class="shrink-0 whitespace-nowrap" data-hyperion-sticky-price><?= /* @noEscape -- price render output */ $priceHtml ?></div>
+<span class="truncate text-muted" data-hyperion-sticky-variant></span>
+</div>
+</div>
+<button type="submit"
+form="product_addtocart_form"
+data-hyperion-atc
+class="inline-flex h-12 shrink-0 items-center justify-center whitespace-nowrap
+px-5 rounded-lg text-sm font-bold uppercase tracking-wider
+bg-primary text-on-primary shadow-sm
+hover:bg-primary-hover
+focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-2
+transition-colors"><span data-hyperion-atc-label><?= $escaper->escapeHtml(__('Add to Cart')) ?></span><span data-hyperion-atc-busy aria-hidden="true"><?= $escaper->escapeHtml(__('Adding to cart...')) ?></span><span data-hyperion-atc-added aria-hidden="true"><?= $escaper->escapeHtml(__('Added')) ?></span></button>
 </div>

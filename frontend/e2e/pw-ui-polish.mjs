@@ -20,7 +20,10 @@
 // checkout bar with the order total and the checkout link (its footprint,
 // the space the page reserves for it, its reveal around the summary card
 // link, the state it shares with the card) and a page that never scrolls
-// sideways.
+// sideways; a toast raised while the quick add dialog is open is painted
+// and clickable above it and goes back to its place when the dialog closes;
+// the first key typed right after the search toggle or Ctrl+K lands in the
+// search field.
 // node e2e/pw-ui-polish.mjs <baseUrl> [<slotDir>]
 // With the URL only nothing is changed on the store. With the Magento install
 // directory the store settings part runs too, each setting changed for its
@@ -346,7 +349,7 @@ try {
             const small = [...root.querySelectorAll('[part="panel"] button')].filter((b) => {
                 const r = b.getBoundingClientRect();
                 return r.width > 0 && r.height > 0 && getComputedStyle(b).visibility !== 'hidden' && (r.width < 44 || r.height < 44);
-            }).map((b) => `${b.getAttribute('part') || b.getAttributeNames().find((n) => n.startsWith('data-')) || 'button'} ${Math.round(b.getBoundingClientRect().width)}x${Math.round(b.getBoundingClientRect().height)}`);
+            }).map((b) => `${b.getAttribute('part') || b.getAttributeNames().find((n) => n.startsWith('data-')) || 'button'} ${b.getBoundingClientRect().width.toFixed(2)}x${b.getBoundingClientRect().height.toFixed(2)}`);
             return { panelBottom: Math.round(panel?.bottom ?? -1), footerBottom: Math.round(footer?.bottom ?? -2), labelledBy: root.querySelector('[part="panel"]')?.getAttribute('aria-labelledby') ?? '', small };
         });
         check('mini-cart: the title names the count of the cart ("Cart (2)") and labels the panel', /\(2\)/.test(startLine.title) && panelFacts.labelledBy === 'hyperion-mini-cart-title', JSON.stringify({ title: startLine.title, labelledBy: panelFacts.labelledBy }));
@@ -573,6 +576,82 @@ try {
             return { refs: refs.length, missing, sprites };
         });
         check(`icons (${name} page): one inlined sprite, and every icon reference of the page points to a symbol of it`, icons.refs > 0 && icons.sprites === 1 && icons.missing.length === 0, JSON.stringify(icons));
+    }
+
+    // ---- a toast raised while the quick add dialog is open: inside the dialog, above it, operable.
+    // A refused add of the dialog itself raises no toast (the dialog's alert line reports it, `pw-mobile-ux`
+    // checks that): the toast here is the page's error report of any other request, raised the way the page does.
+    {
+        const qaCtx = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1366, height: 800 } });
+        try {
+            const qa = await qaCtx.newPage();
+            watchProblems(qa);
+            await qa.goto(base + u('/women/tops-women.html'), { waitUntil: 'networkidle' });
+            const trigger = qa.locator('#hyperion-product-grid a[data-hyperion-quick-add]').first();
+            if ((await trigger.count()) === 0) {
+                check('toast over the quick add: the category tiles carry the quick add link', false);
+            } else {
+                const id = await trigger.getAttribute('data-hyperion-quick-add');
+                await trigger.click();
+                await qa.waitForFunction((pid) => !!document.querySelector(`#hyperion-quick-add [data-hyperion-quick-add-content="${pid}"] hyperion-swatches`)?.shadowRoot?.querySelector('[part="swatch-item"]'), id, { timeout: 20000 }).catch(() => {});
+                await qa.evaluate(() => document.dispatchEvent(new CustomEvent('hyperion:notify', { detail: { tone: 'error', text: 'A request of the page failed.' } })));
+                await qa.waitForFunction(() => { const n = document.querySelector('#hyperion-notification'); return n && !n.hidden && n.innerText.trim().length > 0; }, null, { timeout: 15000 }).catch(() => {});
+                await qa.waitForTimeout(400);
+                const over = await qa.evaluate(() => {
+                    const dialog = document.getElementById('hyperion-quick-add');
+                    const n = document.getElementById('hyperion-notification');
+                    const target = n?.shadowRoot?.querySelector('button.close') ?? null;
+                    const r = target?.getBoundingClientRect();
+                    const hit = r && r.width > 0 ? document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2) : null;
+                    return {
+                        dialogOpen: !!dialog?.open, visible: !!n && !n.hidden && !!r && r.width > 0, tone: n?.getAttribute('data-tone') ?? '',
+                        inside: !!dialog && !!n && dialog.contains(n),
+                        onToast: !!hit && !!n && (hit === n || n.contains(hit)), hit: hit ? hit.localName + (hit.id ? '#' + hit.id : '') : null,
+                    };
+                });
+                check('toast over the quick add: a toast raised while the dialog is open moves into it and the hit test at its close button lands in the toast, not on the backdrop',
+                    over.dialogOpen && over.visible && over.inside && over.onToast, JSON.stringify(over));
+                // Playwright clicks only what receives the pointer at that point: the click itself is the proof.
+                const clicked = await qa.locator('#hyperion-notification button.close').click({ timeout: 5000 }).then(() => true, () => false);
+                await qa.waitForTimeout(300);
+                const after = await qa.evaluate(() => ({ hidden: document.getElementById('hyperion-notification')?.hidden ?? null, dialogOpen: !!document.getElementById('hyperion-quick-add')?.open }));
+                check('toast over the quick add: its close button is clicked through the open dialog, hides the toast and leaves the dialog open', clicked && after.hidden === true && after.dialogOpen, JSON.stringify({ clicked, ...after }));
+                await qa.keyboard.press('Escape');
+                await qa.waitForTimeout(400);
+                const home = await qa.evaluate(() => {
+                    const dialog = document.getElementById('hyperion-quick-add');
+                    const n = document.getElementById('hyperion-notification');
+                    return { dialogOpen: !!dialog?.open, inside: !!dialog && !!n && dialog.contains(n), toasts: document.querySelectorAll('#hyperion-notification').length };
+                });
+                check('toast over the quick add: once the dialog closes the toast is back outside it, still one on the page', !home.dialogOpen && !home.inside && home.toasts === 1, JSON.stringify(home));
+            }
+        } finally {
+            await qaCtx.close();
+        }
+    }
+
+    // ---- the first key typed right after opening the search lands in the field
+    {
+        const sp = await ctx.newPage();
+        watchProblems(sp);
+        // The opener and the first key in one task: a field focused a frame later would miss the key.
+        const openAndType = (open) => sp.evaluate((how) => {
+            if (how === 'toggle') document.querySelector('[data-hyperion-search-toggle]')?.click();
+            else document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true, bubbles: true, cancelable: true }));
+            const field = document.querySelector('[data-hyperion-search-panel] input[type=search]');
+            const focused = !!field && document.activeElement === field;
+            document.execCommand('insertText', false, 'j');
+            return { focused, value: field?.value ?? null };
+        }, open);
+        for (const [how, label] of [['toggle', 'the toggle click'], ['shortcut', 'Ctrl+K']]) {
+            await sp.goto(base + '/', { waitUntil: 'networkidle' });
+            const first = await openAndType(how);
+            await sp.keyboard.type('acket');
+            const typed = await sp.evaluate(() => document.querySelector('[data-hyperion-search-panel] input[type=search]')?.value ?? null);
+            check(`search: a key typed in the same task as ${label} lands in the field, and the word arrives whole`,
+                first.focused && first.value === 'j' && typed === 'jacket', JSON.stringify({ ...first, typed }));
+        }
+        await sp.close();
     }
 
     // ---- store settings (with the install directory only)

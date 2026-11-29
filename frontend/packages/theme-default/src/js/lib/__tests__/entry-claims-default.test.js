@@ -18,6 +18,8 @@ describe('entry without a declared child theme', () => {
     it('registers the dialog while it loads and requests chunks without waiting for the deferred scripts', async () => {
         await import('../../entry.js');
         expect(customElements.get('hyperion-confirm')).toBeDefined();
+        // The registration modules ask the same registry before they define.
+        expect(window.hyperion.isClaimed('hyperion-confirm')).toBe(true);
         await vi.waitFor(() => expect(customElements.get('hyperion-dropdown')).toBeDefined(), { timeout: 5000 });
     });
 

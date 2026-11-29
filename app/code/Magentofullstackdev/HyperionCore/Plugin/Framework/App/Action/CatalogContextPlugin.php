@@ -32,7 +32,10 @@ use Psr\Log\LoggerInterface;
  * For every action, core's included, the remembered values are recorded on
  * Model\Http\RememberedToolbar while the catalog session still holds them
  * (the depersonalization empties it once the layout exists), so that every
- * answer counts them in its vary string the same way.
+ * answer counts them in its vary string the same way. Values the action
+ * memorizes are recorded by Plugin\Catalog\Model\Product\ProductList\ToolbarMemorizerPlugin
+ * as soon as they are stored: once the action ran, the session may already be
+ * empty.
  *
  * @internal
  */
@@ -62,6 +65,8 @@ class CatalogContextPlugin
     }
 
     /**
+     * Puts the remembered values into the context of a Hyperion action and records them.
+     *
      * Same values as core's ContextPlugin::beforeDispatch(); core's actions get
      * them from core, and only the record here.
      *

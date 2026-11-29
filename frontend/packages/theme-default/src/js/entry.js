@@ -20,7 +20,7 @@ import { define, isClaimed } from './lib/registry.js';
 import { version } from '../../package.json';
 
 // The public hook of child themes: `hyperion.define(tag, cls)` (lib/registry.js).
-window.hyperion = Object.assign(window.hyperion || {}, { define, version });
+window.hyperion = Object.assign(window.hyperion || {}, { define, isClaimed, version });
 
 import { installCheckoutLinkBusy } from './lib/checkout-link-busy.js';
 import { forgetCheckoutDraftsAfterSignOut } from './lib/checkout-drafts.js';
@@ -51,9 +51,10 @@ const whenIdle = (fn) => (window.requestIdleCallback || ((callback) => setTimeou
 
 // Component and library chunks.
 //
-// Every component is a separate input in vite.config.ts, so Vite emits one
-// chunk per component; the entry requests a chunk only when the page needs
-// it. Custom elements upgrade whenever their definition arrives. Requests
+// Every component and library is a dynamic import of these maps; the build
+// gives each its own chunk or, for the modules of `CHUNK_GROUPS` in
+// vite.config.ts, one chunk per group. The entry requests a chunk only when
+// the page needs it. Custom elements upgrade whenever their definition arrives. Requests
 // start when the theme stylesheet applies (lib/theme-stylesheet.js): on the
 // page types that paint their fold from an inline critical sheet the
 // stylesheet loads without blocking, and chunks requested at module time
@@ -169,27 +170,46 @@ const ON_INTENT = {
     '[data-hyperion-size-guide]': (event) => import('./lib/size-guide.js').then((m) => m.installSizeGuide(document, event)),
     // The quick add dialog of the product tiles: the registration module
     // defines the tag, the static `install()` of the defined class performs
-    // the click that requested the chunk (or came while it was loading).
-    '[data-hyperion-quick-add]': (event) => import('./components/hyperion-quick-add.js')
-        .then(() => customElements.whenDefined('hyperion-quick-add'))
-        .then(() => customElements.get('hyperion-quick-add')?.install?.(document, event)),
+    // the click that requested the chunk (or came while it was loading) and
+    // answers true when it did. A held click nobody performed (the tag was
+    // removed or replaced by a class without `install()`, the dialog could
+    // not open) is an error: the loader then follows the link.
+    '[data-hyperion-quick-add]': (event) => import('./components/hyperion-quick-add.js').then(() => {
+        const performed = customElements.get('hyperion-quick-add')?.install?.(document, event);
+        if (event?.type === 'click' && event.defaultPrevented && performed !== true) throw new Error('quick add did not open');
+    }),
 };
 
 const INTENT_EVENTS = ['pointerenter', 'focusin', 'touchstart', 'click'];
 const INTENT_OPTIONS = { capture: true, passive: true };
+// A plain click on a LINK that asks for its chunk (the quick add link of a
+// tile) is held back: the library performs it once the chunk is there. On a
+// phone the tap is the first intent, and the link would navigate before the
+// chunk arrives. A modified click (new tab) and a control that is not a link
+// keep their default; a chunk that fails sends the shopper to the link.
+const heldLink = (event, hit) => {
+    if (!hit?.matches?.('a[href]') || event.defaultPrevented || event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return null;
+    event.preventDefault();
+    return hit.href;
+};
 
 /**
  * Starts the three chunk maps on a document.
  *
  * @param {{eager?: Array<Function>|Object<string, Function>, presence?: Object<string, Function>, intent?: Object<string, Function>}} maps
- * @param {{doc?: Document, ready?: Promise<unknown>, claimed?: (key: string) => boolean}} options
- *     `ready` gates every request; `claimed` is asked once `ready` resolved
+ * @param {{doc?: Document, ready?: Promise<unknown>, claimed?: (key: string) => boolean, navigate?: (href: string) => void}} options
+ *     `ready` gates every request; `claimed` is asked once `ready` resolved;
+ *     `navigate` follows a held link when its chunk fails
  * @returns {{scan: (root?: ParentNode) => void}} `scan` runs the presence pass again
  */
-export function installChunkLoader({ eager = [], presence = {}, intent = {} }, { doc = document, ready = Promise.resolve(), claimed = isClaimed } = {}) {
-    const run = (key, load) => ready
+export function installChunkLoader({ eager = [], presence = {}, intent = {} }, { doc = document, ready = Promise.resolve(), claimed = isClaimed, navigate = (href) => doc.defaultView?.location.assign(href) } = {}) {
+    const run = (key, load, href) => ready
         .then(() => (key.split(',').every((tag) => claimed(tag.trim())) ? undefined : load()))
-        .catch((error) => console.error('[hyperion] a script chunk failed to load', error));
+        .catch((error) => {
+            console.error('[hyperion] a script chunk failed to load', error);
+            const link = href?.();
+            if (link) navigate(link);
+        });
 
     const present = new Map(Object.entries(presence));
     const scan = (root) => {
@@ -207,36 +227,53 @@ export function installChunkLoader({ eager = [], presence = {}, intent = {} }, {
     const wanted = new Map(Object.entries(intent));
     // Selector -> the last click that came while its chunk was loading.
     const loading = new Map();
+    // Selector -> the address of a link whose click is held back for its chunk.
+    const held = new Map();
     const detach = () => {
         if (!wanted.size && !loading.size) INTENT_EVENTS.forEach((type) => doc.removeEventListener(type, onIntent, INTENT_OPTIONS));
     };
     const onIntent = (event) => {
         const target = event.target;
         if (!target || typeof target.closest !== 'function') return;
-        if (event.type === 'click') {
+        const clicked = event.type === 'click';
+        if (clicked) {
             loading.forEach((_, selector) => {
-                if (target.closest(selector)) loading.set(selector, event);
+                const hit = target.closest(selector);
+                if (!hit) return;
+                // A click the browser keeps (new tab) never replaces a held one.
+                const link = heldLink(event, hit);
+                if (link || !held.get(selector)) loading.set(selector, event);
+                if (link) held.set(selector, link);
             });
         }
         for (const [selector, load] of wanted) {
-            if (!target.closest(selector)) continue;
+            const hit = target.closest(selector);
+            if (!hit) continue;
             wanted.delete(selector);
             loading.set(selector, null);
+            if (clicked) held.set(selector, heldLink(event, hit));
             const take = () => {
                 const click = loading.get(selector);
                 loading.set(selector, null);
                 return click;
             };
-            run(selector, () => load(take() || event)).then(() => {
+            const href = () => {
+                const link = held.get(selector);
+                held.delete(selector);
+                return link;
+            };
+            run(selector, () => load(take() || event), href).then(() => {
                 const click = take();
+                const link = href();
                 loading.delete(selector);
                 detach();
-                return click && run(selector, () => load(click));
+                return click && run(selector, () => load(click), () => link);
             });
         }
         detach();
     };
-    if (wanted.size) INTENT_EVENTS.forEach((type) => doc.addEventListener(type, onIntent, INTENT_OPTIONS));
+    // The click listener is not passive: it may hold a link back.
+    if (wanted.size) INTENT_EVENTS.forEach((type) => doc.addEventListener(type, onIntent, type === 'click' ? { capture: true } : INTENT_OPTIONS));
 
     Object.entries(eager).forEach(([key, load]) => run(key, load));
     scan();
@@ -249,15 +286,11 @@ export function installChunkLoader({ eager = [], presence = {}, intent = {} }, {
 // be unit tested; see the header of the file for the background (Varnish
 // strips Set-Cookie, Luma's form-key-provider and mage/dataPost widgets).
 import { ensureFormKey, parseDataPost, readFormKeyCookie, submitDataPost } from './lib/form-key.js';
+// The texts of the error toasts, shared with the components that show the
+// failure of their own requests in place.
+import { errorPhrase, isToastRefusal, isUnselectedFullPage, readErrorPhrases, requestErrorText } from './lib/request-errors.js';
 
 const NOTIFICATION_SELECTOR = '[data-hyperion-notification]';
-
-// The texts of the error toasts, printed by the template as `data-error-*`
-// attributes of the toast placeholder (`%1`: the HTTP status, or the
-// seconds to wait). Read at start: an answer may swap the placeholder for
-// a toast without them before the component is defined.
-let phrases = {};
-const phrase = (name, value) => (phrases[name] || '').replace('%1', value);
 
 function onHtmxBeforeRequest(event) {
     // The form of the request is synced with the cookie before htmx
@@ -335,14 +368,12 @@ function onHtmxResponseError(event) {
         lifecycle.retryHeaderState();
         return;
     }
-    const status = detail?.xhr?.status || 0;
-    const wait = status === 429 ? parseInt(detail.xhr.getResponseHeader?.('Retry-After'), 10) : 0;
-    showErrorNotification(wait > 0 ? phrase('errorRateLimit', wait) : status ? phrase('errorStatus', status) : phrase('errorNetwork'));
+    showErrorNotification(requestErrorText(detail));
 }
 
 function onHtmxSendError(event) {
     if (lifecycle?.isHeaderStateRequest(event?.detail)) lifecycle.retryHeaderState();
-    else showErrorNotification(phrase('errorNetwork'));
+    else showErrorNotification(errorPhrase('errorNetwork'));
 }
 
 // A dynamic import failed: after a deploy the hashed chunk names of this
@@ -373,7 +404,7 @@ export function reloadAfterStaleChunk(event, win = window) {
     try {
         if (win.sessionStorage.getItem(RELOAD_KEY) === win.location.pathname) return false;
         if (Array.from(doc.querySelectorAll('input, textarea, select')).some(edited)) {
-            showErrorNotification(phrase('errorGeneric'));
+            showErrorNotification(errorPhrase('errorGeneric'));
             return false;
         }
         win.sessionStorage.setItem(RELOAD_KEY, win.location.pathname);
@@ -398,25 +429,24 @@ export function reloadAfterStaleChunk(event, win = window) {
 // wishlist / compare flows, but any future HTMX target added without it would
 // be exposed again. This listener cancels the swap whenever the response body
 // looks like a standalone HTML document and surfaces a generic error toast.
-const FULL_PAGE_RESPONSE_PATTERN = /^\s*(?:<!doctype\s+html|<html[\s>])/i;
-const NOTIFICATION_MARKER = 'data-hyperion-notification';
-
+//
+// A swap another listener already canceled is left alone: a component that
+// shows the failure of its own request in place (the quick add dialog)
+// cancels it from a capturing listener, before this one runs.
 function onHtmxBeforeSwap(event) {
+    if (event?.defaultPrevented) return;
     const xhr = event?.detail?.xhr;
-    const body = xhr?.responseText;
 
     // Validation failures (missing swatch selection, out-of-stock qty, ...)
     // come back as 422 with a red toast in the body. HTMX refuses to swap
     // 4xx responses by default and would only raise the generic
     // "Request failed (422)" via htmx:responseError, so opt this one in
     // and clear the error flag.
-    if (xhr && xhr.status === 422 && typeof body === 'string' && body.includes(NOTIFICATION_MARKER)) {
+    if (isToastRefusal(xhr)) {
         event.detail.shouldSwap = true;
         event.detail.isError = false;
         return;
     }
-
-    if (!body || !FULL_PAGE_RESPONSE_PATTERN.test(body)) return;
 
     // hx-select is the explicit "extract a fragment from this full page"
     // signal. If the requesting element opted in (e.g. the account-nav
@@ -424,19 +454,8 @@ function onHtmxBeforeSwap(event) {
     // hx-select="#hyperion-account-content"), the response is *expected*
     // to be a full HTML document -- HTMX will narrow it to the selected
     // fragment before swapping. Canceling here would surface a bogus
-    // error toast on every such call.
-    //
-    // Note: at htmx:beforeSwap, `event.detail.elt` is the swap *target*
-    // (the element being replaced), not the requesting element. The
-    // original requester lives at `event.detail.requestConfig.elt`.
-    // `event.detail.select` is HTMX's resolved select string for this
-    // swap (set when hx-select is present, or via the hx-reselect /
-    // selectOverride pathway). Either signal is enough to skip the guard.
-    const requester = event?.detail?.requestConfig?.elt;
-    const resolvedSelect = event?.detail?.select;
-    if (resolvedSelect || (requester && typeof requester.getAttribute === 'function' && requester.getAttribute('hx-select'))) {
-        return;
-    }
+    // error toast on every such call (`isUnselectedFullPage()`).
+    if (!isUnselectedFullPage(event.detail)) return;
 
     event.preventDefault();
     const url = xhr.responseURL || event?.detail?.requestConfig?.path || 'unknown';
@@ -445,7 +464,7 @@ function onHtmxBeforeSwap(event) {
         'The server returned an HTML document instead of a fragment -- check that ' +
         'the intercepting plugin fired (HX-Request header) and cache tags are fresh.'
     );
-    showErrorNotification(phrase('errorGeneric'));
+    showErrorNotification(errorPhrase('errorGeneric'));
 }
 
 // Site-styled confirmation for plain POST forms (`data-hyperion-confirm`):
@@ -512,9 +531,11 @@ function openSearchPanel() {
     const panel = document.querySelector('[data-hyperion-search-panel]');
     if (!panel) return;
     panel.hidden = false;
+    // Focus in the same task that opened the panel: a key typed right after
+    // the click lands in the field, and a tap raises the phone keyboard.
     // The panel hangs off the sticky header: preventScroll, or Chrome
     // scrolls the page towards the header's in-flow position.
-    requestAnimationFrame(() => panel.querySelector('input[type=search]')?.focus({ preventScroll: true }));
+    panel.querySelector('input[type=search]')?.focus({ preventScroll: true });
 }
 
 function onSearchToggleClick(event) {
@@ -544,7 +565,7 @@ function whenDeferredScriptsRan() {
 }
 
 function init() {
-    phrases = { ...document.querySelector(NOTIFICATION_SELECTOR)?.dataset };
+    readErrorPhrases(document);
     ensureFormKey();
     window.addEventListener('vite:preloadError', reloadAfterStaleChunk);
     // htmx processed the header once the deferred scripts ran.

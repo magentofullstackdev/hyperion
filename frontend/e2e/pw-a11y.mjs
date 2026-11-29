@@ -10,21 +10,31 @@
 // violation fails the run; `moderate` and `minor` ones are listed as
 // warnings. A page error fails the page too. Open states follow: the search
 // suggestions of the header, the filter drawer of a listing on a phone and
-// the quick add dialog. The checkout follows with a product in the cart,
+// the quick add dialog opened from the "Choose options" link of a tile (the
+// focus inside, Escape closes it and gives the focus back to the link). A
+// listing of a store view whose products have no reviews follows: every tile
+// prints the first review link, named after its product, one tab stop per
+// tile. Then the wish list and the compare page of a signed in customer
+// (roni_cost, needs the customer_login reCAPTCHA relaxed; one product is put
+// into each list from a tile and taken out again). The checkout follows with a product in the cart,
 // scanned twice: as it loads, and with the billing address form open next to
 // the shipping one after a press on Place Order with nothing filled in (every
 // error message showing). There a duplicate id or a second main landmark
 // fails the run whatever impact the rule carries.
 // Then a forced colors pass (axe again, plus what axe cannot judge: the color
 // swatches keep distinct backgrounds, primary buttons keep a visible edge, the
-// focused control keeps a visible outline), a reduced motion pass (the
+// focused control keeps a visible outline; the open quick add dialog too), a
+// reduced motion pass (the
 // navigation drawer, the mini-cart, the filter drawer and the quick add
 // dialog are at their final place 50 ms after they open) and a target size
 // pass on a phone (no interactive element under 24 x 24 CSS px without 24 px
 // of spacing on a listing, a product page, the cart and the open mini-cart).
-// node e2e/pw-a11y.mjs <baseUrl> [--only=<parts>] [--dump=<file>] [--shots=<dir>]
-//   --only  comma separated: pages, states, checkout, forced-colors,
-//           reduced-motion, targets (default: all of them)
+// node e2e/pw-a11y.mjs <baseUrl> [--only=<parts>] [--store=<code>] [--dump=<file>] [--shots=<dir>]
+//   --only  comma separated: pages, states, no-reviews, customer-lists,
+//           checkout, forced-colors, reduced-motion, targets (default: all
+//           of them)
+//   --store the store view code for the listing without reviews (default:
+//           the first store view of the switcher whose listing has no review)
 //   --dump  writes every violation with its nodes (selector, HTML, failure summary) to a JSON file
 //   --shots saves the screenshots of the forced colors pass into that directory
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -34,6 +44,7 @@ import { createRequire } from 'node:module';
 import path from 'node:path';
 import { makeUrl, resolveUrlSuffix } from './lib/url-suffix.mjs';
 import { ON_INTENT_ELEMENTS } from './lib/page-probes.mjs';
+import { QUICK_ADD_DIALOG, QUICK_ADD_LINK, openQuickAddFromTile, quickAddFacts, quickAddLoaded as quickAddShown } from './lib/quick-add.mjs';
 
 const require = createRequire(import.meta.url);
 const { chromium } = require('@playwright/test');
@@ -69,7 +80,7 @@ const PAGES = [
 const FAILING = new Set(['critical', 'serious']);
 // Options are written --name=value.
 const option = (name) => (process.argv.find((a) => a.startsWith(name + '=')) ?? '').slice(name.length + 1);
-const PARTS = ['pages', 'states', 'checkout', 'forced-colors', 'reduced-motion', 'targets'];
+const PARTS = ['pages', 'states', 'no-reviews', 'customer-lists', 'checkout', 'forced-colors', 'reduced-motion', 'targets'];
 const only = option('--only') ? option('--only').split(',').map((p) => p.trim()).filter(Boolean) : PARTS;
 if (only.some((p) => !PARTS.includes(p))) {
     console.error('--only takes: ' + PARTS.join(', '));
@@ -155,29 +166,25 @@ const openPage = async (contextOptions) => {
     return { ctx, page, pageErrors, scan, visit, waitForComponents, addToCart, close: () => ctx.close() };
 };
 
-// A trigger of the quick add contract, fixed in a corner (the tiles get theirs in a later release); returns
-// whether the dialog opened with the product's options.
-const openQuickAdd = async (page) => {
-    const productId = await page.evaluate(() => (document.querySelector('hyperion-quick-add') ? document.querySelector('[data-hyperion-tile]:has([data-hyperion-tile-color])')?.getAttribute('data-product-id') ?? '' : null));
+// Opens the quick add dialog from the "Choose options" link of the first tile that offers it (a tap on a
+// phone); returns whether it opened, or why it was skipped.
+const openQuickAdd = async (page, { tap = false } = {}) => {
+    const productId = await page.evaluate((link) => (document.querySelector('hyperion-quick-add') ? document.querySelector(link)?.getAttribute('data-hyperion-quick-add') ?? '' : null), QUICK_ADD_LINK);
     if (productId === null) return { skipped: 'the listing prints no quick add dialog (the quick add is off)' };
-    await page.evaluate((id) => {
-        const b = document.createElement('button');
-        b.type = 'button';
-        b.id = 'hyperion-e2e-quick-add';
-        b.textContent = 'Quick add';
-        b.setAttribute('data-hyperion-quick-add', id);
-        b.style.cssText = 'position: fixed; inset-block-end: 8px; inset-inline-start: 8px; z-index: 2147483000;';
-        document.body.appendChild(b);
-    }, productId);
-    await page.hover('#hyperion-e2e-quick-add').catch(() => {});
-    await page.click('#hyperion-e2e-quick-add');
-    const opened = await page.waitForSelector('dialog#hyperion-quick-add[open]', { timeout: 15000 }).then(() => true).catch(() => false);
-    return { productId, opened };
+    if (productId === '') return { productId, opened: false, error: 'no tile of the listing carries a quick add link' };
+    const open = await openQuickAddFromTile(page, productId, { tap });
+    return { productId, opened: open.opened && !open.navigated, navigated: open.navigated };
 };
-const quickAddLoaded = (page) => page.waitForFunction(() => {
-    const content = document.querySelector('dialog#hyperion-quick-add [data-hyperion-quick-add-content]');
-    return !!content && content.checkVisibility();
-}, null, { timeout: 20000 }).then(() => true).catch(() => false);
+const quickAddLoaded = (page) => quickAddShown(page, 20000);
+// Escape closes the open quick add dialog and the focus is back on the tile link.
+const closeQuickAdd = async (page) => {
+    await page.keyboard.press('Escape');
+    const closed = await page.waitForFunction((dialog) => !document.querySelector(dialog)?.open, QUICK_ADD_DIALOG, { timeout: 10000 }).then(() => true).catch(() => false);
+    await sleep(300);
+    const facts = await quickAddFacts(page);
+    return { closed, focusOnOpener: !!facts?.focusOnOpener, focused: facts?.focused ?? '' };
+};
+const CUSTOMER = { email: 'roni_cost@example.com', password: 'roni_cost3@example.com' };
 
 try {
     if (want('pages')) {
@@ -225,8 +232,133 @@ try {
                 console.log(`SKIP  quick add dialog open: ${quick.skipped}`);
             } else {
                 const loaded = quick.opened && await quickAddLoaded(p.page);
-                check('quick add: the dialog opens with the options of the product', loaded, JSON.stringify(quick));
+                check('quick add: the "Choose options" link of a tile opens the dialog with the options of the product', loaded, JSON.stringify(quick));
+                const facts = await quickAddFacts(p.page);
+                check('quick add: the focus is inside the open dialog', !!facts?.focusInside, facts?.focused ?? '');
                 await p.scan('quick add dialog open', CATEGORY, status);
+                const closed = await closeQuickAdd(p.page);
+                check('quick add: Escape closes the dialog and the focus returns to the tile link', closed.closed && closed.focusOnOpener, JSON.stringify(closed));
+            }
+            await p.close();
+        }
+    }
+
+    // ---- a listing of a store view without reviews: every tile prints the first review link
+    if (want('no-reviews')) {
+        const p = await openPage(DESKTOP);
+        const { page } = p;
+        try {
+            const explicit = option('--store');
+            let codes = explicit ? [explicit] : [];
+            if (!explicit) {
+                await p.visit('/');
+                // The store views of the language switcher, or of the store switcher a
+                // website with several stores prints instead (the links carry `___store`
+                // in the query or in the path).
+                codes = await page.evaluate(() => [...new Set([...document.querySelectorAll('[id^="hyperion-lang-switcher"] a[href]:not([aria-current]), [id^="hyperion-store-switcher"] a[href]:not([aria-current])')]
+                    .map((a) => (a.getAttribute('href').match(/___store(?:=|\/)([A-Za-z0-9_]+)/) ?? [])[1] ?? '').filter(Boolean))]);
+            }
+            let chosen = null;
+            for (const code of codes) {
+                const listing = CATEGORY + (CATEGORY.includes('?') ? '&' : '?') + '___store=' + encodeURIComponent(code);
+                const status = await p.visit(listing);
+                const tiles = await page.evaluate(() => [...document.querySelectorAll('[data-hyperion-tile]')].map((tile) => {
+                    const row = tile.querySelector('[data-hyperion-tile-rating]');
+                    const link = row?.querySelector('a[href]');
+                    const clean = (t) => (t ?? '').replace(/\s+/g, ' ').trim();
+                    const stops = [...(row?.querySelectorAll('a[href], button, input, select, textarea, [tabindex]') ?? [])].filter((el) => el.tabIndex >= 0 && el.checkVisibility());
+                    return {
+                        id: tile.getAttribute('data-product-id'),
+                        stars: !!tile.querySelector('.hyperion-stars'),
+                        firstReview: !!link && link.hasAttribute('data-hyperion-review-link') && !link.querySelector('.hyperion-stars'),
+                        label: link?.getAttribute('aria-label') ?? '',
+                        text: clean(link?.textContent),
+                        name: clean(tile.querySelector('h2 a')?.textContent),
+                        href: link?.getAttribute('href') ?? '',
+                        stops: stops.length,
+                    };
+                }));
+                // The view is chosen by what it lacks (no tile draws stars), never by the link the checks below
+                // assert: a listing that stopped printing the link must still be chosen, and fail.
+                if (explicit || (status === 200 && tiles.length > 0 && tiles.every((t) => !t.stars))) {
+                    chosen = { code, listing, status, tiles };
+                    break;
+                }
+                console.log(`NOTE  store view ${code}: ${tiles.filter((t) => t.stars).length} of ${tiles.length} tiles show stars (HTTP ${status})`);
+            }
+            if (!chosen) {
+                console.log(`SKIP  listing without reviews: no store view of the switcher has a listing whose products all lack reviews (${codes.join(', ') || 'no other store view'}); name one with --store=<code>`);
+            } else {
+                const { code, listing, status, tiles } = chosen;
+                const labels = tiles.map((t) => t.label);
+                check(`listing without reviews (store view ${code}): every tile prints the first review link to the review form of its product`,
+                    tiles.length > 0 && tiles.every((t) => t.firstReview && /#review-form$/.test(t.href)), JSON.stringify(tiles.slice(0, 3)));
+                check(`listing without reviews (store view ${code}): each link is named by its visible text and its product, and no two links share a name`,
+                    tiles.every((t) => t.text !== '' && t.label.startsWith(t.text) && t.name !== '' && t.label.includes(t.name)) && new Set(labels).size === labels.length,
+                    JSON.stringify(tiles.filter((t) => !(t.label.startsWith(t.text) && t.label.includes(t.name))).slice(0, 3).concat(labels.length === new Set(labels).size ? [] : [{ duplicate: labels.filter((l, i) => labels.indexOf(l) !== i) }])));
+                check(`listing without reviews (store view ${code}): the rating row of a tile is one tab stop`, tiles.every((t) => t.stops === 1), JSON.stringify(tiles.filter((t) => t.stops !== 1).map((t) => `${t.id}:${t.stops}`)));
+                await p.scan(`listing without reviews (store view ${code})`, listing, status);
+            }
+        } catch (e) {
+            check('listing without reviews run completed', false, e.message);
+        }
+        await p.close();
+    }
+
+    // ---- the wish list and the compare page of a signed in customer, one product in each
+    if (want('customer-lists')) {
+        const p = await openPage(DESKTOP);
+        const { page } = p;
+        const added = [];
+        const toggleOf = (kind, productId, active) => page.locator(`[data-hyperion-tile] hyperion-list-toggle[kind="${kind}"]${productId ? `[product-id="${productId}"]` : ''}${active ? '[active]' : ':not([active])'}`).first();
+        const LIST_POST = /\/(wishlist\/index\/(add|remove)|catalog\/product_compare\/(add|remove))/;
+        try {
+            await page.goto(base + '/customer/account/login/', { waitUntil: 'domcontentloaded' });
+            await page.fill('input[name="login[username]"]', CUSTOMER.email);
+            await page.fill('input[name="login[password]"]', CUSTOMER.password);
+            await Promise.all([page.waitForURL(/customer\/account\/?(\?.*)?$/, { timeout: 20000 }), page.click('form[action*="loginPost"] button[type="submit"]')]).catch(() => {});
+            const signedIn = /customer\/account\/?(\?.*)?$/.test(page.url());
+            check('customer lists: the sample customer is signed in', signedIn, page.url().replace(base, ''));
+            if (signedIn) {
+                await p.visit(CATEGORY);
+                for (const kind of ['wishlist', 'compare']) {
+                    const toggle = toggleOf(kind, '', false);
+                    if (!(await toggle.count())) continue;
+                    const productId = await toggle.getAttribute('product-id');
+                    await Promise.all([
+                        page.waitForResponse((r) => r.request().method() === 'POST' && LIST_POST.test(r.url()), { timeout: 20000 }),
+                        toggle.locator('button[type="submit"]').click(),
+                    ]);
+                    added.push([kind, productId]);
+                    await page.waitForFunction(([k, id]) => !!document.querySelector(`[data-hyperion-tile] hyperion-list-toggle[kind="${k}"][product-id="${id}"][active]`), [kind, productId], { timeout: 15000 }).catch(() => {});
+                }
+                for (const [name, pagePath] of [['wish list (customer)', '/wishlist/'], ['compare (customer)', '/catalog/product_compare/']]) {
+                    const status = await p.visit(pagePath);
+                    const images = await page.evaluate(() => [...document.querySelectorAll('#maincontent img, main img')].filter((img) => img.checkVisibility()).length);
+                    check(`${name} ${pagePath}: the page lists products with their images`, images > 0, `${images} images`);
+                    await p.scan(name, pagePath, status);
+                }
+            }
+        } catch (e) {
+            check('customer lists run completed', false, e.message);
+        } finally {
+            // The same tile toggles take out what the run put in.
+            if (added.length) {
+                try {
+                    await p.visit(CATEGORY);
+                    for (const [kind, productId] of added) {
+                        const toggle = toggleOf(kind, productId, true);
+                        if (!(await toggle.count())) continue;
+                        await Promise.all([
+                            page.waitForResponse((r) => r.request().method() === 'POST' && LIST_POST.test(r.url()), { timeout: 20000 }),
+                            toggle.locator('button[type="submit"]').click(),
+                        ]);
+                        await sleep(500);
+                    }
+                    console.log(`NOTE  customer lists: removed ${added.map(([k, id]) => `${k} ${id}`).join(', ')} again`);
+                } catch (e) {
+                    console.log(`NOTE  customer lists: could not remove ${added.map(([k, id]) => `${k} ${id}`).join(', ')} again: ${e.message.split('\n')[0]}`);
+                }
             }
             await p.close();
         }
@@ -308,6 +440,29 @@ try {
             check(`forced colors (${name}): the focused control keeps a visible outline (four Tab presses)`, focused.length > 0 && focused.every((o) => o.style !== 'none' && o.width > 0), JSON.stringify(focused));
             if (shotsDir) await page.screenshot({ path: path.join(shotsDir, `forced-colors-${name}.png`) }).catch(() => {});
         }
+        // The quick add dialog open from a tile: axe, the Tab focus inside it keeps an outline, Escape closes it.
+        const status = await p.visit(CATEGORY);
+        const quick = await openQuickAdd(page);
+        if (quick.skipped) {
+            console.log(`SKIP  forced colors: the quick add dialog  -- ${quick.skipped}`);
+        } else {
+            const loaded = quick.opened && await quickAddLoaded(page);
+            check('forced colors (quick add): the "Choose options" link of a tile opens the dialog with the options of the product', loaded, JSON.stringify(quick));
+            await p.scan('forced colors: quick add dialog open', CATEGORY, status, { disabled: ['color-contrast'] });
+            await page.keyboard.press('Tab');
+            const focus = await page.evaluate((dialog) => {
+                let el = document.activeElement;
+                while (el?.shadowRoot?.activeElement) el = el.shadowRoot.activeElement;
+                const host = document.querySelector(dialog);
+                if (!el || el === document.body) return null;
+                const s = getComputedStyle(el);
+                return { el: el.localName + (el.id ? '#' + el.id : ''), inside: !!host && (host.contains(el) || host.contains(el.getRootNode().host ?? null)), style: s.outlineStyle, width: parseFloat(s.outlineWidth) };
+            }, QUICK_ADD_DIALOG);
+            check('forced colors (quick add): Tab keeps the focus inside the dialog on a control with a visible outline', !!focus && focus.inside && focus.style !== 'none' && focus.width > 0, JSON.stringify(focus));
+            if (shotsDir) await page.screenshot({ path: path.join(shotsDir, 'forced-colors-quick-add.png') }).catch(() => {});
+            const closed = await closeQuickAdd(page);
+            check('forced colors (quick add): Escape closes the dialog and the focus returns to the tile link', closed.closed && closed.focusOnOpener, JSON.stringify(closed));
+        }
         await p.close();
     }
 
@@ -336,7 +491,7 @@ try {
         await settledAt50('the mini-cart', 'hyperion-mini-cart', (sel) => document.querySelector(sel).openPanel(), (sel) => document.querySelector(sel).close());
         await p.visit(CATEGORY);
         await settledAt50('the filter drawer', '#hyperion-filter-drawer', (sel) => document.querySelector(sel).show(), (sel) => document.querySelector(sel).close());
-        const quick = await openQuickAdd(page);
+        const quick = await openQuickAdd(page, { tap: true });
         if (quick.skipped) {
             console.log(`SKIP  reduced motion (phone): the quick add dialog  -- ${quick.skipped}`);
         } else {

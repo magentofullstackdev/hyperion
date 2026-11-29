@@ -29,6 +29,7 @@
         "magento/module-bundle": "*",
         "magento/module-catalog-inventory": "*",
         "magento/module-catalog-search": "*",
+        "magento/module-catalog-widget": "*",
         "magento/module-checkout": "*",
         "magento/module-cms": "*",
         "magento/module-config": "*",

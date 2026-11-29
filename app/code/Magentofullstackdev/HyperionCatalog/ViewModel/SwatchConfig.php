@@ -240,6 +240,14 @@ class SwatchConfig implements ArgumentInterface, ResetAfterRequestInterface
      * three sizes, the attributes keep the first "Swatches per Product"
      * options, and only the keys the component reads stay (see
      * `compactOptionPrices()`, `compactAttributes()`, `compactSwatches()`).
+     * `$allOptions` keeps every option of the compact config (the quick add
+     * dialog, where a missing option could not be bought); the full config
+     * always keeps them.
+     *
+     * The full config lists each distinct variant image list once in
+     * `imageSets`, and `images` maps every child id to the index of its list
+     * (see `imagesByReference()`); the compact config keeps `images` as
+     * `{childId: [entry]}`.
      *
      * `current_product` is registered for core's swatch block when nothing
      * is registered yet, and unregistered again afterwards: a listing must
@@ -248,9 +256,10 @@ class SwatchConfig implements ArgumentInterface, ResetAfterRequestInterface
      *
      * @param Product $product
      * @param bool $compact
+     * @param bool $allOptions
      * @return string
      */
-    public function getSerializedConfig(Product $product, bool $compact = false): string
+    public function getSerializedConfig(Product $product, bool $compact = false, bool $allOptions = false): string
     {
         $registeredHere = false;
         try {
@@ -275,6 +284,11 @@ class SwatchConfig implements ArgumentInterface, ResetAfterRequestInterface
             $msrp = $this->getMsrpConfig($swatchBlock);
             $optionPrices = (array) ($config['optionPrices'] ?? []);
 
+            $images = $compact
+                ? ['images' => $this->mainImagesOnly((array) ($config['images'] ?? []), (string) $product->getName())]
+                : $this->imagesByReference($this->withStageSources((array) ($config['images'] ?? []), $swatchBlock));
+            $attributes = (array) ($config['attributes'] ?? []);
+
             $merged = [
                 'productId' => (string) $product->getId(),
                 'sku' => (string) $product->getSku(),
@@ -284,12 +298,10 @@ class SwatchConfig implements ArgumentInterface, ResetAfterRequestInterface
                 // it the way PHP did.
                 'priceFormat' => is_array($config['priceFormat'] ?? null) ? $config['priceFormat'] : null,
                 'attributes' => $compact
-                    ? $this->compactAttributes($this->limitOptions((array) ($config['attributes'] ?? [])))
+                    ? $this->compactAttributes($allOptions ? $attributes : $this->limitOptions($attributes))
                     : ($config['attributes'] ?? []),
                 'optionPrices' => $compact ? $this->compactOptionPrices($optionPrices, $msrp) : $optionPrices,
-                'images' => $compact
-                    ? $this->mainImagesOnly((array) ($config['images'] ?? []), (string) $product->getName())
-                    : $this->withStageSources((array) ($config['images'] ?? []), $swatchBlock),
+            ] + $images + [
                 'index' => $config['index'] ?? [],
                 'swatches' => $compact ? $this->compactSwatches($swatches) : $swatches,
                 // Labels the component prints itself (shadow DOM), translated here.
@@ -313,7 +325,7 @@ class SwatchConfig implements ArgumentInterface, ResetAfterRequestInterface
                 $merged['weee'] = $weee;
             }
 
-            $this->lastConfig[$this->configKey($product, $compact)] = $merged;
+            $this->lastConfig[$this->configKey($product, $compact, $allOptions)] = $merged;
 
             // The compact config only travels in an HTML attribute value
             // (escaped by getEncodedConfigAttribute()), where an unescaped
@@ -740,6 +752,40 @@ class SwatchConfig implements ArgumentInterface, ResetAfterRequestInterface
     }
 
     /**
+     * The variant images of the full config by reference: `imageSets` holds
+     * every distinct image list once (a list of rows) and `images` maps each
+     * child id to the index of its list. Children share a list only when
+     * their lists are identical (the same rows in the same order, `sources`
+     * and every other key included), so a child resolves to exactly the rows
+     * core and withStageSources() built for it. Configurables usually carry
+     * one picture set per color, repeated for every size of that color.
+     *
+     * @param array<int|string, mixed> $images `{childId: rows}`
+     * @return array{imageSets: array<int, array<int|string, mixed>>, images: array<int|string, int>}
+     */
+    private function imagesByReference(array $images): array
+    {
+        $sets = [];
+        $indexByList = [];
+        $references = [];
+        foreach ($images as $childId => $rows) {
+            if (!is_array($rows)) {
+                continue;
+            }
+            // A list that cannot be encoded (invalid UTF-8) shares with nothing.
+            $list = json_encode($rows, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+            $list = $list === false ? "\0" . $childId : $list;
+            if (!isset($indexByList[$list])) {
+                $indexByList[$list] = count($sets);
+                $sets[] = $rows;
+            }
+            $references[$childId] = $indexByList[$list];
+        }
+
+        return ['imageSets' => $sets, 'images' => $references];
+    }
+
+    /**
      * The files of a variant's enabled gallery entries, by the medium URL
      * core's configurable helper set on each entry and by position.
      *
@@ -835,16 +881,16 @@ class SwatchConfig implements ArgumentInterface, ResetAfterRequestInterface
      * label) and whether it is a visual chip. `messageLine` is true on the
      * product page (not compact): the component reserves a validation
      * message line (1.25rem) under each group there, so the skeleton
-     * reserves it too.
+     * reserves it too. `$compact` and `$allOptions` as in getSerializedConfig().
      *
      * @return array<int, array{label: string, options: array<int, array{text: string, visual: bool}>, messageLine: bool}>
      */
-    public function getSkeletonRows(Product $product, bool $compact = false): array
+    public function getSkeletonRows(Product $product, bool $compact = false, bool $allOptions = false): array
     {
         try {
-            $key = $this->configKey($product, $compact);
+            $key = $this->configKey($product, $compact, $allOptions);
             if (!isset($this->lastConfig[$key])) {
-                $this->getSerializedConfig($product, $compact);
+                $this->getSerializedConfig($product, $compact, $allOptions);
             }
             $config = $this->lastConfig[$key] ?? [];
             $attributes = (array) ($config['attributes'] ?? []);
@@ -882,9 +928,13 @@ class SwatchConfig implements ArgumentInterface, ResetAfterRequestInterface
         }
     }
 
-    private function configKey(Product $product, bool $compact): string
+    private function configKey(Product $product, bool $compact, bool $allOptions): string
     {
-        return (int) $product->getId() . ($compact ? ':compact' : ':full');
+        if (!$compact) {
+            return (int) $product->getId() . ':full';
+        }
+
+        return (int) $product->getId() . ($allOptions ? ':compact-all' : ':compact');
     }
 
     /**
@@ -892,13 +942,14 @@ class SwatchConfig implements ArgumentInterface, ResetAfterRequestInterface
      *
      * @param Product $product
      * @param bool $compact see getSerializedConfig()
+     * @param bool $allOptions see getSerializedConfig()
      * @return string
      */
-    public function getEncodedConfigAttribute(Product $product, bool $compact = false): string
+    public function getEncodedConfigAttribute(Product $product, bool $compact = false, bool $allOptions = false): string
     {
         try {
             return htmlspecialchars(
-                $this->getSerializedConfig($product, $compact),
+                $this->getSerializedConfig($product, $compact, $allOptions),
                 ENT_QUOTES | ENT_SUBSTITUTE,
                 'UTF-8'
             );
