@@ -10,6 +10,7 @@ use Magento\Catalog\Pricing\Price\FinalPrice;
 use Magento\Catalog\Pricing\Price\RegularPrice;
 use Magento\ConfigurableProduct\Pricing\Price\ConfigurableRegularPrice;
 use Magento\Framework\App\Config\ScopeConfigInterface;
+use Magento\Framework\ObjectManager\ResetAfterRequestInterface;
 use Magento\Framework\Pricing\Amount\AmountInterface;
 use Magento\Framework\Pricing\PriceInfo\Base as PriceInfo;
 use Magento\Framework\Stdlib\DateTime\TimezoneInterface;
@@ -145,6 +146,20 @@ class TileBadgesTest extends TestCase
         $product = $this->product('simple', 50.0, 40.0, ['news_from_date' => '2030-06-01 00:00:00']);
 
         self::assertSame([], $this->badges()->getBadges($product));
+    }
+
+    public function testANewRequestReadsTheEnabledKindsAgain(): void
+    {
+        $product = $this->product('simple', 50.0, 40.0, ['news_from_date' => '2030-06-01 00:00:00']);
+        $badges = $this->badges();
+        $this->enabled = 'new';
+        self::assertSame([['type' => 'new', 'label' => 'New']], $badges->getBadges($product));
+
+        $this->enabled = 'sale';
+        self::assertInstanceOf(ResetAfterRequestInterface::class, $badges);
+        $badges->_resetState();
+
+        self::assertSame([['type' => 'sale', 'label' => '-20%']], $badges->getBadges($product));
     }
 
     public function testAPriceThatFailsIsLoggedAndLeavesTheOtherBadges(): void

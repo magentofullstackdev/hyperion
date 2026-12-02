@@ -9,6 +9,7 @@ use Magento\Catalog\Model\Product;
 use Magento\Catalog\Model\Product\Attribute\Source\Status;
 use Magento\Catalog\Pricing\Price\FinalPrice;
 use Magento\Catalog\Pricing\Price\FinalPriceInterface;
+use Magento\Catalog\Pricing\Price\SpecialPrice;
 use Magento\ConfigurableProduct\Model\Product\Type\Configurable;
 use Magento\Eav\Model\Config as EavConfig;
 use Magento\Eav\Model\Entity\Attribute\AbstractAttribute;
@@ -17,6 +18,7 @@ use Magento\Framework\DataObject;
 use Magento\Framework\Module\Manager as ModuleManager;
 use Magento\Framework\Pricing\PriceCurrencyInterface;
 use Magento\Framework\Registry;
+use Magento\Framework\Stdlib\DateTime\TimezoneInterface;
 use Magento\Framework\View\Element\Block\ArgumentInterface;
 use Magento\Review\Model\ResourceModel\Review\CollectionFactory as ReviewCollectionFactory;
 use Magento\Review\Model\Review;
@@ -24,6 +26,7 @@ use Magento\Review\Model\ReviewSummary;
 use Magento\Store\Model\ScopeInterface;
 use Magento\Store\Model\Store;
 use Magento\Store\Model\StoreManagerInterface;
+use Magentofullstackdev\HyperionCore\Model\Catalog\MapPriceGate;
 use Magentofullstackdev\HyperionCore\ViewModel\Catalog\ImageRenderer;
 use Magentofullstackdev\HyperionCore\ViewModel\JsonLd;
 use Psr\Log\LoggerInterface;
@@ -40,6 +43,11 @@ use Psr\Log\LoggerInterface;
  * currency, with tax as the catalog displays it, for the customer group of
  * the context the block renders for (a guest, and therefore a crawler, gets
  * the NOT LOGGED IN group's price). No session value is read.
+ *
+ * A product or variant whose page shows the MSRP instead of its price
+ * (MapPriceGate) carries no `offers`: an Offer without a price is an invalid
+ * item for the search engines' merchant listings, a Product without offers
+ * is still valid (and keeps its reviews).
  *
  * One source per page: when MageOS_Seo owns the structured data
  * (JsonLd::isOwnedExternally()) Hyperion prints none.
@@ -101,6 +109,8 @@ class StructuredData implements ArgumentInterface
      * @param LoggerInterface $logger
      * @param EavConfig $eavConfig
      * @param JsonLd $jsonLd
+     * @param TimezoneInterface $localeDate
+     * @param MapPriceGate $mapPriceGate
      */
     public function __construct(
         private readonly Registry $registry,
@@ -114,7 +124,9 @@ class StructuredData implements ArgumentInterface
         private readonly ReviewCollectionFactory $reviewCollectionFactory,
         private readonly LoggerInterface $logger,
         private readonly EavConfig $eavConfig,
-        private readonly JsonLd $jsonLd
+        private readonly JsonLd $jsonLd,
+        private readonly TimezoneInterface $localeDate,
+        private readonly MapPriceGate $mapPriceGate
     ) {
     }
 
@@ -196,9 +208,9 @@ class StructuredData implements ArgumentInterface
         if ($typeInstance instanceof Configurable) {
             $document = $this->asProductGroup($document, $product, $typeInstance, $url);
         } elseif (in_array($product->getTypeId(), ['bundle', 'grouped'], true)) {
-            $document['offers'] = $this->aggregateOffer($product);
+            $document = $this->withOffers($document, $this->aggregateOffer($product));
         } else {
-            $document['offers'] = $this->offer($product, $url);
+            $document = $this->withOffers($document, $this->offer($product, $url));
         }
 
         return $this->withReviews($document, $product);
@@ -238,17 +250,23 @@ class StructuredData implements ArgumentInterface
         }
 
         if ($children === []) {
-            $document['offers'] = $this->offer($product, $url);
-
-            return $document;
+            return $this->withOffers($document, $this->offer($product, $url));
         }
         if (count($children) > self::VARIANT_LIMIT) {
-            $prices = array_map(fn (Product $child): float => $this->finalPrice($child), $children);
+            $prices = [];
+            foreach ($children as $child) {
+                if (!$this->mapPriceGate->isPriceHidden($child)) {
+                    $prices[] = $this->finalPrice($child);
+                }
+            }
+            if ($prices === []) {
+                return $document;
+            }
             $document['offers'] = $this->withOfferPolicies([
                 '@type' => 'AggregateOffer',
                 'lowPrice' => $this->formatPrice(min($prices)),
                 'highPrice' => $this->formatPrice(max($prices)),
-                'offerCount' => count($children),
+                'offerCount' => count($prices),
                 'priceCurrency' => $this->currencyCode(),
                 'availability' => 'https://schema.org/InStock',
                 'itemCondition' => 'https://schema.org/NewCondition',
@@ -274,8 +292,7 @@ class StructuredData implements ArgumentInterface
                     $variant[$code] = $value;
                 }
             }
-            $variant['offers'] = $this->offer($child, $url);
-            $variants[] = $variant;
+            $variants[] = $this->withOffers($variant, $this->offer($child, $url));
         }
         $document['hasVariant'] = $variants;
 
@@ -283,12 +300,31 @@ class StructuredData implements ArgumentInterface
     }
 
     /**
-     * @param Product $product
-     * @param string $url
+     * @param array<string, mixed> $document
+     * @param array<string, mixed>|null $offers
      * @return array<string, mixed>
      */
-    private function offer(Product $product, string $url): array
+    private function withOffers(array $document, ?array $offers): array
     {
+        if ($offers !== null) {
+            $document['offers'] = $offers;
+        }
+
+        return $document;
+    }
+
+    /**
+     * The offer of a product, null when its page hides the price (MAP).
+     *
+     * @param Product $product
+     * @param string $url
+     * @return array<string, mixed>|null
+     */
+    private function offer(Product $product, string $url): ?array
+    {
+        if ($this->mapPriceGate->isPriceHidden($product)) {
+            return null;
+        }
         $offer = [
             '@type' => 'Offer',
             'price' => $this->formatPrice($this->finalPrice($product)),
@@ -308,13 +344,17 @@ class StructuredData implements ArgumentInterface
     }
 
     /**
-     * Bundle and grouped products: the lowest and, when known, the highest price.
+     * Bundle and grouped products: the lowest and, when known, the highest
+     * price of what the page shows a price for; null when it shows none.
      *
      * @param Product $product
-     * @return array<string, mixed>
+     * @return array<string, mixed>|null
      */
-    private function aggregateOffer(Product $product): array
+    private function aggregateOffer(Product $product): ?array
     {
+        if ($this->mapPriceGate->isPriceHidden($product)) {
+            return null;
+        }
         $price = $product->getPriceInfo()->getPrice(FinalPrice::PRICE_CODE);
         $low = $this->finalPrice($product);
         $high = null;
@@ -325,16 +365,24 @@ class StructuredData implements ArgumentInterface
         $typeInstance = $product->getTypeInstance();
         if ($product->getTypeId() === 'grouped') {
             $prices = [];
+            $hidden = false;
             // Core documents the parameter as a type instance; the grouped type takes the product.
             // @phpstan-ignore-next-line
             foreach ((array) $typeInstance->getAssociatedProducts($product) as $associated) {
-                if ($associated instanceof Product && $associated->isSalable()) {
-                    $prices[] = $this->finalPrice($associated);
+                if (!$associated instanceof Product || !$associated->isSalable()) {
+                    continue;
                 }
+                if ($this->mapPriceGate->isPriceHidden($associated)) {
+                    $hidden = true;
+                    continue;
+                }
+                $prices[] = $this->finalPrice($associated);
             }
             if ($prices !== []) {
                 $low = min($prices);
                 $high = max($prices);
+            } elseif ($hidden) {
+                return null;
             }
         }
 
@@ -608,7 +656,11 @@ class StructuredData implements ArgumentInterface
     }
 
     /**
-     * The end date of a special price that is set, `Y-m-d`.
+     * The end date of the special price, `Y-m-d`, while that price is the one
+     * offered: a special price is set, today (in the store's time zone) is
+     * inside its from / to window, the window has an end, and the final price
+     * is the special price (a lower catalog rule or tier price would end on
+     * another date). '' otherwise.
      *
      * @param Product $product
      * @return string
@@ -616,12 +668,36 @@ class StructuredData implements ArgumentInterface
     private function priceValidUntil(Product $product): string
     {
         $special = $product->getData('special_price');
-        $until = (string) $product->getData('special_to_date');
+        $until = $this->toDay($product->getData('special_to_date'));
         if ($special === null || $special === '' || $until === '') {
             return '';
         }
+        $from = $this->toDay($product->getData('special_from_date'));
+        $today = $this->localeDate->scopeDate($product->getStoreId())->format('Y-m-d');
+        if (($from !== '' && $from > $today) || $until < $today) {
+            return '';
+        }
+        $priceInfo = $product->getPriceInfo();
+        $specialValue = $priceInfo->getPrice(SpecialPrice::PRICE_CODE)->getValue();
+        if (!is_numeric($specialValue)) {
+            return '';
+        }
+        $final = (float) $priceInfo->getPrice(FinalPrice::PRICE_CODE)->getValue();
 
-        return preg_match('/^\d{4}-\d{2}-\d{2}/', $until) === 1 ? substr($until, 0, 10) : '';
+        return $final < (float) $specialValue - 0.005 ? '' : $until;
+    }
+
+    /**
+     * The `Y-m-d` part of a stored date, '' when it holds none.
+     *
+     * @param mixed $value
+     * @return string
+     */
+    private function toDay(mixed $value): string
+    {
+        $value = is_scalar($value) ? trim((string) $value) : '';
+
+        return preg_match('/^\d{4}-\d{2}-\d{2}/', $value) === 1 ? substr($value, 0, 10) : '';
     }
 
     /**

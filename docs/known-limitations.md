@@ -1,6 +1,6 @@
 # Known limitations
 
-State of 0.9.0-beta.7: 187 native storefront features of Magento Open
+State of 0.9.0-beta.8: 187 native storefront features of Magento Open
 Source were checked one by one against the theme, and the list below is
 what is left.
 Every default-configuration flow exercised by the end-to-end suite works
@@ -101,12 +101,15 @@ popular terms follow those counters).
 - **Bundle options with both tax displays.** Option labels and the running
   total follow `tax/display/type` including or excluding tax; the "both"
   display shows one amount per option.
-- **Left to right only.** The stylesheets use physical direction utilities; a
-  right to left store view needs a child theme pass.
-- **Home page styling** of the sample data blocks (`.home-main`,
-  `.block-promo`, `.categories-menu`) is carried by the theme for the Luma
-  sample content; a store with its own home page content styles it in a
-  child theme.
+- **Right to left is not verified.** Templates and stylesheets use logical
+  properties (`ms-*`, `pe-*`, `start-*`, `text-start`), but no right to left
+  store view has been tested, and the direction-aware behavior (the side a
+  drawer opens from, the carousel and slider direction) still follows left
+  to right.
+- **Home page styling** of the Luma sample content (`.home-main`,
+  `.block-promo`, `.categories-menu`) is not part of the theme: the optional
+  `HyperionSampleData` module ships it; a store with its own home page
+  content styles it in a child theme.
 
 ## Pages that render core markup without styling
 
@@ -158,8 +161,8 @@ the shopping feed and stock visualizer modules. Their pages render core markup w
 styling, and parts that need RequireJS do not run. The order pages show the
 "Withdraw from purchase" link of `MageOS_RMA` among the order actions (for
 an order that module accepts), and it leads to that unstyled return form. `MageOS_Seo` is
-supported: it owns Open Graph and the JSON-LD structured data, and by its
-own default setting it removes the theme's microdata from product pages
+supported: while its options are on it owns Open Graph and the JSON-LD
+structured data, and Hyperion prints neither
 ([Compatibility](./compatibility.md#mage-os-40-seo-module)).
 
 ## Checkout and cart behavior to know
@@ -216,7 +219,13 @@ own default setting it removes the theme's microdata from product pages
 - **Back and Forward reload.** htmx keeps no history snapshot, so Back
   across a listing change (filter, sort, page) or an account page is a full
   document request for the public URL, served from the edge cache when the
-  page is cacheable.
+  page is cacheable. Back from a product page to a listing puts the tile of
+  the product back at its place without loading the earlier pages again.
+- **No back / forward cache.** Varnish sends every cacheable page to the
+  browser as `no-store`, so browsers do not keep the pages in their back /
+  forward cache and Back is always a new request. This was evaluated and
+  kept: a page a browser keeps cannot be purged and does not know the vary
+  cookie ([Varnish](./varnish.md#how-caching-works)).
 - **Search engine outage.** While the engine is down the listing fragments
   and the search autocomplete answer a private "try again" response that
   nothing stores. The full category or search page still answers the
@@ -247,9 +256,36 @@ own default setting it removes the theme's microdata from product pages
   which names the internal field (`"hyperion_order_comment" does not
   contains valid value.`). The order is not placed and the shopper can
   correct the comment.
+- **A remembered visitor who selects a payment method.** With Persistent
+  Shopping Cart on, a visitor who is only remembered (not signed in) and
+  selects a payment method in the checkout makes Magento mark the
+  customer's cart as a guest cart; Magento does not clear the mark when the
+  customer signs in. While that cart lives, a saved address is refused at
+  the shipping step ("Invalid customer address id"); an address typed in
+  the form works. This is Magento behavior: the core checkout on a Luma
+  store view answers the same.
 
 ## Other notes
 
+- **Quick add serves configurable products only.** The dialog opens from the
+  tile of a salable configurable product; other products that need a choice
+  (bundle, grouped, required custom options) keep their link to the product
+  page.
+- **The quick add sheet on phones has a fixed height** (85% of the screen,
+  at most 34rem), so the content scrolls inside it instead of moving the
+  sheet; from 640 px it is a card that grows with its content.
+- **Tile settings and cached pages.** Quick add, the badges, the phone
+  rating row and the other tile settings are part of the block cache key of
+  the listings and product widgets: a changed setting shows once the page
+  cache is refreshed, without a block cache flush.
+- **Search on phones.** The search field inside the phone menu drawer is a
+  plain search form, without suggestions (the header search opens the
+  combobox with suggestions on every width). Below 1024 px the suggestion
+  panel lists the products without their Add to Cart buttons.
+- **Wish list to cart.** The Add to Cart buttons of the wish list page and
+  sidebar use core's flow: a form post to `wishlist/index/cart` that answers
+  with a page redirect (the configure page for a product that needs
+  options), not the in-place answer of the listing tiles.
 - **Wish list sidebar.** The sidebar lists the three newest in-stock items
   of the wish list, while its count covers every item.
 - **Recently viewed on the account dashboard.** The history lives in the
@@ -257,6 +293,15 @@ own default setting it removes the theme's microdata from product pages
   block: it renders nothing with an empty history and appears at the end
   of the dashboard content once the history is read, which can move the
   footer on a short dashboard.
+- **PageBuilder Tabs and Video elements in automated accessibility
+  checks.** The Tabs element keeps the link of the stored markup inside
+  each tab (the tab itself takes the focus and the arrow keys), which
+  axe-core reports as a nested interactive control, and the `<iframe>` of a
+  Video element has no `title`, because the stored markup has none. Text
+  colors and link texts of PageBuilder content are the editor's: the body
+  text color of the theme on a tinted row background can fall under the
+  4.5 : 1 contrast ratio, so give the text of such a row a darker color in
+  the editor.
 - **Checkout testing harness.** The harness page of the testing kit mounts
   payment, shipping and express elements, and slot elements whose module
   defines the tag when it is imported. An element whose tag is defined only
@@ -267,7 +312,6 @@ own default setting it removes the theme's microdata from product pages
 - Catalog mode is a storefront policy (templates hide the purchase affordances, the route guard answers the storefront controllers). The web API (`/rest/V1/carts/mine/*`, `/rest/V1/guest-carts/*`, `/graphql`) still accepts cart and order calls from a restricted customer group: it does not disable any REST or GraphQL ACL and is not an access control for integrations.
 
 - The rate limiter counts per client address without a lock, so a few requests can pass under heavy concurrency: it bounds a flood, it is not an exact quota. Behind a proxy it needs `hyperion/security/trusted_proxies`; the unconfigured fallback is a best effort (see [Install](./install.md)).
-- Infinite loading keeps the URL of the page the visitor arrived on, so a reload or a shared link opens that page (see [Configuration](./configuration.md)).
 - A mega menu group is one tree: a store view can override titles, badges, targets and status, not the structure (see [Configuration](./configuration.md)).
 - Without JavaScript the storefront is readable and navigable (the header
   renders a plain search form and the category tree inside `<noscript>`,

@@ -34,8 +34,8 @@
  *     a toast removed with its dialog (no close event) comes back to it. The
  *     id goes with it, so the `#hyperion-notification` swap targets keep
  *     working.
- *   * Keep the layout contract of the pre-existing plain `<div>` -- the
- *     host still carries `id="hyperion-notification"` and the data
+ *   * Keep the layout contract of a plain `<div>` toast -- the
+ *     host carries `id="hyperion-notification"` and the data
  *     attributes the theme stylesheet positions and colors.
  *
  * Document listeners, installed once by the first connected toast (the

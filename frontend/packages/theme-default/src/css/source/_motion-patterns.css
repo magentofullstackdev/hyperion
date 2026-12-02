@@ -17,14 +17,17 @@
 
 @media (prefers-reduced-motion: no-preference) {
     /* --- Dialogs (confirm, MSRP, order cancel, quick add, size guide) --- */
+    /* The enter fades in everywhere (`@starting-style`). The exit fades out
+       only where `overlay` keeps the closing dialog in the top layer: an
+       engine without it would paint the closing dialog in the flow of the
+       page (under its button) while it fades, so there `display` switches
+       at once and the dialog is gone at `close()`. */
     dialog {
         opacity: 0;
         translate: 0 var(--hyperion-motion-distance-md);
         transition:
             opacity var(--hyperion-motion-fast) var(--hyperion-ease-in),
-            translate var(--hyperion-motion-fast) var(--hyperion-ease-in),
-            overlay var(--hyperion-motion-fast) allow-discrete,
-            display var(--hyperion-motion-fast) allow-discrete;
+            translate var(--hyperion-motion-fast) var(--hyperion-ease-in);
     }
 
     dialog[open] {
@@ -32,25 +35,49 @@
         translate: 0 0;
         transition:
             opacity var(--hyperion-motion-base) var(--hyperion-ease-out),
-            translate var(--hyperion-motion-base) var(--hyperion-ease-out),
-            overlay var(--hyperion-motion-base) allow-discrete,
-            display var(--hyperion-motion-base) allow-discrete;
+            translate var(--hyperion-motion-base) var(--hyperion-ease-out);
     }
 
     dialog::backdrop {
         opacity: 0;
-        transition:
-            opacity var(--hyperion-motion-fast) var(--hyperion-ease-in),
-            overlay var(--hyperion-motion-fast) allow-discrete,
-            display var(--hyperion-motion-fast) allow-discrete;
+        transition: opacity var(--hyperion-motion-fast) var(--hyperion-ease-in);
     }
 
     dialog[open]::backdrop {
         opacity: 1;
-        transition:
-            opacity var(--hyperion-motion-base) var(--hyperion-ease-out),
-            overlay var(--hyperion-motion-base) allow-discrete,
-            display var(--hyperion-motion-base) allow-discrete;
+        transition: opacity var(--hyperion-motion-base) var(--hyperion-ease-out);
+    }
+
+    @supports (overlay: auto) {
+        dialog {
+            transition:
+                opacity var(--hyperion-motion-fast) var(--hyperion-ease-in),
+                translate var(--hyperion-motion-fast) var(--hyperion-ease-in),
+                overlay var(--hyperion-motion-fast) allow-discrete,
+                display var(--hyperion-motion-fast) allow-discrete;
+        }
+
+        dialog[open] {
+            transition:
+                opacity var(--hyperion-motion-base) var(--hyperion-ease-out),
+                translate var(--hyperion-motion-base) var(--hyperion-ease-out),
+                overlay var(--hyperion-motion-base) allow-discrete,
+                display var(--hyperion-motion-base) allow-discrete;
+        }
+
+        dialog::backdrop {
+            transition:
+                opacity var(--hyperion-motion-fast) var(--hyperion-ease-in),
+                overlay var(--hyperion-motion-fast) allow-discrete,
+                display var(--hyperion-motion-fast) allow-discrete;
+        }
+
+        dialog[open]::backdrop {
+            transition:
+                opacity var(--hyperion-motion-base) var(--hyperion-ease-out),
+                overlay var(--hyperion-motion-base) allow-discrete,
+                display var(--hyperion-motion-base) allow-discrete;
+        }
     }
 
     @starting-style {
@@ -158,8 +185,10 @@
     /* --- Disclosures: the filter cards and the CMS accordions -------------- */
     /* Their content grows to its height and shrinks back (`interpolate-size`
        lets `height: auto` take part in a transition). The inline filter
-       dropdowns of the one column listings are absolute panels: they keep
-       opening at once. */
+       dropdowns of the one column listings (from md; below md the same
+       cards are the filter drawer's) are absolute panels: they keep
+       opening at once. The wrapper holds `#hyperion-layered-nav`, so the
+       override names both to outrank the rules above. */
     @supports (interpolate-size: allow-keywords) {
         :root {
             interpolate-size: allow-keywords;
@@ -179,10 +208,12 @@
             height: auto;
         }
 
-        [data-hyperion-inline-filters] details::details-content {
-            height: auto;
-            overflow: visible;
-            transition: none;
+        @media (min-width: 768px) {
+            [data-hyperion-inline-filters] #hyperion-layered-nav details::details-content {
+                height: auto;
+                overflow: visible;
+                transition: none;
+            }
         }
     }
 

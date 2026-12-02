@@ -26,15 +26,17 @@
     padding-block: 0.75rem calc(0.75rem + env(safe-area-inset-bottom, 0px));
 }
 
-/* The page reserves the bar's height at its end from the first paint, so the
-   last rows of the footer are never covered and nothing moves when the bar
-   appears; a focused element is scrolled clear of it. */
+/* The page reserves the bar's height at its end from the first paint (the
+   bar is parsed before the footer), so the last rows of the footer are never
+   covered and nothing moves when the bar appears; a focused element is
+   scrolled clear of it. A product that cannot be bought prints no bar and
+   gets no reservation. */
 @media (max-width: 767.98px) {
-    body.catalog-product-view {
+    body.catalog-product-view:has([data-hyperion-sticky-atc]) {
         padding-block-end: calc(4.5rem + env(safe-area-inset-bottom, 0px));
     }
 
-    html:has(body.catalog-product-view) {
+    html:has(body.catalog-product-view [data-hyperion-sticky-atc]) {
         scroll-padding-block-end: calc(4.5rem + env(safe-area-inset-bottom, 0px));
     }
 }

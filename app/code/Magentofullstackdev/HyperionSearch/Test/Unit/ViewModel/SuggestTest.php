@@ -17,6 +17,7 @@ use Magento\Search\Model\ResourceModel\Query\Collection as QueryCollection;
 use Magento\Search\Model\ResourceModel\Query\CollectionFactory as QueryCollectionFactory;
 use Magento\Store\Model\Store;
 use Magento\Store\Model\StoreManagerInterface;
+use Magentofullstackdev\HyperionCore\Model\Cache\DegradedResponse;
 use Magentofullstackdev\HyperionSearch\Model\Config;
 use Magentofullstackdev\HyperionSearch\Model\QueryText;
 use Magentofullstackdev\HyperionSearch\Model\Suggest\CategoryProvider;
@@ -188,18 +189,24 @@ class SuggestTest extends TestCase
     /**
      * @param (ProductProvider&MockObject)|null $products a mock when the test verifies the provider calls
      * @param (CategoryCollection&MockObject)|null $topCategories the collection of the store's top categories
-     * @param (QueryCollection&MockObject)|null $popularTerms the collection of the store's popular terms
+     * @param (QueryCollection&MockObject)|(QueryCollection&Stub)|null $popularTerms the collection of the store's popular terms
+     * @param DegradedResponse|null $degradedResponse the request's degraded flag
+     * @param RequestInterface|null $request a request other than one carrying `$query`
      */
     private function suggest(
         string $query,
         ?ProductProvider $products = null,
         ?CategoryCollection $topCategories = null,
-        ?QueryCollection $popularTerms = null
+        ?QueryCollection $popularTerms = null,
+        ?DegradedResponse $degradedResponse = null,
+        ?RequestInterface $request = null
     ): Suggest {
-        $request = $this->createStub(RequestInterface::class);
-        $request->method('getParam')->willReturnCallback(
-            static fn (string $name, $default = null) => $name === QueryFactory::QUERY_VAR_NAME ? $query : $default
-        );
+        if ($request === null) {
+            $request = $this->createStub(RequestInterface::class);
+            $request->method('getParam')->willReturnCallback(
+                static fn (string $name, $default = null) => $name === QueryFactory::QUERY_VAR_NAME ? $query : $default
+            );
+        }
         $store = $this->createStub(Store::class);
         $store->method('getId')->willReturn(7);
         $store->method('getRootCategoryId')->willReturn(2);
@@ -223,8 +230,87 @@ class SuggestTest extends TestCase
             $this->terms,
             $this->categoryCollectionFactory($topCategories),
             $this->queryCollectionFactory($popularTerms),
-            $this->createStub(LoggerInterface::class)
+            $this->createStub(LoggerInterface::class),
+            $degradedResponse ?? new DegradedResponse()
         );
+    }
+
+    public function testAFailingPopularTermsSectionMarksTheInstantPanelDegraded(): void
+    {
+        $popularTerms = $this->createMock(QueryCollection::class);
+        $popularTerms->expects(self::once())->method('setPopularQueryFilter')
+            ->willThrowException(new \RuntimeException('search_query unreadable'));
+        $degraded = new DegradedResponse();
+
+        $suggest = $this->suggest('', null, $this->emptyTopCategories(), $popularTerms, $degraded);
+
+        self::assertSame([], $suggest->getTerms());
+        self::assertTrue($degraded->isDegraded());
+    }
+
+    public function testAFailingTopCategoriesSectionMarksTheInstantPanelDegraded(): void
+    {
+        $topCategories = $this->createMock(CategoryCollection::class);
+        $topCategories->expects(self::once())->method('setStoreId')
+            ->willThrowException(new \RuntimeException('catalog_category_entity unreadable'));
+        $degraded = new DegradedResponse();
+
+        $suggest = $this->suggest('', null, $topCategories, null, $degraded);
+
+        self::assertSame([], $suggest->getCategories());
+        self::assertTrue($degraded->isDegraded());
+    }
+
+    public function testAHealthyInstantPanelIsNotDegraded(): void
+    {
+        $degraded = new DegradedResponse();
+
+        $popularTerms = $this->createStub(QueryCollection::class);
+        $popularTerms->method('getIterator')->willReturn(new \ArrayIterator([]));
+
+        $suggest = $this->suggest('', null, $this->emptyTopCategories(), $popularTerms, $degraded);
+
+        self::assertSame([], $suggest->getCategories());
+        self::assertSame([], $suggest->getTerms());
+        self::assertFalse($degraded->isDegraded());
+    }
+
+    public function testTheSectionsAreComputedAgainAfterAReset(): void
+    {
+        $query = 'bag';
+        $request = $this->createStub(RequestInterface::class);
+        $request->method('getParam')->willReturnCallback(
+            static function (string $name, $default = null) use (&$query) {
+                return $name === QueryFactory::QUERY_VAR_NAME ? $query : $default;
+            }
+        );
+        $products = $this->createMock(ProductProvider::class);
+        $products->expects(self::exactly(2))->method('searchWithTotal')->willReturnCallback(
+            static fn (string $text): array => ['products' => [['id' => strlen($text)]], 'total' => strlen($text)]
+        );
+        $suggest = $this->suggest($query, $products, null, null, null, $request);
+
+        self::assertSame(3, $suggest->getTotalProductCount());
+        $query = 'jacket';
+        self::assertSame(3, $suggest->getTotalProductCount());
+
+        $suggest->_resetState();
+
+        self::assertSame(6, $suggest->getTotalProductCount());
+    }
+
+    /**
+     * A healthy top categories query that finds nothing.
+     *
+     * @return CategoryCollection&MockObject
+     */
+    private function emptyTopCategories(): CategoryCollection
+    {
+        $collection = $this->categoryCollection([]);
+        $collection->expects(self::once())->method('addFieldToFilter')->willReturnSelf();
+        $collection->expects(self::once())->method('setPageSize')->willReturnSelf();
+
+        return $collection;
     }
 
     private function urlBuilder(): UrlInterface

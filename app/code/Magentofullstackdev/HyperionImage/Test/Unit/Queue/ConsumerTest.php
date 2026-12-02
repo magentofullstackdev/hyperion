@@ -27,7 +27,8 @@ class ConsumerTest extends TestCase
     public function testAProductImageMessageConvertsEveryCacheFileOfTheImage(): void
     {
         $cache = $this->createStub(ProductImageCache::class);
-        $cache->method('filesFor')->willReturnMap([['/m/b/mb01-blue-0.jpg', self::FILES]]);
+        // The consumer asks for fresh lookups: it runs long enough to see new hash directories.
+        $cache->method('filesFor')->willReturnMap([['/m/b/mb01-blue-0.jpg', true, self::FILES]]);
         $converted = [];
         $converter = $this->createMock(Converter::class);
         $converter->expects(self::exactly(2))->method('convert')->willReturnCallback(

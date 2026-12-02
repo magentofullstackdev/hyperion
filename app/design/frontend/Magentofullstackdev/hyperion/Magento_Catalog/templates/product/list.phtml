@@ -6,9 +6,11 @@
  * fragment the listing controllers return for sort, filter and page requests.
  *
  * Request synchronization: the grid root carries `hx-sync` on itself with
- * `replace`, which the toolbar, the pager and Load more inherit, so a new
- * listing request aborts the one in flight (the layered navigation wrapper
- * names the same element, one queue for both). The tile forms set their own
+ * `replace`, which the toolbar and the pager inherit, so a new listing request
+ * aborts the one in flight (the layered navigation wrapper names the same
+ * element, one queue for both). Load more and Load previous join that queue
+ * with `drop` (product/list/load-more.phtml): they never abort a sort or a
+ * filter. The tile forms set their own
  * `hx-sync="this:drop"`: a second submit while the first is in flight is
  * dropped, and the attribute on the form wins over the inherited one.
  *
@@ -116,8 +118,8 @@ $addTo = $addToBlock instanceof \Magento\Catalog\Block\Product\ProductList\Item\
     <?php if ($loadFailed): ?>
 
         <?php if ($append): ?>
-        <li class="col-span-full py-6 text-center text-muted" role="alert" data-hyperion-listing-error>
-            <?= $escaper->escapeHtml(__("We can't load the products right now. Please try again in a moment.")) ?>
+        <li class="col-span-full py-6 text-center text-muted" data-hyperion-listing-error>
+            <p role="alert"><?= $escaper->escapeHtml(__("We can't load the products right now. Please try again in a moment.")) ?></p>
         </li>
         <?php else: ?>
         <div class="py-16 text-center" role="alert" data-hyperion-listing-error>
@@ -141,7 +143,7 @@ $addTo = $addToBlock instanceof \Magento\Catalog\Block\Product\ProductList\Item\
                 <?= $escaper->escapeHtml(__('This page does not exist.')) ?>
             </p>
             <?php if ($toolbarBlock instanceof \Magento\Catalog\Block\Product\ProductList\Toolbar): ?>
-                <a href="<?= $escaper->escapeUrl($toolbarBlock->getPagerUrl(['p' => null])) ?>"
+                <a href="<?= $escaper->escapeUrl($listing->toPublicUrl($block, (string) $toolbarBlock->getPagerUrl(['p' => null]))) ?>"
                    class="inline-flex items-center justify-center rounded-md border border-primary px-6 py-2.5 text-sm font-semibold text-primary hover:bg-primary hover:text-on-primary focus:outline-none focus:ring-2 focus:ring-primary transition-colors">
                     <?= $escaper->escapeHtml(__('Back to the first page')) ?>
                 </a>

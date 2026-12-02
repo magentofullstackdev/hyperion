@@ -61,7 +61,7 @@ class Consumer
         $productImage = $request->getProductImage();
         try {
             $paths = $productImage !== ''
-                ? $this->productImageCache->filesFor($productImage)
+                ? $this->productImageCache->filesFor($productImage, true)
                 : [$request->getSourcePath()];
         } catch (Throwable $e) {
             $this->logger->error(

@@ -23,14 +23,18 @@
 //     names the first product shown), the line says "Showing 13 to 36 of 96
 //     products" instead, written into the answer before htmx inserts it, and
 //     rewritten in place after a Load previous.
-//   * Back from a product: a click on a tile link records the listing URL, the
-//     product and the distance of its tile from the top of the viewport in
-//     sessionStorage and takes the scroll restoration of this history entry
-//     over. When the listing is loaded again by Back or Forward with the same
-//     URL, the tile is put back at the same distance. A normal navigation to
-//     the listing drops the record and gives the scroll back to the browser.
-//     A page restored from the back / forward cache still has its DOM and its
-//     scroll: nothing runs then (this module is installed once per document).
+//   * Back from a product: a click on a tile link that leaves the listing
+//     records the listing URL, the product and the distance of its tile from
+//     the top of the viewport in sessionStorage and takes the scroll
+//     restoration of this history entry over. The click is read on the window,
+//     after every listener of the document: a click another listener prevented
+//     (the quick add link opens its dialog) navigates nowhere and records
+//     nothing. When the listing is loaded again by Back or Forward with the
+//     same URL, the tile is put back at the same distance. Any other load of a
+//     listing gives the scroll back to the browser, and drops the record when
+//     it names this URL. A page restored from the back / forward cache still
+//     has its DOM and its scroll: it only drops its record and gives the
+//     scroll back.
 
 export const RETURN_KEY = 'hyperion_listing_return';
 
@@ -123,7 +127,7 @@ function syncStatus(foot, first) {
     const status = foot?.querySelector(STATUS);
     const text = foot ? statusText(foot, first) : null;
     if (!status || text === null || text.trim() === '') return;
-    // An unchanged text is not written again: the line is a live region.
+    // An unchanged text is not written again: the listing announces a change of it.
     if (status.textContent.trim() !== text.trim()) status.textContent = text.trim();
 }
 
@@ -169,12 +173,19 @@ export function installListingRestore(root = document, win = root.defaultView ??
             const top = tile.getBoundingClientRect().top + win.scrollY - offset;
             win.scrollTo({ top: Math.max(0, top), left: 0, behavior: 'instant' });
         }
-        setScrollRestoration(win, 'auto');
     } else if (record?.url === win.location.href) {
         // A fresh visit of the same listing starts at its top.
         clearRecord(storage);
-        setScrollRestoration(win, 'auto');
     }
+    // Without a record of its own (one record per tab: a later listing took
+    // it) the entry would stay manual and open at the top.
+    setScrollRestoration(win, 'auto');
+
+    const onPageshow = (event) => {
+        if (!event.persisted) return;
+        if (readRecord(storage)?.url === win.location.href) clearRecord(storage);
+        setScrollRestoration(win, 'auto');
+    };
 
     const onClick = (event) => {
         if (event.defaultPrevented || event.button !== 0) return;
@@ -282,7 +293,8 @@ export function installListingRestore(root = document, win = root.defaultView ??
     };
 
     // The Load more answer: its status line gets the range before it is
-    // inserted, so the live region announces one text.
+    // inserted, so the status line of the listing (lib/listing.js) reads it
+    // once, already right.
     const onOobBeforeSwap = (event) => {
         const detail = event.detail;
         if (!(detail?.target instanceof Element) || detail.target.id !== FOOT_ID) return;
@@ -293,7 +305,8 @@ export function installListingRestore(root = document, win = root.defaultView ??
         syncStatus(foot, first);
     };
 
-    root.addEventListener('click', onClick);
+    win.addEventListener('click', onClick);
+    win.addEventListener('pageshow', onPageshow);
     root.addEventListener('keydown', onKeydown, true);
     root.addEventListener('pointerdown', onPointerdown, true);
     root.addEventListener('htmx:beforeRequest', onBeforeRequest);
@@ -304,7 +317,8 @@ export function installListingRestore(root = document, win = root.defaultView ??
 
     const uninstall = () => {
         installs.delete(root);
-        root.removeEventListener('click', onClick);
+        win.removeEventListener('click', onClick);
+        win.removeEventListener('pageshow', onPageshow);
         root.removeEventListener('keydown', onKeydown, true);
         root.removeEventListener('pointerdown', onPointerdown, true);
         root.removeEventListener('htmx:beforeRequest', onBeforeRequest);

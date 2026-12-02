@@ -440,14 +440,15 @@ class="relative w-full lg:w-[60%] mx-auto">
 <?= /* @noEscape */ $icons->render('search', 'w-5 h-5') ?>
 </span>
 <?php /* A combobox over the suggestions list (lib/search-combobox.js moves the active
-        option with the arrow keys and keeps aria-expanded current). */ ?>
+        option with the arrow keys and keeps aria-expanded current). The listbox
+        (#hyperion-suggest-listbox) arrives with an answer: the script sets
+        aria-controls while the container below holds it. */ ?>
 <input id="header-search-input"
 type="search"
 name="q"
 role="combobox"
 aria-autocomplete="list"
 aria-expanded="false"
-aria-controls="header-search-suggestions"
 placeholder="<?= $escaper->escapeHtmlAttr(__('Search products...')) ?>"
 autocomplete="off"
 <?= /* @noEscape -- integers and fixed words */ $searchLengthAttributes . $searchTypingAttributes ?> class="w-full ps-12 pe-11 py-3 text-base border border-subtle rounded-lg bg-surface
@@ -473,6 +474,7 @@ class="sr-only">
 </button>
 </form>
 <div id="header-search-suggestions"
+data-hyperion-search-suggestions
 class="max-w-6xl mx-auto mt-2"></div>
 <?php /* The one announcement of a suggest answer, outside the swapped list:
         lib/search-combobox.js writes the count into the phrase of its data attribute. */ ?>

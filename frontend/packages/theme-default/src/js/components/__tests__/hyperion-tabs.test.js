@@ -269,6 +269,51 @@ describe('hyperion-tabs: hidden panels and the address', () => {
     });
 });
 
+describe('hyperion-tabs: keyboard', () => {
+    afterEach(() => { vi.restoreAllMocks(); });
+
+    const press = (host, name, init = {}) => {
+        const event = new KeyboardEvent('keydown', { key: name, bubbles: true, composed: true, cancelable: true, ...init });
+        host.shadowRoot.querySelector('[part="tab"]').dispatchEvent(event);
+        return event;
+    };
+    const selectedTab = (host) => [...host.shadowRoot.querySelectorAll('[part="tab"]')]
+        .findIndex((tab) => tab.getAttribute('aria-selected') === 'true');
+
+    test('an arrow, Home or End with Alt, Ctrl or Meta stays the browser\'s', async () => {
+        const host = await createTabs(['One', 'Two', 'Three']);
+        for (const modifier of ['altKey', 'ctrlKey', 'metaKey']) {
+            for (const name of ['ArrowRight', 'ArrowLeft', 'Home', 'End']) {
+                expect(press(host, name, { [modifier]: true }).defaultPrevented).toBe(false);
+            }
+        }
+        await settle(host);
+        expect(selectedTab(host)).toBe(0);
+        host.remove();
+    });
+
+    test('in a right to left page ArrowLeft moves to the next tab and ArrowRight back', async () => {
+        const host = await createTabs(['One', 'Two', 'Three']);
+        const real = window.getComputedStyle;
+        vi.spyOn(window, 'getComputedStyle').mockImplementation((el, pseudo) => (el === host ? { direction: 'rtl' } : real.call(window, el, pseudo)));
+        expect(press(host, 'ArrowLeft').defaultPrevented).toBe(true);
+        await settle(host);
+        expect(selectedTab(host)).toBe(1);
+        press(host, 'ArrowRight');
+        await settle(host);
+        expect(selectedTab(host)).toBe(0);
+        host.remove();
+    });
+
+    test('in a left to right page ArrowRight moves to the next tab', async () => {
+        const host = await createTabs(['One', 'Two', 'Three']);
+        press(host, 'ArrowRight');
+        await settle(host);
+        expect(selectedTab(host)).toBe(1);
+        host.remove();
+    });
+});
+
 describe('hyperion-tabs -- source invariants', () => {
     test('no forbidden absolute Tailwind palette classes', () => {
         expect(SOURCE).not.toMatch(FORBIDDEN_PALETTE_REGEX);

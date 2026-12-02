@@ -21,9 +21,9 @@
  *     <details>...</details>
  *   </hyperion-filter-accordion>
  *
- * Dedicated component (per SRP memory rule): exclusive-open is a discrete
- * behavior that doesn't belong in the catch-all `hyperion-accordion`
- * component, which owns its own Shadow-DOM UI for PDP tabs/panels.
+ * Its own component: exclusive opening of light DOM `<details>` cards does
+ * not belong in `hyperion-accordion`, which renders its own shadow DOM UI
+ * for the product page panels.
  */
 
 const TAG = 'hyperion-filter-accordion';

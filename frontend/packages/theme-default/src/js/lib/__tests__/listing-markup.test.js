@@ -202,3 +202,57 @@ describe('listing sheet', () => {
         });
     });
 });
+
+describe('sort control of the Filter and Sort bar', () => {
+    test('the label names the select only, the direction link keeps its own name', () => {
+        const sort = filterBar.slice(filterBar.indexOf("<?php if (!empty($sortOptions)): ?>"), filterBar.indexOf('data-hyperion-filter-chips'));
+        expect(sort).toContain('<label for="<?= $escaper->escapeHtmlAttr($sortId) ?>"');
+        expect(sort).toContain('<select id="<?= $escaper->escapeHtmlAttr($sortId) ?>" name="product_list_order"');
+        // The label closes before the select, so the link is not part of its name.
+        expect(sort.indexOf('</label>')).toBeLessThan(sort.indexOf('<select '));
+        expect(sort.match(/<label/g)).toHaveLength(1);
+        expect(sort.indexOf('data-hyperion-sort-direction=')).toBeGreaterThan(sort.indexOf('</select>'));
+        expect(sort).toMatch(/aria-label="<\?= \$escaper->escapeHtmlAttr\(\s*\$currentDir === 'asc' \? __\('Sort Descending'\) : __\('Sort Ascending'\)/);
+    });
+});
+
+describe('infinite loading markup', () => {
+    const loadMore = read('Magento_Catalog/templates/product/list/load-more.phtml');
+    const list = read('Magento_Catalog/templates/product/list.phtml');
+    const SYNC_DROP = 'hx-sync="#<?= $escaper->escapeHtmlAttr($gridId) ?>:drop"';
+    const linkOf = (marker) => loadMore.slice(loadMore.lastIndexOf('<a ', loadMore.indexOf(marker)), loadMore.indexOf('>\n', loadMore.indexOf('<?php endif; ?>', loadMore.indexOf(marker))));
+
+    test('Load more and Load previous never abort a request of the grid: they join its queue with drop', () => {
+        for (const marker of ['data-hyperion-load-more-button', 'data-hyperion-load-previous-button']) {
+            const link = linkOf(marker);
+            expect(link, marker).toContain('hx-get=');
+            expect(link, marker).toContain(SYNC_DROP);
+            expect(link, marker).not.toContain('hx-push-url');
+        }
+        // The automatic trigger is on the link that drops.
+        expect(linkOf('data-hyperion-load-more-button')).toContain("$automatic ? 'intersect once, click' : 'click'");
+        // Sort, filter and page requests still replace whatever runs.
+        expect(list).toContain('hx-sync="#<?= $escaper->escapeHtmlAttr($gridId) ?>:replace"');
+    });
+
+    test('the status of the foot is not a live region: the listing status line outside the grid speaks', () => {
+        const status = loadMore.slice(loadMore.indexOf('<p ', loadMore.indexOf('id="hyperion-load-more"')), loadMore.indexOf('data-hyperion-load-more-status>'));
+        expect(status).not.toContain('role=');
+        expect(status).not.toContain('aria-live');
+        expect(status).toContain('tabindex="-1"');
+        for (const path of ['Magento_Catalog/templates/category/view.phtml', 'Magento_CatalogSearch/templates/result.phtml']) {
+            expect(read(path), path).toContain('<p class="sr-only" role="status" data-hyperion-listing-status></p>');
+        }
+    });
+
+    test('a failed Load more prints its alert as a paragraph inside a plain list item', () => {
+        const failed = list.slice(list.indexOf('<?php if ($loadFailed): ?>'), list.indexOf('<?php else: ?>', list.indexOf('<?php if ($loadFailed): ?>')));
+        expect(failed).toMatch(/<li class="col-span-full py-6 text-center text-muted" data-hyperion-listing-error>\s*<p role="alert">/);
+        expect(failed).not.toMatch(/<li [^>]*role=/);
+    });
+
+    test('the way back from a page past the end is the public listing URL', () => {
+        const back = list.slice(list.indexOf('data-hyperion-page-past-end'), list.indexOf("__('Back to the first page')"));
+        expect(back).toContain("$listing->toPublicUrl($block, (string) $toolbarBlock->getPagerUrl(['p' => null]))");
+    });
+});

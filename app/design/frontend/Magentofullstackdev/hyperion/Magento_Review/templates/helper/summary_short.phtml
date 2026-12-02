@@ -38,6 +38,6 @@ $rating = (int) $block->getRatingSummary();
 $filled = $rating > 0 ? (int) floor($rating / 100 * $steps) : 0;
 ?>
 <a href="<?= $escaper->escapeUrl($block->getReviewsUrl() . '#reviews') ?>" class="inline-flex items-center gap-1 text-xs leading-4 text-muted hover:text-primary"
-data-hyperion-review-link aria-label="<?= $escaper->escapeHtml(__('%1 out of %2 stars, %3 reviews', $filled, $steps, $count)) ?>">
+data-hyperion-review-link aria-label="<?= $escaper->escapeHtml($count === 1 ? __('%1 out of %2 stars, 1 review', $filled, $steps) : __('%1 out of %2 stars, %3 reviews', $filled, $steps, $count)) ?>">
 <span class="hyperion-stars" role="img" aria-label="<?= $escaper->escapeHtml(__('%1 out of %2 stars', $filled, $steps)) ?>" data-rating="<?= (int) $filled * 2 ?>"></span>(<?= (int) $count ?>)
 </a>

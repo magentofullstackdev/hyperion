@@ -81,6 +81,32 @@ describe('renderProductCard', () => {
         expect(compare.closest('form').className).toContain('md:flex');
     });
 
+    // The controls a Tab reaches, in document order.
+    const tabStops = () => [...root.querySelectorAll('a[href], button')].filter((el) => el.getAttribute('tabindex') !== '-1');
+
+    test('in a grid card the wish list and compare buttons come right after the image, before the name', () => {
+        render(renderProductCard({ ...ITEM, image: '/bag.jpg' }, OPTIONS), root);
+        const article = root.querySelector('article');
+        const corner = root.querySelector('form[action="/wishlist/index/add/"]').closest('div');
+        expect(corner.parentElement).toBe(article);
+        expect(corner.className).toContain('absolute');
+        expect(corner.previousElementSibling.querySelector('img')).not.toBeNull();
+        const stops = tabStops();
+        expect(stops[0].closest('form').getAttribute('action')).toBe('/wishlist/index/add/');
+        expect(stops[1].closest('form').getAttribute('action')).toBe('/catalog/product_compare/add/');
+        expect(stops[2].textContent.trim()).toBe('Bag');
+    });
+
+    test('in a list or sidebar card the buttons stay in the text column, after the name', () => {
+        for (const mode of ['list', 'sidebar']) {
+            render(renderProductCard({ ...ITEM, image: '/bag.jpg' }, { ...OPTIONS, mode }), root);
+            const row = root.querySelector('form[action="/wishlist/index/add/"]').closest('div');
+            expect(row.parentElement.parentElement).toBe(root.querySelector('article'));
+            expect(row.className).toBe('flex gap-2');
+            expect(tabStops()[0].textContent.trim()).toBe('Bag');
+        }
+    });
+
     test('the cart control sits in the tile action container', () => {
         render(renderProductCard(ITEM, OPTIONS), root);
         expect(root.querySelector('[data-hyperion-tile-actions] [data-hyperion-atc]')).not.toBeNull();

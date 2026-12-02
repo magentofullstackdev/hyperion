@@ -446,6 +446,17 @@ try {
                 JSON.stringify(linked.pressed) === JSON.stringify(Object.entries(variant.options).map(([a, o]) => `${a}=${o}`).sort()) && linked.productId === String(variant.childId)
                 && /\d,\d{2}(?!\d)/.test(linked.price) && !/\d\.\d{2}(?!\d)/.test(linked.price) && Math.abs(amountOf(linked.price) - variant.amount) < 0.011,
                 JSON.stringify({ hash, ...linked, amount: variant.amount }));
+            // The gallery shows the image set of the linked variant whichever of the two chunks defined first.
+            await k.page.waitForFunction(() => document.querySelector('hyperion-gallery')?.hasUpdated, null, { timeout: 15000 }).catch(() => {});
+            const shown = await k.page.evaluate(() => {
+                const sw = document.querySelector('hyperion-swatches');
+                const gallery = document.querySelector('hyperion-gallery');
+                const expected = (sw?._getImagesForProduct?.(sw._resolveImageProduct()) ?? []).map((image) => image.img);
+                return { expected, shown: (gallery?._current ?? []).map((image) => image.img), base: gallery ? gallery._current === gallery._base : null };
+            });
+            check(`deep link (${commaStore}): the gallery shows the image set of the linked variant`,
+                shown.expected.length ? JSON.stringify(shown.shown) === JSON.stringify(shown.expected) : shown.base === true,
+                JSON.stringify(shown).slice(0, 300));
             const before = k.problems.length;
             await k.page.goto('about:blank');
             await k.page.goto(base + u('/radiant-tee.html') + `?___store=${commaStore}#93=%E0%A4%A`, { waitUntil: 'networkidle' });
@@ -774,7 +785,8 @@ try {
             check(`breadcrumbs (${who}): the product trail is the same after visiting either of its categories, and the deepest category leads to the product`,
                 a.verdict !== 'HIT' && b.verdict !== 'HIT' && a.trail.length >= 3 && JSON.stringify(a.trail) === JSON.stringify(b.trail)
                 && a.trail[0] === 'Home' && a.trail.at(-1) === 'Joust Duffle Bag' && a.trail.at(-2) === expectedCategory
-                && JSON.stringify(a.list) === JSON.stringify(a.trail) && JSON.stringify(b.list) === JSON.stringify(b.trail),
+                // The JSON-LD list is compared when the theme prints it (a platform SEO module prints its own).
+                && (ogOwner !== 'theme' || (JSON.stringify(a.list) === JSON.stringify(a.trail) && JSON.stringify(b.list) === JSON.stringify(b.trail))),
                 JSON.stringify({ expectedCategory, runs }).slice(0, 220));
             if (who === 'guest') {
                 const pathUrl = u('/gear/bags/joust-duffle-bag.html');

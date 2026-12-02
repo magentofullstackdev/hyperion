@@ -55,7 +55,7 @@ missing,missing
 "Paid by the customer","Paid by the customer"
 "Who pays for a return, published with the return window above.","Who pays for a return, published with the return window above."
 "Shipping Rate for Structured Data","Shipping Rate for Structured Data"
-"Standard shipping cost in the store currency, published as the shipping details of the product structured data together with the shipping country below. It is not read from the carriers. Empty: no shipping details are emitted.","Standard shipping cost in the store currency, published as the shipping details of the product structured data together with the shipping country below. It is not read from the carriers. Empty: no shipping details are emitted."
+"Standard shipping cost in the base currency, converted to the currency the page shows and published as the shipping details of the product structured data together with the shipping country below. It is not read from the carriers. Empty: no shipping details are emitted.","Standard shipping cost in the base currency, converted to the currency the page shows and published as the shipping details of the product structured data together with the shipping country below. It is not read from the carriers. Empty: no shipping details are emitted."
 "Shipping Country for Structured Data","Shipping Country for Structured Data"
 "Destination country of the shipping rate above. Empty: no shipping details are emitted.","Destination country of the shipping rate above. Empty: no shipping details are emitted."
 "Performance","Performance"

@@ -11,13 +11,14 @@ const header = () => `
                 <button type="button" data-hyperion-search-close aria-controls="search-panel">x</button>
                 <form action="/catalogsearch/result/" method="get" role="search">
                     <input id="header-search-input" type="search" name="q" role="combobox" aria-autocomplete="list"
-                           aria-expanded="false" aria-controls="header-search-suggestions" hx-get="/hyperion/search/suggest">
+                           aria-expanded="false" hx-get="/hyperion/search/suggest">
                 </form>
-                <div id="header-search-suggestions"></div>
+                <div id="header-search-suggestions" data-hyperion-search-suggestions></div>
                 <p id="header-search-status" role="status" data-hyperion-search-status data-hyperion-search-status-label="%1 suggestions"></p>
             </div>
         </header>
-        <main id="main"><a id="outside" href="/x.html">x</a></main>
+        <main id="main"><a id="outside" href="/x.html">x</a>
+            <a id="page-toggle" href="#noscript-search-input" data-hyperion-search-toggle aria-controls="search-panel">search</a></main>
     </div>`;
 
 // The typed results as the fragment renders them: a box holding the listbox
@@ -64,7 +65,7 @@ const typed = () => `
     </div>`;
 
 const instant = (scope = 'default_USD') => `
-    <div data-hyperion-suggest-instant role="listbox">
+    <div id="hyperion-suggest-listbox" data-hyperion-suggest-instant role="listbox">
         <aside role="none">
             <section data-hyperion-recent-searches hidden>
                 <div role="group"><ul role="none" data-hyperion-recent-searches-list></ul>
@@ -87,6 +88,15 @@ const key = (name, target = input()) => {
     target.dispatchEvent(event);
     return event;
 };
+// What htmx.ajax does with a source: the request is configured in the same
+// task, with the field's value unless the call passes values of its own.
+const ajax = () => vi.fn((verb, path, context) => {
+    const q = context?.values?.q ?? context?.source?.value ?? '';
+    const event = new CustomEvent('htmx:configRequest', { bubbles: true, cancelable: true, detail: { parameters: { q } } });
+    context?.source?.dispatchEvent(event);
+    ajax.sent.push(event.defaultPrevented ? null : event.detail.parameters.q);
+});
+ajax.sent = [];
 const configRequest = (q) => {
     const event = new CustomEvent('htmx:configRequest', { bubbles: true, cancelable: true, detail: { parameters: { q } } });
     input().dispatchEvent(event);
@@ -151,7 +161,8 @@ async function setup({ phone = false } = {}) {
     document.body.innerHTML = header();
     media = { matches: phone, addEventListener: vi.fn() };
     window.matchMedia = vi.fn(() => media);
-    window.htmx = { ajax: vi.fn(), process: vi.fn(), trigger: vi.fn() };
+    ajax.sent = [];
+    window.htmx = { ajax: ajax(), process: vi.fn(), trigger: vi.fn() };
     ({ installSearchCombobox: install } = await import('../search-combobox.js'));
     install(document);
 }
@@ -270,9 +281,9 @@ describe('search-combobox', () => {
         await setup();
         await open();
         expect(window.htmx.ajax).toHaveBeenCalledTimes(1);
-        expect(window.htmx.ajax).toHaveBeenCalledWith('GET', '/hyperion/search/suggest', { source: input(), target: list(), swap: 'innerHTML' });
+        expect(window.htmx.ajax).toHaveBeenCalledWith('GET', '/hyperion/search/suggest', { source: input(), target: list(), swap: 'innerHTML', values: { q: '' } });
+        expect(ajax.sent).toEqual(['']);
         expect(list().querySelector('[data-hyperion-search-skeleton]')).not.toBeNull();
-        expect(configRequest('').defaultPrevented).toBe(false);
         answer(instant(), '');
         await tick();
         expect([...list().querySelectorAll('[data-hyperion-recent-term]')].map((a) => a.textContent)).toEqual(['bag']);
@@ -300,6 +311,110 @@ describe('search-combobox', () => {
         await tick();
         await open();
         expect(window.htmx.ajax).toHaveBeenCalledTimes(2);
+    });
+
+    test('the instant panel is asked with one character typed, and its answer is kept', async () => {
+        await setup();
+        input().value = 'b';
+        await open();
+        expect(ajax.sent).toEqual(['']);
+        expect(list().querySelector('[data-hyperion-search-skeleton]')).not.toBeNull();
+        answer(instant(), '');
+        await tick();
+        expect(list().querySelector('[data-hyperion-suggest-instant]')).not.toBeNull();
+        // A query cut back to one character shows the instant panel again, from memory.
+        answer(typed(), 'term');
+        expect(configRequest('t').defaultPrevented).toBe(true);
+        await tick();
+        expect(list().querySelector('[data-hyperion-suggest-instant]')).not.toBeNull();
+        expect(window.htmx.ajax).toHaveBeenCalledTimes(1);
+    });
+
+    test('an instant request htmx did not start leaves no skeleton and is asked again', async () => {
+        await setup();
+        window.htmx.ajax = vi.fn();
+        await open();
+        expect(list().querySelector('[data-hyperion-search-skeleton]')).toBeNull();
+        // The next request of the field is a typed one, not taken for the
+        // instant panel, and the instant panel is asked again.
+        expect(configRequest('b').defaultPrevented).toBe(true);
+        await tick();
+        expect(window.htmx.ajax).toHaveBeenCalledTimes(2);
+    });
+
+    test('the field controls the listbox only while the answer holds one', async () => {
+        await setup();
+        expect(input().hasAttribute('aria-controls')).toBe(false);
+        await open();
+        input().value = 'bag';
+        answer(typed(), 'bag');
+        expect(input().getAttribute('aria-controls')).toBe('hyperion-suggest-listbox');
+        expect(document.getElementById(input().getAttribute('aria-controls')).getAttribute('role')).toBe('listbox');
+        // An answer without suggestions: nothing to control.
+        list().innerHTML = '<p data-hyperion-suggest-empty>No results</p>';
+        await tick();
+        expect(input().hasAttribute('aria-controls')).toBe(false);
+    });
+
+    test('Escape gives the focus back to the toggle of the page that opened the panel', async () => {
+        await setup();
+        const pageToggle = $('#page-toggle');
+        pageToggle.addEventListener('click', (event) => {
+            event.preventDefault();
+            panel().hidden = false;
+        });
+        pageToggle.click();
+        await tick();
+        expect(pageToggle.getAttribute('aria-expanded')).toBe('true');
+        input().focus();
+        const focus = vi.spyOn(pageToggle, 'focus');
+        key('Escape');
+        expect(panel().hidden).toBe(true);
+        expect(document.activeElement).toBe(pageToggle);
+        expect(focus).toHaveBeenCalledWith({ preventScroll: true });
+        expect(pageToggle.getAttribute('aria-expanded')).toBe('false');
+        // Opened another way (the keyboard shortcut), the panel returns to the header toggle.
+        panel().hidden = false;
+        await tick();
+        input().focus();
+        key('Escape');
+        expect(document.activeElement).toBe($('#search-toggle'));
+    });
+
+    test('a page toggle clicked while the module loaded is the opener of the panel', async () => {
+        vi.resetModules();
+        document.body.innerHTML = header();
+        window.matchMedia = vi.fn(() => ({ matches: false, addEventListener: vi.fn() }));
+        window.htmx = { ajax: ajax(), process: vi.fn(), trigger: vi.fn() };
+        const { installSearchCombobox } = await import('../search-combobox.js');
+        const enter = new Event('pointerenter');
+        $('#page-toggle').dispatchEvent(enter);
+        const during = new MouseEvent('click', { bubbles: true, cancelable: true });
+        $('#page-toggle').dispatchEvent(during);
+        panel().hidden = false;
+        installSearchCombobox(document, enter);
+        installSearchCombobox(document, during);
+        input().focus();
+        key('Escape');
+        expect(document.activeElement).toBe($('#page-toggle'));
+    });
+
+    test('a header printed without the container attribute finds its container by its id', async () => {
+        vi.resetModules();
+        document.body.innerHTML = header()
+            .replace(' data-hyperion-search-suggestions', '')
+            .replace('aria-expanded="false" hx-get=', 'aria-expanded="false" aria-controls="header-search-suggestions" hx-get=');
+        window.matchMedia = vi.fn(() => ({ matches: false, addEventListener: vi.fn() }));
+        window.htmx = { ajax: ajax(), process: vi.fn(), trigger: vi.fn() };
+        const { installSearchCombobox } = await import('../search-combobox.js');
+        installSearchCombobox(document);
+        await open();
+        expect($('#search-toggle').getAttribute('aria-expanded')).toBe('true');
+        input().value = 'term';
+        answer(typed(), 'term');
+        expect(input().getAttribute('aria-controls')).toBe('hyperion-suggest-listbox');
+        key('ArrowDown');
+        expect(input().getAttribute('aria-activedescendant')).toBe('hyperion-suggest-opt-2');
     });
 
     test('the clear option empties the recent searches of the store', async () => {
@@ -366,7 +481,7 @@ describe('search-combobox', () => {
         vi.resetModules();
         document.body.innerHTML = header();
         window.matchMedia = vi.fn(() => ({ matches: false, addEventListener: vi.fn() }));
-        window.htmx = { ajax: vi.fn(), process: vi.fn(), trigger: vi.fn() };
+        window.htmx = { ajax: ajax(), process: vi.fn(), trigger: vi.fn() };
         panel().hidden = false;
         const { installSearchCombobox } = await import('../search-combobox.js');
         installSearchCombobox(document);
@@ -385,7 +500,7 @@ describe('search-combobox', () => {
         vi.resetModules();
         document.body.innerHTML = header();
         window.matchMedia = vi.fn(() => ({ matches: false, addEventListener: vi.fn() }));
-        window.htmx = { ajax: vi.fn(), process: vi.fn(), trigger: vi.fn() };
+        window.htmx = { ajax: ajax(), process: vi.fn(), trigger: vi.fn() };
         const { installSearchCombobox } = await import('../search-combobox.js');
         const click = new MouseEvent('click', { bubbles: true });
         $('#search-toggle').dispatchEvent(click);
@@ -399,7 +514,7 @@ describe('search-combobox', () => {
         vi.resetModules();
         document.body.innerHTML = header();
         window.matchMedia = vi.fn(() => ({ matches: false, addEventListener: vi.fn() }));
-        window.htmx = { ajax: vi.fn(), process: vi.fn(), trigger: vi.fn() };
+        window.htmx = { ajax: ajax(), process: vi.fn(), trigger: vi.fn() };
         const { installSearchCombobox } = await import('../search-combobox.js');
         const click = new MouseEvent('click', { bubbles: true });
         $('#search-toggle').dispatchEvent(click);
@@ -414,7 +529,7 @@ describe('search-combobox', () => {
         vi.resetModules();
         document.body.innerHTML = header();
         window.matchMedia = vi.fn(() => ({ matches: false, addEventListener: vi.fn() }));
-        window.htmx = { ajax: vi.fn(), process: vi.fn(), trigger: vi.fn() };
+        window.htmx = { ajax: ajax(), process: vi.fn(), trigger: vi.fn() };
         const { installSearchCombobox } = await import('../search-combobox.js');
         const enter = new Event('pointerenter');
         $('#search-toggle').dispatchEvent(enter);
@@ -427,7 +542,7 @@ describe('search-combobox', () => {
         vi.resetModules();
         document.body.innerHTML = header();
         window.matchMedia = vi.fn(() => ({ matches: true, addEventListener: vi.fn() }));
-        window.htmx = { ajax: vi.fn(), process: vi.fn(), trigger: vi.fn() };
+        window.htmx = { ajax: ajax(), process: vi.fn(), trigger: vi.fn() };
         panel().hidden = false;
         const { installSearchCombobox } = await import('../search-combobox.js');
         const click = new MouseEvent('click', { bubbles: true });
@@ -441,7 +556,7 @@ describe('search-combobox', () => {
         vi.resetModules();
         document.body.innerHTML = header();
         window.matchMedia = vi.fn(() => ({ matches: true, addEventListener: vi.fn() }));
-        window.htmx = { ajax: vi.fn(), process: vi.fn(), trigger: vi.fn() };
+        window.htmx = { ajax: ajax(), process: vi.fn(), trigger: vi.fn() };
         panel().hidden = false;
         const { installSearchCombobox } = await import('../search-combobox.js');
         const enter = new Event('pointerenter');
@@ -463,7 +578,7 @@ describe('search-combobox', () => {
         vi.resetModules();
         document.body.innerHTML = header();
         window.matchMedia = vi.fn(() => ({ matches: true, addEventListener: vi.fn() }));
-        window.htmx = { ajax: vi.fn(), process: vi.fn(), trigger: vi.fn() };
+        window.htmx = { ajax: ajax(), process: vi.fn(), trigger: vi.fn() };
         panel().hidden = false;
         const { installSearchCombobox } = await import('../search-combobox.js');
         installSearchCombobox(document);
@@ -480,7 +595,7 @@ describe('search-combobox', () => {
         vi.resetModules();
         document.body.innerHTML = header();
         window.matchMedia = vi.fn(() => ({ matches: false, addEventListener: vi.fn() }));
-        window.htmx = { ajax: vi.fn(), process: vi.fn(), trigger: vi.fn() };
+        window.htmx = { ajax: ajax(), process: vi.fn(), trigger: vi.fn() };
         const { installSearchCombobox } = await import('../search-combobox.js');
         const enter = new Event('pointerenter');
         $('#search-toggle').dispatchEvent(enter);

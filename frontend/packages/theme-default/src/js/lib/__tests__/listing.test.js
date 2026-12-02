@@ -128,6 +128,47 @@ describe('listing', () => {
         expect(status.textContent).toBe('12 products');
     });
 
+    describe('the range of the infinite loading', () => {
+        const foot = (text) => `<div id="hyperion-load-more" data-hyperion-load-more><p tabindex="-1" data-hyperion-load-more-status>${text}</p></div>`;
+        const settle = (elt) => elt.dispatchEvent(new CustomEvent('htmx:afterSettle', { bubbles: true, detail: { elt } }));
+        const status = () => document.querySelector('[data-hyperion-listing-status]');
+
+        beforeEach(() => {
+            vi.useFakeTimers();
+            // A grid of this test with its tiles and its foot, known to the status line.
+            swapGrid('50 products').insertAdjacentHTML('beforeend', `<ul data-hyperion-tiles></ul>${foot('Showing 12 of 50 products')}`);
+            settle(document.getElementById('hyperion-product-grid'));
+            vi.advanceTimersByTime(150);
+            status().textContent = 'untouched';
+        });
+
+        test('a Load more answer announces the range of its new foot through the status line, once', () => {
+            const tiles = document.querySelector('[data-hyperion-tiles]');
+            document.getElementById('hyperion-load-more').outerHTML = foot('Showing 24 of 50 products');
+            // htmx settles the main target and every out of band part of the answer.
+            settle(tiles);
+            vi.advanceTimersByTime(150);
+            expect(status().textContent).toBe('Showing 24 of 50 products');
+            status().textContent = 'untouched';
+            settle(document.getElementById('hyperion-load-more'));
+            vi.advanceTimersByTime(150);
+            expect(status().textContent).toBe('untouched');
+        });
+
+        test('a Load previous that rewrites the range in place announces the new range', () => {
+            document.querySelector('[data-hyperion-load-more-status]').textContent = 'Showing 13 to 36 of 50 products';
+            settle(document.querySelector('[data-hyperion-tiles]'));
+            vi.advanceTimersByTime(150);
+            expect(status().textContent).toBe('Showing 13 to 36 of 50 products');
+        });
+
+        test('a settle elsewhere that leaves the foot as it is announces nothing', () => {
+            settle(document.body);
+            vi.advanceTimersByTime(150);
+            expect(status().textContent).toBe('untouched');
+        });
+    });
+
     test('a settle that did not replace the grid announces nothing', () => {
         vi.useFakeTimers();
         swapGrid('12 products');

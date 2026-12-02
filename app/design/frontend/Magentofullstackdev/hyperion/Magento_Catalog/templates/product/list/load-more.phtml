@@ -35,7 +35,15 @@
  * know where the grid starts, so it names the products from the start; the foot
  * carries the range phrase and its numbers in `data-hyperion-load-more-*`, the
  * previous block the first product shown, and lib/listing-restore.js writes the
- * range when earlier pages are missing.
+ * range when earlier pages are missing. The line of the foot is not a live
+ * region (each answer replaces the foot): lib/listing.js announces its text
+ * through the status line of the listing, outside the grid.
+ *
+ * Request queue: both links join the queue of the grid with `drop`. While a sort,
+ * filter or page request of the grid is in flight, a Load more (the automatic one
+ * included) or a Load previous is dropped instead of aborting it, and no page of
+ * the old state is added to the new grid; a sort or filter still replaces a Load
+ * more in flight (`replace` on the grid root).
  *
  * @var \Magento\Framework\View\Element\Template $block
  * @var \Magento\Framework\Escaper $escaper
@@ -92,6 +100,7 @@ if ((string) $block->getData('hyperion_load_part') === 'previous'):
        hx-get="<?= $escaper->escapeUrl($prependUrl) ?>"
        hx-target="#<?= $escaper->escapeHtmlAttr($gridId) ?> [data-hyperion-tiles]"
        hx-swap="afterbegin"
+       hx-sync="#<?= $escaper->escapeHtmlAttr($gridId) ?>:drop"
        hx-include="<?= /* @noEscape -- a literal selector */ $include ?>"
        hx-indicator="#hyperion-load-previous"
        hx-trigger="click"
@@ -141,7 +150,7 @@ $rangeText = (string) __('Showing %1 to %2 of %3 products', '{first}', '{last}',
     <?php if ($viewListJson !== ''): ?>
         <span data-hyperion-gtag-event="view_item_list" data-hyperion-gtag-payload="<?= $escaper->escapeHtmlAttr($viewListJson) ?>" hidden></span>
     <?php endif; ?>
-    <p class="text-sm text-muted" role="status" aria-live="polite" tabindex="-1" data-hyperion-load-more-status>
+    <p class="text-sm text-muted" tabindex="-1" data-hyperion-load-more-status>
         <?= $escaper->escapeHtml($listing->getStatusText($firstPage, $current, $pageSize, $total)) ?>
     </p>
     <?php if ($hasMore): ?>
@@ -152,6 +161,7 @@ $rangeText = (string) __('Showing %1 to %2 of %3 products', '{first}', '{last}',
            hx-get="<?= $escaper->escapeUrl($appendUrl) ?>"
            hx-target="#<?= $escaper->escapeHtmlAttr($gridId) ?> [data-hyperion-tiles]"
            hx-swap="beforeend"
+           hx-sync="#<?= $escaper->escapeHtmlAttr($gridId) ?>:drop"
            hx-include="<?= /* @noEscape -- a literal selector */ $include ?>"
            hx-indicator="#hyperion-load-more"
            hx-trigger="<?= $automatic ? 'intersect once, click' : 'click' ?>"

@@ -8,6 +8,7 @@
 
 import { describe, test, expect, vi } from 'vitest';
 import '../hyperion-swatches.js';
+import { HyperionSwatches } from '../swatches.js';
 import { mount } from './helpers.js';
 
 function config(extra = {}) {
@@ -514,6 +515,75 @@ describe('hyperion-swatches keyboard model', () => {
         expect(el.shadowRoot.activeElement?.dataset.optionId).toBe('1');
         expect(tabStops(el, 93)).toEqual(['1']);
         expect(checked(el)).toEqual([]);
+    });
+
+    test('an arrow, Home or End with Alt, Ctrl or Meta stays the browser\'s', async () => {
+        const el = sparseFixture();
+        await mount(el);
+        option(el, '1').focus();
+        for (const modifier of ['altKey', 'ctrlKey', 'metaKey']) {
+            for (const name of ['ArrowRight', 'ArrowLeft', 'Home', 'End']) {
+                const event = new KeyboardEvent('keydown', { key: name, [modifier]: true, bubbles: true, composed: true, cancelable: true });
+                option(el, '1').dispatchEvent(event);
+                expect(event.defaultPrevented).toBe(false);
+            }
+        }
+        await el.updateComplete;
+        expect(el.shadowRoot.activeElement?.dataset.optionId).toBe('1');
+        expect(tabStops(el, 93)).toEqual(['1']);
+    });
+});
+
+describe('hyperion-swatches hand-over to a gallery that connects later', () => {
+    const request = (productId) => document.dispatchEvent(new CustomEvent('hyperion:gallery-request', { detail: { productId } }));
+    const listen = () => {
+        const updates = [];
+        const listener = (event) => updates.push(event.detail);
+        document.addEventListener('hyperion:gallery-update', listener);
+        return { updates, stop: () => document.removeEventListener('hyperion:gallery-update', listener) };
+    };
+
+    test('a preselected variant is announced again when a gallery asks for it', async () => {
+        const el = sparseFixture(sparse({ defaultValues: { 93: '2' } }));
+        await mount(el);
+        const { updates, stop } = listen();
+        request(7);
+        stop();
+        expect(updates).toHaveLength(1);
+        expect(updates[0].productId).toBe(7);
+        expect(updates[0].images.map((image) => image.img)).toEqual(['/blue-l.jpg']);
+    });
+
+    test('nothing is sent without a selection or to the gallery of another product', async () => {
+        const el = sparseFixture();
+        await mount(el);
+        const { updates, stop } = listen();
+        request(7);
+        await click(el, '2');
+        updates.length = 0;
+        request(8);
+        stop();
+        expect(updates).toEqual([]);
+    });
+
+    test('swatches that leave the page stop answering', async () => {
+        const el = sparseFixture(sparse({ defaultValues: { 93: '2' } }));
+        await mount(el);
+        el.remove();
+        const { updates, stop } = listen();
+        request(7);
+        stop();
+        expect(updates).toEqual([]);
+    });
+});
+
+describe('hyperion-swatches forced colors', () => {
+    const cssText = () => [].concat(HyperionSwatches.styles).map((style) => style.cssText).join('\n');
+
+    test('a pressed color or image chip keeps a Highlight outline the focus outline does not replace', () => {
+        const css = cssText();
+        const forced = css.slice(css.indexOf('@media (forced-colors: active)'));
+        expect(forced).toMatch(/\[aria-pressed="true"\] \.color-chip\s*\{\s*outline:\s*2px solid Highlight;/);
     });
 });
 

@@ -130,13 +130,22 @@ export function installListingFilters(root = document) {
 // Only a request started by the focused control moves the focus (pointer
 // users are unaffected), except the pager, whose scroll serves everyone.
 // The focus moves once the NEW grid is in the document: a settle of another
-// swap in between leaves the pending move alone.
+// swap in between leaves the pending move alone. The move belongs to its
+// request: it is dropped when that request fails or is aborted (a newer
+// listing request replaced it), when a filter of the layered navigation asks
+// for a new grid, and when the grid is replaced by another request's answer.
 const GRID = '[data-hyperion-product-grid]';
 const TOOLBAR = '[data-hyperion-toolbar]';
 const TOOLBAR_KEY = 'data-hyperion-toolbar-control';
 const PAGER = '[data-hyperion-pager]';
 const CHIP_ROW = '[data-hyperion-filter-chips]';
 const FILTER_OPEN = '[data-hyperion-filter-open]';
+const LAYERED_NAV = '#hyperion-layered-nav';
+
+// The element that asked for a request: `detail.elt` of a response event is
+// the element it is dispatched on, which is a parent once the asking element
+// left the document.
+const requestElt = (detail) => detail?.requestConfig?.elt ?? detail?.elt ?? null;
 
 export function installListingFocus(root = document, { scrollBehavior = () => 'auto' } = {}) {
     let pending = null;
@@ -150,11 +159,16 @@ export function installListingFocus(root = document, { scrollBehavior = () => 'a
     const onBeforeRequest = (event) => {
         const elt = event.detail?.elt;
         if (!(elt instanceof Element)) return;
+        // A filter of the layered navigation replaces the grid in its turn.
+        if (elt.closest(LAYERED_NAV)) {
+            pending = null;
+            return;
+        }
         const grid = root.querySelector(GRID);
         if (!grid || !grid.contains(elt)) return;
         const focused = root.activeElement === elt || (root.activeElement instanceof Element && elt.contains(root.activeElement));
         if (elt.closest(PAGER)) {
-            pending = { grid, kind: 'pager' };
+            pending = { grid, elt, kind: 'pager' };
             return;
         }
         if (!focused) {
@@ -163,18 +177,31 @@ export function installListingFocus(root = document, { scrollBehavior = () => 'a
         }
         // The chips row is printed inside the toolbar: it is asked first.
         if (elt.closest(CHIP_ROW)) {
-            pending = { grid, kind: 'chip', key: elt.getAttribute('data-hyperion-filter') };
+            pending = { grid, elt, kind: 'chip', key: elt.getAttribute('data-hyperion-filter') };
             return;
         }
         const key = elt.closest(TOOLBAR) ? keyOf(elt) : null;
-        pending = key ? { grid, kind: 'toolbar', key } : null;
+        pending = key ? { grid, elt, kind: 'toolbar', key } : null;
     };
 
-    const onAfterSettle = () => {
+    // A failed, timed out or aborted request: no grid of its own will come.
+    // A successful one comes back here before its settle.
+    const onAfterRequest = (event) => {
+        if (!pending || requestElt(event.detail) !== pending.elt) return;
+        if (event.detail?.successful !== true) pending = null;
+    };
+
+    const onAfterSettle = (event) => {
         if (!pending) return;
         const grid = root.querySelector(GRID);
         // The old grid is still there: this settle belongs to another swap.
         if (!grid || grid === pending.grid) return;
+        // A new grid another request brought: the move is not for it.
+        const asker = event?.detail?.requestConfig?.elt;
+        if (asker instanceof Element && asker !== pending.elt) {
+            pending = null;
+            return;
+        }
         const { kind, key } = pending;
         pending = null;
         if (kind === 'pager') {
@@ -192,10 +219,12 @@ export function installListingFocus(root = document, { scrollBehavior = () => 'a
     };
 
     root.addEventListener('htmx:beforeRequest', onBeforeRequest);
+    root.addEventListener('htmx:afterRequest', onAfterRequest);
     root.addEventListener('htmx:afterSettle', onAfterSettle);
 
     return () => {
         root.removeEventListener('htmx:beforeRequest', onBeforeRequest);
+        root.removeEventListener('htmx:afterRequest', onAfterRequest);
         root.removeEventListener('htmx:afterSettle', onAfterSettle);
     };
 }

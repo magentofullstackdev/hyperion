@@ -8,6 +8,7 @@ namespace Magentofullstackdev\HyperionCatalog\Test\Unit\ViewModel;
 use Magento\Catalog\Model\Product;
 use Magento\Catalog\Model\Product\Url as ProductUrl;
 use Magento\Catalog\Pricing\Price\FinalPrice;
+use Magento\Catalog\Pricing\Price\SpecialPrice;
 use Magento\ConfigurableProduct\Model\Product\Type\Configurable;
 use Magento\Eav\Model\Config as EavConfig;
 use Magento\Eav\Model\Entity\Attribute\AbstractAttribute;
@@ -18,6 +19,7 @@ use Magento\Framework\Pricing\Amount\AmountInterface;
 use Magento\Framework\Pricing\PriceCurrencyInterface;
 use Magento\Framework\Pricing\PriceInfo\Base as PriceInfo;
 use Magento\Framework\Registry;
+use Magento\Framework\Stdlib\DateTime\TimezoneInterface;
 use Magento\Framework\UrlInterface;
 use Magento\Review\Model\ResourceModel\Review\Collection as ReviewCollection;
 use Magento\Review\Model\ResourceModel\Review\CollectionFactory as ReviewCollectionFactory;
@@ -26,8 +28,10 @@ use Magento\Store\Model\Store;
 use Magento\Store\Model\StoreManagerInterface;
 use Magentofullstackdev\HyperionCatalog\ViewModel\ProductView;
 use Magentofullstackdev\HyperionCatalog\ViewModel\StructuredData;
+use Magentofullstackdev\HyperionCore\Model\Catalog\MapPriceGate;
 use Magentofullstackdev\HyperionCore\ViewModel\Catalog\ImageRenderer;
 use Magentofullstackdev\HyperionCore\ViewModel\JsonLd;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
 
@@ -37,6 +41,9 @@ use Psr\Log\LoggerInterface;
 class StructuredDataTest extends TestCase
 {
     private const URL = 'https://shop.test/joust-duffle-bag.html';
+
+    /** The store's today in every fixture. */
+    private const TODAY = '2030-01-15';
 
     public function testASimpleProductIsOneProductWithAnOffer(): void
     {
@@ -100,11 +107,119 @@ class StructuredDataTest extends TestCase
         self::assertSame('4006381333931', $document['gtin']);
     }
 
-    public function testASpecialPriceEndDateBoundsTheOffer(): void
+    /**
+     * @return array<string, array{array<string, mixed>, float, float|false, string}>
+     */
+    public static function specialPriceWindowProvider(): array
     {
-        $product = $this->product(['data' => ['special_price' => '29', 'special_to_date' => '2030-01-31 00:00:00']]);
+        return [
+            'a running sale ends on its to date' => [
+                ['special_from_date' => '2030-01-01 00:00:00', 'special_to_date' => '2030-01-31 00:00:00'],
+                29.0,
+                29.0,
+                '2030-01-31',
+            ],
+            'a sale without a start date that ends today' => [
+                ['special_to_date' => '2030-01-15 00:00:00'],
+                29.0,
+                29.0,
+                '2030-01-15',
+            ],
+            'an ended sale gives no date' => [
+                ['special_from_date' => '2029-12-01 00:00:00', 'special_to_date' => '2030-01-10 00:00:00'],
+                34.0,
+                false,
+                '',
+            ],
+            'a sale that has not started gives no date' => [
+                ['special_from_date' => '2030-01-20 00:00:00', 'special_to_date' => '2030-01-31 00:00:00'],
+                34.0,
+                false,
+                '',
+            ],
+            'an open-ended sale gives no date' => [
+                ['special_from_date' => '2030-01-01 00:00:00'],
+                29.0,
+                29.0,
+                '',
+            ],
+            'a lower price than the special price gives no date' => [
+                ['special_from_date' => '2030-01-01 00:00:00', 'special_to_date' => '2030-01-31 00:00:00'],
+                25.0,
+                29.0,
+                '',
+            ],
+        ];
+    }
 
-        self::assertSame('2030-01-31', $this->viewModel()->buildProduct($product)['offers']['priceValidUntil']);
+    /**
+     * @param array<string, string> $dates special_from_date and special_to_date
+     * @param float $finalPrice
+     * @param float|false $specialValue what core's special price model computes
+     * @param string $expected
+     */
+    #[DataProvider('specialPriceWindowProvider')]
+    public function testTheOfferIsBoundedOnlyWhileTheSpecialPriceApplies(
+        array $dates,
+        float $finalPrice,
+        float|false $specialValue,
+        string $expected
+    ): void {
+        $product = $this->product([
+            'data' => ['special_price' => '29'] + $dates,
+            'price' => $finalPrice,
+            'special' => $specialValue,
+        ]);
+
+        $offer = $this->viewModel()->buildProduct($product)['offers'];
+
+        if ($expected === '') {
+            self::assertArrayNotHasKey('priceValidUntil', $offer);
+        } else {
+            self::assertSame($expected, $offer['priceValidUntil']);
+        }
+    }
+
+    public function testAProductWhosePageHidesItsPriceHasNoOffer(): void
+    {
+        $document = $this->viewModel(['mapHidden' => ['24-MB01']])->buildProduct($this->product());
+
+        self::assertSame('Product', $document['@type']);
+        self::assertSame('Joust Duffle Bag', $document['name']);
+        self::assertArrayNotHasKey('offers', $document);
+    }
+
+    public function testAVariantWhosePageHidesItsPriceHasNoOffer(): void
+    {
+        $visible = $this->product(['sku' => 'MH01-S-Red', 'price' => 52.0]);
+        $hidden = $this->product(['sku' => 'MH01-M-Red', 'price' => 48.0]);
+        $parent = $this->product([
+            'sku' => 'MH01',
+            'type' => $this->configurableType(['color'], [$visible, $hidden]),
+            'typeId' => 'configurable',
+        ]);
+
+        $document = $this->viewModel(['mapHidden' => ['MH01-M-Red']])->buildProduct($parent);
+
+        self::assertCount(2, $document['hasVariant']);
+        self::assertSame('52.00', $document['hasVariant'][0]['offers']['price']);
+        self::assertSame('MH01-M-Red', $document['hasVariant'][1]['sku']);
+        self::assertArrayNotHasKey('offers', $document['hasVariant'][1]);
+    }
+
+    public function testTheAggregateOfferOfALargeGroupLeavesHiddenPricesOut(): void
+    {
+        $children = [];
+        for ($i = 0; $i <= StructuredData::VARIANT_LIMIT; $i++) {
+            $children[] = $this->product(['sku' => 'V' . $i, 'price' => 10.0 + $i]);
+        }
+        $parent = $this->product(['type' => $this->configurableType(['color'], $children), 'typeId' => 'configurable']);
+
+        $document = $this->viewModel(['mapHidden' => ['V0']])->buildProduct($parent);
+
+        self::assertSame('11.00', $document['offers']['lowPrice']);
+        self::assertSame('60.00', $document['offers']['highPrice']);
+        self::assertSame(50, $document['offers']['offerCount']);
     }
 
     public function testShippingAndReturnsAppearOnlyWithTheirSettings(): void
@@ -290,7 +405,7 @@ class StructuredDataTest extends TestCase
 
     /**
      * @param array<string, mixed> $o name, sku, price, minimal, maximal, data, sourced, type, typeId,
-     *                                available, salable, status, priceFailure
+     *                                available, salable, status, priceFailure, special
      */
     private function product(array $o = []): Product
     {
@@ -314,8 +429,13 @@ class StructuredDataTest extends TestCase
         }
         $finalPrice->method('getMinimalPrice')->willReturn($minimal);
         $finalPrice->method('getMaximalPrice')->willReturn($maximal);
+        $finalPrice->method('getValue')->willReturn($o['price'] ?? 34.0);
+        $specialPrice = $this->createStub(SpecialPrice::class);
+        $specialPrice->method('getValue')->willReturn($o['special'] ?? false);
         $priceInfo = $this->createStub(PriceInfo::class);
-        $priceInfo->method('getPrice')->willReturn($finalPrice);
+        $priceInfo->method('getPrice')->willReturnCallback(
+            static fn (string $code) => $code === SpecialPrice::PRICE_CODE ? $specialPrice : $finalPrice
+        );
 
         $urlModel = $this->createStub(ProductUrl::class);
         $urlModel->method('getUrl')->willReturn(self::URL);
@@ -344,7 +464,7 @@ class StructuredDataTest extends TestCase
     }
 
     /**
-     * @param array<string, mixed> $o current, config, seoModule, reviews, logger
+     * @param array<string, mixed> $o current, config, seoModule, reviews, logger, mapHidden (SKUs)
      */
     private function viewModel(array $o = []): StructuredData
     {
@@ -411,6 +531,14 @@ class StructuredDataTest extends TestCase
         $collectionFactory = $this->createStub(ReviewCollectionFactory::class);
         $collectionFactory->method('create')->willReturn($collection);
 
+        $localeDate = $this->createStub(TimezoneInterface::class);
+        $localeDate->method('scopeDate')->willReturn(new \DateTime(self::TODAY . ' 10:00:00'));
+        $mapHidden = $o['mapHidden'] ?? [];
+        $mapPriceGate = $this->createStub(MapPriceGate::class);
+        $mapPriceGate->method('isPriceHidden')->willReturnCallback(
+            static fn (Product $product): bool => in_array($product->getSku(), $mapHidden, true)
+        );
+
         return new StructuredData(
             $registry,
             $productView,
@@ -428,7 +556,9 @@ class StructuredDataTest extends TestCase
                 $scopeConfig,
                 $this->createStub(UrlInterface::class),
                 $this->createStub(LoggerInterface::class)
-            )
+            ),
+            $localeDate,
+            $mapPriceGate
         );
     }
 }

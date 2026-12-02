@@ -97,7 +97,9 @@ acl purge {
 # terminator or a load balancer every visitor shares that proxy's address,
 # so listing it opens the debug exchange to everyone. On such a setup ask
 # Varnish directly from a listed host, or run Magento in developer mode on a
-# non-public copy.
+# non-public copy. When that proxy runs on the Varnish host itself it
+# connects from the loopback address: remove the two entries below (an
+# empty ACL matches nobody), or every visitor may ask for a debug exchange.
 acl debug {
     "localhost";
     "127.0.0.1";

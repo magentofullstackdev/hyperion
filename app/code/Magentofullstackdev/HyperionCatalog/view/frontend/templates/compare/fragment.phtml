@@ -18,7 +18,11 @@ $count = count($productIds) ?: $block->getItemCount();
 // an add / remove response. The name starts with the count the badge shows
 // (a name that leaves visible text out fails speech input); without a badge
 // it is the name of the header placeholder.
-$name = $count > 0 ? __('%1 items in compare list', $count) : __('Compare products');
+$name = match (true) {
+    $count === 1 => __('%1 item in compare list', $count),
+    $count > 1 => __('%1 items in compare list', $count),
+    default => __('Compare products'),
+};
 ?>
 <a id="hyperion-compare-count"
    href="<?= $escaper->escapeUrl($block->getCompareUrl()) ?>"

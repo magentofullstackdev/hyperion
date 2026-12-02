@@ -44,8 +44,10 @@
             <!--
                 Cross-sell row of the drawer (at most three products of core's cart cross-sell
                 selection), printed in the scrolling list. Store setting hyperion/cart/minicart_crosssell.
+                Its block reads the session's last added product without clearing it: the cart page
+                (core's block) still finds it.
             -->
-            <block class="Magento\Checkout\Block\Cart\Crosssell"
+            <block class="Magentofullstackdev\HyperionCheckout\Block\Minicart\Crosssell"
                    name="hyperion.minicart.crosssell"
                    as="crosssell"
                    template="Magento_Checkout::minicart/crosssell.phtml"

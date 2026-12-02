@@ -5,7 +5,8 @@
  * Head of the "page not found" page, printed above the store's no-route CMS
  * content (which stays editable in the admin and takes the content
  * typography). The page heading, the way back to the home page, the opener
- * of the header search panel and, when the navigation module provides them,
+ * of the header search panel (a link to the header's search form without
+ * scripting) and, when the navigation module provides them,
  * up to six top level categories. No product query: this page is the one
  * crawlers request most.
  *
@@ -35,13 +36,17 @@ $categoryLinks = $topCategories !== null && method_exists($topCategories, 'getLi
         <a href="<?= $escaper->escapeUrl($block->getBaseUrl()) ?>" class="btn-primary">
             <?= $escaper->escapeHtml(__('Go to the home page')) ?>
         </a>
-        <button type="button"
-                class="btn-secondary"
-                data-hyperion-search-toggle
-                aria-controls="search-panel">
+        <?php /* A link to the search form the header prints without scripting; with
+                 scripting the entry opens the search panel instead (the click on a
+                 [data-hyperion-search-toggle] is prevented) and lib/search-combobox.js
+                 returns the focus here when the panel closes. */ ?>
+        <a href="#noscript-search-input"
+           class="btn-secondary"
+           data-hyperion-search-toggle
+           aria-controls="search-panel">
             <?= /* @noEscape */ $icons->render('search', 'h-4 w-4') ?>
             <?= $escaper->escapeHtml(__('Search')) ?>
-        </button>
+        </a>
     </div>
     <?php if ($categoryLinks !== []): ?>
         <nav class="mt-8" aria-label="<?= $escaper->escapeHtmlAttr(__('Popular categories')) ?>">

@@ -55,7 +55,7 @@
 "Paid by the customer","Betaald door de klant"
 "Who pays for a return, published with the return window above.","Wie de retour betaalt, gepubliceerd samen met de retourtermijn hierboven."
 "Shipping Rate for Structured Data","Verzendtarief voor gestructureerde gegevens"
-"Standard shipping cost in the store currency, published as the shipping details of the product structured data together with the shipping country below. It is not read from the carriers. Empty: no shipping details are emitted.","Standaard verzendkosten in de valuta van de winkel, gepubliceerd als verzendgegevens van de gestructureerde productgegevens samen met het verzendland hieronder. Ze worden niet uit de vervoerders gelezen. Leeg: er worden geen verzendgegevens uitgegeven."
+"Standard shipping cost in the base currency, converted to the currency the page shows and published as the shipping details of the product structured data together with the shipping country below. It is not read from the carriers. Empty: no shipping details are emitted.","Standaard verzendkosten in de basisvaluta, omgerekend naar de valuta die de pagina toont en gepubliceerd als verzendgegevens van de gestructureerde productgegevens samen met het verzendland hieronder. Ze worden niet uit de vervoerders gelezen. Leeg: er worden geen verzendgegevens uitgegeven."
 "Shipping Country for Structured Data","Verzendland voor gestructureerde gegevens"
 "Destination country of the shipping rate above. Empty: no shipping details are emitted.","Land van bestemming van het verzendtarief hierboven. Leeg: er worden geen verzendgegevens uitgegeven."
 "Performance","Prestaties"

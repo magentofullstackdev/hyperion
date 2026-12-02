@@ -7,8 +7,9 @@
     Hyperion default layout handle - single source of truth for:
 
       1. Global asset loading:
-         - Load HTMX from the pinned CDN URL with SRI and crossorigin attributes
-           via Magentofullstackdev\HyperionCore\ViewModel\HtmxConfig.
+         - Load HTMX as a standalone asset of the theme build (the `htmx` entry
+           of the manifest, copied from the htmx.org package), with its
+           configuration, via Magentofullstackdev\HyperionCore\ViewModel\HtmxConfig.
          - Load the Vite-compiled entry bundle via
            Magentofullstackdev\HyperionCore\Block\AssetManifest, which resolves entry names to
            cache-busted hashed filenames from pub/static/.../manifest.json.
@@ -174,7 +175,7 @@
         <referenceBlock name="catalog.compare.sidebar" remove="true"/>
 
         <!-- ===========================================================
-             Global asset loading - HTMX from CDN + Vite entry bundle.
+             Global asset loading - the HTMX asset + Vite entry bundle.
              Emitted at after.body.start so <head> remains short and the
              body HTML begins streaming before the scripts block parsing.
              =========================================================== -->
@@ -249,11 +250,13 @@
              (above the header), not inside the header cluster where it
              belongs.
 
-             The header.phtml icon row emits three `<span hx-get="..."
-             hx-trigger="load">` placeholders that HTMX fetches lazily
-             and swaps in place - these are the canonical mount points.
-             The fragment endpoints continue to serve `Cache-Control:
-             private, no-store` so Varnish passes them through.
+             The header.phtml icon row carries the placeholders of these
+             fragments (their ids are the mount points) and ONE hidden
+             element with `hx-trigger="hyperion:header-state"`: the event
+             is dispatched only when a session marker cookie exists, and
+             the single `hyperion/header/state` answer swaps every
+             fragment out of band. The answer is served with
+             `Cache-Control: private, no-store` so Varnish passes it through.
              =========================================================== -->
 
         <!-- ===========================================================

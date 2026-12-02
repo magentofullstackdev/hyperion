@@ -23,8 +23,8 @@ $breakdown = $product
 aria-labelledby="hyperion-rating-breakdown-heading"
 data-hyperion-rating-breakdown="<?= (int) $breakdown['total'] ?>">
 <div class="sm:w-40 shrink-0 text-center sm:text-start">
-<h3 id="hyperion-rating-breakdown-heading" class="text-sm font-semibold text-muted uppercase tracking-wide">
-<?= $escaper->escapeHtml(__('Rating breakdown')) ?> </h3>
+<h2 id="hyperion-rating-breakdown-heading" class="text-sm font-semibold text-muted uppercase tracking-wide">
+<?= $escaper->escapeHtml(__('Rating breakdown')) ?> </h2>
 <p class="text-3xl font-bold text-secondary mt-1">
 <?= $escaper->escapeHtml((string) $breakdown['average']) ?><span class="text-base text-muted font-normal"> / 5</span>
 </p>

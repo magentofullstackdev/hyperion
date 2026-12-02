@@ -9,6 +9,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import '../hyperion-gallery.js';
+import '../hyperion-swatches.js';
 import { HyperionGallery, lightboxDuration } from '../gallery.js';
 import { reducedMotion } from '../../lib/motion-styles.js';
 import { mount } from './helpers.js';
@@ -252,6 +253,124 @@ describe('<hyperion-gallery> variant images', () => {
         expect(back).toHaveBeenCalledTimes(1);
         // The step our history.back() removes.
         window.dispatchEvent(new PopStateEvent('popstate', { state: null }));
+    });
+
+    test('an update that resolves to the base set while it is shown keeps the active slide and the track', async () => {
+        const scroll = vi.fn();
+        Element.prototype.scrollIntoView = scroll;
+        onTestFinished(() => {
+            delete Element.prototype.scrollIntoView;
+        });
+        const { el } = gallery();
+        await mount(el);
+        key(track(el), 'End');
+        await el.updateComplete;
+        scroll.mockClear();
+        // A pick of a variant without images of its own, then the base list sent as such.
+        update({ productId: 42, images: [] });
+        update({ productId: 42, images: JSON.parse(JSON.stringify(images)) });
+        await el.updateComplete;
+        expect(selected(el)).toBe(2);
+        expect(status(el)).toBe('Image 3 of 3');
+        expect(scroll).not.toHaveBeenCalled();
+        expect(slides(el)[0].querySelector('slot[name="main"]')).not.toBeNull();
+    });
+
+    test('another option of the same variant images keeps the photo the shopper looks at', async () => {
+        const { el } = gallery(stills);
+        await mount(el);
+        update({ productId: 42, images: variant });
+        await el.updateComplete;
+        key(track(el), 'ArrowRight');
+        await el.updateComplete;
+        expect(selected(el)).toBe(1);
+        update({ productId: 42, images: variant.map((image) => ({ ...image })) });
+        await el.updateComplete;
+        expect(selected(el)).toBe(1);
+        expect(slides(el)[1].querySelector('[part="main-image"]').getAttribute('src')).toBe('/vi2.jpg');
+    });
+
+    test('a different set starts from its first slide and scrolls the track there at once', async () => {
+        const scroll = vi.fn();
+        Element.prototype.scrollIntoView = scroll;
+        onTestFinished(() => {
+            delete Element.prototype.scrollIntoView;
+        });
+        const { el } = gallery(stills);
+        await mount(el);
+        update({ productId: 42, images: variant });
+        await el.updateComplete;
+        key(track(el), 'ArrowRight');
+        await el.updateComplete;
+        scroll.mockClear();
+        update({ productId: 42, images: [] });
+        await el.updateComplete;
+        expect(selected(el)).toBe(0);
+        expect(scroll).toHaveBeenCalledTimes(1);
+        expect(scroll.mock.contexts[0]).toBe(slides(el)[0]);
+        expect(scroll.mock.calls[0][0]).toMatchObject({ inline: 'start', behavior: 'auto' });
+    });
+});
+
+describe('<hyperion-gallery> selection made before it connects', () => {
+    const variant = [{ thumb: '/vt.jpg', img: '/vi.jpg', full: '/vf.jpg' }, { thumb: '/vt2.jpg', img: '/vi2.jpg', full: '/vf2.jpg' }];
+
+    /** Swatches defined first: they answer the request of the gallery with their update. */
+    const answer = (images) => {
+        const requests = [];
+        const listener = (event) => {
+            requests.push(event.detail);
+            update({ productId: 42, images });
+        };
+        document.addEventListener('hyperion:gallery-request', listener);
+        onTestFinished(() => document.removeEventListener('hyperion:gallery-request', listener));
+        return requests;
+    };
+
+    test('it asks at connect and shows the variant set it is answered with', async () => {
+        const requests = answer(variant);
+        const { el } = gallery(stills);
+        await mount(el);
+        expect(requests).toEqual([{ productId: 42 }]);
+        expect(slides(el)).toHaveLength(2);
+        expect(slides(el)[0].querySelector('slot')).toBeNull();
+        expect(slides(el)[0].querySelector('[part="main-image"]').getAttribute('src')).toBe('/vi.jpg');
+        expect(selected(el)).toBe(0);
+    });
+
+    test('swatches that preselected a variant before the gallery connected hand it their images', async () => {
+        const swatches = document.createElement('hyperion-swatches');
+        swatches.setAttribute('config', JSON.stringify({
+            productId: '42',
+            attributes: { 93: { id: '93', code: 'color', label: 'Color', options: [{ id: '1', label: 'Red', products: ['51'] }, { id: '2', label: 'Blue', products: ['52'] }] } },
+            optionPrices: { 51: { finalPrice: { amount: 10 } }, 52: { finalPrice: { amount: 10 } } },
+            images: { 52: [{ img: '/blue.jpg', full: '/blue-full.jpg', isMain: true }, { img: '/blue-back.jpg' }] },
+            defaultValues: { 93: '2' },
+        }));
+        await mount(swatches);
+        const { el } = gallery(stills);
+        await mount(el);
+        expect([...slides(el)].map((slide) => slide.querySelector('[part="main-image"]')?.getAttribute('src'))).toEqual(['/blue.jpg', '/blue-back.jpg']);
+    });
+
+    test('an answer that is the base set keeps the server image', async () => {
+        answer(JSON.parse(JSON.stringify(stills)));
+        const { el, main } = gallery(stills);
+        await mount(el);
+        expect(slides(el)[0].querySelector('slot[name="main"]').assignedElements()).toEqual([main]);
+    });
+
+    test('a gallery moved in the page keeps the slide the shopper chose', async () => {
+        const { el } = gallery(stills);
+        await mount(el);
+        update({ productId: 42, images: variant });
+        await el.updateComplete;
+        key(track(el), 'ArrowRight');
+        await el.updateComplete;
+        answer(variant);
+        document.body.append(document.createElement('div'), el);
+        await el.updateComplete;
+        expect(selected(el)).toBe(1);
     });
 });
 
@@ -615,6 +734,67 @@ describe('<hyperion-gallery> lightbox', () => {
         window.removeEventListener('popstate', htmxHandler);
     });
 
+    /** PhotoSwipe moves the focus to its own root while it is open. */
+    const focusLightboxRoot = () => {
+        const root = document.createElement('div');
+        root.tabIndex = -1;
+        document.body.append(root);
+        root.focus();
+        return root;
+    };
+
+    test('focus returns to the expand button without a scroll when the lightbox closes', async () => {
+        const { el } = gallery(stills);
+        await mount(el);
+        const button = stage(el).querySelector('[part="expand-button"]');
+        button.focus();
+        button.click();
+        await flush();
+        expect(lightboxes[0].options.returnFocus).toBe(false);
+        const root = focusLightboxRoot();
+        const focus = vi.spyOn(button, 'focus');
+        vi.spyOn(history, 'back').mockImplementation(() => {});
+        // The close button and Escape both end in pswp.close().
+        lightboxes[0].pswp.close();
+        root.remove();
+        expect(focus).toHaveBeenCalledWith({ preventScroll: true });
+        expect(sr(el).activeElement).toBe(button);
+        window.dispatchEvent(new PopStateEvent('popstate', { state: null }));
+    });
+
+    test('focus returns to the expand button when a variant update closes the lightbox', async () => {
+        const { el } = gallery(stills);
+        await mount(el);
+        const button = stage(el).querySelector('[part="expand-button"]');
+        button.focus();
+        button.click();
+        await flush();
+        focusLightboxRoot();
+        vi.spyOn(history, 'back').mockImplementation(() => {});
+        update({ productId: 42, images: [{ thumb: '/vt.jpg', img: '/vi.jpg', full: '/vf.jpg' }, { thumb: '/vt2.jpg', img: '/vi2.jpg', full: '/vf2.jpg' }] });
+        await el.updateComplete;
+        expect(lightboxes[0].pswp).toBeUndefined();
+        expect(sr(el).activeElement).toBe(stage(el).querySelector('[part="expand-button"]'));
+        window.dispatchEvent(new PopStateEvent('popstate', { state: null }));
+    });
+
+    test('a variant update or a disconnect while the lightbox chunk loads cancels that open', async () => {
+        const first = gallery(stills);
+        await mount(first.el);
+        stage(first.el).querySelector('[part="expand-button"]').click();
+        update({ productId: 42, images: [{ thumb: '/vt.jpg', img: '/vi.jpg', full: '/vf.jpg' }] });
+        await flush();
+        expect(lightboxes).toHaveLength(0);
+        expect(stage(first.el).querySelector('[part="expand-button"]').getAttribute('aria-busy')).toBe('false');
+
+        const second = gallery(stills);
+        await mount(second.el);
+        stage(second.el).querySelector('[part="expand-button"]').click();
+        second.el.remove();
+        await flush();
+        expect(lightboxes).toHaveLength(0);
+    });
+
     test('a close through the lightbox UI removes the history entry it pushed', async () => {
         const { el } = gallery(stills);
         await mount(el);
@@ -746,6 +926,17 @@ describe('<hyperion-gallery> stylesheet', () => {
         expect(css).toMatch(/@media \(hover: hover\) and \(pointer: fine\)/);
         expect(css).not.toMatch(/any-pointer/);
         expect(css).toMatch(/\[part="expand-button"\]\s*\{[^}]*width:\s*2\.75rem;[^}]*height:\s*2\.75rem/);
+    });
+
+    test('below md a row of dots wider than the stage scrolls inside its box, its first dot reachable', () => {
+        const css = cssText();
+        const phone = css.slice(0, css.indexOf('@media (min-width: 768px)'));
+        expect(phone).toMatch(/\[part="thumbs"\]\s*\{[^}]*overflow-x:\s*auto;/);
+        expect(phone).not.toMatch(/\[part="thumbs"\]\s*\{[^}]*justify-content:\s*center/);
+        expect(phone).toMatch(/\[part="thumb"\]:first-child\s*\{\s*margin-inline-start:\s*auto;/);
+        expect(phone).toMatch(/\[part="thumb"\]:last-child\s*\{\s*margin-inline-end:\s*auto;/);
+        const strip = css.slice(css.indexOf('@media (min-width: 768px)'));
+        expect(strip).toMatch(/\[part="thumb"\]:last-child\s*\{\s*margin-inline:\s*0;/);
     });
 
     test('no inline style binding, runtime style element or offset arithmetic in the source', () => {

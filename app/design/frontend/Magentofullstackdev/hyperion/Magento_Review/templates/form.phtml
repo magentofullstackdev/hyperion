@@ -21,6 +21,7 @@ $product = $block->getProductInfo();
 $ratings = $block->getRatings();
 $postAction = $escaper->escapeUrl($block->getAction());
 ?>
+<?php /* The one #review-form of the page, in every branch: the tile and product page review links point at it. */ ?>
 <section id="review-form" class="mt-8 scroll-mt-8" aria-labelledby="review-form-heading">
 <h2 id="review-form-heading" class="text-xl font-bold text-secondary mb-4">
 <?= $escaper->escapeHtml(__('Write Your Own Review')) ?> </h2>
@@ -59,8 +60,8 @@ id="<?= $escaper->escapeHtmlAttr($rating->getRatingCode() . '_' . $option->getVa
 name="ratings[<?= $escaper->escapeHtmlAttr((string) $rating->getId()) ?>]"
 value="<?= $escaper->escapeHtmlAttr((string) $option->getId()) ?>"
 <?php if ($starIndex === 1): ?>required<?php endif; ?> aria-label="<?= $escaper->escapeHtmlAttr($starIndex === 1 ? __('1 star') : __('%1 stars', $starIndex)) ?>"/>
-<?php // Star icon: filled via peer-checked CSS on siblings using has-[] ?>
-<svg class="w-7 h-7 text-muted peer-checked:text-accent group-hover:text-warning-light transition-colors"
+<?php // The star is what the eye sees of its visually hidden radio: it takes the checked tint and the keyboard focus outline. ?>
+<svg class="w-7 h-7 rounded text-muted peer-checked:text-accent group-hover:text-warning-light transition-colors peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-primary"
 fill="currentColor" viewBox="0 0 20 20" aria-hidden="true">
 <path d="M9.049 2.927c.3-.921 1.603-.921 1.902 0l1.07 3.292a1 1 0 00.95.69h3.462c.969 0 1.371 1.24.588 1.81l-2.8 2.034a1 1 0 00-.364 1.118l1.07 3.292c.3.921-.755 1.688-1.54 1.118l-2.8-2.034a1 1 0 00-1.175 0l-2.8 2.034c-.784.57-1.838-.197-1.539-1.118l1.07-3.292a1 1 0 00-.364-1.118L2.98 8.72c-.783-.57-.38-1.81.588-1.81h3.461a1 1 0 00.951-.69l1.07-3.292z"/>
 </svg>
@@ -113,7 +114,7 @@ class="w-full sm:w-auto px-8 py-3 bg-primary text-white font-bold rounded-lg hov
 <?= $escaper->escapeHtml(__('Submit Review')) ?> </button>
 </form>
 <?php else: ?>
-<div id="review-form" tabindex="-1" class="p-6 bg-surface rounded-2xl border border-subtle shadow-sm text-sm text-secondary">
+<div class="p-6 bg-surface rounded-2xl border border-subtle shadow-sm text-sm text-secondary">
 <?= $escaper->escapeHtml(
     __('Only registered users can write reviews. Please %1Sign in%2 or %3create an account%4',
         '<a href="' . $escaper->escapeUrl($block->getLoginLink()) . '" class="text-primary underline hover:text-primary-hover">',

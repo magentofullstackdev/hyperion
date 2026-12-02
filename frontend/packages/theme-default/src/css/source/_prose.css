@@ -44,8 +44,8 @@
 }
 
 /* Inside PageBuilder the admin picks the text color on the element or on the
-   row around it: body text, headings and emphasis inherit it, as they did
-   before the scale applied. Links keep the primary color. */
+   row around it: body text, headings and emphasis inherit it instead
+   of taking the colors of the scale. Links keep the primary color. */
 :where(
     [data-content-type='text'],
     [data-content-type='html'],

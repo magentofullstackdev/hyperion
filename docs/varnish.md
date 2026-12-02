@@ -5,7 +5,11 @@ reference VCL ships in
 `app/code/Magentofullstackdev/HyperionCore/etc/varnish/default.vcl`
 (`vendor/magentofullstackdev/module-hyperion-core/etc/varnish/default.vcl`
 after a Composer install). It is based on the VCL Magento generates for
-Varnish and extended for Hyperion's edge composition. Varnish 7.4 to 8.x tested; the VCL is `vcl 4.1` and uses only `std`; 6.0 LTS untested.
+Varnish and extended for Hyperion's edge composition. The VCL is `vcl 4.1`
+and uses only `std`; its header states the supported line, Varnish 7.4 to 8,
+and its test suite passes on Varnish 7.4, 7.6, 7.7 and 8.0 (see
+[Tests](#tests) and [Compatibility](./compatibility.md)); 6.0 LTS is
+untested.
 
 ## How caching works
 
@@ -15,11 +19,22 @@ Varnish and extended for Hyperion's edge composition. Varnish 7.4 to 8.x tested;
   responses marked `private` and `/media/`, `/static/` are exempt). Varnish
   keeps its own copy for the TTL Magento sends, so a BAN takes effect for
   every visitor at once and no browser or downstream proxy holds a stale page
-  or a page rendered for another customer group.
+  or a page rendered for another customer group. This is a decision, and it
+  has a cost: because of `no-store`, browsers do not keep the pages in their
+  back / forward cache, so Back and Forward request the page again (served
+  by Varnish when it is cacheable; a listing puts the visitor's position
+  back). See [Known limitations](./known-limitations.md#checkout-and-cart-behavior-to-know).
 - **`X-Magento-Vary`** is part of the cache key (`vcl_hash`), so currency,
   customer group and login state get their own cache entries, exactly like
-  core. Hyperion's own controllers set the store and currency context, so
-  the vary cookie survives the header state request.
+  core. The cookie is read the way PHP reads it: only a cookie of that exact
+  name, at the start of the `Cookie` header or after a `;` (a longer name
+  such as `zX-Magento-Vary` or a value that contains the text selects no
+  variation). A cacheable answer leaves Varnish without its `Set-Cookie`
+  headers, and an answer that sets the vary cookie for a request that had
+  none is not stored; a `private` answer is delivered with its `Set-Cookie`,
+  so a private fragment may renew the vary cookie. Hyperion's own
+  controllers set the store and currency context, so the vary cookie
+  survives the header state request.
 - **The top menu is an ESI fragment.** The VCL advertises
   `Surrogate-Capability: varnish=ESI/1.0` to the backend on every request;
   `HyperionCore\Block\EsiFragment` then emits `<esi:include>` for the desktop
@@ -27,21 +42,27 @@ Varnish and extended for Hyperion's edge composition. Varnish 7.4 to 8.x tested;
   `X-Magento-Tags`. Without Varnish the same block renders the menu inline.
   The header the client sends is overwritten by the VCL, so a visitor cannot
   ask the origin for an ESI response.
-- **Session state is one request.** Cached pages carry empty placeholders
-  for the account menu, wishlist / compare counts, mini-cart count and the
-  Login as Customer banner. The header issues a single `hx-get` to
+- **Session state is one request.** Cached pages carry the guest header
+  and empty placeholders for the wishlist / compare counts, mini-cart count
+  and the Login as Customer banner. When a session marker cookie exists
+  (`private_content_version`, `persistent_shopping_cart`, a non-empty
+  `mage-messages`, `hyperion_state`) the header issues a single `hx-get` to
   `/hyperion/header/state`, answered `private, no-store`, and every fragment
-  comes back as an out-of-band swap. Nothing session-bound is ever stored in
-  Varnish.
+  comes back as an out-of-band swap; a visitor without one gets no request
+  and no session cookie. Nothing session-bound is ever stored in Varnish.
 - **Public fragments** (`/hyperion/navigation/menu`, `/hyperion/category/filter`,
-  `/hyperion/catalog/search`, `/hyperion/search/suggest`) contain no session data, are registered in
+  `/hyperion/catalog/search`, `/hyperion/search/suggest`, the quick add
+  dialog `/hyperion/product/quickadd` and the size guide
+  `/hyperion/block/sizeguide`) contain no session data, are registered in
   `PublicRouteRegistry`, and are cached with the TTL their `Cache-Control`
   carries (the search suggestions for an hour, keyed by the normalized query
   and the `X-Magento-Vary` cookie). Their `Set-Cookie` headers are stripped by
   the VCL.
 - **Private fragments** (`/hyperion/minicart/fragment`, the mini-cart drawer
-  body, and `/hyperion/header/state`) are passed straight to the backend,
-  like `/customer` and `/checkout`.
+  body, `/hyperion/header/state` and the review list
+  `/hyperion/review_product/listajax`) are passed straight to the backend,
+  like `/customer` and `/checkout`, also with a store code in front of the
+  path (`/default/hyperion/header/state`) and with `/pub/` in front.
 - **Query string sorting** (`std.querysort`): `?color=49&size=168` and
   `?size=168&color=49` are one cache object, so filter permutations cannot
   multiply the cache entries of a category page.
@@ -52,12 +73,21 @@ Varnish and extended for Hyperion's edge composition. Varnish 7.4 to 8.x tested;
   block cache nor the suggest cache keeps it. The full category or search
   page with the engine fully down still answers the platform's uncached
   error page.
-- **ESI parsing** is enabled for responses flagged `X-Esi: 1` by
-  `EsiMarkerPlugin` and, as in stock Magento, for any text response.
+- **ESI parsing** is enabled only for responses flagged `X-Esi: 1`, which
+  `EsiMarkerPlugin` sets on every frontend response whose body holds
+  `<esi:include` (core's ttl blocks included); stock Magento parses any text
+  response. Another application behind the same Varnish that emits
+  `<esi:include>` must send the header too. By default a failed include
+  inserts the fragment's error body into the page. With
+  `-p feature=+esi_include_onerror` (Varnish 7.3 and later) a failed include
+  marked `onerror="continue"` (Hyperion's) is left out, but a failed include
+  without it (core's ttl blocks) ends the page where it stands: enable it
+  only on stores without such blocks.
 
 ## The VCL
 
-Two places need editing before use; both are marked `ADAPT` in the file.
+Three places are marked `ADAPT` in the file: two need editing before use, the
+third (the debug ACL) only when another host must read the cache verdict.
 
 **Backend.** `backend default` ships with the example values `web` / `8080`
 (the service name and port of a docker compose stack). Set the host and port
@@ -91,7 +121,28 @@ if ($request_method = PURGE) { return 405; }
 
 With that rule a `PURGE` sent through the public host answers 405 while
 purges from Magento (`cache:flush`, `cache:clean full_page`, product save)
-still reach Varnish.
+still reach Varnish. The VCL also refuses, before the ACL check and with a
+405, a `PURGE` whose `X-Forwarded-For` holds a list: a proxy relayed it
+(Varnish appends its peer to the header), so a proxy running on a host of
+the ACL cannot pass a visitor's purge. Magento sends its purges directly;
+a setup that relays them through a proxy sends them to Varnish directly
+instead.
+
+**Debug ACL.** The `debug` ACL (`localhost` and `127.0.0.1` as shipped)
+decides who gets a debug exchange: for its clients an `X-Magento-Debug`
+request header reaches Magento and the response carries the cache verdict
+(see "What to check"); for everyone else Varnish removes the header in
+`vcl_recv`. The ACL sees Varnish's peer: behind a TLS terminator or a load
+balancer every visitor has that proxy's address, so listing it opens the
+debug headers to everyone. Ask Varnish directly from a listed host
+instead, or run Magento in developer mode on a non-public copy. When the
+TLS terminator runs on the Varnish host itself, it connects from the
+loopback address, which the shipped ACL lists: empty the ACL there (an
+empty ACL matches nobody) and read the verdict with `varnishlog` instead.
+The
+"Cache Debug Token" setting (`hyperion/security/debug_token`) is only a
+reference value to note next to that list; neither Varnish nor PHP checks
+it.
 
 Give every `location` that proxies to Varnish response buffers above
 nginx's default (one memory page, usually 4k): a Magento response carries
@@ -121,14 +172,20 @@ Other behavior worth knowing: objects have a grace of 3 days (`beresp.grace`),
 but `vcl_hit` serves an expired object for at most 300 s past its TTL while
 the backend is healthy (the next request fetches a fresh copy); the whole
 grace is used only while the health probe marks the backend sick, the same
-shape as Magento's own VCL. An uncacheable answer (an error, a redirect, a
+shape as Magento's own VCL. A background refresh of a stale object that
+the backend answers with a 5xx or a 429 (the rate limiter) is abandoned, so
+the stale copy keeps being served within those limits instead of being
+replaced by the error; a foreground miss answered with an error is
+delivered as it is. An uncacheable answer (an error, a redirect, a
 `private` response, the HTTP 400 of the listing filter limit) leaves only a
 marker that lives 120 s, with no grace and no keep: Magento's VCL keeps such
 a marker for a day plus the grace, and each one holds the response headers in memory,
 so a crawler that walks filter combinations can fill Varnish's transient
 storage with several gigabytes. Marketing query parameters are stripped from the
-URL before hashing, so a campaign link shares the cache object of the plain
-URL: `gad_source`, `gad_campaignid`, `gbraid`, `wbraid`, `_gl`, `dclid`,
+URL before hashing, matched as whole parameter names after a `?` or `&`
+(a parameter whose name only ends with a listed one, such as `garantie`, is
+kept) and removed with their whole value, so a campaign link shares the
+cache object of the plain URL: `gad_source`, `gad_campaignid`, `gbraid`, `wbraid`, `_gl`, `dclid`,
 `gclsrc`, `srsltid`, `msclkid`, `gclid`, `ttclid`, `twclid`, `li_fat_id`,
 `igshid`, `epik`, `yclid`, `cx`, `_kx`, `ie`, `cof`, `siteurl`, `zanpid`,
 `origin`, `fbclid`, `mc_*`, `utm_*` and `_bta_*` (the list of core 2.4.9 plus
@@ -139,19 +196,25 @@ a unit test), so these parameters never count against the filter guard or
 the rate limiter. A store that runs a copy of the VCL regenerates it from the
 shipped file after an upgrade that changes the list. Server
 identification headers (`Server`, `X-Powered-By`, `Via`, `X-Varnish`,
-`X-Magento-Tags`, `X-Esi`) are removed on delivery, and so are the Hyperion markers (`X-Hyperion-Fragment`, `X-Hyperion-Edge-Cache`, `X-Hyperion-Suggest-Cache`) and `X-Magento-Cache-Control`, unless the exchange is a debug one: the origin flagged the response `X-Magento-Debug: 1` (Magento developer mode) or the request carried an `X-Magento-Debug` header; the `X-Magento-Cache-Debug` verdict is only set on such an exchange. `Age` stays (stripping it changed the browsers' freshness arithmetic for assets and cost a layout shift on warm reloads). A visitor therefore learns
+`X-Magento-Tags`, `X-Esi`, `Link`) are removed on delivery, and so are the Hyperion markers (`X-Hyperion-Fragment`, `X-Hyperion-Edge-Cache`, `X-Hyperion-Suggest-Cache`) and `X-Magento-Cache-Control`, unless the exchange is a debug one: the origin flagged the response `X-Magento-Debug: 1` (Magento developer mode) or a client of the `debug` ACL sent an `X-Magento-Debug` request header; the `X-Magento-Cache-Debug` verdict (and the `Grace` header of a hit) is only set on such an exchange. `Age` stays (stripping it changed the browsers' freshness arithmetic for assets and cost a layout shift on warm reloads). A visitor therefore learns
 neither which URLs are Hyperion fragments nor whether an object was a hit;
 the e2e scripts under `frontend/e2e/` send the request header to verify the
-cache layers.
+cache layers, so the address Varnish sees for them must be in the `debug`
+ACL.
 
 ## What to check
 
 ```bash
-curl -sI -H 'X-Magento-Debug: 1' https://your-store.example/ | grep -i x-magento-cache-debug
+# On the Varnish host (a client of the shipped debug ACL), port of Varnish:
+curl -sI -H 'X-Magento-Debug: 1' -H 'Host: your-store.example' \
+    -H 'X-Forwarded-Proto: https' http://127.0.0.1:6081/ | grep -i x-magento-cache-debug
 ```
 
-Without the `X-Magento-Debug` request header the verdict is only delivered
-when Magento runs in developer mode.
+Ask Varnish from a client of the `debug` ACL: a request through the TLS
+terminator reaches Varnish with the terminator's address, which the shipped
+ACL does not list unless the terminator runs on the Varnish host. Without the `X-Magento-Debug` request header, or from any
+other address, the verdict is only delivered when Magento runs in developer
+mode.
 
 | Value | Meaning |
 |---|---|
@@ -212,3 +275,44 @@ with a forged prefix. Set the list in production; see
   never flushed as a whole by a background job.
 - The ESI menu fragment carries category tags, so a category save refreshes
   the menu without touching the pages that include it.
+
+## Tests
+
+The VCL ships with a `varnishtest` suite in `etc/varnish/tests/` (part of
+the Composer package). `tests/run.sh` renders two copies of `default.vcl`
+into a temporary directory (one with the example backend host replaced by
+`127.0.0.1`, checked with `varnishd -C`; one without the `backend` block,
+which each case includes next to its own test servers) and runs every
+`tests/*.vtc`. The cases never carry a copy of the VCL, and the ACLs stay as
+shipped: a case that needs a client outside them talks to Varnish through
+the PROXY protocol. It needs `varnishd` and `varnishtest`, for example the
+official image, from the repository root:
+
+```bash
+docker run --rm -v "$PWD/app/code/Magentofullstackdev/HyperionCore/etc/varnish:/vcl:ro" \
+    --entrypoint sh varnish:7.7 /vcl/tests/run.sh
+```
+
+Arguments ending in `.vtc` select cases; any other argument goes to
+`varnishtest` (`-v` for the full log, `-j 4` to run in parallel). The exit
+code is `varnishtest`'s. The cases:
+
+| Case | What it checks |
+|---|---|
+| `01-vary-cookie-hash` | each `X-Magento-Vary` value is a cache object of its own |
+| `02-set-cookie` | `Set-Cookie` leaves cacheable answers; an answer that sets a new vary cookie is not stored |
+| `03-private-routes` | session routes and private fragments are passed (with a store code too), public fragments are cached |
+| `04-query-normalization` | marketing parameters are stripped as whole names and the query string is sorted |
+| `05-purge` | `PURGE` bans by tag only for the `purge` ACL and only when sent directly |
+| `06-debug-exchange` | the cache verdict and the internal markers reach debug exchanges only |
+| `07-esi` | only responses flagged `X-Esi` are parsed for ESI includes |
+| `08-grace` | expired objects are served in grace, a failed background refresh keeps them |
+| `09-browser-cache` | cacheable HTML and fragments leave Varnish as `no-store` |
+| `10-surrogate-capability` | `Surrogate-Capability` comes from Varnish, never from the client |
+| `11-object-lifetime` | uncacheable answers leave a 120 s marker, cached pages keep their TTL and grace |
+| `12-private-vary-cookie` | a private answer keeps its vary cookie, a cacheable one loses it |
+| `13-vary-cookie-name` | only a cookie named exactly `X-Magento-Vary` selects a cache variation |
+
+The script reads the `default.vcl` next to `tests/` and expects the shipped
+`backend default` block (host `web`): it stops with a message when that
+block was changed, so run it on the shipped file, not on your adapted copy.

@@ -13,6 +13,7 @@ use Magento\Framework\Pricing\PriceCurrencyInterface;
 use Magento\Framework\Pricing\PriceInfo\Base as PriceInfo;
 use Magento\Store\Model\Store;
 use Magento\Store\Model\StoreManagerInterface;
+use Magentofullstackdev\HyperionCore\Model\Catalog\MapPriceGate;
 use Magentofullstackdev\HyperionCore\ViewModel\Catalog\ImageRenderer;
 use Magentofullstackdev\HyperionCore\ViewModel\Catalog\ProductSummary;
 use PHPUnit\Framework\TestCase;
@@ -49,6 +50,20 @@ class ProductSummaryTest extends TestCase
         ], $record);
     }
 
+    public function testAProductWhosePageHidesItsPriceHasNoPriceInItsRecord(): void
+    {
+        $currency = $this->createMock(PriceCurrencyInterface::class);
+        $currency->expects(self::never())->method('format');
+
+        $record = $this->summary($currency, null, true)->fromProduct($this->product(33.999, false, true));
+
+        self::assertArrayNotHasKey('price', $record);
+        self::assertArrayNotHasKey('price_formatted', $record);
+        self::assertSame(42, $record['id']);
+        self::assertSame('fr_fr-EUR', $record['scope']);
+        self::assertTrue($record['saleable']);
+    }
+
     public function testAProductThatNeedsOptionsCannotBeBoughtFromAList(): void
     {
         $record = $this->summary($this->createStub(PriceCurrencyInterface::class))->fromProduct($this->product(10.0, true, true));
@@ -76,8 +91,11 @@ class ProductSummaryTest extends TestCase
         self::assertSame('</script><b>Tee & Co</b>', json_decode($json, true)['name']);
     }
 
-    private function summary(PriceCurrencyInterface $currency, ?LoggerInterface $logger = null): ProductSummary
-    {
+    private function summary(
+        PriceCurrencyInterface $currency,
+        ?LoggerInterface $logger = null,
+        bool $priceHidden = false
+    ): ProductSummary {
         $store = $this->createStub(Store::class);
         $store->method('getCode')->willReturn('fr_fr');
         $store->method('getCurrentCurrencyCode')->willReturn('EUR');
@@ -86,7 +104,16 @@ class ProductSummaryTest extends TestCase
         $images = $this->createStub(ImageRenderer::class);
         $images->method('getUrl')->willReturn('https://shop.test/media/mj01.jpg');
 
-        return new ProductSummary($images, $currency, $stores, $logger ?? $this->createStub(LoggerInterface::class));
+        $mapPriceGate = $this->createStub(MapPriceGate::class);
+        $mapPriceGate->method('isPriceHidden')->willReturn($priceHidden);
+
+        return new ProductSummary(
+            $images,
+            $currency,
+            $stores,
+            $logger ?? $this->createStub(LoggerInterface::class),
+            $mapPriceGate
+        );
     }
 
     /**

@@ -94,7 +94,7 @@ class ScheduleCompanionsPluginTest extends TestCase
             $scheduler,
             $logger ?? $this->createStub(LoggerInterface::class),
             $this->localMediaStorage(self::MEDIA),
-            new ProductImageCache($this->mediaDirectory()),
+            new ProductImageCache($this->mediaDirectory(), $this->createStub(LoggerInterface::class)),
             $this->invalidator ?? $this->createStub(BatchInvalidator::class),
             $commandLine
         );

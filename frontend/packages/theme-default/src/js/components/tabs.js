@@ -332,14 +332,19 @@ export class HyperionTabs extends LitElement {
 
     onKeyDown(e) {
         const count = this._tabs.length;
-        if (!count) return;
+        // Alt+Arrow (Back), Cmd+Arrow and the like stay the browser's.
+        if (!count || e.altKey || e.ctrlKey || e.metaKey) return;
         let next = this._activeIndex;
+        // The strip runs from the inline start: a right to left page mirrors the arrows.
+        const rtl = getComputedStyle(this).direction === 'rtl';
+        const forward = rtl ? 'ArrowLeft' : 'ArrowRight';
+        const backward = rtl ? 'ArrowRight' : 'ArrowLeft';
         switch (e.key) {
-            case 'ArrowRight':
+            case forward:
                 e.preventDefault();
                 next = (this._activeIndex + 1) % count;
                 break;
-            case 'ArrowLeft':
+            case backward:
                 e.preventDefault();
                 next = (this._activeIndex - 1 + count) % count;
                 break;

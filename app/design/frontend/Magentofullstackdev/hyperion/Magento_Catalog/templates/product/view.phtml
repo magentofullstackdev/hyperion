@@ -218,7 +218,7 @@ class="py-6 lg:py-10">
 <?php endif; ?>
 <?php if ($isFullWidth): ?><div class="<?= $escaper->escapeHtmlAttr($containerClass) ?>"><?php endif; ?> <div class="grid grid-cols-1 lg:grid-cols-2 gap-8 lg:gap-12 mb-12">
 <?php /* -- Gallery ------------------------------------- */ ?>
-<div class="space-y-4" data-product-gallery>
+<div class="min-w-0 space-y-4" data-product-gallery>
 <?php /*
     <hyperion-gallery> drives the entire PDP media column:
       * Reads the base product's images from its `images`
@@ -294,15 +294,18 @@ data-hyperion-gallery-main>
          the media column has its final height before the chunk arrives (no layout
          shift). From md the thumbnail strip (5rem thumbs, 0.75rem apart, 0.5rem of
          padding above and below: 96px); below md the dots row (an 8px dot centered in
-         a 24px wide, 44px tall button per image: 44px). */ ?>
+         a 24px wide, 44px tall button per image, 0.5rem apart: 44px). A row wider than
+         the column is clipped, never wider than the page; the auto margins center a
+         row that fits and keep the first dot at the start of one that does not, as the
+         component does. */ ?>
 <div class="hidden md:flex gap-3 overflow-hidden py-2" data-hyperion-gallery-skeleton="strip" aria-hidden="true">
 <?php foreach ($galleryImages as $skeletonImage): ?>
 <span class="h-20 w-20 shrink-0 rounded-2xl bg-surface-raised"></span>
 <?php endforeach; ?>
 </div>
-<div class="flex h-11 justify-center md:hidden" data-hyperion-gallery-skeleton="dots" aria-hidden="true">
+<div class="flex h-11 gap-2 overflow-hidden md:hidden" data-hyperion-gallery-skeleton="dots" aria-hidden="true">
 <?php foreach ($galleryImages as $skeletonImage): ?>
-<span class="flex h-11 w-6 shrink-0 items-center justify-center"><span class="h-2 w-2 rounded-full bg-subtle"></span></span>
+<span class="flex h-11 w-6 shrink-0 items-center justify-center first:ms-auto last:me-auto"><span class="h-2 w-2 rounded-full bg-subtle"></span></span>
 <?php endforeach; ?>
 </div>
 <?php endif; ?>
@@ -364,13 +367,8 @@ aria-label="<?= $escaper->escapeHtmlAttr(__('Quantity discounts')) ?>">
         so the shopper can audition trailers before buying. */ ?>
 <?= $block->getChildHtml('samples') ?> <?= $block->getChildHtml('info_before_addtocart') ?>
 
-<?php /* Persistent notification target for HTMX swaps.
-        Emitted as <hyperion-notification> (Lit component) so
-        an outerHTML swap from the HTMX add-to-cart / wishlist
-        / compare response produces a dismissable toast with
-        auto-hide. The placeholder itself carries `auto-close=0`
-        so the hidden shell never tries to self-dismiss. */ ?>
-<?php /* #hyperion-notification is global now: Magento_Theme::html/notifications.phtml */ ?>
+<?php /* The toast target of the add to cart, wish list and compare answers (#hyperion-notification) is
+         printed once per page by Magento_Theme::html/notifications.phtml, not here. */ ?>
 <?php /* -- Add-to-cart form ------------------------ */ ?>
 <?php if (!$canPurchase): ?>
 <?php /* Purchasing is restricted for this visitor (catalog mode): the price stays, the form goes. */ ?>
@@ -627,7 +625,7 @@ $tabs = [];
 if ($description && !$isFullWidth) {
     $tabs[] = ['label' => __('Details'), 'html' => '<div class="prose prose-sm max-w-none text-secondary">' . $description . '</div>'];
 }
-// trim(): a block without attributes still prints whitespace, which showed an empty tab
+// trim(): a block without attributes still prints whitespace, which would show an empty tab
 $attributesHtml = trim((string) $block->getChildHtml(
     $isFullWidth ? 'product.attributes.non_pagebuilder' : 'product.attributes'
 ));
@@ -686,14 +684,7 @@ foreach ($layout->getChildNames('hyperion.product.tabs') as $tabChildName) {
 </div>
 <?php endif; ?>
 </hyperion-tabs>
-<?php /* -- Related / Upsell carousels ----------------------
-    Fetch by block name rather than child alias -- Magento's native
-    layout attaches these blocks to `content.aside`, and our layout-
-    XML `<move>` doesn't reliably re-parent them into the PDP
-    getChildHtml pool under every merge ordering. `getLayout()
-    ->getBlock('catalog.product.related')` walks the block graph by
-    registered name and returns the resolved instance whatever its
-    current parent is. */ ?>
+<?php /* -- Related / Upsell carousels ---------------------- */ ?>
 <?php /* Each row in a wrapper of its own: a stable hook for a child theme. */ ?>
 <?php foreach (['catalog.product.related', 'product.info.upsell'] as $rowAlias): ?>
 <?php $rowHtml = trim((string) $block->getChildHtml($rowAlias)); ?>

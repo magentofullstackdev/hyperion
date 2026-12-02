@@ -152,6 +152,38 @@ describe('listing-restore', () => {
             expect(scrollTo).not.toHaveBeenCalled();
         });
 
+        test('a tile link click another listener of the document prevented records nothing', () => {
+            uninstall = installListingRestore(document);
+            // Installed after the listing, as the quick add dialog is: it opens and keeps the page.
+            const open = (event) => event.preventDefault();
+            document.addEventListener('click', open);
+            afterTest = () => document.removeEventListener('click', open);
+            document.getElementById('name-32').dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 }));
+            expect(sessionStorage.getItem(RETURN_KEY)).toBeNull();
+            expect(history.scrollRestoration).toBe('auto');
+        });
+
+        test('a listing whose record another listing took gives the scroll back to the browser', () => {
+            const stored = JSON.stringify({ url: 'https://example.test/other.html', productId: '33', offset: 140 });
+            sessionStorage.setItem(RETURN_KEY, stored);
+            history.scrollRestoration = 'manual';
+            setNavigation('back_forward');
+            uninstall = installListingRestore(document);
+            expect(history.scrollRestoration).toBe('auto');
+            expect(sessionStorage.getItem(RETURN_KEY)).toBe(stored);
+        });
+
+        test('a page restored from the back forward cache drops its record and gives the scroll back', () => {
+            uninstall = installListingRestore(document);
+            sessionStorage.setItem(RETURN_KEY, JSON.stringify({ url: location.href, productId: '33', offset: 140 }));
+            history.scrollRestoration = 'manual';
+            const event = new Event('pageshow');
+            Object.defineProperty(event, 'persisted', { value: true });
+            window.dispatchEvent(event);
+            expect(sessionStorage.getItem(RETURN_KEY)).toBeNull();
+            expect(history.scrollRestoration).toBe('auto');
+        });
+
         test('a second install of the same document adds no second set of listeners', () => {
             uninstall = installListingRestore(document);
             expect(installListingRestore(document)).toBe(uninstall);

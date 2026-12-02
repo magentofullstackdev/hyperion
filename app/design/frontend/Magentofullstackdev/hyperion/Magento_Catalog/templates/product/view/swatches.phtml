@@ -121,9 +121,15 @@ data-hyperion-size-guide-close
 aria-label="<?= $escaper->escapeHtmlAttr(__('Close')) ?>">
 <?= /* @noEscape */ $icons->render('close', 'h-5 w-5') ?> </button>
 </div>
-<div class="prose prose-sm max-w-none overflow-y-auto px-5 py-4"
+<?php /* The body is the scroll container: a tab stop of its own, so the keyboard scrolls a guide
+         taller than the dialog. The status line announces the loading; an error is written into
+         the body as an alert by lib/size-guide.js. */ ?>
+<div class="prose prose-sm max-w-none overflow-y-auto px-5 py-4 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary"
 data-hyperion-size-guide-body
-tabindex="-1"></div>
+role="region"
+aria-labelledby="hyperion-size-guide-title"
+tabindex="0"></div>
+<p class="sr-only" role="status" data-hyperion-size-guide-status></p>
 </div>
 </dialog>
 <?php endif; ?>

@@ -8,6 +8,7 @@ namespace Magentofullstackdev\HyperionNavigation\Test\Unit\ViewModel;
 use Magento\Catalog\Model\Category;
 use Magento\Catalog\Model\ResourceModel\Category\Collection;
 use Magento\Catalog\Model\ResourceModel\Category\StateDependentCollectionFactory;
+use Magento\Framework\ObjectManager\ResetAfterRequestInterface;
 use Magento\Store\Model\Store;
 use Magento\Store\Model\StoreManagerInterface;
 use Magentofullstackdev\HyperionNavigation\ViewModel\TopCategories;
@@ -103,6 +104,18 @@ class TopCategoriesTest extends TestCase
 
         self::assertSame($first, $second);
         self::assertSame(1, $this->queries);
+    }
+
+    public function testANewRequestListsTheCategoriesAgain(): void
+    {
+        $viewModel = $this->viewModel([$this->category('Women', '/women.html')]);
+
+        $viewModel->getLinks(6);
+        self::assertInstanceOf(ResetAfterRequestInterface::class, $viewModel);
+        $viewModel->_resetState();
+        $viewModel->getLinks(6);
+
+        self::assertSame(2, $this->queries);
     }
 
     public function testAFailureGivesAnEmptyListAndIsLoggedOnce(): void

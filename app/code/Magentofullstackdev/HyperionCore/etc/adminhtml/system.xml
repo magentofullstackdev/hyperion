@@ -93,7 +93,7 @@
                 <field id="shipping_rate" translate="label comment" type="text" sortOrder="60" showInDefault="1" showInWebsite="1" showInStore="1">
                     <label>Shipping Rate for Structured Data</label>
                     <validate>validate-zero-or-greater validate-number</validate>
-                    <comment>Standard shipping cost in the store currency, published as the shipping details of the product structured data together with the shipping country below. It is not read from the carriers. Empty: no shipping details are emitted.</comment>
+                    <comment>Standard shipping cost in the base currency, converted to the currency the page shows and published as the shipping details of the product structured data together with the shipping country below. It is not read from the carriers. Empty: no shipping details are emitted.</comment>
                 </field>
                 <field id="shipping_country" translate="label comment" type="select" sortOrder="70" showInDefault="1" showInWebsite="1" showInStore="1">
                     <label>Shipping Country for Structured Data</label>

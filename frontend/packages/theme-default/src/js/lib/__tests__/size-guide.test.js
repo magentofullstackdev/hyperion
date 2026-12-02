@@ -16,7 +16,8 @@ const markup = `
         data-loading-label="Loading..." data-error-label="Something went wrong. Please try again.">
     <h2 id="title">Size guide</h2>
     <button id="close" type="button" data-hyperion-size-guide-close aria-label="Close">x</button>
-    <div id="body" data-hyperion-size-guide-body tabindex="-1"></div>
+    <div id="body" data-hyperion-size-guide-body role="region" aria-labelledby="title" tabindex="0"></div>
+    <p id="status" role="status" data-hyperion-size-guide-status></p>
 </dialog>`;
 
 const respond = (body, status = 200) => vi.spyOn(globalThis, 'fetch')
@@ -99,11 +100,41 @@ describe('size guide', () => {
         $('open').click();
         await flush();
         expect($('body').textContent).toBe('Something went wrong. Please try again.');
+        expect($('body').querySelector('[role="alert"]')?.textContent).toBe('Something went wrong. Please try again.');
+        expect($('body').hasAttribute('aria-busy')).toBe(false);
+        expect($('status').textContent).toBe('');
         $('close').click();
 
         $('open').click();
         await flush();
         expect(fetchSpy).toHaveBeenCalledTimes(2);
+    });
+
+    test('the loading is announced once by the status line, outside the scrolling body', async () => {
+        let answer;
+        vi.spyOn(globalThis, 'fetch').mockReturnValue(new Promise((resolve) => { answer = resolve; }));
+        $('open').click();
+        expect($('status').textContent).toBe('Loading...');
+        expect($('body').getAttribute('aria-busy')).toBe('true');
+        expect($('body').hasAttribute('aria-live')).toBe(false);
+        expect($('body').closest('[aria-live], [role="status"], [role="alert"]')).toBeNull();
+        answer(new Response('<p>Guide</p>', { status: 200, headers: { 'Content-Type': 'text/html' } }));
+        await flush();
+        await flush();
+        expect($('status').textContent).toBe('');
+        expect($('body').textContent).toBe('Guide');
+    });
+
+    test('the scrolling body is a named tab stop, so the keyboard can scroll a long guide', async () => {
+        respond('<table><tr><th>S</th><td>36</td></tr></table>');
+        $('open').click();
+        await flush();
+        const body = $('body');
+        expect(body.tabIndex).toBe(0);
+        expect(body.getAttribute('role')).toBe('region');
+        expect(body.getAttribute('aria-labelledby')).toBe('title');
+        body.focus();
+        expect(document.activeElement).toBe(body);
     });
 
     test('installing twice wires one listener', async () => {

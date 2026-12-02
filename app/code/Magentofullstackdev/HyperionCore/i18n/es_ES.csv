@@ -55,7 +55,7 @@
 "Paid by the customer","A cargo del cliente"
 "Who pays for a return, published with the return window above.","Quién paga la devolución, publicado junto con el plazo de devolución anterior."
 "Shipping Rate for Structured Data","Tarifa de envío para datos estructurados"
-"Standard shipping cost in the store currency, published as the shipping details of the product structured data together with the shipping country below. It is not read from the carriers. Empty: no shipping details are emitted.","Coste de envío estándar en la moneda de la tienda, publicado como detalles de envío de los datos estructurados del producto junto con el país de envío siguiente. No se lee de los transportistas. Vacío: no se emiten detalles de envío."
+"Standard shipping cost in the base currency, converted to the currency the page shows and published as the shipping details of the product structured data together with the shipping country below. It is not read from the carriers. Empty: no shipping details are emitted.","Coste de envío estándar en la moneda base, convertido a la moneda que muestra la página y publicado como detalles de envío de los datos estructurados del producto junto con el país de envío siguiente. No se lee de los transportistas. Vacío: no se emiten detalles de envío."
 "Shipping Country for Structured Data","País de envío para datos estructurados"
 "Destination country of the shipping rate above. Empty: no shipping details are emitted.","País de destino de la tarifa de envío anterior. Vacío: no se emiten detalles de envío."
 "Performance","Rendimiento"

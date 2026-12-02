@@ -37,7 +37,7 @@ const registerConfirm = () => {
 // `data-hyperion-claims`. That script runs after this one, so the confirm
 // dialog and the chunk requests then wait until the deferred scripts ran
 // (DOMContentLoaded) and the child's `hyperion.define()` claims are in.
-// Without the mark both start at once, as they always did.
+// Without the mark both start at once.
 const scriptsRan = document.querySelector('script[data-hyperion-claims]')
     ? whenDeferredScriptsRan().then(registerConfirm)
     : null;

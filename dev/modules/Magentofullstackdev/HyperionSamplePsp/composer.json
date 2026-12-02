@@ -3,7 +3,7 @@
     "description": "Hyperion Sample PSP - a fake payment service provider (card with hosted field, 3D Secure and vault, hosted page redirect, declarative form, express button) that shows how a payment module plugs into the Hyperion checkout through its public pools. Development and test aid, never published.",
     "type": "magento2-module",
     "license": "MIT",
-    "version": "0.9.0-beta.7",
+    "version": "0.9.0-beta.8",
     "homepage": "https://hyperionfront.dev",
     "authors": [
         {

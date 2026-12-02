@@ -2,8 +2,8 @@
 // Copyright (c) 2026 Sergiu Ro -- magentofullstackdev
 
 // The product page templates (and the review, breadcrumb and related product
-// templates around them) print their markup flush left: indentation was a
-// large share of the document. These checks read the templates as text: what
+// templates around them) print their markup flush left: indentation would be
+// a large share of the document. These checks read the templates as text: what
 // a template emits is its source with every PHP block taken out together with
 // the newline that follows it (PHP drops the newline right after a closing
 // tag, after an echo tag too), an echo standing for its value.

@@ -11,6 +11,7 @@ use Magento\Framework\Pricing\PriceCurrencyInterface;
 use Magento\Framework\View\Element\Block\ArgumentInterface;
 use Magento\Store\Model\Store;
 use Magento\Store\Model\StoreManagerInterface;
+use Magentofullstackdev\HyperionCore\Model\Catalog\MapPriceGate;
 use Psr\Log\LoggerInterface;
 
 /**
@@ -22,6 +23,8 @@ use Psr\Log\LoggerInterface;
  * components that render product cards from that data. Prices are in the
  * display currency; `scope` (store code + currency) is what the client
  * keys its storage on, so a currency switch never shows stale amounts.
+ * A product whose page shows the MSRP instead of its price (MapPriceGate)
+ * has no `price` / `price_formatted`: readers print no price for it.
  */
 class ProductSummary implements ArgumentInterface
 {
@@ -30,12 +33,14 @@ class ProductSummary implements ArgumentInterface
      * @param PriceCurrencyInterface $priceCurrency
      * @param StoreManagerInterface $storeManager
      * @param LoggerInterface $logger
+     * @param MapPriceGate $mapPriceGate
      */
     public function __construct(
         private readonly ImageRenderer $imageRenderer,
         private readonly PriceCurrencyInterface $priceCurrency,
         private readonly StoreManagerInterface $storeManager,
-        private readonly LoggerInterface $logger
+        private readonly LoggerInterface $logger,
+        private readonly MapPriceGate $mapPriceGate
     ) {
     }
 
@@ -46,16 +51,20 @@ class ProductSummary implements ArgumentInterface
      */
     public function fromProduct(Product $product, string $imageId = 'product_small_image'): array
     {
-        $price = $this->getFinalPrice($product);
-
-        return [
+        $record = [
             'id' => (int) $product->getId(),
             'sku' => (string) $product->getSku(),
             'name' => (string) $product->getName(),
             'url' => (string) $product->getProductUrl(),
             'image' => $this->getImageUrl($product, $imageId),
-            'price' => $price,
-            'price_formatted' => $this->priceCurrency->format($price, false),
+        ];
+        if (!$this->mapPriceGate->isPriceHidden($product)) {
+            $price = $this->getFinalPrice($product);
+            $record['price'] = $price;
+            $record['price_formatted'] = $this->priceCurrency->format($price, false);
+        }
+
+        return $record + [
             'currency' => $this->getCurrencyCode(),
             'scope' => $this->getScope(),
             'saleable' => (bool) $product->isSaleable(),

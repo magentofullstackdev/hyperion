@@ -73,11 +73,13 @@ $activeCount = count($activeFilters);
     <?php endif; ?>
 
     <?php if (!empty($sortOptions)): ?>
-        <label class="flex items-center gap-2 max-md:min-w-0">
-            <span class="text-muted whitespace-nowrap">
+        <?php /* The label names the select only: the direction link beside it keeps its own name. */ ?>
+        <?php $sortId = 'hyperion-sort-order-' . $gridId; ?>
+        <div class="flex items-center gap-2 max-md:min-w-0">
+            <label for="<?= $escaper->escapeHtmlAttr($sortId) ?>" class="text-muted whitespace-nowrap">
                 <?= $escaper->escapeHtml(__('Sort by')) ?>
-            </span>
-            <select name="product_list_order"
+            </label>
+            <select id="<?= $escaper->escapeHtmlAttr($sortId) ?>" name="product_list_order"
                     hx-get="<?= $escaper->escapeUrl($fragmentUrl) ?>"
                     hx-trigger="change"
                     hx-target="#<?= $escaper->escapeHtmlAttr($gridId) ?>"
@@ -118,7 +120,7 @@ $activeCount = count($activeFilters);
                     <?= /* @noEscape */ $icons->render('sort', 'w-4 h-4') ?>
                 <?php endif; ?>
             </a>
-        </label>
+        </div>
     <?php endif; ?>
 </div>
 

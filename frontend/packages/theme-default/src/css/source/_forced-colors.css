@@ -17,9 +17,10 @@
  *     selected tab, active filter, view mode) get a `Highlight` outline;
  *   - color swatches keep their own color (`forced-color-adjust: none`) with
  *     a `CanvasText` boundary, or every swatch would look the same;
- *   - badges and toasts get a boundary of their own, otherwise they melt
- *     into what they cover (the bars fixed to the bottom of a phone screen
- *     carry theirs in _product.css).
+ *   - badges, toasts and the quick add dialog (a card drawn by its shadow)
+ *     get a boundary of their own, otherwise they melt into what they cover
+ *     (the bars fixed to the bottom of a phone screen carry theirs in
+ *     _product.css).
  * The star ratings are handled in _stars.css. Shadow DOM components carry
  * their own rules: document selectors do not reach into a shadow root.
  *
@@ -70,7 +71,8 @@
     }
 
     [data-hyperion-tile-badge],
-    hyperion-notification[data-hyperion-notification]:not([hidden]) {
+    hyperion-notification[data-hyperion-notification]:not([hidden]),
+    hyperion-quick-add > dialog {
         outline: 1px solid CanvasText;
     }
 }

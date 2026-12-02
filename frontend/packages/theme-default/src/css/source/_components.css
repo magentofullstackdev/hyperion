@@ -554,3 +554,16 @@ hyperion-recaptcha[type="v2-checkbox"] [data-hyperion-recaptcha-widget] {
 hyperion-recaptcha[type="v2-checkbox"][size="compact"] [data-hyperion-recaptcha-widget] {
     min-height: 144px;
 }
+
+/* --- Controls that need script ------------------------------------- */
+/* The quantity stepper buttons and the size guide button do nothing
+   without script: they are not shown then. The quantity field keeps its
+   box (the wrapper carries the border) and still takes a typed number. */
+@media (scripting: none) {
+    /* The element in each selector outranks a display utility of the
+       control's class list (`inline-flex` comes later in the sheet). */
+    button[data-hyperion-qty-step],
+    button[data-hyperion-size-guide] {
+        display: none;
+    }
+}

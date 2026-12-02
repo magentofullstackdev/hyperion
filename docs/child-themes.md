@@ -70,16 +70,27 @@ fixed names, and `theme-assets.phtml` links them through
 
 The block is inserted in the `after.body.start` container after
 `hyperion.head.scripts`, so the parent's critical CSS, entry CSS, HTMX and
-entry module are already in place when your code runs. The parent's own stylesheet link carries `data-hyperion-theme-css`: it is the sheet the mini-cart drawer adopts into its shadow root when it upgrades (fetched once per page, cached for every instance).
+entry module are already in place when your code runs. The parent's own stylesheet link carries `data-hyperion-theme-css`: the mini-cart drawer adopts every `link[rel="stylesheet"][data-hyperion-theme-css]` of the page into its shadow root when it upgrades, in document order (fetched once per page, cached for every instance; a sheet on another origin is linked inside the shadow root instead, no CORS setup needed). Add the attribute to your own stylesheet link in `theme-assets.phtml` when your utilities or token overrides must reach the drawer body:
+
+```html
+<link rel="stylesheet" href="<?= $escaper->escapeUrl($block->getViewFileUrl('assets/entry.css')) ?>" media="all" data-hyperion-theme-css>
+```
 
 On the home, CMS, category, search and product pages the parent inlines a
 critical sheet for that page type and loads its stylesheet without blocking
 (`docs/development.md`, "Critical CSS per page type"); your own stylesheet
 link stays synchronous, so your rules are in place at the first paint and
 override the parent's as before. The parent's critical sheets are built from
-the parent's templates: a child template that puts new Tailwind classes above
-the fold of one of those pages should ship their rules in the child's own
-sheet, or map the handle back to the synchronous mode with an empty
+the parent's own template files: the lists `FOLD_COMMON`, `FOLD_CMS`,
+`FOLD_CATEGORY` and `FOLD_PRODUCT` of
+`frontend/packages/theme-default/src/css/critical/tailwind.ts` name the
+templates whose classes paint the fold of each page type, and a child theme
+cannot add to them. An override of one of those templates (the header, the
+tile, `product/view.phtml`, the toolbar) is painted by the parent's critical
+sheet until the stylesheets apply: a class the parent's copy already uses is
+in that sheet, a NEW class is not. Ship the rules of the new classes in the
+child's own sheet (it is synchronous, so they are in place at the first
+paint), or map the handle back to the synchronous mode with an empty
 `critical_css_type` on the `hyperion.head.scripts` block in the child's layout
 file for that handle.
 
@@ -134,13 +145,13 @@ opacity modifiers (`bg-primary/50`) work. Override them in your
 }
 ```
 
-The 38 tokens of `colors.css`:
+The 39 tokens of `colors.css`:
 
 | Group | Tokens |
 |---|---|
 | Brand | `--color-primary`, `--color-primary-hover`, `--color-secondary`, `--color-accent`, `--color-on-primary`, `--color-on-secondary` |
 | Surfaces | `--color-surface`, `--color-surface-raised`, `--color-surface-sunken`, `--color-surface-overlay`, `--color-surface-inverted`, `--color-on-inverted`, `--color-on-inverted-muted` |
-| Text | `--color-text-default`, `--color-text-secondary`, `--color-text-tertiary`, `--color-muted` |
+| Text | `--color-text-default`, `--color-text-secondary`, `--color-text-tertiary`, `--color-muted`, `--color-heading` (headings, slate-900) |
 | Lines | `--color-subtle` (borders and dividers), `--color-subtle-inverted`, `--color-border-default`, `--color-divider`, `--color-focus-ring` |
 | States | `--color-error`, `--color-error-hover`, `--color-error-active`, `--color-error-strong` (error text on the `bg-error/10` tint), `--color-on-error`, `--color-success`, `--color-success-strong` (success text on the `bg-success/10` tint), `--color-success-subtle`, `--color-on-success`, `--color-warning`, `--color-warning-strong` (warning text on white and on the `bg-warning/10` tint, 4.5:1), `--color-warning-light`, `--color-on-warning`, `--color-info`, `--color-on-info` |
 | Commerce | `--color-price-sale` (defaults to `var(--color-error)`) |
@@ -154,12 +165,24 @@ tokens propagates to every template and to the checkout.
 
 ### Motion
 
-`--hyperion-motion-fast` on `:root` (120ms in `_theme.css`) is the one knob of
-the storefront's motion: the cross-fade between pages (cross-document view
-transitions), the fade-in of every htmx swap, the dimming of the product
-grid while it loads and the fade-in of the components that replace a server
-fallback. Set it in your theme's CSS to change the feel, `0ms` turns it off;
-visitors with `prefers-reduced-motion: reduce` never see it.
+Durations and curves are the tokens of
+`@magentofullstackdev/hyperion-shared/tokens/motion.css`:
+`--hyperion-motion-instant` (80ms), `--hyperion-motion-fast` (120ms),
+`--hyperion-motion-base` (200ms), `--hyperion-motion-slow` (320ms) and the
+curves `--hyperion-ease-standard`, `--hyperion-ease-out`, `--hyperion-ease-in`
+and `--hyperion-ease-drawer`, with the Tailwind utilities `duration-instant`
+to `duration-slow` and `ease-standard`, `ease-out`, `ease-in`. Custom
+properties inherit into shadow roots, so an override on `:root` in your CSS
+reaches the components too. Under `prefers-reduced-motion: reduce` every
+duration token is 0.01ms. A pair of transitions follows one rule: the exit
+uses the next shorter duration than the entry, with `--hyperion-ease-in`.
+[How the storefront behaves](./storefront.md#motion) lists what uses which
+token.
+
+`--hyperion-motion-fast` is the knob of the fades: the cross-fade between
+pages (cross-document view transitions), the fade-in of every htmx swap, the
+dimming of the product grid while it loads and the fade-in of the components
+that replace a server fallback. `0ms` turns them off.
 
 The rules live in the parent's `_motion.css` and hook into three things a
 child component can reuse: htmx keeps the `htmx-added` class on swapped-in
@@ -169,11 +192,142 @@ of its own request gets `htmx-request` and the product grid uses it to dim
 itself to 0.6 while it loads (`hx-indicator="#<grid id>"` on the request
 element, or `hx-indicator="this"`); a component that replaces a server
 fallback fades in through its `:defined` selector
-(`hyperion-swatches:defined`, `hyperion-gallery:defined`). A new component
+(`hyperion-swatches:defined`; the gallery does not fade, its first image is
+the server's). A new component
 opts in with one rule in your CSS, for example
-`hyperion-countdown:defined { animation: hyperion-fade-in var(--hyperion-motion-fast) both; }`
+`vendor-countdown:defined { animation: hyperion-fade-in var(--hyperion-motion-fast) both; }`
 inside the same `@media (prefers-reduced-motion: no-preference)` block the
-parent uses.
+parent uses. A component with a shadow root does not see `_motion.css`: it
+carries its own reduced motion rules, placed after the transitions they
+override.
+
+### Fonts
+
+The theme ships no web font: `--font-family-base` (`tokens/typography.css`)
+is the system stack, and the preset's `font-sans`, the document font and the
+checkout (`--checkout-font-sans`) all read it. To use a font of your own, put
+the files next to your sources (`src/fonts/`), declare them in your
+`src/css/entry.css` and point the token at them; Vite copies each file it
+finds in a `url()` into `web/assets/` with a hashed name and rewrites the
+URL:
+
+```css
+@font-face {
+    font-family: 'Brand Sans';
+    src: url('../fonts/brand-sans.woff2') format('woff2');
+    font-weight: 400 700;
+    font-display: swap;
+}
+
+:root {
+    --font-family-base: 'Brand Sans', ui-sans-serif, system-ui, sans-serif;
+}
+```
+
+The URL is relative to the source file. Keep a fallback
+whose metrics are close to the font (or `size-adjust` on a fallback
+`@font-face`): a swap to a font of other metrics moves text, and
+`pw-cls.mjs` reports it as a layout shift.
+
+### Dark mode
+
+Not shipped. What the tokens allow today: every surface, text, line and
+state color of the templates and of the components is a token, so a child
+theme can redefine them under `@media (prefers-color-scheme: dark) { :root { ... } }`
+(or under a class it sets itself) and most of the storefront follows,
+shadow roots and the checkout included. What does not follow: the shipped
+templates use no `dark:` utilities (the preset leaves Tailwind's default
+`media` strategy, so a `dark:` class in a child template follows
+`prefers-color-scheme`; a class based switch needs `darkMode` in the child's
+Tailwind config), a few templates use `text-white` on colored
+fills, the gallery frames product pictures on white
+(`<background>` of the `hyperion_gallery_*` ids in `etc/view.xml`), product
+photos and CMS content keep their own colors, and the theme sets no
+`color-scheme`, so form controls and scrollbars stay light until you set it.
+The contrast pairs of the shipped tokens are checked by a unit test
+(`color-contrast.test.js`); a dark palette needs its own check.
+
+### Forced colors
+
+`_forced-colors.css` (entry stylesheet only) keeps the storefront usable in
+Windows contrast themes: a control drawn only by a fill or a shadow gets an
+`outline` in `ButtonText` (an outline, so no box changes size), focus rings
+become a `Highlight` outline, a selected state carried only by a color gets
+one too, color swatches keep their color with a `CanvasText` boundary, and
+badges, toasts and bottom bars get a boundary. A child component drawn the
+same way adds its rule in an `@media (forced-colors: active)` block of its
+own CSS; a shadow root component carries the block in its `static styles`.
+
+### Logical properties
+
+Margins, paddings, offsets, borders, corners and text alignment are written
+with logical utilities and properties (`ms-*`, `me-*`, `ps-*`, `pe-*`,
+`start-*`, `end-*`, `text-start`, `text-end`, `border-s`, `rounded-s`,
+`margin-inline-start`, `inset-inline-end`): they render like the physical
+ones left to right and follow the direction of a right to left document.
+Write your overrides the same way. In the parent the guard test
+`frontend/packages/theme-default/src/__tests__/logical-properties.test.js`
+fails on a new physical utility or declaration; the few that keep a physical
+meaning (the drawer side, carousel buttons, centered pairs) are listed there
+with their reason. Right to left rendering as a whole (drawer side, carousel
+direction) is not done yet. One trap: `text-align: start` on a table centers
+its header cells, so give the `th` cells their own `text-start`.
+
+### Icons
+
+The recurring icons of the server rendered markup are symbols of one sprite,
+built from `frontend/packages/theme-default/src/icons/<name>.svg` into
+`assets/icons.<hash>.svg` (manifest key `icons`) and printed once per page as
+the first child of `<body>` by `Magento_Theme::html/icons.phtml` (block
+`hyperion.icons`). Templates draw one through the view model:
+
+```php
+<?php $icons = $viewModels->require(\Magentofullstackdev\HyperionCore\ViewModel\Icon::class); ?>
+<?= /* @noEscape */ $icons->render('heart', 'w-5 h-5') ?>
+<?= /* @noEscape */ $icons->render('close', 'w-4 h-4', ['aria-label' => (string) __('Close')]) ?>
+```
+
+It prints `<svg><use href="#hi-<name>"/></svg>`, decorative
+(`aria-hidden="true"`) unless an `aria-label` or `aria-labelledby` is given;
+the classes stay literal in your template, where Tailwind sees them.
+`Icon::has('<name>')` tells whether the sprite holds a name, and a name it
+does not hold prints nothing (logged once per request).
+
+The sprite is the parent's build: a child theme cannot add a name to it.
+
+- A new icon: inline its `<svg>` in your template, or print a hidden sprite
+  of your own (a block in `after.body.start` with `<symbol id="...">`
+  elements under an id prefix of your own) and reference it with a
+  hand-written `<use href="#...">`. `Icon::render()` only knows the parent's
+  names.
+- A replaced icon: a second symbol with the same `hi-<name>` id loses to the
+  parent's, which comes first. Override `Magento_Theme::html/icons.phtml`
+  and print a sprite that holds every parent name (your drawing for the ones
+  you replace), so `Icon::render()` keeps working for all of them.
+- Inside a shadow root (the Lit components, the mini-cart drawer body) a
+  `<use>` cannot reach the document's sprite: those icons are inline SVG in
+  the component or the fragment template, and are replaced there.
+
+### Product image ratios
+
+Product images keep the ratio of their image id in the theme's
+`etc/view.xml` on every screen and are never cropped; there is no admin
+setting for it. The ids a child theme sets in its own `etc/view.xml`:
+
+| Where | Image ids | Default |
+|---|---|---|
+| Listing tiles, the quick add dialog, the related, upsell and cart cross-sell cards | `category_page_grid` (the ratio), `category_page_grid_240` and `category_page_grid_600` (the other `srcset` widths of the tiles, same ratio) | 400 x 500 (4:5) |
+| List mode tiles | `category_page_list` | 240 x 300 |
+| Product page stage | `hyperion_gallery_400`, `hyperion_gallery_600`, `hyperion_gallery_800`, `hyperion_gallery_1200` (change the four together; `frame` pads each picture into the box) | 4:5 |
+| Thumbnails, lightbox and zoom | `product_page_image_small`, `product_page_image_large` | 300 x 300, 1200 x 1800 |
+| Cart items, wish list, compare page | `cart_page_product_thumbnail`, `wishlist_thumbnail`, `product_comparison_list` | as in the file |
+
+The image boxes take a literal ratio class for 1:1, 4:5, 3:4, 2:3, 3:2, 4:3
+and 16:9; any other ratio is held by the image's `width` and `height`
+attributes. After a change run `bin/magento catalog:images:resize` once. The
+`contain-intrinsic-block-size` estimate of the deferred tiles in
+`_listing.css` assumes 4:5: a theme with another tile ratio overrides it with
+the height its tiles measure.
 
 ## Markup contracts the parent JavaScript relies on
 
@@ -352,18 +506,49 @@ Hyperion `.phtml` also receives `$viewModels`, a registry provided by
 
 ## Adding a Lit component
 
-Components are light-DOM custom elements so Tailwind utilities reach their
-markup. Extend `HyperionLightElement` (a `LitElement` whose
-`createRenderRoot()` returns the element itself), prefix the tag with
-`hyperion-`, and import the file from your `src/js/entry.js`:
+### How the parent loads its components
+
+The parent's entry (`src/js/entry.js`) carries no component code of its own
+besides the confirm dialog and the small libraries every page needs (form key,
+error texts, the registry): every component and every page library is a
+dynamic `import()`, nearly all of them in one of three loader maps, and its chunk is requested only when
+the page needs it, once the theme stylesheet applies.
+
+| Map | When the chunk is requested | Examples |
+|---|---|---|
+| `EAGER` | on every page | `hyperion-dropdown`, `hyperion-mini-cart`, `hyperion-notification` |
+| `ON_PRESENCE` | when an element matching the key (a CSS selector) is in the document: at start, after every htmx swap, inside a `<template>`, or in a shadow root its host announces with a `hyperion:rendered` event (`detail.root`) | `hyperion-gallery`, `hyperion-tabs, hyperion-tab`, `[data-hyperion-product-grid], [data-hyperion-tile]` (the listing library) |
+| `ON_INTENT` | on the first pointer enter, focus, touch or click inside a matching element; a click that arrives while the chunk loads is performed once it is there, and a link is followed when the chunk fails | the header search, the size guide, `[data-hyperion-quick-add]` |
+
+Rollup gives each loaded module its own chunk, except the modules listed by
+path in `CHUNK_GROUPS` of the parent's `vite.config.ts`, which share one
+chunk per group: `header` (the drawers, the toast, the page messages and the
+libraries they share), `lists` (wish list and compare toggles, the browser
+lists), `express` (the express checkout slot and the PayPal buttons) and
+`product-bar` (the sticky add bar and the quantity steppers). The manifest
+keeps the source path of each grouped module as a key of its group's file.
+
+Each component is a class module without side effects
+(`components/gallery.js` exports `HyperionGallery`) next to a registration
+module (`components/hyperion-gallery.js`) that defines the tag through
+`window.hyperion.define()` unless it is already claimed.
+
+### Your own component
+
+A child theme's components live in the child's own bundle, not in the
+parent's maps. Extend `HyperionLightElement` (a `LitElement` whose
+`createRenderRoot()` returns the element itself, so Tailwind utilities reach
+its markup), give the tag a prefix of your own (`hyperion-` is the parent's: a child tag
+under it could collide with a later parent component), and register it from
+your entry:
 
 ```ts
-// src/js/components/hyperion-countdown.ts
+// src/js/components/countdown.ts
 // SPDX-License-Identifier: MIT
 import { html } from 'lit';
 import { HyperionLightElement } from '@magentofullstackdev/hyperion-shared/lit';
 
-export class HyperionCountdown extends HyperionLightElement {
+export class VendorCountdown extends HyperionLightElement {
     static properties = { until: { type: String } };
     until = '';
 
@@ -371,20 +556,58 @@ export class HyperionCountdown extends HyperionLightElement {
         return html`<span class="text-sm text-muted">${this.until}</span>`;
     }
 }
-
-customElements.define('hyperion-countdown', HyperionCountdown);
 ```
 
 ```js
 // src/js/entry.js
 import '../css/entry.css';
-import './components/hyperion-countdown.ts';
+import { VendorCountdown } from './components/countdown.ts';
+
+hyperionDefine('vendor-countdown', VendorCountdown); // the helper the scaffold writes
 ```
 
-Use the element in a template: `<hyperion-countdown until="2026-12-31"></hyperion-countdown>`.
-Server-render the initial markup where you can so the page is complete
-before the module loads. HTMX-swapped fragments are upgraded automatically
-because custom elements are defined globally.
+A component only some pages use can stay out of the entry the same way the
+parent does it: `if (document.querySelector('vendor-countdown')) import('./components/register-countdown.js');`
+gives it a chunk of its own (named `<name>.<hash>.js`, the shape the
+minification exclude expects). Use the element in a template:
+`<vendor-countdown until="2026-12-31"></vendor-countdown>`. Server-render the
+initial markup where you can, with the geometry of the upgraded element, so
+the page is complete and does not shift before the module loads.
+HTMX-swapped fragments are upgraded automatically because custom elements are
+defined globally (a lazily imported chunk needs its own check after a swap).
+
+### Replacing or removing a parent component
+
+`window.hyperion.define('<tag>', Class)` registers a class for a parent tag
+before the parent does; the parent then never defines its own class for that
+tag. Subclass the parent's class module to keep its behavior:
+
+```js
+import { HyperionGallery } from '@magentofullstackdev/hyperion-theme/components/gallery';
+
+class VendorGallery extends HyperionGallery {}
+hyperionDefine('hyperion-gallery', VendorGallery);
+```
+
+- `hyperion.define('<tag>', null)` claims a tag without defining anything
+  (the component is removed); `hyperion.isClaimed('<tag>')` tells whether a
+  tag is claimed; `hyperion.version` is the parent's version.
+- The claim works because the scaffold's script tag carries
+  `data-hyperion-claims`: the parent then registers its confirm dialog and
+  requests its chunks after your entry ran. Remove the attribute when the
+  theme replaces nothing.
+- A claimed tag of its own chunk is never downloaded. A chunk that defines
+  two elements (`hyperion-tabs` with `hyperion-tab`, `hyperion-accordion`
+  with `hyperion-accordion-item`) is skipped only when both are claimed.
+- A claimed tag inside a chunk group (`hyperion-dropdown` and
+  `hyperion-notification` in `header`, `hyperion-list-toggle` in `lists`,
+  `hyperion-express-slot` and the PayPal buttons in `express`) is still
+  downloaded with its group, because the group serves other elements of the
+  page; only its definition is skipped. The mini-cart is in no group, so
+  replacing it saves its download.
+- The confirm dialog (`hyperion-confirm`) is part of the entry: it can be
+  replaced, its code is downloaded anyway, and it cannot be removed because
+  `hx-confirm` needs it.
 
 For confirmations use `hx-confirm` (routed to the parent's
 `<hyperion-confirm>` dialog), and for toasts rely on the single
@@ -395,12 +618,12 @@ add a second one.
 
 All three are published as source (`src/`, `tailwind.config.ts`, README,
 LICENSE); a TypeScript-aware bundler such as Vite is required. Versions move
-together with the Composer packages (`0.9.0-beta.7`).
+together with the Composer packages (`0.9.0-beta.8`).
 
 | Package | Contents | Exports |
 |---|---|---|
-| `@magentofullstackdev/hyperion-shared` | design tokens, Tailwind preset, `HyperionLightElement`, HTML sanitizer | `.` (barrel), `./tokens/*` (`colors.css`, `spacing.css`, `typography.css`, `index.css`), `./tailwind/preset`, `./lit`, `./lit/*`, `./html`, `./captcha` (the base class of the image CAPTCHA field). Dependency: `@tailwindcss/typography`. Peer dependencies: `lit ^3.1.2`, `tailwindcss ^3.4.0` |
-| `@magentofullstackdev/hyperion-theme` | theme entry, `hyperion-*` components, critical CSS sources, the `hyperion` CLI (`bin/hyperion.js`) | `main: ./src/js/entry.js`; bin `hyperion`. Dependencies: `hyperion-shared`, `lit`, `htmx.org`, `photoswipe` |
+| `@magentofullstackdev/hyperion-shared` | design tokens, Tailwind preset, `HyperionLightElement`, HTML sanitizer | `.` (barrel), `./tokens/*` (`colors.css`, `motion.css`, `radius.css`, `spacing.css`, `typography.css`, `index.css`), `./tailwind/preset`, `./lit`, `./lit/*`, `./html`, `./captcha` (the base class of the image CAPTCHA field). Dependency: `@tailwindcss/typography`. Peer dependencies: `lit ^3.1.2`, `tailwindcss ^3.4.0` |
+| `@magentofullstackdev/hyperion-theme` | theme entry, `hyperion-*` components, critical CSS sources, the `hyperion` CLI (`bin/hyperion.js`) | `.` (the entry), `./components/*` (class and registration modules), `./lib/*`, `./css/*`, `./tailwind`, `./package.json`, with type declarations; bin `hyperion`. Dependencies: `hyperion-shared`, `lit`, `htmx.org`, `photoswipe` |
 | `@magentofullstackdev/hyperion-checkout` | the Lit checkout application (`<checkout-app>`), payment renderers, REST client, signal store, the extension types and the testing kit | `main: ./src/main.ts`, `./extension-api` (types), `./testing`, `./testing/harness.html`, `./fixtures/*.json`, `./src/*`. Dependencies: `hyperion-shared`, `lit`, `@lit-labs/signals`, `signal-polyfill` |
 
 The scaffolded child theme depends on all three. Note that the checkout is a

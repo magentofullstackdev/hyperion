@@ -180,7 +180,12 @@ class EncoderTest extends TestCase
             $encoder->encode($source, $target, $this->webp, 80);
             self::fail('An EncoderException was expected.');
         } catch (EncoderException $e) {
-            self::assertStringContainsString('Cannot read image', $e->getMessage());
+            // PHP 8.5 reads the header of an SVG, so there the refusal comes
+            // from the type check instead of the unreadable header.
+            self::assertMatchesRegularExpression(
+                '/^(Cannot read image|Not a JPEG or PNG image|Failed to load image as GD resource): /',
+                $e->getMessage()
+            );
         }
         self::assertFileDoesNotExist($target);
         self::assertFileDoesNotExist($target . '.tmp');

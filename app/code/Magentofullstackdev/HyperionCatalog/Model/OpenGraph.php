@@ -12,6 +12,7 @@ use Magento\Framework\Escaper;
 use Magento\Framework\Module\Manager as ModuleManager;
 use Magento\Store\Model\ScopeInterface;
 use Magento\Store\Model\StoreManagerInterface;
+use Magentofullstackdev\HyperionCore\Model\Catalog\MapPriceGate;
 use Magentofullstackdev\HyperionCore\ViewModel\Catalog\ProductSummary;
 use Psr\Log\LoggerInterface;
 
@@ -24,7 +25,8 @@ use Psr\Log\LoggerInterface;
  * Plugin\Framework\View\Page\Config\RendererPlugin on product pages, so
  * they work on every Magento version the theme supports. One source per
  * page: when an SEO module emits the product tags itself, Hyperion emits
- * none (see isOwnedExternally()).
+ * none (see isOwnedExternally()). A product whose page shows the MSRP
+ * instead of its price (MapPriceGate) gets no `product:price:*` tags.
  */
 class OpenGraph
 {
@@ -46,6 +48,7 @@ class OpenGraph
      * @param LoggerInterface $logger
      * @param ModuleManager $moduleManager
      * @param ScopeConfigInterface $scopeConfig
+     * @param MapPriceGate $mapPriceGate
      */
     public function __construct(
         private readonly ImageHelper $imageHelper,
@@ -54,7 +57,8 @@ class OpenGraph
         private readonly Escaper $escaper,
         private readonly LoggerInterface $logger,
         private readonly ModuleManager $moduleManager,
-        private readonly ScopeConfigInterface $scopeConfig
+        private readonly ScopeConfigInterface $scopeConfig,
+        private readonly MapPriceGate $mapPriceGate
     ) {
     }
 
@@ -103,7 +107,7 @@ class OpenGraph
         } catch (\Throwable $e) {
             $this->logger->error('OpenGraph::getTags site name -- ' . $e->getMessage());
         }
-        $price = $this->productSummary->getFinalPrice($product);
+        $price = $this->mapPriceGate->isPriceHidden($product) ? 0.0 : $this->productSummary->getFinalPrice($product);
         if ($price > 0) {
             $tags['product:price:amount'] = number_format($price, 2, '.', '');
             $tags['product:price:currency'] = $this->productSummary->getCurrencyCode();

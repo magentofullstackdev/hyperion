@@ -10,6 +10,7 @@ use Magento\Catalog\Model\ResourceModel\Category\Collection;
 use Magento\Catalog\Model\ResourceModel\Category\Flat\Collection as FlatCollection;
 use Magento\Catalog\Model\ResourceModel\Category\StateDependentCollectionFactory;
 use Magento\Framework\Data\Collection as DataCollection;
+use Magento\Framework\ObjectManager\ResetAfterRequestInterface;
 use Magento\Framework\View\Element\Block\ArgumentInterface;
 use Magento\Store\Model\StoreManagerInterface;
 use Psr\Log\LoggerInterface;
@@ -30,7 +31,7 @@ use Psr\Log\LoggerInterface;
  * of the top menu blocks (`cat_c` and one `cat_c_<id>` per menu category),
  * so a renamed or moved category purges it.
  */
-class TopCategories implements ArgumentInterface
+class TopCategories implements ArgumentInterface, ResetAfterRequestInterface
 {
     /** @var array<int, array<int, array{label: string, url: string}>> */
     private array $links = [];
@@ -45,6 +46,16 @@ class TopCategories implements ArgumentInterface
         private readonly StoreManagerInterface $storeManager,
         private readonly LoggerInterface $logger
     ) {
+    }
+
+    /**
+     * Forgets the links listed for the previous request's store.
+     *
+     * @return void
+     */
+    public function _resetState(): void
+    {
+        $this->links = [];
     }
 
     /**

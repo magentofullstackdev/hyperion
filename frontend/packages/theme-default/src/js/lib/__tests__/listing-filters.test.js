@@ -237,6 +237,78 @@ describe('listing focus across a grid swap', () => {
         expect(scrolls).toEqual([{ block: 'start', behavior: 'smooth' }]);
     });
 
+    const settleOf = (next, elt) => next.dispatchEvent(new CustomEvent('htmx:afterSettle', { bubbles: true, detail: { elt: next, requestConfig: { elt } } }));
+    const replaceGrid = (options) => {
+        document.getElementById('hyperion-product-grid').outerHTML = grid(options);
+        const next = document.getElementById('hyperion-product-grid');
+        next.scrollIntoView = (arg) => scrolls.push(arg);
+        return next;
+    };
+
+    test('a pager request that fails leaves no focus move for the next grid', () => {
+        const link = document.getElementById('page-2');
+        request(link);
+        link.dispatchEvent(new CustomEvent('htmx:afterRequest', { bubbles: true, detail: { elt: link, requestConfig: { elt: link }, successful: false } }));
+        document.getElementById('elsewhere').focus();
+        swapGrid({});
+        expect(document.activeElement).toBe(document.getElementById('elsewhere'));
+        expect(scrolls).toEqual([]);
+    });
+
+    test('an aborted sort request leaves no focus move for the next grid', () => {
+        const select = document.querySelector('select[name="product_list_order"]');
+        select.focus();
+        request(select);
+        // An abort carries no `successful` flag.
+        select.dispatchEvent(new CustomEvent('htmx:afterRequest', { bubbles: true, detail: { elt: select, requestConfig: { elt: select } } }));
+        document.getElementById('elsewhere').focus();
+        swapGrid({});
+        expect(document.activeElement).toBe(document.getElementById('elsewhere'));
+    });
+
+    test('a successful request keeps its focus move until its grid settles', () => {
+        const select = document.querySelector('select[name="product_list_order"]');
+        select.focus();
+        request(select);
+        select.dispatchEvent(new CustomEvent('htmx:afterRequest', { bubbles: true, detail: { elt: select, requestConfig: { elt: select }, successful: true } }));
+        const next = replaceGrid({});
+        settleOf(next, select);
+        expect(document.activeElement).toBe(next.querySelector('select[name="product_list_order"]'));
+    });
+
+    test('the failure of another request leaves the pending focus move alone', () => {
+        const link = document.getElementById('page-2');
+        request(link);
+        const other = document.getElementById('elsewhere');
+        other.dispatchEvent(new CustomEvent('htmx:afterRequest', { bubbles: true, detail: { elt: other, requestConfig: { elt: other }, successful: false } }));
+        const next = swapGrid({});
+        expect(document.activeElement).toBe(next);
+    });
+
+    test('a filter of the layered navigation drops the focus move of a pager request', () => {
+        document.body.insertAdjacentHTML('beforeend', '<div id="hyperion-layered-nav"><a href="#" id="filter">Red</a></div>');
+        request(document.getElementById('page-2'));
+        const filter = document.getElementById('filter');
+        filter.focus();
+        request(filter);
+        swapGrid({});
+        expect(document.activeElement).toBe(filter);
+        expect(scrolls).toEqual([]);
+    });
+
+    test('a grid brought by another request does not take the focus move', () => {
+        const select = document.querySelector('select[name="product_list_order"]');
+        select.focus();
+        request(select);
+        const other = document.getElementById('elsewhere');
+        other.focus();
+        settleOf(replaceGrid({}), other);
+        expect(document.activeElement).toBe(other);
+        // Nor does the grid after it.
+        swapGrid({});
+        expect(document.activeElement).toBe(other);
+    });
+
     test('a request from a tile is not a listing control', () => {
         const tile = document.getElementById('tile');
         tile.focus();

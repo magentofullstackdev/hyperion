@@ -72,8 +72,15 @@
  * `hyperion:gallery-update` on the document, `detail: { productId, images }`.
  * When the element has a `product-id`, an update for another product id is
  * ignored (a second gallery or a related product's swatches on the page).
- * An empty `images` array restores the base set. An open lightbox is closed
- * first.
+ * An empty `images` array restores the base set. An update that resolves to
+ * the set already shown (same files, the base set included) changes nothing:
+ * the active slide and the track stay where they are. A different set closes
+ * an open lightbox and starts again from its first slide.
+ *
+ * The swatches and the gallery are separate chunks defined in no fixed
+ * order, so the gallery dispatches `hyperion:gallery-request` on the document
+ * (`detail: { productId }`) when it connects: swatches that already hold a
+ * selection (default values, a deep link) answer with their update.
  */
 
 import { LitElement, html, css, nothing } from 'lit';
@@ -91,6 +98,17 @@ const DEFAULT_SRC_WIDTH = 800;
 const SLOW_TOKEN_FALLBACK = 320;
 const FINE_POINTER = '(hover: hover) and (pointer: fine)';
 const HISTORY_KEY = 'hyperionLightbox';
+
+/** What tells two entries apart: the files they request and the video they play. */
+function imageKey(image) {
+    return [image.type, image.img, image.full, image.videoUrl, image.sources.map((source) => source.url).join(' ')].join('|');
+}
+
+/** Whether two normalized lists show the same entries in the same order. */
+function sameImages(a, b) {
+    if (a === b) return true;
+    return a.length === b.length && a.every((image, i) => imageKey(image) === imageKey(b[i]));
+}
 
 /**
  * PhotoSwipe loads slides through JavaScript and never sees a `<picture>`,
@@ -518,14 +536,26 @@ export class HyperionGallery extends LitElement {
         /* Position cue. Below md: a row of dots, 44px high (8px marks in 24px wide
            buttons whose padding makes the 44px hit height). From md: the strip of
            5rem thumbnails, 0.75rem apart, 0.5rem above and below (96px). The
-           template's skeleton has the same two heights. */
+           template's skeleton has the same two heights. A row of dots wider
+           than the stage scrolls inside its own box (the page never widens):
+           the auto margins center a row that fits and fall to 0 when it does
+           not, so the first dot stays reachable. */
         [part="thumbs"] {
             display: flex;
-            justify-content: center;
             gap: 0.5rem;
             height: 2.75rem;
             padding: 0;
+            overflow-x: auto;
+            scrollbar-width: none;
             animation: hg-fade-in var(--hyperion-motion-fast) var(--hyperion-ease-out);
+        }
+
+        [part="thumb"]:first-child {
+            margin-inline-start: auto;
+        }
+
+        [part="thumb"]:last-child {
+            margin-inline-end: auto;
         }
 
         [part="thumb"] {
@@ -576,6 +606,12 @@ export class HyperionGallery extends LitElement {
                 overflow-x: auto;
                 scroll-behavior: smooth;
                 scrollbar-width: thin;
+            }
+
+            [part="thumb"],
+            [part="thumb"]:first-child,
+            [part="thumb"]:last-child {
+                margin-inline: 0;
             }
 
             [part="thumb"] {
@@ -672,7 +708,7 @@ export class HyperionGallery extends LitElement {
         this.videoLabel = 'Video %1';
         this.positionLabel = '';
         this._base = [];
-        this._current = [];
+        this._current = this._base;
         this._activeIndex = 0;
         /** Indexes of the active set whose slide may request its image. */
         this._armed = new Set();
@@ -680,6 +716,10 @@ export class HyperionGallery extends LitElement {
         this._lightboxBusy = false;
         this._videoPlaying = false;
         this._lightboxPromise = null;
+        /** Counts the lightbox opens a variant update or a disconnect cancels. */
+        this._lightboxGeneration = 0;
+        /** The shadow control that opened the lightbox, focused again when it closes. */
+        this._lightboxOpener = null;
         this._probeCache = new Map();
         this._mainSlotted = null;
         this._sizes = DEFAULT_SIZES;
@@ -704,6 +744,11 @@ export class HyperionGallery extends LitElement {
         this._adoptMainImage();
         // Dispatched on the document with bubbles + composed by the swatches.
         document.addEventListener('hyperion:gallery-update', this._onGalleryUpdate);
+        // Swatches defined before this element announced their selection to
+        // nobody: they answer this request synchronously.
+        document.dispatchEvent(new CustomEvent('hyperion:gallery-request', {
+            detail: { productId: this.productId ? Number(this.productId) : null },
+        }));
     }
 
     disconnectedCallback() {
@@ -714,6 +759,7 @@ export class HyperionGallery extends LitElement {
         this._observer = null;
         if (this._zoomFrame) cancelRaf(this._zoomFrame);
         this._zoomFrame = 0;
+        this._lightboxGeneration += 1;
         this._closeLightbox();
     }
 
@@ -750,9 +796,13 @@ export class HyperionGallery extends LitElement {
         if (!this.hasUpdated && this._mainSlotted === null) this._adoptMainImage();
         if (changed.has('images')) {
             const parsed = parseImages(this.images);
+            // A variant set announced before the first render stays, unless
+            // it is the base set itself (then the server image is adopted).
+            const variant = !this.hasUpdated && this._current !== this._base && !sameImages(this._current, parsed);
             this._base = parsed;
-            this._current = parsed;
-            this._activeIndex = parsed.length ? Math.min(this._activeIndex, parsed.length - 1) : 0;
+            if (!variant) this._current = parsed;
+            const count = this._current.length;
+            this._activeIndex = count ? Math.min(this._activeIndex, count - 1) : 0;
         }
         // A new set starts from scratch; the active slide and its neighbors
         // get their sources in the same render that shows them.
@@ -765,13 +815,11 @@ export class HyperionGallery extends LitElement {
     }
 
     updated(changed) {
-        if (changed.has('_current')) {
-            this._observeSlides();
-            if (this._resetScroll) {
-                this._resetScroll = false;
-                this._scrollTarget = 0;
-                this._scrollToSlide(0, 'auto');
-            }
+        if (changed.has('_current')) this._observeSlides();
+        if (this._resetScroll) {
+            this._resetScroll = false;
+            this._scrollTarget = 0;
+            this._scrollToSlide(0, 'auto');
         }
         if (changed.has('_activeIndex') && changed.get('_activeIndex') !== undefined) {
             this._revealThumb(this._activeIndex);
@@ -784,7 +832,11 @@ export class HyperionGallery extends LitElement {
         const detail = event?.detail || {};
         if (this.productId && String(detail.productId ?? '') !== String(this.productId)) return;
         const next = parseImages(detail.images);
-        const images = next.length ? next : this._base;
+        const images = !next.length || sameImages(next, this._base) ? this._base : next;
+        // Another option of the same variant images (a size after the color):
+        // the shopper keeps the photo they were looking at.
+        if (sameImages(images, this._current)) return;
+        this._lightboxGeneration += 1;
         this._closeLightbox();
         this._videoPlaying = false;
         this._zoomActive = false;
@@ -792,7 +844,8 @@ export class HyperionGallery extends LitElement {
         this._current = images;
         this._activeIndex = 0;
         this._scrollTarget = null;
-        this._resetScroll = true;
+        // The track of the first render already starts at the first slide.
+        this._resetScroll = this.hasUpdated;
     }
 
     // -- Selection --------------------------------------------------------
@@ -1039,6 +1092,10 @@ export class HyperionGallery extends LitElement {
         const index = this._activeIndex;
         // The inline slide behind the lightbox and its neighbors have their image.
         this._armAround(index);
+        // PhotoSwipe returns the focus to `document.activeElement`, the host,
+        // which is not focusable: the control inside the shadow root is kept.
+        this._lightboxOpener = this.renderRoot.activeElement ?? null;
+        const generation = this._lightboxGeneration;
 
         this._lightboxBusy = true;
         try {
@@ -1046,12 +1103,15 @@ export class HyperionGallery extends LitElement {
                 this._loadPhotoSwipe(),
                 Promise.all(images.map((image) => pickBestSlideSrc(image))),
             ]);
+            // A variant update or a disconnect while the chunk loaded: that open is void.
+            if (generation !== this._lightboxGeneration) return;
 
             // Sizes from the payload. Only the ACTIVE slide is probed when its size
             // is missing (the probe is the request PhotoSwipe then reuses); the
             // others start with a known size and are corrected when they load.
             let activeSize = images[index].fullW ? { w: images[index].fullW, h: images[index].fullH } : null;
             if (!activeSize) activeSize = await this._probeImage(srcs[index]);
+            if (generation !== this._lightboxGeneration) return;
             const known = images.find((image) => image.fullW);
             const provisional = activeSize
                 || (known ? { w: known.fullW, h: known.fullH } : null)
@@ -1082,6 +1142,7 @@ export class HyperionGallery extends LitElement {
                 zoomTitle: this.zoomLabel,
                 arrowPrevTitle: this.previousLabel,
                 arrowNextTitle: this.nextLabel,
+                returnFocus: false,
             });
 
             lightbox.on('loadComplete', ({ content, slide }) => this._fitLoadedSlide(dataSource, content, slide));
@@ -1090,6 +1151,7 @@ export class HyperionGallery extends LitElement {
             // PhotoSwipe destroys itself at the end of its close animation.
             lightbox.on('destroy', () => {
                 if (this._lightbox === lightbox) this._lightbox = null;
+                this._returnFocus();
             });
 
             lightbox.init();
@@ -1105,6 +1167,21 @@ export class HyperionGallery extends LitElement {
         } finally {
             this._lightboxBusy = false;
         }
+    }
+
+    /**
+     * Focus the control that opened the lightbox (or, when a variant update
+     * removed it, the expand button, else the track), without scrolling.
+     */
+    _returnFocus() {
+        const opener = this._lightboxOpener;
+        this._lightboxOpener = null;
+        if (!this.isConnected) return;
+        const target = opener?.isConnected && this.renderRoot.contains(opener)
+            ? opener
+            : this.renderRoot.querySelector('[part="expand-button"]')
+                ?? this.renderRoot.querySelector('[part="track"][tabindex]');
+        target?.focus({ preventScroll: true });
     }
 
     /** Close an open lightbox, or cancel one that is still opening. */

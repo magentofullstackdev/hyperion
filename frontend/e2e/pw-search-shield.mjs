@@ -229,6 +229,9 @@ try {
         const actions = [...document.querySelectorAll('[data-hyperion-suggest-actions] button, [data-hyperion-suggest-actions] a')];
         return {
             role: input?.getAttribute('role'), controls: input?.getAttribute('aria-controls'), inputExpanded: input?.getAttribute('aria-expanded'),
+            // aria-controls names the listbox while it is in the page, and is absent otherwise.
+            controlsListbox: !!listbox && input?.getAttribute('aria-controls') === listbox.id,
+            controlsValid: !input?.hasAttribute('aria-controls') || document.getElementById(input.getAttribute('aria-controls'))?.getAttribute('role') === 'listbox',
             toggleExpanded: toggle?.getAttribute('aria-expanded'), panelHidden: document.getElementById('search-panel')?.hidden ?? null,
             listboxRole: listbox?.getAttribute('role') || '', activeId, activeRole: active?.getAttribute('role') || '', activeMarked: !!active?.hasAttribute('data-active'),
             activeHref: active?.getAttribute('href') || '', onlyOptions: controls.every((el) => el.getAttribute('role') === 'option'),
@@ -240,8 +243,8 @@ try {
     });
     await page.goto(base + '/', { waitUntil: 'load' });
     const closedState = await comboState();
-    check('combobox: the field is a combobox over the suggestions, collapsed before the panel opens',
-        closedState.role === 'combobox' && closedState.controls === 'header-search-suggestions' && closedState.inputExpanded === 'false' && closedState.toggleExpanded === 'false',
+    check('combobox: the field is a combobox, collapsed before the panel opens, controlling no element that is missing',
+        closedState.role === 'combobox' && closedState.controlsValid && closedState.inputExpanded === 'false' && closedState.toggleExpanded === 'false',
         JSON.stringify({ role: closedState.role, controls: closedState.controls, input: closedState.inputExpanded, toggle: closedState.toggleExpanded }));
     // Opening the panel with an empty field asks for the instant panel once.
     suggestRequests.length = 0;
@@ -272,9 +275,9 @@ try {
         typed.length >= 1 && typed.length <= 2 && (typed.length === 1 || failedSuggest.has(typed[0].req)) && typed[typed.length - 1].q === 'jacket',
         `${typed.map((r) => r.q).join(',')}; aborted ${typed.filter((r) => failedSuggest.has(r.req)).length}`);
     const openState = await comboState();
-    check('combobox: the open popup is a listbox of options only, the card actions follow it outside the listbox',
-        openState.inputExpanded === 'true' && openState.toggleExpanded === 'true' && openState.listboxRole === 'listbox' && openState.onlyOptions && openState.actionsOutside,
-        JSON.stringify({ input: openState.inputExpanded, toggle: openState.toggleExpanded, listbox: openState.listboxRole, onlyOptions: openState.onlyOptions, actionsOutside: openState.actionsOutside }));
+    check('combobox: the open popup is a listbox of options only, named by aria-controls, the card actions follow it outside the listbox',
+        openState.inputExpanded === 'true' && openState.toggleExpanded === 'true' && openState.listboxRole === 'listbox' && openState.controlsListbox && openState.onlyOptions && openState.actionsOutside,
+        JSON.stringify({ input: openState.inputExpanded, toggle: openState.toggleExpanded, listbox: openState.listboxRole, controls: openState.controls, onlyOptions: openState.onlyOptions, actionsOutside: openState.actionsOutside }));
     check('combobox: the status line counts the suggestions', new RegExp(`^${openState.visibleOptions} suggestions$`).test(openState.status), `"${openState.status}", ${openState.visibleOptions} options`);
     await page.keyboard.press('ArrowDown');
     const down1 = await comboState();

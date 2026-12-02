@@ -7,6 +7,7 @@ namespace Magentofullstackdev\HyperionCatalog\ViewModel;
 
 use Magento\Catalog\Model\Product;
 use Magento\Framework\App\Config\ScopeConfigInterface;
+use Magento\Framework\ObjectManager\ResetAfterRequestInterface;
 use Magento\Framework\Stdlib\DateTime\TimezoneInterface;
 use Magento\Framework\View\Element\Block\ArgumentInterface;
 use Magento\Store\Model\ScopeInterface;
@@ -25,7 +26,7 @@ use Psr\Log\LoggerInterface;
  * render time: a cached listing block may keep a badge up to its cache
  * lifetime past the end of the window.
  */
-class TileBadges implements ArgumentInterface
+class TileBadges implements ArgumentInterface, ResetAfterRequestInterface
 {
     public const TYPE_NEW = 'new';
     public const TYPE_SALE = 'sale';
@@ -40,7 +41,7 @@ class TileBadges implements ArgumentInterface
     private const SIMPLE_PRICE_TYPES = ['simple', 'virtual', 'downloadable'];
     private const CONFIGURABLE = 'configurable';
 
-    /** @var string[]|null */
+    /** @var string[]|null the store's badge kinds, read once per request */
     private ?array $enabledTypes = null;
 
     public function __construct(
@@ -49,6 +50,16 @@ class TileBadges implements ArgumentInterface
         private readonly Stock $stock,
         private readonly LoggerInterface $logger
     ) {
+    }
+
+    /**
+     * Forgets the badge kinds read for the previous request's store.
+     *
+     * @return void
+     */
+    public function _resetState(): void
+    {
+        $this->enabledTypes = null;
     }
 
     /**

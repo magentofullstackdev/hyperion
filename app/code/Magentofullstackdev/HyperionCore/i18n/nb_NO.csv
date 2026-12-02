@@ -55,7 +55,7 @@
 "Paid by the customer","Betales av kunden"
 "Who pays for a return, published with the return window above.","Hvem som betaler for en retur, publisert sammen med returfristen ovenfor."
 "Shipping Rate for Structured Data","Fraktsats for strukturerte data"
-"Standard shipping cost in the store currency, published as the shipping details of the product structured data together with the shipping country below. It is not read from the carriers. Empty: no shipping details are emitted.","Standard fraktkostnad i butikkens valuta, publisert som fraktdetaljer i de strukturerte produktdataene sammen med fraktlandet nedenfor. Den leses ikke fra transportørene. Tomt: ingen fraktdetaljer sendes ut."
+"Standard shipping cost in the base currency, converted to the currency the page shows and published as the shipping details of the product structured data together with the shipping country below. It is not read from the carriers. Empty: no shipping details are emitted.","Standard fraktkostnad i basisvalutaen, omregnet til valutaen siden viser og publisert som fraktdetaljer i de strukturerte produktdataene sammen med fraktlandet nedenfor. Den leses ikke fra transportørene. Tomt: ingen fraktdetaljer sendes ut."
 "Shipping Country for Structured Data","Fraktland for strukturerte data"
 "Destination country of the shipping rate above. Empty: no shipping details are emitted.","Destinasjonsland for fraktsatsen ovenfor. Tomt: ingen fraktdetaljer sendes ut."
 "Performance","Ytelse"

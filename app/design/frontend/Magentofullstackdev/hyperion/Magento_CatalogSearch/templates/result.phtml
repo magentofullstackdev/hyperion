@@ -79,7 +79,7 @@ $resultCount = (int) $block->getResultCount();
                                     </span>
                                     <span class="block p-3">
                                         <span class="block text-sm font-medium text-secondary line-clamp-2"><?= $escaper->escapeHtml((string) $product['name']) ?></span>
-                                        <span class="block mt-1 text-sm font-semibold text-secondary"><?= $escaper->escapeHtml((string) $product['price_formatted']) ?></span>
+                                        <span class="block mt-1 text-sm font-semibold text-secondary"><?= $escaper->escapeHtml((string) ($product['price_formatted'] ?? '')) ?></span>
                                     </span>
                                 </a>
                             </li>

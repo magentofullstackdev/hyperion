@@ -245,8 +245,8 @@ describe('the product image rule of the motion sheet', () => {
         expect(css.match(/view-transition-name: hyperion-product-image/g)).toHaveLength(1);
     });
 
-    test('the shared image runs on the slow token and covers its box', () => {
-        expect(noPreference).toMatch(/::view-transition-group\(hyperion-product-image\)\s*\{\s*animation-duration: var\(--hyperion-motion-slow\);\s*animation-timing-function: var\(--hyperion-ease-out\);/);
+    test('the shared image runs on the base token and covers its box', () => {
+        expect(noPreference).toMatch(/::view-transition-group\(hyperion-product-image\)\s*\{\s*animation-duration: var\(--hyperion-motion-base\);\s*animation-timing-function: var\(--hyperion-ease-out\);/);
         expect(noPreference).toMatch(/::view-transition-old\(hyperion-product-image\),\s*::view-transition-new\(hyperion-product-image\)\s*\{\s*height: 100%;\s*object-fit: cover;/);
     });
 

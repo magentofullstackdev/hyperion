@@ -14,6 +14,7 @@ use Magento\Store\Model\ScopeInterface;
 use Magento\Store\Model\Store;
 use Magento\Store\Model\StoreManagerInterface;
 use Magentofullstackdev\HyperionCatalog\Model\OpenGraph;
+use Magentofullstackdev\HyperionCore\Model\Catalog\MapPriceGate;
 use Magentofullstackdev\HyperionCore\ViewModel\Catalog\ProductSummary;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -31,10 +32,14 @@ class OpenGraphTest extends TestCase
     /**
      * @param bool $seoModuleEnabled Whether MageOS_Seo is an enabled module
      * @param bool $seoModuleOpenGraph The module's Open Graph option of the store
+     * @param bool $priceHidden Whether the page shows the MSRP instead of the price
      * @return OpenGraph
      */
-    private function createOpenGraph(bool $seoModuleEnabled, bool $seoModuleOpenGraph): OpenGraph
-    {
+    private function createOpenGraph(
+        bool $seoModuleEnabled,
+        bool $seoModuleOpenGraph,
+        bool $priceHidden = false
+    ): OpenGraph {
         $imageHelper = $this->createStub(ImageHelper::class);
         $imageHelper->method('init')->willReturnSelf();
         $imageHelper->method('getUrl')->willReturn('https://shop.example/media/catalog/product/b/a/bag.jpg');
@@ -60,6 +65,9 @@ class OpenGraphTest extends TestCase
                 && $seoModuleOpenGraph
         );
 
+        $mapPriceGate = $this->createStub(MapPriceGate::class);
+        $mapPriceGate->method('isPriceHidden')->willReturn($priceHidden);
+
         return new OpenGraph(
             $imageHelper,
             $summary,
@@ -67,7 +75,8 @@ class OpenGraphTest extends TestCase
             $escaper,
             $this->createStub(LoggerInterface::class),
             $moduleManager,
-            $scopeConfig
+            $scopeConfig,
+            $mapPriceGate
         );
     }
 
@@ -138,5 +147,21 @@ class OpenGraphTest extends TestCase
         $this->assertArrayNotHasKey('og:image', $tags);
         $this->assertArrayNotHasKey('og:description', $tags);
         $this->assertSame('oos', $tags['product:availability']);
+    }
+
+    public function testAProductWhosePageHidesItsPriceHasNoPriceTags(): void
+    {
+        $product = $this->createStub(Product::class);
+        $product->method('getName')->willReturn('Thing');
+        $product->method('getProductUrl')->willReturn('https://shop.example/thing.html');
+        $product->method('getData')->willReturn(null);
+        $product->method('getImage')->willReturn('no_selection');
+        $product->method('isAvailable')->willReturn(true);
+
+        $tags = $this->createOpenGraph(false, false, true)->getTags($product);
+
+        $this->assertArrayNotHasKey('product:price:amount', $tags);
+        $this->assertArrayNotHasKey('product:price:currency', $tags);
+        $this->assertSame('instock', $tags['product:availability']);
     }
 }

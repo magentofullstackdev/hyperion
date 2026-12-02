@@ -37,7 +37,10 @@
  * stars, or the link to write the first review while reviews are enabled; it is hidden below
  * md when `ProductList::isTileRatingHiddenOnPhones()` says so (the article then carries
  * `data-hyperion-tile-rating-md`, which picks the smaller estimate). Badges and the wish list /
- * compare buttons sit on the image.
+ * compare buttons sit on the image in grid mode, where they follow the image box in the source,
+ * so the Tab order goes from them to the name, as the eye does. The "+N" link of the color dots
+ * is a box at least 24 px wide of the row's height (the spacing a small target needs next to
+ * the 20 px dots).
  *
  * Attribute values are written with escapeHtml() (htmlspecialchars with ENT_QUOTES; every value
  * sits in double quotes): escapeHtmlAttr() writes each space and punctuation mark as a six
@@ -231,6 +234,39 @@ if ($hover !== null) {
     }
 }
 $eager = $index < (int) ($opts['eager'] ?? 0);
+// The wish list and compare buttons, printed once per tile: in grid mode on the corner of the image, as a child of
+// the article right after the image box (the article positions them, and the Tab order follows the image); in list
+// mode in the flow of the text column, under the price.
+$listButtons = static function () use ($s, $isList, $productId, $name, $escaper): void {
+    if (!$s['showWish'] && !$s['showComp']) {
+        return;
+    }
+    ?>
+<div class="<?= $isList ? 'flex gap-2' : 'absolute end-1 top-1 flex gap-1' ?>">
+<?php if ($s['showWish']): ?>
+<hyperion-list-toggle kind="wishlist" product-id="<?= (int) $productId ?>" remove-url="<?= /* @noEscape */ $s['wishRemoveUrl'] ?>" remove-param="item" remove-label="<?= $escaper->escapeHtml(__('In Wish List')) ?>">
+<form action="<?= /* @noEscape */ $s['wishUrl'] ?>" method="post" hx-post="<?= /* @noEscape */ $s['wishUrl'] ?>" hx-target="#hyperion-notification" hx-swap="outerHTML"
+hx-select="#hyperion-notification" hx-sync="this:drop" class="flex">
+<?= /* @noEscape */ $s['formKey'] ?><input type="hidden" name="product" value="<?= (int) $productId ?>">
+<button type="submit" class="btn-icon inline-flex h-11 w-11 items-center justify-center rounded-full bg-surface/90 text-secondary shadow-sm hover:text-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-primary md:h-9 md:w-9"
+aria-label="<?= $escaper->escapeHtml(__('Add %1 to Wish List', $name)) ?>" title="<?= $escaper->escapeHtml(__('Add to Wish List')) ?>"><?= /* @noEscape */ $s['icons']->render('heart', 'h-5 w-5', ['fill' => 'none']) ?></button>
+</form>
+</hyperion-list-toggle>
+<?php endif; ?>
+<?php if ($s['showComp']): ?>
+<?php /* Below md the header and the product page offer compare: the tile keeps one corner button. */ ?>
+<hyperion-list-toggle kind="compare" product-id="<?= (int) $productId ?>" remove-url="<?= /* @noEscape */ $s['compRemoveUrl'] ?>" remove-label="<?= $escaper->escapeHtml(__('In Compare')) ?>">
+<form action="<?= /* @noEscape */ $s['compUrl'] ?>" method="post" hx-post="<?= /* @noEscape */ $s['compUrl'] ?>" hx-target="#hyperion-notification" hx-swap="outerHTML"
+hx-select="#hyperion-notification" hx-sync="this:drop" class="hidden md:flex">
+<?= /* @noEscape */ $s['formKey'] ?><input type="hidden" name="product" value="<?= (int) $productId ?>">
+<button type="submit" class="btn-icon inline-flex h-11 w-11 items-center justify-center rounded-full bg-surface/90 text-secondary shadow-sm hover:text-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-primary md:h-9 md:w-9"
+aria-label="<?= $escaper->escapeHtml(__('Add %1 to Compare', $name)) ?>" title="<?= $escaper->escapeHtml(__('Add to Compare')) ?>"><?= /* @noEscape */ $s['icons']->render('arrows-right-left', 'h-5 w-5') ?></button>
+</form>
+</hyperion-list-toggle>
+<?php endif; ?>
+</div>
+<?php
+};
 ?>
 <article class="card group relative flex w-full <?= $isList ? 'flex-row items-stretch' : 'flex-col' ?> overflow-hidden transition-shadow duration-base hover:shadow-lg"
 data-hyperion-tile<?= $s['ratingMd'] ? ' data-hyperion-tile-rating-md' : '' ?> data-product-id="<?= (int) $productId ?>"
@@ -258,6 +294,7 @@ class="<?= $isList || $s['ratio'] !== '' ? 'h-full' : 'h-auto' ?> w-full object-
 </div>
 <?php endif; ?>
 </div>
+<?php if (!$isList): $listButtons(); endif; ?>
 <div class="flex min-w-0 flex-1 flex-col gap-1 p-3">
 <h2 class="line-clamp-2 min-h-10 text-sm font-medium leading-5 text-secondary">
 <a href="<?= /* @noEscape */ $urlHtml ?>" class="rounded-sm transition-colors hover:text-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"><?= /* @noEscape */ $nameHtml ?></a>
@@ -290,7 +327,7 @@ if ($description === '' && (string) $product->getData('description') !== '') {
 <?php endforeach; ?>
 <?php $hiddenColors = $colors !== [] ? (int) $colors[0]['hidden'] : 0; ?>
 <?php if ($hiddenColors > 0): ?>
-<li><a href="<?= /* @noEscape */ $urlHtml ?>" class="text-xs text-muted hover:text-primary" aria-label="<?= $escaper->escapeHtml(__('%1 more colors', $hiddenColors)) ?>">+<?= (int) $hiddenColors ?></a></li>
+<li><a href="<?= /* @noEscape */ $urlHtml ?>" class="flex h-5 min-w-6 items-center justify-center text-xs text-muted hover:text-primary" aria-label="<?= $escaper->escapeHtml(__('+%1 more colors', $hiddenColors)) ?>">+<?= (int) $hiddenColors ?></a></li>
 <?php endif; ?>
 </ul>
 <?php elseif ($pickers): ?>
@@ -302,31 +339,7 @@ config="<?= /* @noEscape -- htmlspecialchars in SwatchConfig::getEncodedConfigAt
 <?= /* @noEscape -- a rendered template */ $block->setData('skeleton_rows', $vm->getSwatchSkeletonRows($product))->setData('skeleton_compact', true)->fetchView($block->getTemplateFile('Magento_Catalog::product/swatches/skeleton.phtml')) ?>
 </hyperion-swatches>
 <?php endif; ?>
-<?php if ($s['showWish'] || $s['showComp']): ?>
-<div class="<?= $isList ? 'flex gap-2' : 'absolute end-1 top-1 flex gap-1' ?>">
-<?php if ($s['showWish']): ?>
-<hyperion-list-toggle kind="wishlist" product-id="<?= (int) $productId ?>" remove-url="<?= /* @noEscape */ $s['wishRemoveUrl'] ?>" remove-param="item" remove-label="<?= $escaper->escapeHtml(__('In Wish List')) ?>">
-<form action="<?= /* @noEscape */ $s['wishUrl'] ?>" method="post" hx-post="<?= /* @noEscape */ $s['wishUrl'] ?>" hx-target="#hyperion-notification" hx-swap="outerHTML"
-hx-select="#hyperion-notification" hx-sync="this:drop" class="flex">
-<?= /* @noEscape */ $s['formKey'] ?><input type="hidden" name="product" value="<?= (int) $productId ?>">
-<button type="submit" class="btn-icon inline-flex h-11 w-11 items-center justify-center rounded-full bg-surface/90 text-secondary shadow-sm hover:text-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-primary md:h-9 md:w-9"
-aria-label="<?= $escaper->escapeHtml(__('Add %1 to Wish List', $name)) ?>" title="<?= $escaper->escapeHtml(__('Add to Wish List')) ?>"><?= /* @noEscape */ $s['icons']->render('heart', 'h-5 w-5', ['fill' => 'none']) ?></button>
-</form>
-</hyperion-list-toggle>
-<?php endif; ?>
-<?php if ($s['showComp']): ?>
-<?php /* Below md the header and the product page offer compare: the tile keeps one corner button. */ ?>
-<hyperion-list-toggle kind="compare" product-id="<?= (int) $productId ?>" remove-url="<?= /* @noEscape */ $s['compRemoveUrl'] ?>" remove-label="<?= $escaper->escapeHtml(__('In Compare')) ?>">
-<form action="<?= /* @noEscape */ $s['compUrl'] ?>" method="post" hx-post="<?= /* @noEscape */ $s['compUrl'] ?>" hx-target="#hyperion-notification" hx-swap="outerHTML"
-hx-select="#hyperion-notification" hx-sync="this:drop" class="hidden md:flex">
-<?= /* @noEscape */ $s['formKey'] ?><input type="hidden" name="product" value="<?= (int) $productId ?>">
-<button type="submit" class="btn-icon inline-flex h-11 w-11 items-center justify-center rounded-full bg-surface/90 text-secondary shadow-sm hover:text-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-primary md:h-9 md:w-9"
-aria-label="<?= $escaper->escapeHtml(__('Add %1 to Compare', $name)) ?>" title="<?= $escaper->escapeHtml(__('Add to Compare')) ?>"><?= /* @noEscape */ $s['icons']->render('arrows-right-left', 'h-5 w-5') ?></button>
-</form>
-</hyperion-list-toggle>
-<?php endif; ?>
-</div>
-<?php endif; ?>
+<?php if ($isList): $listButtons(); endif; ?>
 <?php /* A size container (`_components.css`): the cart label and its icon follow the width of the
          tile, so a translated label never wraps where the English one fits. */ ?>
 <div class="mt-auto flex flex-col gap-2 pt-1" data-hyperion-tile-actions>

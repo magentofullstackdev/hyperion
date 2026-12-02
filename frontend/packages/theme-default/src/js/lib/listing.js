@@ -22,7 +22,9 @@
 //   * the status line: after every swap that replaced the grid root, the
 //     text of its `data-hyperion-listing-count-text` attribute goes into the
 //     visually hidden `[data-hyperion-listing-status]` line printed outside
-//     the grid, the one live region of the listing;
+//     the grid, the one live region of the listing. After a Load more or a
+//     Load previous (the grid root stays, its foot is replaced or rewritten)
+//     the line gets the range text of the foot instead, once per answer;
 //   * Load previous, the range of the infinite loading status and the
 //     position after Back from a product (lib/listing-restore.js);
 //   * the tile image that grows into the product image on the way to a
@@ -53,6 +55,8 @@ const OPEN = '[data-hyperion-filter-open]';
 const CLOSE = '[data-hyperion-filter-close]';
 const STATUS = '[data-hyperion-listing-status]';
 const COUNT_TEXT = 'data-hyperion-listing-count-text';
+const FOOT_ID = 'hyperion-load-more';
+const FOOT_STATUS = '[data-hyperion-load-more-status]';
 // The drawer breakpoint of `drawer-below="md"`.
 const PHONE = '(max-width: 767.98px)';
 // A live region announces a change of its text: the line is emptied first, so
@@ -131,19 +135,37 @@ function installFilterDrawer(root) {
 }
 
 function installListingStatus(root) {
+    const footOf = () => root.getElementById?.(FOOT_ID) ?? root.querySelector(`#${FOOT_ID}`);
+    const footText = (foot) => foot?.querySelector(FOOT_STATUS)?.textContent.trim() ?? '';
     let grid = root.querySelector(GRID);
+    // The foot and its range text the line knows: a settle that changes
+    // neither (htmx settles every out of band part of one answer) says nothing.
+    let foot = footOf();
+    let range = footText(foot);
     let timer = 0;
+
+    const announce = (text) => {
+        const status = root.querySelector(STATUS);
+        if (!status || text === '') return;
+        status.textContent = '';
+        clearTimeout(timer);
+        timer = setTimeout(() => { status.textContent = text; }, ANNOUNCE_DELAY_MS);
+    };
 
     root.addEventListener('htmx:afterSettle', () => {
         const current = root.querySelector(GRID);
-        if (!current || current === grid) return;
-        grid = current;
-        const text = current.getAttribute(COUNT_TEXT);
-        const status = root.querySelector(STATUS);
-        if (!status || text === null || text.trim() === '') return;
-        status.textContent = '';
-        clearTimeout(timer);
-        timer = setTimeout(() => { status.textContent = text.trim(); }, ANNOUNCE_DELAY_MS);
+        if (!current) return;
+        const currentFoot = footOf();
+        const currentRange = footText(currentFoot);
+        const footChanged = currentFoot !== foot || currentRange !== range;
+        foot = currentFoot;
+        range = currentRange;
+        if (current !== grid) {
+            grid = current;
+            announce(current.getAttribute(COUNT_TEXT)?.trim() ?? '');
+            return;
+        }
+        if (footChanged && currentFoot) announce(currentRange);
     });
 }
 

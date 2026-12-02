@@ -18,7 +18,7 @@ Built and maintained by [Sergiu Ro](https://magentofullstack.dev).
 
 | | |
 |---|---|
-| Release | 0.9.0-beta.7, public beta |
+| Release | 0.9.0-beta.8, public beta |
 | Website | [hyperionfront.dev](https://hyperionfront.dev) |
 | Live demo | [demo.hyperionfront.dev](https://demo.hyperionfront.dev) |
 | License | [MIT](./LICENSE) |
@@ -47,12 +47,12 @@ candidate; each row shows the release and the date of its run.
 
 | Tier | Platform | PHP | Varnish | Mode | Release | Date | E2E suite |
 |---|---|---|---|---|---|---|---|
-| 1 | Magento Open Source 2.4.9 (clean install on Luma sample data) | 8.4 | 7.7 | developer | 0.9.0-beta.7 | 2026-11-27 | 86 / 86 |
-| 1 | Magento Open Source 2.4.9, same install, JS, CSS and HTML minification on | 8.4 | 7.7 | production | 0.9.0-beta.7 | 2026-11-25 | 86 / 86 |
-| 1 | Mage-OS 4.0.0 (clean install on Luma sample data, OpenSearch 3.9, Valkey 8.1, MariaDB 12.3) | 8.5 | 7.7 | developer | 0.9.0-beta.7 | 2026-11-27 | 86 / 86 |
+| 1 | Magento Open Source 2.4.9 (clean install on Luma sample data) | 8.4 | 7.7 | developer | 0.9.0-beta.8 | 2026-11-29 | 89 / 89 |
+| 1 | Magento Open Source 2.4.9, same install, JS, CSS and HTML minification on | 8.4 | 7.7 | production | 0.9.0-beta.8 | 2026-11-29 | 89 / 89 |
+| 1 | Mage-OS 4.0.0 (clean install on Luma sample data, OpenSearch 3.9, Valkey 8.1, MariaDB 12.3) | 8.5 | 7.7 | developer | 0.9.0-beta.8 | 2026-11-30 | 89 / 89 |
 | 1 | Magento Open Source 2.4.9 (clean install on Luma sample data, OpenSearch 3.9, Valkey 9, MariaDB 12.3) | 8.5 | 8 | developer and production | 0.9.0-beta.7 | 2026-11-27 | 86 / 86 |
-| 2 | Magento Open Source 2.4.8-p5 (clean install on Luma sample data)| 8.3 | 7.6 | developer | 0.9.0-beta.7 | 2026-11-27 | 86 / 86 |
-| 2 | Mage-OS 3.6.0 (clean install on Luma sample data, OpenSearch 3.9, Valkey)| 8.4 | 7.7 | developer | 0.9.0-beta.7 | 2026-11-27 | 86 / 86 |
+| 2 | Magento Open Source 2.4.8-p5 (clean install on Luma sample data)| 8.3 | 7.6 | developer | 0.9.0-beta.8 | 2026-11-30 | 89 / 89 |
+| 2 | Mage-OS 3.6.0 (clean install on Luma sample data, OpenSearch 3.9, Valkey)| 8.4 | 7.7 | developer | 0.9.0-beta.8 | 2026-11-30 | 89 / 89 |
 
 The Magento 2.4.9 / PHP 8.5 / Varnish 8 row installs from the published
 Composer repository, so its battery runs after a release is published.
@@ -90,8 +90,8 @@ The verified procedure, run from the Magento root (details and every option in
 composer config repositories.hyperion composer https://magentofullstackdev.github.io/hyperion/
 composer config minimum-stability beta      # beta release; prefer-stable keeps everything else stable
 composer config prefer-stable true
-composer require magentofullstackdev/theme-hyperion:^0.9.0-beta.7
-composer require magentofullstackdev/module-hyperion-sample-data:^0.9.0-beta.7   # optional, Luma sample data stores only
+composer require magentofullstackdev/theme-hyperion:^0.9.0-beta.8
+composer require magentofullstackdev/module-hyperion-sample-data:^0.9.0-beta.8   # optional, Luma sample data stores only
 bin/magento setup:upgrade
 bin/magento setup:di:compile
 bin/magento setup:static-content:deploy -f
@@ -112,9 +112,11 @@ renders until the theme is assigned.
 
 ## What you get
 
-**Catalog**: product listing with layered navigation, HTMX sort / page size /
-filters, configurable swatches, add to cart from the listing (inline picker),
-product page with gallery and lightbox, tabs, tier prices, reviews, custom
+**Catalog**: product listing with layered navigation (a filter drawer on
+phones), HTMX sort / page size / filters, configurable swatches, add to cart
+from the listing (a quick add dialog for configurable products), product page
+with a 4:5 gallery that downloads only the images in view, lightbox, a phone
+add bar, tabs, tier prices, reviews, custom
 options, bundle, grouped, downloadable and virtual products, MSRP / MAP
 ("click for price"), wishlist and compare with membership state on cached
 pages, advanced search, WebP / AVIF generation for catalog images (queue
@@ -127,7 +129,8 @@ English (it, de, fr, es, pt, nl, pl, ro, uk, nb, sv, da) and ships with the
 theme and the modules; Magento's own strings come from the language pack of
 your choice, as usual (see [Languages](./docs/configuration.md#languages)).
 
-**Search**: the header autocomplete is driven by the search engine (products
+**Search**: the header search is a keyboard combobox with an instant panel
+for an empty field; the autocomplete is driven by the search engine (products
 with the engine's total, popular terms, categories with their path, recent
 searches from the browser), cached at the edge and in the application cache;
 typo tolerance, SKU and promoted-SKU boosts, stop words and a zero-results
@@ -211,15 +214,18 @@ product, search results, cart, contact), desktop and phone, under a throttled
 network and CPU: components that arrive after their chunk render
 on top of server rendered skeletons with the same geometry. Third-party
 scripts (PayPal SDK, reCAPTCHA, Braintree, Google Maps) load only on first
-interaction or when the relevant element is on the page. Open Graph and
-product price meta tags on the product page (on Mage-OS 4.0 the platform's
+interaction or when the relevant element is on the page; a cold first load
+requests 7 scripts on the home page, 11 on a category, 14 on a product page.
+JSON-LD structured data (product, breadcrumbs, organization, site search),
+Open Graph and product price meta tags on the product page (on Mage-OS 4.0 the platform's
 SEO module emits them, see [Compatibility](./docs/compatibility.md#mage-os-40-seo-module)); GA4 and Google Ads events
 through a lazily loaded `<hyperion-gtag>`.
 
-**Motion**: a 120 ms cross-fade between pages (view transitions), htmx swaps
-fading in, the grid dimmed while it loads; one CSS knob
-(`--hyperion-motion-fast`) sets it for the whole storefront and
-`prefers-reduced-motion` turns it off.
+**Motion**: a 120 ms cross-fade between pages (view transitions) and the
+tile image growing into the product image, htmx swaps fading in, the grid
+dimmed while it loads; motion tokens in the shared package set it for the
+whole storefront and `prefers-reduced-motion` turns it off
+([How the storefront behaves](./docs/storefront.md#motion)).
 
 ## Known limitations
 
@@ -238,6 +244,7 @@ The short version; the full list is in [Known limitations](./docs/known-limitati
 
 - [Install](./docs/install.md)
 - [Configuration](./docs/configuration.md)
+- [How the storefront behaves](./docs/storefront.md)
 - [Varnish and caching](./docs/varnish.md)
 - [Child themes](./docs/child-themes.md)
 - [Checkout and payment renderers](./docs/checkout.md)

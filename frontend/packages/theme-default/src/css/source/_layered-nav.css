@@ -8,10 +8,9 @@
  * templates/layer/view.phtml):
  *
  *   1. Sidebar variant (default -- used on 2col/3col page layouts).
- *      Vertical stack of bordered <details> cards. Matches img_29
- *      visual: SHOP BY heading, each filter is its own card with a
- *      bold uppercase header, count chip on the right of each item,
- *      Category card open by default.
+ *      Vertical stack of bordered <details> cards: SHOP BY heading,
+ *      each filter is its own card with a bold uppercase header, count
+ *      chip on the right of each item, Category card open by default.
  *
  *   2. Horizontal bar variant (1column page layouts only).
  *      The category template wraps the same markup with
@@ -25,19 +24,14 @@
 /*
  * Already styled by view.phtml's Tailwind classes -- the rules below
  * are scoped to the inline horizontal variant only, so the sidebar
- * keeps the bordered-cards visual we shipped.
+ * keeps its bordered cards.
  */
 
-/* --- Sidebar rail is unused on Hyperion category pages ----------
+/* --- Empty rails ------------------------------------------------
  *
- * Every layout (1col / 2col / 3col) renders the filters inline inside
- * `data-hyperion-inline-filters` above the product grid -- the
- * `catalog_category_view.xml` body handle moves `catalog.leftnav` into
- * the `hyperion.category.view` wrapper so its SOLE rendering is the
- * inline `$leftnav->toHtml()` in `category/view.phtml`. The
- * `.sidebar.sidebar-main` container has no layered-nav child as a
- * result; hide it (along with `.sidebar.additional`) so an empty flex
- * item doesn't push the main column around on 2col/3col pages.
+ * A rail container with nothing in it (a 2col / 3col page whose rail
+ * received no block) is hidden, so the empty grid item does not push
+ * the main column around. A rail that holds the filters is untouched.
  */
 .sidebar.sidebar-main:empty,
 .sidebar.sidebar-additional:empty {
@@ -89,17 +83,12 @@
 @media (min-width: 768px) {
     /* The filter cards are wrapped by <hyperion-filter-accordion> so only
        one dropdown can be open at a time (see
-       web/js/components/hyperion-filter-accordion.js). On 1column pages
-       that element becomes the horizontal flex row; on sidebar layouts
-       the element is a display:block column (inherits from its Tailwind
-       `block space-y-3` classes) and this rule doesn't apply.
-
-       IMPORTANT: the wrapper used to be a bare `<div class="space-y-3">`;
-       when we introduced `<hyperion-filter-accordion>` (exclusive-open
-       SRP component) the old selector `section > div` stopped matching --
-       leaving jackets-women filters as a stacked block column
-       instead of a row. This selector points at the current
-       wrapper element. */
+       src/js/components/filter-accordion.js). On 1column pages that
+       element becomes the horizontal flex row; on sidebar layouts the
+       element is a display:block column (inherits from its Tailwind
+       `block space-y-3` classes) and this rule doesn't apply. The
+       selector names the element itself: a `section > div` selector
+       would miss it and leave the cards stacked. */
     [data-hyperion-inline-filters] hyperion-filter-accordion {
         display: flex;
         flex-wrap: wrap;
@@ -126,8 +115,7 @@
     /* Each filter card becomes a compact inline-block disclosure. The
        `position: relative` is what the absolute-panel rule below
        measures from -- without it the <ul> anchors to the nearest
-       positioned ancestor and drifts visually (img_47.png, "ul is in
-       the page but is not visible").
+       positioned ancestor and drifts out of view.
 
        The phtml template applies Tailwind `overflow-hidden` on the
        card (needed for the sidebar variant so the bottom <ul>'s border

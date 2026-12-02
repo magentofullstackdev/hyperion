@@ -8,7 +8,9 @@
 // Magento_Catalog::product/list/tile.phtml: one tab stop to the product (the
 // name; the image link is out of the tab order and hidden from assistive
 // technology), a two line name, the wish list / compare icon buttons on the
-// image corner, and the same Add to Cart contract (`hx-sync="this:drop"`, a
+// image corner (in grid mode right after the image in the source, so the Tab
+// order follows the eye, in list and sidebar mode in the text column), and
+// the same Add to Cart contract (`hx-sync="this:drop"`, a
 // `data-hyperion-atc` button with the label and busy spans, styled in
 // _components.css). Forms show the toast and let the header fragments ride
 // out of band. The caller runs `htmx.process()` and `ensureFormKey()` on the
@@ -85,10 +87,11 @@ export function renderProductCard(item, o) {
     const name = o.showName !== false
         ? html`<a href=${item.url} class=${'block text-sm font-medium leading-5 text-secondary transition-colors hover:text-primary line-clamp-2' + (sidebar ? '' : ' min-h-10')}>${item.name}</a>`
         : nothing;
+    const inFlow = sidebar || list;
     const body = html`<div class=${sidebar ? 'min-w-0 flex-1 space-y-1' : 'flex min-w-0 flex-1 flex-col gap-1 p-3'}>
         ${name}
         ${o.showPrice !== false && item.price_formatted ? html`<div class="min-h-5 text-sm font-bold text-secondary">${item.price_formatted}</div>` : nothing}
-        ${toggles}
+        ${inFlow ? toggles : nothing}
         ${actions}
     </div>`;
     return html`<article class=${sidebar
@@ -96,6 +99,7 @@ export function renderProductCard(item, o) {
             : 'card group relative flex overflow-hidden transition-shadow duration-base hover:shadow-lg ' + (list ? 'flex-row' : 'flex-col')}
                      data-hyperion-product-id=${item.id}>
         ${image}
+        ${inFlow ? nothing : toggles}
         ${body}
     </article>`;
 }

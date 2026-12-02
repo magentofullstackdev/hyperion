@@ -55,7 +55,7 @@
 "Paid by the customer","Оплачує покупець"
 "Who pays for a return, published with the return window above.","Хто оплачує повернення, публікується разом із терміном повернення вище."
 "Shipping Rate for Structured Data","Вартість доставки для структурованих даних"
-"Standard shipping cost in the store currency, published as the shipping details of the product structured data together with the shipping country below. It is not read from the carriers. Empty: no shipping details are emitted.","Стандартна вартість доставки у валюті магазину, що публікується як відомості про доставку у структурованих даних товару разом із країною доставки нижче. Не зчитується зі служб доставки. Порожньо: відомості про доставку не виводяться."
+"Standard shipping cost in the base currency, converted to the currency the page shows and published as the shipping details of the product structured data together with the shipping country below. It is not read from the carriers. Empty: no shipping details are emitted.","Стандартна вартість доставки в базовій валюті, що перераховується у валюту сторінки й публікується як відомості про доставку у структурованих даних товару разом із країною доставки нижче. Не зчитується зі служб доставки. Порожньо: відомості про доставку не виводяться."
 "Shipping Country for Structured Data","Країна доставки для структурованих даних"
 "Destination country of the shipping rate above. Empty: no shipping details are emitted.","Країна призначення для вартості доставки вище. Порожньо: відомості про доставку не виводяться."
 "Performance","Продуктивність"

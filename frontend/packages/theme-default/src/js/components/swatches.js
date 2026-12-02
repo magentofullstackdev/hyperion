@@ -150,7 +150,9 @@ export class HyperionSwatches extends LitElement {
     //     and color of the price line, only the strikethrough marks the old one.
     //   - Forced colors drop backgrounds and box shadows: the chip keeps its
     //     own color with a system border, the selected option gets a Highlight
-    //     outline and an unavailable one a dashed border.
+    //     outline and an unavailable one a dashed border. The focus outline
+    //     replaces the one of the pressed state on the button, so a pressed
+    //     chip carries a Highlight outline of its own as well.
     static styles = [css`
         :host {
             --swatch-size: 2rem;
@@ -317,6 +319,11 @@ export class HyperionSwatches extends LitElement {
                 outline-offset: 2px;
             }
 
+            [aria-pressed="true"] .color-chip {
+                outline: 2px solid Highlight;
+                outline-offset: 1px;
+            }
+
             [data-available="false"],
             [data-available="false"] .color-chip {
                 border-style: dashed;
@@ -353,11 +360,13 @@ export class HyperionSwatches extends LitElement {
         super.connectedCallback();
         document.addEventListener('submit', this._onSubmit, true);
         document.addEventListener('htmx:configRequest', this._onConfigRequest);
+        document.addEventListener('hyperion:gallery-request', this._onGalleryRequest);
     }
 
     disconnectedCallback() {
         document.removeEventListener('submit', this._onSubmit, true);
         document.removeEventListener('htmx:configRequest', this._onConfigRequest);
+        document.removeEventListener('hyperion:gallery-request', this._onGalleryRequest);
         super.disconnectedCallback();
     }
 
@@ -847,6 +856,20 @@ export class HyperionSwatches extends LitElement {
         }));
     }
 
+    /**
+     * A gallery that connects after the first selection was announced (its
+     * chunk defined later than this one) asks for it: the selection of the
+     * first render (default values, a deep link) or a later pick is sent
+     * again. Nothing is sent while nothing is selected, or for another product.
+     */
+    _onGalleryRequest = (event) => {
+        if (!Object.keys(this._selected).length) return;
+        const asked = event?.detail?.productId;
+        const own = this._parsedConfig?.productId;
+        if (asked != null && own != null && String(asked) !== String(own)) return;
+        this._dispatchGalleryUpdate();
+    };
+
     // Every attribute's input gets its value, '' for an attribute left empty.
     _syncHiddenInputs() {
         const scope = this.formId ? this._form() : document;
@@ -1079,7 +1102,8 @@ export class HyperionSwatches extends LitElement {
     _onKeydown(event) {
         const button = event.target.closest?.('[part="swatch-item"]');
         const step = NAVIGATION_KEYS[event.key];
-        if (!button || step === undefined) return;
+        // Alt+Arrow (Back), Cmd+Arrow and the like stay the browser's.
+        if (!button || step === undefined || event.altKey || event.ctrlKey || event.metaKey) return;
         event.preventDefault();
         const buttons = Array.from(button.parentElement.children);
         const last = buttons.length - 1;

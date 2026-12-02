@@ -23,7 +23,7 @@
  *     into the Luma / Blank stylesheet). The theme has no parent, so that
  *     stylesheet does not exist here: this file is its port, rule for rule,
  *     with Hyperion tokens where core uses theme variables.
- *   - Behaviour core drives with RequireJS widgets is covered by
+ *   - Behavior core drives with RequireJS widgets is covered by
  *     src/js/lib/pagebuilder.js (tabs, hover states, equal-width buttons,
  *     video backgrounds, maps) and by two Lit components: <hyperion-slider>
  *     (HyperionCms swaps it in for the slider) and <hyperion-carousel> (the

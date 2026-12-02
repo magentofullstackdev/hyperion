@@ -55,7 +55,7 @@
 "Paid by the customer","À la charge du client"
 "Who pays for a return, published with the return window above.","Qui paie le retour, publié avec le délai de retour ci-dessus."
 "Shipping Rate for Structured Data","Frais de livraison pour les données structurées"
-"Standard shipping cost in the store currency, published as the shipping details of the product structured data together with the shipping country below. It is not read from the carriers. Empty: no shipping details are emitted.","Frais de livraison standard dans la devise du magasin, publiés comme détails de livraison des données structurées du produit avec le pays de livraison ci-dessous. Ils ne sont pas lus depuis les transporteurs. Vide : aucun détail de livraison n'est émis."
+"Standard shipping cost in the base currency, converted to the currency the page shows and published as the shipping details of the product structured data together with the shipping country below. It is not read from the carriers. Empty: no shipping details are emitted.","Frais de livraison standard dans la devise de base, convertis dans la devise affichée par la page et publiés comme détails de livraison des données structurées du produit avec le pays de livraison ci-dessous. Ils ne sont pas lus depuis les transporteurs. Vide : aucun détail de livraison n'est émis."
 "Shipping Country for Structured Data","Pays de livraison pour les données structurées"
 "Destination country of the shipping rate above. Empty: no shipping details are emitted.","Pays de destination des frais de livraison ci-dessus. Vide : aucun détail de livraison n'est émis."
 "Performance","Performances"

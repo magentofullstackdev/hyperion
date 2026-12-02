@@ -14,7 +14,8 @@
 //     jump to the first / last one while an option is active (the caret
 //     keys of the field otherwise), Enter follows the active option or
 //     submits the form when none is active, Escape closes the panel and
-//     gives the focus back to the toggle;
+//     gives the focus back to the toggle that opened it (the header toggle
+//     when the panel opened otherwise);
 //   - the request discipline: a query of fewer than two characters is never
 //     sent, an answer already received on this page is shown again without
 //     a request, and the requests of one page stay under a budget well below
@@ -26,8 +27,10 @@
 //   - the phone sheet: below lg the open panel covers the screen, the body
 //     scroll is locked and the page behind it is inert;
 //   - the close button of the sheet, the outside click, the status line that
-//     announces the number of suggestions after each answer, and the
-//     `aria-expanded` states of the toggle and the field.
+//     announces the number of suggestions after each answer, the
+//     `aria-expanded` states of the toggles and the field, and the field's
+//     `aria-controls`, which names the listbox while the swap container
+//     (`[data-hyperion-search-suggestions]`) holds one and is absent otherwise.
 //
 // The panel is opened by the entry (the toggle click and the keyboard
 // shortcut flip its `hidden` attribute); this module follows the attribute,
@@ -44,6 +47,12 @@ import { ensureFormKey } from './form-key.js';
 export const PANEL_SELECTOR = '[data-hyperion-search-panel]';
 export const TOGGLE_SELECTOR = '[data-hyperion-search-toggle]';
 export const INPUT_SELECTOR = 'input[role="combobox"]';
+export const SUGGESTIONS_SELECTOR = '[data-hyperion-search-suggestions]';
+export const LISTBOX_SELECTOR = '[role="listbox"][id]';
+// The container of a header that does not print the data attribute (a child
+// theme's own header template): the element its field names in
+// `aria-controls`, else the element with this id.
+const LEGACY_SUGGESTIONS_ID = 'header-search-suggestions';
 export const CLOSE_SELECTOR = '[data-hyperion-search-close]';
 export const STATUS_SELECTOR = '[data-hyperion-search-status]';
 export const OPTION_SELECTOR = '[role="option"]';
@@ -91,9 +100,13 @@ export function installSearchCombobox(doc = document, intent = undefined) {
 
     const panel = doc.querySelector(PANEL_SELECTOR);
     const input = panel?.querySelector(INPUT_SELECTOR);
-    const list = input && doc.getElementById(input.getAttribute('aria-controls') || '');
+    const list = panel?.querySelector(SUGGESTIONS_SELECTOR)
+        || (input && doc.getElementById(input.getAttribute('aria-controls') || LEGACY_SUGGESTIONS_ID));
     if (!panel || !input || !list) return;
+    // The header toggle, and the toggle that opened the panel (a page may
+    // print one of its own): the focus goes back to the opener on close.
     const toggle = doc.querySelector(TOGGLE_SELECTOR);
+    let opener = null;
     const status = panel.querySelector(STATUS_SELECTOR) || doc.querySelector(STATUS_SELECTOR);
     const view = doc.defaultView || window;
     const sheet = view.matchMedia?.(SHEET_QUERY);
@@ -130,9 +143,18 @@ export function installSearchCombobox(doc = document, intent = undefined) {
         option.scrollIntoView?.({ block: 'nearest' });
     }
 
+    // The listbox is part of the swapped answer: the field controls it while
+    // it is there, and names no element that is gone.
+    function syncControls() {
+        const listbox = list.querySelector(LISTBOX_SELECTOR);
+        if (listbox) input.setAttribute('aria-controls', listbox.id);
+        else input.removeAttribute('aria-controls');
+    }
+
     // After every change of the list: no stale active option, the expanded
     // state, and the polite announcement of the count.
     function contentChanged() {
+        syncControls();
         setActive(null);
         const count = options().length;
         input.setAttribute('aria-expanded', String(isOpen() && count > 0));
@@ -165,6 +187,7 @@ export function installSearchCombobox(doc = document, intent = undefined) {
 
     // The parts that come from the browser: recent searches, recently viewed.
     function hydrate() {
+        syncControls();
         hydrateRecentSearches(list);
         return renderViewed().then(contentChanged);
     }
@@ -225,8 +248,19 @@ export function installSearchCombobox(doc = document, intent = undefined) {
         instantState = 'pending';
         list.replaceChildren(skeleton());
         contentChanged();
+        // htmx reads the field for the parameters, so the query of this
+        // request is set apart from a character typed meanwhile; the request
+        // is configured in the same task, so the flag only spans this call.
         allowInstantRequest = true;
-        htmx().ajax('GET', input.getAttribute('hx-get'), { source: input, target: list, swap: 'innerHTML' });
+        htmx().ajax('GET', input.getAttribute('hx-get'), { source: input, target: list, swap: 'innerHTML', values: { q: '' } });
+        if (allowInstantRequest) {
+            // No request started: no skeleton without an answer behind it,
+            // and a later open asks again.
+            allowInstantRequest = false;
+            instantState = 'none';
+            list.querySelector('[data-hyperion-search-skeleton]')?.remove();
+            contentChanged();
+        }
         return Promise.resolve();
     }
 
@@ -237,12 +271,13 @@ export function installSearchCombobox(doc = document, intent = undefined) {
 
     function onConfigRequest(event) {
         const params = event.detail?.parameters;
-        const query = normalizeTerm(params?.q ?? input.value);
-        if (allowInstantRequest && query === '') {
+        if (allowInstantRequest) {
             allowInstantRequest = false;
+            if (params) params.q = '';
             sent.push(Date.now());
             return;
         }
+        const query = normalizeTerm(params?.q ?? input.value);
         if (query.length < MIN_LENGTH) {
             event.preventDefault();
             queueMicrotask(showInstant);
@@ -331,9 +366,10 @@ export function installSearchCombobox(doc = document, intent = undefined) {
 
     function close({ refocus = false } = {}) {
         if (!isOpen()) return;
+        const back = opener?.isConnected ? opener : toggle;
         panel.hidden = true;
         sync();
-        if (refocus) toggle?.focus({ preventScroll: true });
+        if (refocus) back?.focus({ preventScroll: true });
     }
 
     // Below lg the open panel is a sheet: scroll locked, page inert.
@@ -353,9 +389,10 @@ export function installSearchCombobox(doc = document, intent = undefined) {
 
     function sync() {
         const open = isOpen();
-        toggle?.setAttribute('aria-expanded', String(open));
+        for (const el of new Set([toggle, opener])) el?.setAttribute('aria-expanded', String(open));
         syncSheet();
         if (!open) {
+            opener = null;
             setActive(null);
             input.setAttribute('aria-expanded', 'false');
             return;
@@ -376,7 +413,9 @@ export function installSearchCombobox(doc = document, intent = undefined) {
     let openAtPointer = false;
     function onClickCapture(event) {
         seen.add(event);
-        openAtPointer = isOpen() && !!event.target?.closest?.(TOGGLE_SELECTOR);
+        const hit = event.target?.closest?.(TOGGLE_SELECTOR);
+        openAtPointer = isOpen() && !!hit;
+        if (hit && !isOpen()) opener = hit;
     }
 
     function onClick(event) {
@@ -413,13 +452,20 @@ export function installSearchCombobox(doc = document, intent = undefined) {
     sheet?.addEventListener?.('change', syncSheet);
     if (typeof view.MutationObserver === 'function') {
         new view.MutationObserver(sync).observe(panel, { attributes: true, attributeFilter: ['hidden'] });
+        new view.MutationObserver(syncControls).observe(list, { childList: true });
     }
+    syncControls();
     sync();
 
     // A click that came while the module was loading: the toggle was handled
-    // by the entry's opener (open or closed), only the close button of the
-    // sheet is left to perform.
+    // by the entry's opener (open or closed) and is only remembered as the
+    // opener, the close button of the sheet is left to perform.
     installed.set(doc, (click) => {
+        const hit = click.target?.closest?.(TOGGLE_SELECTOR);
+        if (hit && isOpen()) {
+            opener = hit;
+            hit.setAttribute('aria-expanded', 'true');
+        }
         if (click.target?.closest?.(CLOSE_SELECTOR)) close({ refocus: true });
     });
 
@@ -431,10 +477,9 @@ export function installSearchCombobox(doc = document, intent = undefined) {
     if (target?.closest?.(CLOSE_SELECTOR)) {
         close({ refocus: true });
     } else if (target?.closest?.(TOGGLE_SELECTOR)) {
-        if (!isOpen()) {
-            panel.hidden = false;
-            sync();
-        }
+        opener = target.closest(TOGGLE_SELECTOR);
+        if (!isOpen()) panel.hidden = false;
+        sync();
         input.focus({ preventScroll: true });
     }
 }

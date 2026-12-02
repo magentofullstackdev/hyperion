@@ -17,9 +17,9 @@ use Throwable;
  * directory. The pipeline works on absolute paths (`pub/media/...`), the
  * way core's image helper and resize service report them.
  *
- * On local storage every method is the plain PHP call the module used
- * before (`is_file`, `file_exists`, `filesize` / `filemtime`, `unlink`,
- * `rename`), so behavior is unchanged; on another driver the same
+ * On local storage every method is a plain PHP call (`is_file`,
+ * `file_exists`, `filesize` / `filemtime`, `unlink`, `rename`); on
+ * another driver the same
  * operations go through the media directory of that driver. `isRemote()` tells whether the
  * media directory lives on another driver (the `remote-storage`
  * configuration, for example S3): the module does not convert there.
@@ -47,7 +47,7 @@ class MediaStorage
      * True when the media directory is not served by the local file
      * driver. Resolved once per process; the first true answer logs
      * `REMOTE_WARNING`. A failure to read the driver counts as local
-     * (the behavior the module always had) and is logged.
+     * and is logged.
      */
     public function isRemote(): bool
     {

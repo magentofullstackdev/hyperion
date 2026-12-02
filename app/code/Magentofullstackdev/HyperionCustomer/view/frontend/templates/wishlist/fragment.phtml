@@ -25,7 +25,11 @@ $targetUrl = $isLoggedIn ? $block->getWishlistUrl() : $block->getLoginUrl();
 // inside an add / remove response. The name starts with the count the badge
 // shows (a name that leaves visible text out fails speech input); without a
 // badge it is the name of the header placeholder.
-$name = $count > 0 ? __('%1 items in wish list', $count) : __('My Wish List');
+$name = match (true) {
+    $count === 1 => __('%1 item in wish list', $count),
+    $count > 1 => __('%1 items in wish list', $count),
+    default => __('My Wish List'),
+};
 ?>
 <a id="hyperion-wishlist-count"
    href="<?= $escaper->escapeUrl($targetUrl) ?>"

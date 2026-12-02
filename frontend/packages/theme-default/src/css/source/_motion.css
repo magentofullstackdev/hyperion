@@ -15,7 +15,7 @@
  *     a cross-fade between two same-origin pages. Chrome, Edge and Safari
  *     animate; a browser without the feature navigates as before. From a
  *     listing tile to its product page the image moves as a shared element
- *     (on `--hyperion-motion-slow`).
+ *     (on `--hyperion-motion-base`).
  *   * Fragment swaps: the content htmx adds (a swapped grid, appended tiles,
  *     a header fragment) fades in through the `htmx-added` settle class, no
  *     View Transitions API here: a swap overlapping another transition made
@@ -79,7 +79,7 @@
     }
 
     ::view-transition-group(hyperion-product-image) {
-        animation-duration: var(--hyperion-motion-slow);
+        animation-duration: var(--hyperion-motion-base);
         animation-timing-function: var(--hyperion-ease-out);
     }
 

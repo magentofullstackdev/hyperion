@@ -6,9 +6,11 @@
 // `Magento_Catalog::product/view/swatches.phtml` prints a button
 // `[data-hyperion-size-guide="<fragment URL>"]` and a native
 // `<dialog data-hyperion-size-guide-dialog>` (named by the button's
-// `aria-controls`) with an empty `[data-hyperion-size-guide-body]`. A click
-// on the button opens the dialog as a modal and, on the first open, fetches
-// the guide from the public fragment `hyperion/block/sizeguide` into the body.
+// `aria-controls`) with an empty `[data-hyperion-size-guide-body]` (the
+// scrolling region, a tab stop) and a `[data-hyperion-size-guide-status]`
+// line. A click on the button opens the dialog as a modal and, on the first
+// open, fetches the guide from the public fragment `hyperion/block/sizeguide`
+// into the body.
 // The fragment is the store's own CMS block; it is parsed into an inert
 // document and moved in without its scripts or inline handlers. The close
 // button, Escape and a click on the backdrop close the dialog; the focus goes
@@ -49,23 +51,38 @@ function inertNodes(html, doc) {
 async function load(dialog, url, doc) {
     const body = dialog.querySelector('[data-hyperion-size-guide-body]');
     if (!body || !url || dialog.dataset.loaded === 'true' || dialog.dataset.loaded === 'loading') return;
+    // One status line outside the body announces the loading; the body itself
+    // is no live region (it receives the whole guide).
+    const status = dialog.querySelector('[data-hyperion-size-guide-status]');
+    const loading = dialog.dataset.loadingLabel || '';
     dialog.dataset.loaded = 'loading';
     body.setAttribute('aria-busy', 'true');
-    body.textContent = dialog.dataset.loadingLabel || '';
+    body.textContent = loading;
+    if (status) status.textContent = loading;
+    let failed = false;
     try {
         const response = await fetch(url, { credentials: 'same-origin', headers: { Accept: 'text/html' } });
         if (!response.ok) throw new Error(`size guide answered ${response.status}`);
         body.replaceChildren(...inertNodes(await response.text(), doc));
         dialog.dataset.loaded = 'true';
-        // Components and PageBuilder content inside the guide are loaded like those of a swap.
-        doc.dispatchEvent(new CustomEvent('hyperion:rendered', { bubbles: true, composed: true, detail: { root: body } }));
     } catch (error) {
         console.error('[hyperion] the size guide could not be loaded', error);
-        body.textContent = dialog.dataset.errorLabel || '';
+        failed = true;
         delete dialog.dataset.loaded;
     } finally {
+        if (status) status.textContent = '';
         body.removeAttribute('aria-busy');
     }
+    if (failed) {
+        // Written after aria-busy is gone: a busy subtree would hold the alert back.
+        const alert = doc.createElement('p');
+        alert.setAttribute('role', 'alert');
+        alert.textContent = dialog.dataset.errorLabel || '';
+        body.replaceChildren(alert);
+        return;
+    }
+    // Components and PageBuilder content inside the guide are loaded like those of a swap.
+    doc.dispatchEvent(new CustomEvent('hyperion:rendered', { bubbles: true, composed: true, detail: { root: body } }));
 }
 
 function open(trigger, doc) {

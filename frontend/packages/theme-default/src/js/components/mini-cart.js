@@ -4,7 +4,8 @@
 import { LitElement, html, css, nothing } from 'lit';
 import { trapTabKey } from '../lib/focus-trap.js';
 import { dismissAllNotifications, lockBodyScroll, setPageInert, unlockBodyScroll } from '../lib/scroll-lock.js';
-import { hasSessionMarker } from '../lib/page-lifecycle.js';
+import { hasSessionMarker, HEADER_STATE_EVENT } from '../lib/page-lifecycle.js';
+import { errorPhrase, isToastRefusal, isUnselectedFullPage, requestErrorText } from '../lib/request-errors.js';
 import { unsafeHTML } from 'lit/directives/unsafe-html.js';
 import { keyed } from 'lit/directives/keyed.js';
 import { HyperionConfirm } from './confirm.js';
@@ -20,11 +21,17 @@ const COUNT_SELECTOR = '[data-hyperion-minicart-count]';
 const CONTINUE_SELECTOR = '[data-hyperion-minicart-continue]';
 const CROSSSELL_SELECTOR = '[data-hyperion-minicart-crosssell]';
 const NOTIFICATION_SELECTOR = '[data-hyperion-notification]';
+const TOAST_SELECTOR = '#hyperion-notification, [data-hyperion-notification]';
 const CART_ITEMS_TARGET = '#hyperion-cart-items';
 const CHANNEL_NAME = 'hyperion-cart';
 // Quiet time after the last step or typed value of a line before its
 // quantity is posted: a burst of taps becomes one request.
 const QTY_QUIET_MS = 250;
+// A fragment request that takes longer is given up: the drawer shows the
+// error with Try again instead of waiting for it.
+const FRAGMENT_TIMEOUT_MS = 15000;
+// The htmx error events of a request; the page shows a toast for each.
+const REQUEST_ERROR_EVENTS = ['htmx:responseError', 'htmx:sendError', 'htmx:timeout'];
 
 // The quantity rules of a line, read from its number input. The stepper
 // moves by a numeric `step` (1 while it is absent or `any`); a decimal or
@@ -112,6 +119,14 @@ function notificationTextOf(markup) {
     if (typeof markup !== 'string' || !markup.includes('data-hyperion-notification')) return '';
     const toast = parseInert(markup).content.querySelector(NOTIFICATION_SELECTOR);
     return (toast?.textContent || '').replace(/\s+/g, ' ').trim();
+}
+
+// The same answer without its toast: the out of band parts (the header
+// badge, the cart page section) still apply.
+function withoutNotification(markup) {
+    const template = parseInert(markup);
+    template.content.querySelectorAll(TOAST_SELECTOR).forEach((toast) => toast.remove());
+    return template.innerHTML;
 }
 
 function isEscapeForADialog(event) {
@@ -450,6 +465,14 @@ export class HyperionMiniCart extends LitElement {
         this._renderedPending = false;
         this._onKeyDown   = this._onKeyDown.bind(this);
         this._onCartChanged = () => this._markStale();
+        // The page was hidden since the body was asked for: only then may the
+        // session have changed under it (another tab, another window).
+        this._hiddenSinceFetch = false;
+        this._onVisibility = () => { if (document.visibilityState === 'hidden') this._hiddenSinceFetch = true; };
+        this._onHeaderState = () => { if (this._hiddenSinceFetch) this._dropBody(true); };
+        this._onPageShow = (event) => { if (event.persisted) this._dropBody(false); };
+        this._onBeforeSwap = this._onBeforeSwap.bind(this);
+        this._onRequestError = this._onRequestError.bind(this);
         this._onCartAdded = this._onCartAdded.bind(this);
         this._onChannelMessage = this._onChannelMessage.bind(this);
         this._onShadowClick = this._onShadowClick.bind(this);
@@ -642,7 +665,69 @@ export class HyperionMiniCart extends LitElement {
     _onCartAdded() {
         this._markStale();
         this._broadcast();
-        if (this.hasAttribute('data-open-after-add') && !this._open) this.openPanel();
+        if (this.hasAttribute('data-open-after-add') && !this._open) {
+            // The body held is the cart without the product just added: the
+            // drawer opens on the loading state until the fresh fragment.
+            this._parts = null;
+            this._error = null;
+            this.openPanel();
+        }
+    }
+
+    // The session may have changed under the page: the header state is asked
+    // again after the page was hidden (`hyperion:header-state`: a sign in or
+    // out in another tab) or the page came back from the back / forward
+    // cache. The body held may be the cart of another session, so it is
+    // dropped, never painted again: the loading state stands until the fresh
+    // fragment arrives. A body asked for while the page stayed visible is
+    // the session of now (the first header state request of a page) and is
+    // kept.
+    //
+    // `refetch`: an open drawer asks for the fragment once the other
+    // listeners of the event ran, so a refresh they started (the
+    // `hyperion:cart-changed` that follows the header state on a restore) is
+    // that one request. A restore asks for nothing: the page lifecycle closes
+    // the drawers and the next open fetches.
+    _dropBody(refetch) {
+        this._stale = true;
+        if (!this._parts && !this._error) return;
+        this._parts = null;
+        this._error = null;
+        if (!refetch || !this._open) return;
+        if (this._hasSession()) this._loading = true;
+        queueMicrotask(() => {
+            if (this._open) {
+                if (!this._fetching) this._markStale();
+            } else if (!this._fetching) {
+                this._loading = false;
+            }
+        });
+    }
+
+    // A refused action of the open drawer is told once, by the drawer's
+    // notice (role="alert"): the page toast is a top layer popover painted
+    // over the drawer and would say the same. A refusal that carries a toast
+    // swaps without it (its out of band parts still apply); a whole page
+    // answer is not swapped; the error events of the request stop at the
+    // drawer. A closed drawer leaves its answers to the page toast.
+    _onBeforeSwap(event) {
+        const detail = event.detail || {};
+        if (!this._open || detail.requestConfig?.elt !== this) return;
+        const xhr = detail.xhr;
+        if (isToastRefusal(xhr)) {
+            detail.serverResponse = withoutNotification(xhr.responseText);
+            detail.shouldSwap = true;
+            detail.isError = false;
+            return;
+        }
+        if (isUnselectedFullPage(detail)) {
+            event.preventDefault();
+            this._notice = errorPhrase('errorGeneric') || this._notice;
+        }
+    }
+
+    _onRequestError(event) {
+        if (this._open && event.target === this) event.stopPropagation();
     }
 
     // Another tab changed the cart: this body is stale and the header state
@@ -866,8 +951,10 @@ export class HyperionMiniCart extends LitElement {
     // from the request it sends for this element (`htmx:beforeSend` fires
     // while `htmx.ajax` runs). A request htmx queued behind another one has
     // no request yet and counts as accepted: its own answer is reconciled by
-    // the refetch that follows. The text of the toast of a refused answer is
-    // shown in the drawer, which covers the page toast.
+    // the refetch that follows. A refused answer is told in the drawer's
+    // notice: the text of its toast, else the phrase the page toast would
+    // show (`lib/request-errors.js`), while the drawer is open
+    // (`_onBeforeSwap` keeps the page toast from saying it too).
     _ajax(url, values) {
         const htmx = window.htmx;
         const cartBody = document.querySelector(CART_ITEMS_TARGET);
@@ -892,9 +979,12 @@ export class HyperionMiniCart extends LitElement {
         return Promise.resolve(request).then(() => {
             const status = xhr ? Number(xhr.status) : 200;
             const ok = status >= 200 && status < 300;
-            if (!ok) this._notice = notificationTextOf(xhr?.responseText) || this._notice;
+            if (!ok) this._notice = notificationTextOf(xhr?.responseText) || (this._open ? requestErrorText({ xhr }) : '') || this._notice;
             return ok;
-        }, () => false);
+        }, () => {
+            if (this._open) this._notice = errorPhrase('errorNetwork') || this._notice;
+            return false;
+        });
     }
 
     // POST through htmx.ajax (the drawer is a shadow root, HTMX does not scan
@@ -964,9 +1054,14 @@ export class HyperionMiniCart extends LitElement {
     // One request at a time: a refetch asked for while one is in flight runs
     // once after it (the change may have landed after that request was sent),
     // never beside it, and the pending focus is restored after the LAST
-    // render of the sequence.
+    // render of the sequence. Every way out leaves a defined body: the
+    // loading state only while a request runs, else the fragment, the error
+    // or the empty state.
     _fetchFragment() {
-        if (!this.fragmentUrl) return Promise.resolve();
+        if (!this.fragmentUrl) {
+            this._loading = false;
+            return Promise.resolve();
+        }
         if (this._fetching) {
             this._refetchQueued = true;
             return this._fetching;
@@ -976,6 +1071,7 @@ export class HyperionMiniCart extends LitElement {
             this._parts = null;
             this._error = null;
             this._stale = false;
+            this._loading = false;
             return Promise.resolve();
         }
         this._fetching = this._fetchFragmentOnce().finally(() => {
@@ -994,12 +1090,18 @@ export class HyperionMiniCart extends LitElement {
         return this._fetching;
     }
 
+    // Bounded by FRAGMENT_TIMEOUT_MS: a stalled answer is aborted and fails
+    // like a network error, so a later open or Try again is never held by it.
     async _fetchFragmentOnce() {
         this._loading = true;
+        this._hiddenSinceFetch = false;
+        const controller = typeof AbortController === 'function' ? new AbortController() : null;
+        const timer = controller ? setTimeout(() => controller.abort(), FRAGMENT_TIMEOUT_MS) : 0;
         try {
             const res = await fetch(this.fragmentUrl, {
                 credentials: 'same-origin',
                 headers: { Accept: 'text/html, */*;q=0.8', 'HX-Request': 'true' },
+                signal: controller?.signal,
             });
             if (!res.ok) {
                 this._fail(res.status);
@@ -1011,6 +1113,7 @@ export class HyperionMiniCart extends LitElement {
         } catch (_e) {
             this._fail(0);
         } finally {
+            clearTimeout(timer);
             this._loading = false;
         }
     }
@@ -1042,15 +1145,21 @@ export class HyperionMiniCart extends LitElement {
         // sheets (adopted at upgrade, cached): wait for them alongside the
         // fragment so the body never paints unstyled.
         const adopted = this._adoptSharedTailwind();
+        // The focus moves to the close button once the sheets are there, and
+        // the body arrives under it: a slow answer never keeps the focus on
+        // the trigger. A control of the drawer focused meanwhile keeps it.
+        Promise.resolve(adopted).then(() => requestAnimationFrame(() => {
+            const root = this.shadowRoot;
+            if (!this._open || !root || !this.isConnected) return;
+            if (root.querySelector('[part="panel"]')?.contains(root.activeElement)) return;
+            root.querySelector('[part="close"]')?.focus();
+        }));
         if (this.fragmentUrl) {
             // A prefetch on intent still on its way is the fetch of the open.
             if (this._fetching) await this._fetching;
             if (!this._parts || this._stale) await this._fetchFragment();
         }
         await adopted;
-        requestAnimationFrame(() => {
-            this.shadowRoot?.querySelector('[part="close"]')?.focus();
-        });
     }
 
     // The trigger sits in the sticky header: a plain focus() makes Chrome
@@ -1100,6 +1209,13 @@ export class HyperionMiniCart extends LitElement {
         document.addEventListener('keydown', this._onKeyDown);
         document.addEventListener('hyperion:cart-changed', this._onCartChanged);
         document.addEventListener('hyperion:cart-added', this._onCartAdded);
+        document.addEventListener(HEADER_STATE_EVENT, this._onHeaderState);
+        document.addEventListener('visibilitychange', this._onVisibility);
+        window.addEventListener('pageshow', this._onPageShow);
+        // Capturing: the swap target may be outside the drawer (the cart
+        // page section), and this listener must run before the page's own.
+        document.addEventListener('htmx:beforeSwap', this._onBeforeSwap, true);
+        for (const type of REQUEST_ERROR_EVENTS) this.addEventListener(type, this._onRequestError);
         if (typeof BroadcastChannel === 'function' && !this._channel) {
             try {
                 this._channel = new BroadcastChannel(CHANNEL_NAME);
@@ -1148,6 +1264,11 @@ export class HyperionMiniCart extends LitElement {
         document.removeEventListener('keydown', this._onKeyDown);
         document.removeEventListener('hyperion:cart-changed', this._onCartChanged);
         document.removeEventListener('hyperion:cart-added', this._onCartAdded);
+        document.removeEventListener(HEADER_STATE_EVENT, this._onHeaderState);
+        document.removeEventListener('visibilitychange', this._onVisibility);
+        window.removeEventListener('pageshow', this._onPageShow);
+        document.removeEventListener('htmx:beforeSwap', this._onBeforeSwap, true);
+        for (const type of REQUEST_ERROR_EVENTS) this.removeEventListener(type, this._onRequestError);
         if (this._channel) {
             this._channel.removeEventListener('message', this._onChannelMessage);
             this._channel.close();
@@ -1192,8 +1313,8 @@ export class HyperionMiniCart extends LitElement {
             </div>`;
     }
 
-    // The message of a refused cart action (the page toast is under the
-    // drawer).
+    // The message of a refused cart action, the one report of it while the
+    // drawer is open (the page toast is kept from showing it).
     _renderNotice() {
         return html`
             <p role="alert" part="notice" data-hyperion-minicart-notice

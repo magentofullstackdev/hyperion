@@ -62,7 +62,7 @@ describe('semantic text tokens', () => {
         expect(contrast(ink, tint(token('error')))).toBeGreaterThanOrEqual(4.5);
     });
 
-    test('the warning tone itself is NOT a text color on the tint (what the gate used to miss)', () => {
+    test('the warning tone itself is NOT a text color on the tint', () => {
         expect(contrast(token('warning'), tint(token('warning')))).toBeLessThan(4.5);
     });
 });
@@ -74,7 +74,7 @@ describe('headings and content typography', () => {
         }
     });
 
-    test('the heading color is darker than the secondary slate it replaces', () => {
+    test('the heading color is darker than the secondary text color', () => {
         expect(contrast(token('heading'), token('surface'))).toBeGreaterThan(contrast(token('secondary'), token('surface')));
     });
 

@@ -197,3 +197,48 @@ describe('quick add trigger on the tile', () => {
         expect(tile.match(/data-hyperion-quick-add=/g)).toHaveLength(1);
     });
 });
+
+describe('wish list and compare buttons of the tile', () => {
+    const definition = tile.slice(tile.indexOf('$listButtons = static function'), tile.indexOf('<article '));
+    const markup = tile.slice(tile.indexOf('<article '));
+
+    test('the buttons are written once and printed in exactly one place per mode', () => {
+        expect(tile.match(/<hyperion-list-toggle kind="wishlist"/g)).toHaveLength(1);
+        expect(tile.match(/<hyperion-list-toggle kind="compare"/g)).toHaveLength(1);
+        expect(definition).toContain('<hyperion-list-toggle kind="wishlist"');
+        expect(markup.match(/\$listButtons\(\)/g)).toHaveLength(2);
+        expect(markup).toContain('<?php if (!$isList): $listButtons(); endif; ?>');
+        expect(markup).toContain('<?php if ($isList): $listButtons(); endif; ?>');
+    });
+
+    test('in grid mode they follow the image box and come before the name, as a child of the article', () => {
+        const grid = markup.indexOf('<?php if (!$isList): $listButtons(); endif; ?>');
+        // The image box closes right before them; the text column opens right after.
+        expect(markup.slice(0, grid)).toMatch(/<\/a>\n<\?php if \(\$badges !== \[\]\): \?>[\s\S]*<\?php endif; \?>\n<\/div>\n$/);
+        expect(markup.slice(grid)).toMatch(/^<\?php if \(!\$isList\): \$listButtons\(\); endif; \?>\n<div class="flex min-w-0 flex-1 flex-col gap-1 p-3">/);
+        expect(grid).toBeLessThan(markup.indexOf('<h2 '));
+        expect(definition).toContain("<div class=\"<?= $isList ? 'flex gap-2' : 'absolute end-1 top-1 flex gap-1' ?>\">");
+    });
+
+    test('in list mode they keep their place in the text column, before the cart control', () => {
+        const list = markup.indexOf('<?php if ($isList): $listButtons(); endif; ?>');
+        expect(list).toBeGreaterThan(markup.indexOf('<hyperion-swatches '));
+        expect(list).toBeLessThan(markup.indexOf('data-hyperion-tile-actions'));
+    });
+
+    test('each form keeps its own request queue', () => {
+        // Each open tag runs from `<form ` to the hidden fields printed after it.
+        const forms = definition.split('<form ').slice(1).map((part) => part.slice(0, part.indexOf('$s[\'formKey\']')));
+        expect(forms).toHaveLength(2);
+        for (const form of forms) expect(form).toContain('hx-sync="this:drop"');
+    });
+});
+
+describe('more colors link of the tile', () => {
+    test('the "+N" link is a box of the row height at least 24 px wide, named with its visible text', () => {
+        const link = tile.slice(tile.lastIndexOf('<a ', tile.indexOf('+<?= (int) $hiddenColors ?>')), tile.indexOf('+<?= (int) $hiddenColors ?>'));
+        expect(link).toContain('class="flex h-5 min-w-6 items-center justify-center text-xs text-muted hover:text-primary"');
+        expect(link).toContain("__('+%1 more colors', $hiddenColors)");
+        expect(tile).toContain('<ul class="flex h-5 items-center gap-1">');
+    });
+});

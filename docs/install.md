@@ -11,7 +11,7 @@ dates of the test runs are in [Compatibility](./compatibility.md).
 |---|---|
 | PHP | 8.3, 8.4 or 8.5, with `ext-gd` (`ext-imagick` recommended for catalogs with 1000+ products) |
 | Magento | Open Source 2.4.8 or 2.4.9, Mage-OS 3.6 or 4.0 (`magento/framework ^103.0.8`). Tier 1: Magento 2.4.9 and Mage-OS 4.0; Tier 2: Magento 2.4.8 and Mage-OS 3.6 ([support policy](./compatibility.md#support-policy)). Older platforms keep the last release that supported them ([Previously tested](./compatibility.md#previously-tested)) |
-| Core modules | `Magento_PageBuilder`, `Magento_ReCaptchaUi`, `Magento_Swatches`, `Magento_Review`, `Magento_Wishlist`, `Magento_MessageQueue`, `Magento_Elasticsearch`, `Magento_AdvancedSearch`, `Magento_Backend`, `Magento_Ui`, `Magento_Widget` must be present (they are in every Open Source and Mage-OS install) |
+| Core modules | `Magento_PageBuilder`, `Magento_Swatches`, `Magento_Review`, `Magento_Wishlist`, `Magento_Cms`, `Magento_CatalogWidget`, `Magento_MessageQueue`, `Magento_Elasticsearch`, `Magento_AdvancedSearch`, `Magento_Backend`, `Magento_Ui`, `Magento_Widget` must be present (they are in every Open Source and Mage-OS install) |
 | Search engine | Elasticsearch or OpenSearch (the only engines Magento 2.4 supports): the search module queries the engine for the autocomplete and the relevance tuning |
 | Full page cache | Varnish recommended (all test runs used it). Varnish 7.4 to 8.x tested; the VCL is `vcl 4.1` and uses only `std`; 6.0 LTS untested. Without Varnish the ESI fragments render inline |
 | Cron | running (`bin/magento cron:run`): the image consumer `hyperion.image.convert` is started by cron |
@@ -20,7 +20,8 @@ dates of the test runs are in [Compatibility](./compatibility.md).
 Optional core modules that Hyperion detects at runtime and uses when they are
 enabled (Composer `suggest`, never required): `Magento_Msrp`,
 `Magento_GiftMessage`, `Magento_Paypal`, `Magento_OrderCancellation`,
-`Magento_LoginAsCustomer`, and on Mage-OS 4.0 `MageOS_Seo` (it then owns the
+`Magento_LoginAsCustomer`, `Magento_ReCaptchaUi` (without it no storefront
+form renders a reCAPTCHA), and on Mage-OS 4.0 `MageOS_Seo` (it then owns the
 Open Graph tags, see [Compatibility](./compatibility.md#mage-os-40-seo-module)).
 
 ## 1. Composer
@@ -36,13 +37,13 @@ the Magento root:
 composer config repositories.hyperion composer https://magentofullstackdev.github.io/hyperion/
 composer config minimum-stability beta
 composer config prefer-stable true
-composer require magentofullstackdev/theme-hyperion:^0.9.0-beta.7
-composer require magentofullstackdev/module-hyperion-sample-data:^0.9.0-beta.7   # optional, see below
+composer require magentofullstackdev/theme-hyperion:^0.9.0-beta.8
+composer require magentofullstackdev/module-hyperion-sample-data:^0.9.0-beta.8   # optional, see below
 ```
 
 `minimum-stability beta` is needed while the release is a beta: the theme
-requires its modules at the exact version `0.9.0-beta.7`, and a stability
-flag on the root constraint (`^0.9.0-beta.7`) does not reach those
+requires its modules at the exact version `0.9.0-beta.8`, and a stability
+flag on the root constraint (`^0.9.0-beta.8`) does not reach those
 transitive requirements. `prefer-stable` keeps every other package on its
 stable release, and Magento projects already ship with it set. The step
 disappears with the first stable release.
@@ -66,22 +67,25 @@ one command installs the suite (11 packages, 12 with the sample data module):
 | `magentofullstackdev/module-hyperion-sample-data` | optional, demo stores only: moves the Luma sample widgets to Hyperion, adds three test products |
 
 Install `module-hyperion-sample-data` only on a store that has the Luma
-sample data and shows it with Hyperion: it is a demo helper. On every
-`setup:upgrade` it does four things:
+sample data and shows it with Hyperion: it is a demo helper. At
+`setup:upgrade` it does the following:
 
 - While `Magento_WidgetSampleData` is enabled, it moves the 17 CMS block
   widgets the Luma sample data creates (matched by type and title) and their
   layout links from `Magento/luma` to the Hyperion theme; bound to Luma they
   would never render. Other widgets and the custom layout updates of
   categories, products and CMS pages are not touched.
-- It replaces `pub/media/styles.css` when that file is the Luma sample
-  stylesheet (recognized by its selectors) and keeps the original as
+- It writes its own sample content styles (`view/frontend/web/css/source/luma-sample.css`:
+  the home promo grid, the content headings, the category menus, the sample
+  privacy page) into `pub/media/styles.css` when that file is the Luma sample
+  stylesheet (recognized by its selectors) or a copy it wrote earlier
+  (recognized by its marker comment), and keeps the Luma original as
   `pub/media/styles.css.luma.bak`. A stylesheet of your own is left alone and
-  reported in the log.
-- It removes the `{{MEDIA_URL}}styles.css` link from `design/head/includes`
-  for the store views that run Hyperion or a child theme. A row shared with a
-  store view on another theme stays, and the Hyperion store views get a
-  cleaned value at their own scope.
+  reported in the log; a hand edit of the module's copy is overwritten.
+- A data patch, applied once, puts the `{{MEDIA_URL}}styles.css` link back
+  into `design/head/includes` for the Hyperion store views that lack it
+  (earlier versions of the module removed it). A row shared with a store view
+  on another theme stays as it is.
 - It creates the products `HYP-BUNDLE-TRAVEL-KIT`, `HYP-VIRTUAL-GIFT-WRAP`
   and `HYP-CUSTOM-ENGRAVED-BOTTLE` when the Luma catalog is present; a
   failure is logged and never aborts the deploy.
@@ -93,6 +97,10 @@ sample data and shows it with Hyperion: it is a demo helper. On every
   exists). The sentence is a `{{trans}}` directive translated by the module's
   `i18n/` files. Change the name or the block in the admin afterwards; the
   patches never run again.
+- A data patch creates the product page blocks `hyperion_pdp_buybox` (lines
+  under the Add to Cart button) and `hyperion_size_guide` (the Size guide
+  dialog) when no block with that identifier exists; disable them to hide
+  those lines and the button.
 
 **Do not install it on a production store, and not on a store that serves
 Luma to customers on another store view.** `pub/media/styles.css` is one
@@ -144,9 +152,10 @@ never show a broken image. (Magento's own `get.php` resizes a missing cache
 file on demand as well, when the web server routes `/media/` misses to it the
 way `nginx.conf.sample` does; the theme does not rely on that routing.)
 
-The first visitor of a product still pays for its gallery sizes (1200 x 1800
-and 800 x 1280 per image, a few hundred milliseconds each), so before opening a
-store with a large catalog warm the cache once:
+The first visitor of a product still pays for its gallery sizes (the four
+`hyperion_gallery_*` stage widths from 400 to 1200 px, plus the large image
+of the zoom and the lightbox, a few hundred milliseconds each), so before
+opening a store with a large catalog warm the cache once:
 
 ```bash
 bin/magento catalog:images:resize
@@ -191,8 +200,11 @@ bin/magento cache:flush
 
 Load `app/code/Magentofullstackdev/HyperionCore/etc/varnish/default.vcl`
 (in `vendor/magentofullstackdev/module-hyperion-core/etc/varnish/` after the
-Composer install) into Varnish. Before use, set the backend host / port and add
-your Magento hosts to the purge ACL: [Varnish](./varnish.md). `http-cache-hosts`
+Composer install) into Varnish. Before use, set the backend host / port, add
+your Magento hosts to the purge ACL and, if needed, a debugging host to the
+debug ACL: [Varnish](./varnish.md). After an update whose changelog says the
+VCL changed, install the new file again with your own backend and ACLs and
+reload Varnish. `http-cache-hosts`
 is what lets `cache:flush` and product saves purge Varnish.
 
 When PHP sits behind Varnish, a TLS terminator or a load balancer, tell the
@@ -214,9 +226,10 @@ Anti-Abuse Shield ([Configuration](./configuration.md)).
 
 - The home page answers with `x-magento-cache-debug: MISS` on the first
   request and `HIT` on the second
-  (`curl -sI -H 'X-Magento-Debug: 1' <url> | grep -i cache-debug`; outside
-  developer mode the verdict is delivered only to requests that carry that
-  header, see [Varnish](./varnish.md)).
+  (`curl -sI -H 'X-Magento-Debug: 1' <url> | grep -i cache-debug`, sent to
+  Varnish from a host of its `debug` ACL; outside developer mode the verdict
+  is delivered only to such requests, see
+  [Varnish](./varnish.md#what-to-check)).
 - A category page, a product page, the cart and the checkout render with the
   Hyperion markup, as a guest and as a logged-in customer.
 - Stores > Configuration shows the "Hyperion Theme" tab with the sections
@@ -254,7 +267,10 @@ Anti-Abuse Shield ([Configuration](./configuration.md)).
   template carries a PHP heredoc or nowdoc block: the inline scripts are
   built from single-line strings and print the same JavaScript with the
   option on or off. A child theme or a module that adds templates must
-  follow the same rule. Redeploy the static content and flush the cache
+  follow the same rule, and must not put `//` inside a PHP string of a
+  template (an XPath such as `'.//a'`, a protocol-relative URL): the minifier
+  takes it for a line comment and cuts the line, so the template no longer
+  parses (write `descendant::a` instead). Redeploy the static content and flush the cache
   after switching it (the minified templates live under
   `var/view_preprocessed`).
 - **Child themes**: a theme scaffolded with this release is covered by the
@@ -305,6 +321,29 @@ commands has an "Upgrade notes" block (`0.9.0-beta.6` asks for
 settings). If `pub/static` keeps symlinks to old hashed
 assets (developer mode), remove the dangling ones before the deploy:
 `find pub/static -xtype l -delete`.
+
+**Product images after an update.** A release that adds or changes an image
+id of the theme's `etc/view.xml` (`0.9.0-beta.8` makes `category_page_grid`
+4:5 and adds `category_page_grid_240`, `category_page_grid_600` and the four
+`hyperion_gallery_*` ids) needs the new cache files. Run
+`bin/magento catalog:images:resize` once after the deploy: it writes every
+size and, through `HyperionImage`, their WebP / AVIF companions, then
+invalidates the pages of those products. Without it the image helper
+resizes a missing size during the first render that needs it (see 3b
+above). Cache files written another way get their companions from the
+`hyperion.image.convert` consumer or, in one synchronous pass, from
+`bin/magento hyperion:image:convert --paths=catalog/product/cache`; until
+every width of an image has its companion in a format, that format is left
+out and the JPEG candidates serve.
+
+**Deploy order and open pages.** Deploy the code, run the commands above in
+that order, then flush the page cache and ban Varnish, so no cached page
+names the assets of the previous build. A visitor whose page was loaded
+before the deploy may still ask for a script chunk that the new build no
+longer has: the theme then reloads that page once (at most once per path
+and tab, `sessionStorage` key `hyperion_reloaded`), never while the browser
+is offline and never over a form field the visitor has edited (a toast
+appears instead). Plain links and forms keep working without the chunk.
 
 A `composer install` that stops with "The checksum verification of the file
 failed" on a `magentofullstackdev/*` archive runs from a `composer.lock`

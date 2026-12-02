@@ -55,7 +55,7 @@
 "Paid by the customer","Plătit de client"
 "Who pays for a return, published with the return window above.","Cine plătește returul, publicat împreună cu termenul de retur de mai sus."
 "Shipping Rate for Structured Data","Tarif de livrare pentru datele structurate"
-"Standard shipping cost in the store currency, published as the shipping details of the product structured data together with the shipping country below. It is not read from the carriers. Empty: no shipping details are emitted.","Costul standard de livrare în moneda magazinului, publicat ca detalii de livrare în datele structurate ale produsului împreună cu țara de livrare de mai jos. Nu este citit de la curieri. Gol: nu se emit detalii de livrare."
+"Standard shipping cost in the base currency, converted to the currency the page shows and published as the shipping details of the product structured data together with the shipping country below. It is not read from the carriers. Empty: no shipping details are emitted.","Costul standard de livrare în moneda de bază, convertit în moneda afișată de pagină și publicat ca detalii de livrare în datele structurate ale produsului împreună cu țara de livrare de mai jos. Nu este citit de la curieri. Gol: nu se emit detalii de livrare."
 "Shipping Country for Structured Data","Țara de livrare pentru datele structurate"
 "Destination country of the shipping rate above. Empty: no shipping details are emitted.","Țara de destinație a tarifului de livrare de mai sus. Gol: nu se emit detalii de livrare."
 "Performance","Performanță"

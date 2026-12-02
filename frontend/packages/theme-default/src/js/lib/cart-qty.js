@@ -21,9 +21,11 @@
 //     status such as the 422 of an expired form key or of a quantity the
 //     store refuses, a network error, a timeout, an abort) changed nothing,
 //     so the edited fields go back to the quantity the server rendered (their
-//     `value` attribute, which only a new cart fragment changes). A request
-//     followed by a newer change is superseded: the newer request decides.
-//     The answer's toast tells the shopper why; nothing else is announced.
+//     `value` attribute, which only a new cart fragment changes), and a focus
+//     the busy state dropped goes back to the control last used (the field
+//     when that button is disabled again). A request followed by a newer
+//     change is superseded: the newer request decides. The answer's toast
+//     tells the shopper why; nothing else is announced.
 //
 // Delegated on the document: the cart section is swapped on every change.
 // The mini-cart drawer has its own stepper logic inside its shadow root.
@@ -160,16 +162,27 @@ export function installCartQty(root = document) {
         const status = Number(event.detail.xhr?.status) || 0;
         const refused = status < 200 || status >= 300;
         const revert = refused && changes === sentAt;
+        let last = null;
         editedLines().forEach((line) => {
             const input = line.querySelector(INPUT);
             const confirmed = input?.getAttribute('value');
             if (revert && input && confirmed !== null) {
                 input.value = confirmed;
                 line.removeAttribute(EDITING);
-                if (edit?.input === input) edit = null;
+                if (edit?.input === input) {
+                    last = { line, control: edit.control };
+                    edit = null;
+                }
             }
             paintButtons(line);
         });
+        // No swap follows: a focus lost to the disabled button is given back
+        // here, once the buttons are enabled again. An engine may leave the
+        // focus on the disabled button itself: that focus is lost too.
+        const active = root.activeElement;
+        if (!last || (active && active !== root.body && active.isConnected && active.disabled !== true)) return;
+        const target = findControl(last.line, last.control);
+        (target && !target.disabled ? target : last.line.querySelector(INPUT))?.focus({ preventScroll: true });
     };
 
     // The focus at the time of the swap decides where it goes afterwards:

@@ -80,9 +80,16 @@ Where the builds write:
 | `theme-default` | `app/design/frontend/Magentofullstackdev/hyperion/web/assets/*` (hashed), `web/manifest.json`, `web/css/email.css` + `email-inline.css` (unhashed, for transactional emails) |
 | `module-checkout` | `app/code/Magentofullstackdev/HyperionCheckout/view/frontend/web/assets/*` and `.vite/manifest.json` |
 
-The theme build auto-discovers every `src/js/components/hyperion-*.{ts,js}`
-as its own chunk and manifest entry; components are imported from
-`src/js/entry.js`. HTMX is copied as a standalone UMD asset and patched into
+The theme build has one script input, `src/js/entry.js`. Every component and
+page library is a dynamic `import()` in one of the entry's loader maps
+(`EAGER`, `ON_PRESENCE`, `ON_INTENT`), so a new component needs its class
+module, its registration module and a line in a map, or it never loads
+([Child themes](./child-themes.md#adding-a-lit-component)). Rollup gives each
+loaded module its own chunk, except the modules listed by path in
+`CHUNK_GROUPS` of `vite.config.ts` (`header`, `lists`, `express`,
+`product-bar`), which share one chunk per group; the manifest keeps each
+grouped source path as a key of its group's file. The icon sprite is built
+from `src/icons/*.svg` (manifest key `icons`). HTMX is copied as a standalone UMD asset and patched into
 the manifest under the key `htmx`. The checkout build first runs
 `scripts/sync-i18n.mjs`, then Vite with `base: './'`. Never put a hand-made
 file under the theme's `web/`: the build empties that directory on every
@@ -120,13 +127,21 @@ probe of `/women/tops-women`, `e2e/lib/url-suffix.mjs`), so a store whose
 `catalog/seo/*_url_suffix` is empty works unchanged; `HYPERION_URL_SUFFIX`
 (the empty string allowed) skips the probe.
 
+The scripts read the cache verdict (`X-Magento-Cache-Debug`): run them
+against a store in developer mode, or from an address of the VCL's `debug`
+ACL ([Varnish](./varnish.md#the-vcl)).
+
 `pw-suite.mjs`, `pw-check.mjs`, `pw-perf.mjs`, `pw-cls.mjs`,
-`pw-ui-polish.mjs`, `pw-critical.mjs` and `pw-a11y.mjs` need only the URL and
-change no setting on the store (the suite places orders, subscribes one
-`suite.news.<timestamp>@example.com` address to the newsletter per run and
-adds products to carts; `pw-cls.mjs` registers one customer per run for its
-checkout part unless `--customer=` names one, and both `pw-cls.mjs` and
-`pw-a11y.mjs` leave guest carts behind). Every
+`pw-ui-polish.mjs`, `pw-critical.mjs`, `pw-a11y.mjs` and `pw-snapshot.mjs`
+need only the URL and change no setting on the store (`pw-snapshot.mjs` also
+takes an output directory, and its signed in pass empties the sample
+customer's cart, wish list and compare list; the suite places
+orders, subscribes one `suite.news.<timestamp>@example.com` address to the
+newsletter per run and adds products to carts; `pw-cls.mjs` registers one
+customer per run for its checkout part unless `--customer=` names one, and
+both `pw-cls.mjs` and `pw-a11y.mjs` leave guest carts behind; `pw-cls.mjs`
+and `pw-ui-polish.mjs` take the install directory as an optional second
+argument for the parts that switch a setting). Every
 other script takes `<baseUrl> <slotDir>` (the Magento install directory,
 with its `.env` and docker compose files) and changes store configuration or
 creates fixtures for the run, restoring everything at the end. Those scripts
@@ -158,11 +173,13 @@ the caches and exits 130.
 |---|---|---|---|---|
 | `pw-suite.mjs` | `<baseUrl> [--shots dir] [--skip-order]` | the guest and customer journeys: every page type, add to cart for every product type, compare, wishlist, cart, a guest order (address edited before the order) and a customer order, the success page offer and the delegated registration, the newsletter form, account and order pages; in the checkout: a guest address entry typed key by key takes at most three web API calls, an HTML 503 on the shipping save shows the translated message in its section with a control that sends the save again, a double click places one order | places orders, one newsletter subscriber | yes |
 | `pw-check.mjs` | `<url> [screenshot.png]` | one page: status, htmx, defined elements, errors | none | no |
-| `pw-perf.mjs` | `<baseUrl> [path ...]` | TTFB, LCP, CLS, requests, third parties | none | no |
-| `pw-cls.mjs` | `<baseUrl> [--only=<parts>] [--viewport=desktop\|phone] [--dump=<file>] [--customer=<email>:<password>] [--coupon=<code>:<product path>]` | CLS 0 on the key page types under a slow network and CPU, desktop and phone; skeleton parity; motion knob; view transitions; the cart coupon form (part `coupon`: closed, open with an applied coupon after a reload, still open after a successful Cancel, open after a refused code, and the Apply button keeps its width while its request runs; `--coupon=` names a valid code and the product its rule applies to, default the sample data coupon `H20` on `/affirm-water-bottle.html`); the checkout as a flow (see below) | none; registers one customer unless `--customer=` is given | no |
+| `pw-perf.mjs` | `<baseUrl> [[role=]path ...] [--assert] [--json <file>] [--manifest <path>]` | TTFB, LCP, CLS, requests, third parties; with a flag also a cold first load per page (document bytes, inline SVG count, script requests and bytes) and, with `--manifest` (the theme `web/manifest.json`), the gzip size of the entry and its static imports; `--assert` fails on the limits below | none | no |
+| `pw-snapshot.mjs` | `<baseUrl> <outDir> [--only=<page,...>] [--viewports=<WxH,...>] [--customer=<email>:<password>] [--order-id=<id>] [--allow-host=<host,...>]`, or `--compare <dirA> <dirB> [--max-diff 0] [--diff-dir <dir>]` | deterministic full page and fold screenshots of a fixed list of pages and states (listings, product types, cart, customer pages, the 404, the open mini-cart, navigation drawer, filter drawer, mega menu panel and quick add dialog) on four viewports; `--compare` pairs two captures by name and fails on a pair that differs by more than `--max-diff` pixels (crops of the differences in the diff directory). For a change that must not alter the rendering | none; the signed in pass empties the customer's cart, wish list and compare list | for the signed in pages |
+| `pw-cls.mjs` | `<baseUrl> [<slotDir>] [--only=<parts>] [--viewport=desktop\|phone] [--dump=<file>] [--customer=<email>:<password>] [--coupon=<code>:<product path>]` | CLS 0 on the key page types under a slow network and CPU, desktop and phone; skeleton parity; motion knob; view transitions; the cart coupon form (part `coupon`: closed, open with an applied coupon after a reload, still open after a successful Cancel, open after a refused code, and the Apply button keeps its width while its request runs; `--coupon=` names a valid code and the product its rule applies to, default the sample data coupon `H20` on `/affirm-water-bottle.html`); the interactions, the tiles, the quick add dialog, the product image transition, the drawers on a phone, sideways overflow and, with `<slotDir>`, the Load previous prepend; the checkout as a flow (see below) | none with the URL only; with `<slotDir>`: `hyperion/catalog/infinite_scroll` (part `prepend`) and `hyperion/catalog/tile_hide_rating_mobile` (part `tiles`), put back as found; registers one customer unless `--customer=` is given | no |
 | `pw-ui-polish.mjs` | `<baseUrl> [<slotDir>]` | header footprint, drawer scroll lock, toasts, category landings; request synchronization: a double click on Add to Cart adds one unit (product page and tile), the button shows its busy text without changing size and keeps the focus, rapid taps on the mini-cart stepper end at the right quantity with one or two requests; the cart on a phone: the sticky bar with the order total and the checkout link, its footprint, its place in the flow and the state it shares with the summary card. Only with `<slotDir>`, the store settings part: wish list, newsletter and contact off (no wish list link or icon, no subscribe form, no contact link, guest and the sample customer; the header keeps its footprint with the wish list off), `maxlength` of the header search fields from the search settings (the minimum stays 2), the logo size settings (the ratio at the drawn 40 px height, header and footer), the layered navigation counts switched off, one visible "Out of stock" on a product taken out of stock | none with the URL only (guest carts); with `<slotDir>`: `wishlist/general/active`, `newsletter/general/active`, `contact/contact/enabled`, `catalog/search/*_query_length`, `design/header/logo_*` and a logo image copied into `pub/media/logo/`, `catalog/layered_navigation/display_product_count`, `fixtures/stock-zero-fixture.php` (all undone, also when the run is interrupted) | with `<slotDir>` |
 | `pw-critical.mjs` | `<baseUrl>` | the critical sheet of each page type paints the fold like the full stylesheet (pixel comparison), the non blocking stylesheet applies, the mini-cart adopts it, the untyped pages keep the synchronous link | none | no |
-| `pw-a11y.mjs` | `<baseUrl> [--only=pages\|checkout] [--dump=<file>]` | axe-core on seven page types and on the checkout (two scans, see below): fails on `critical` / `serious` violations, lists the rest | none (a guest cart) | no |
+| `pw-a11y.mjs` | `<baseUrl> [--only=<parts>] [--store=<code>] [--dump=<file>] [--shots=<dir>]` | axe-core on the page types, the open states and the checkout, plus forced colors, reduced motion and target size passes (see below): fails on `critical` / `serious` violations, lists the rest | none (a guest cart; the customer part adds a product to the wish list and the compare list and removes it) | for the customer part |
+| `pw-mobile-ux.mjs` | `<baseUrl> <slotDir> [--only <block,...>] [--who guest\|customer\|both] [--shots <dir>]` | the storefront on a phone (390 x 844 with touch, and 320 x 640), blocks `filter-drawer`, `sticky-atc`, `quick-add`, `tile-height`, `back-restore`, `header`: the filter drawer (focus, inert page, two filters, chips, address, Escape, the rail without the component at 1440 px), the product page add bar, the quick add fragment and dialog, equal tile heights with the rating row hidden and shown, Back from a product restores the tile and Load previous keeps the products in view, the header autohide and the cart's checkout bar; guest and customer | `hyperion/catalog/infinite_scroll`, `catalog/frontend/swatches_per_product`, `hyperion/catalog/tile_hide_rating_mobile`; the customer pass leaves its products in the cart | for the customer pass |
 | `pw-agreements.mjs` | `<baseUrl> <slotDir>` | checkout agreements, guest and customer order | one agreement, `checkout/options/enable_agreements` | yes |
 | `pw-checkout-login.mjs` | `<baseUrl> <slotDir>` | inline checkout login: one availability request for an email typed key by key, the notice with the "Sign in" control, the password form on a click, quote merge, the typed address back after the sign-in | `checkout/options/enable_guest_checkout_login` | yes |
 | `pw-catalogmode.mjs` | `<baseUrl> <slotDir>` | catalog mode and the listing Add to Cart setting | `hyperion_catalog_mode/*`, `hyperion/catalog/add_to_cart_from_listing` (put back as found) | handles it itself |
@@ -176,7 +193,7 @@ the caches and exits 130.
 | `pw-megamenu.mjs` | `<baseUrl> <slotDir> [shotsDir]` | storefront mega menu: fallback, panel grid, badges, store override, cache tags, hover and accordion | one group and a CMS block (`fixtures/megamenu-fixture.php`) | no |
 | `pw-megamenu-admin.mjs` | `<baseUrl> <slotDir> [shotsDir]` | admin builder: group form, import, inspector, badge, drag and drop, store view title override; an item added in a store view is saved once as an item of that store view, the single "Use Default Value" box of the target and a target override, a customer group restriction set and cleared; the storefront fragments confirm each | a temporary admin user and a group | no |
 | `pw-infinite-scroll.mjs` | `<baseUrl> <slotDir> [shotsDir]` | pager / Load more / automatic modes, append fragment, category override, search results | `hyperion/catalog/infinite_scroll`, a category's `hyperion_infinite_scroll` (`fixtures/infinite-scroll-fixture.php`) | yes |
-| `pw-listing-state.mjs` | `<baseUrl> <slotDir> [shotsDir]` | a listing keeps its layered filters through sort, direction, grid / list, page size, the pager, Back and Forward, Load more and the automatic loading, on a category and on the search results; two quick filter clicks end in one consistent state; a page number far past the end answers 200. Guest only | `hyperion/catalog/infinite_scroll` and `hyperion/catalog/infinite_scroll_auto_pages` | no |
+| `pw-listing-state.mjs` | `<baseUrl> <slotDir> [shotsDir] [--with-customer]` | a listing keeps its layered filters through sort, direction, grid / list, page size, the pager, Back and Forward, Load more and the automatic loading, on a category and on the search results; two quick filter clicks end in one consistent state; a page number far past the end answers 200; the first, last and jump links of the pager; the layered navigation of the "Empty" page layout; the toolbar values remembered by "Remember Category Pagination" in the fragments and the vary cookie; a tile setting reaches the next cold page with only the page cache cleaned. Guest; `--with-customer` repeats the remembered values for the sample customer | `hyperion/catalog/infinite_scroll` and its cap, `catalog/frontend/remember_pagination`, `design/pagination/pagination_frame` and `pagination_frame_skip`, `hyperion/catalog/tile_hide_rating_mobile`, a category's page layout | with `--with-customer` |
 | `pw-cart-edit.mjs` | `<baseUrl> <slotDir>` | cart line Edit: `checkout/cart/configure` with the line's options and qty preselected, Update Cart replaces the line (configurable and bundle) | none (guest cart) | no |
 | `pw-variant-stock.mjs` | `<baseUrl> <slotDir>` | per variant "Only N left" of a configurable within the stock threshold | a child's qty and `cataloginventory/options/stock_threshold_qty` (`fixtures/variant-stock-fixture.php`) | no |
 | `pw-checkout-resilience.mjs` | `<baseUrl> <slotDir> [--shots <dir>] [--who guest\|customer] [--only <name,...>]` | what the checkout does when a request fails or loses its answer, each as a guest and as a customer the script registers: `offline` (the connection drops around a shipping method change), `unavailable` (an HTML 503 on the shipping save), `rate-limit` (a 429 with `Retry-After` on the estimate), `timeout` (the estimate gets no answer; the page clock is moved past the client's limit), `session` (401 on the customer cart routes, then a real sign-in; customer only), `unconfirmed` (the order request and the cart read both fail), `one-order` (double click, Enter, a street edited right before the press), `not-placed`, `placed` (the answer to the order is lost), `other-tab` (the order is placed in a second tab). In every scenario no raw transport error, HTTP status, "No such entity" phrase or HTML source may show. Every failure is injected in the browser (request routing, the offline switch, the page clock) | none on the server; places eight orders and registers one customer; reads order addresses with the read-only `fixtures/order-address-fixture.php`. The store must offer two shipping methods and Check / Money order | yes (login and registration) |
@@ -185,6 +202,10 @@ the caches and exits 130.
 | `pw-payment-api.mjs` | `<baseUrl> <slotDir> [--only card,currency,...] [--shots dir]` | the payment renderer contract and the express slots with the sample payment module: a hosted card element (base totals in the nonce, a fake 3D Secure challenge, a stored card), the redirect and form types, the express button, hidden methods and their diagnostic rows; guest and customer | needs `install-dev-modules.mjs` first; switches the sample methods on for the run | the customer parts log in |
 | `pw-shipping-extensions.mjs` | `<baseUrl> <slotDir> [--only guest,customer,load-failure] [--shots dir]` | the shipping extension contract with the sample locker carrier: the picker under its rate, the held save and the gate, the address override, the summary, a reload, a load failure | needs `install-dev-modules.mjs` first; switches the sample carrier on for the run | the customer part logs in |
 | `pw-extension-points.mjs` | `<baseUrl> <slotDir> [--only markers,account,footprint,checkout-api,checkout-error,consumers,off] [--shots dir]` | the storefront containers and both Core events with the sample markers, the generic checkout API (slot, gate, request filter, address field), the order comment and the newsletter opt-in, and that a disabled sample adds nothing | needs `install-dev-modules.mjs` first; switches the sample markers and the two first-party fields on for the run | the customer parts log in |
+
+The reference VCL has a test suite of its own that needs no store:
+`sh tests/run.sh` in `HyperionCore/etc/varnish/` on a machine with
+`varnishd` and `varnishtest` ([Varnish and caching](./varnish.md)).
 
 The three extension scripts need the development modules of
 `dev/modules/` on the install: `node e2e/install-dev-modules.mjs <slotDir>`
@@ -243,7 +264,15 @@ and a slowed CPU, desktop and phone, and fails on any layout shift (the
 Layout Instability API, sources printed); it also checks that the skeletons
 of the swatches and of the gallery thumbnails measure exactly what the
 components render, and that the motion knob and the view transitions are in
-place. Run it after touching a listing template, a component that renders
+place. The interactions follow, each measured with the same observer: the
+phone add bar, the Add to Cart states and the toast, the confirm dialog, the
+search panel, the filter drawer, the toolbar row; equal tile rows with and
+without reviews and the estimate of the deferred tiles; the quick add dialog
+from a real tile (phone sheet and desktop card); the tile to product image
+transition (none under reduced motion); the drawers on a phone (closed panels
+take no box, no sideways scrolling, also right to left); and, with the
+install directory as second argument, the Load previous prepend of a
+listing. Run it after touching a listing template, a component that renders
 after its chunk arrives, or the page layouts.
 
 The checkout joins as a flow, not as a page: every step of a guest order
@@ -255,8 +284,9 @@ blocked against the mounted page); and a customer run repeats both with a
 hydrated quote. Options are written `--name=value`:
 
 - `--only=<parts>`: comma separated, from `pages`, `skeletons`, `motion`,
-  `checkout-flow`, `checkout-parity`, `checkout-customer` (default: all,
-  about nine minutes);
+  `coupon`, `interactions`, `tiles`, `quick-add`, `transition`, `drawers`,
+  `overflow`, `prepend`, `checkout-flow`, `checkout-parity`,
+  `checkout-customer` (default: all);
 - `--viewport=desktop|phone`: limits the checkout parts to one viewport;
 - `--dump=<file>`: writes every checkout measurement (layout shift entries
   with their sources, every rectangle of the skeleton and of the
@@ -286,9 +316,19 @@ reads them and `head/scripts.phtml` inlines the one named by the layout
 argument `critical_css_type` of the `hyperion.head.scripts` block (the theme
 sets it in `cms_index_index.xml`, `cms_page_view.xml`,
 `catalog_category_view.xml`, `catalogsearch_result_index.xml` and
-`catalog_product_view.xml`). Sizes: about 11 KB gzip for cms and product, 14 KB
-for category (the full stylesheet is 17 KB), on top of every HTML response of
-the type; the first paint no longer waits for the stylesheet request.
+`catalog_product_view.xml`). Two reductions apply to every typed sheet
+(`criticalConfig()` in `tailwind.ts`): the class candidates of interaction
+variants (hover, focus, active, an htmx request in flight) are dropped before
+Tailwind reads a fold file, and the content typography keeps only the core
+a fold uses (`_prose-core.css`, plus `_prose-tables.css` for CMS pages).
+Partials that only matter after an interaction (`_component-states.css`,
+`_motion-patterns.css`, `_topmenu-open.css`, `_lightbox.css`,
+`_forced-colors.css`, ...) are not imported by the typed sheets. Sizes: about
+11 KB gzip for product, 13 KB for cms, 15 KB for category (the full
+stylesheet is about 25 KB), on top of every HTML response of the type; the
+first paint no longer waits for the stylesheet request. The guard tests
+`src/css/critical/__tests__/critical-sheets.test.js` and `fold-lists.test.js`
+run with `pnpm -r test`.
 
 Three companions keep the page stable in that mode: the stylesheet link
 carries `media="print"` and an inline script right after it flips it to `all`
@@ -300,6 +340,7 @@ the images of the fold; and `RenderBlockingMarkerPlugin` adds
 so the browser does not paint a document that is still streaming in.
 
 `node e2e/pw-critical.mjs <baseUrl>` is the gate: it loads every typed page
+(home, a CMS page, the 404 page, a category, the search results, a product)
 with the stylesheet request aborted and again normally, desktop and phone,
 and compares the viewport screenshots pixel by pixel (budget 0.1% of the
 pixels); it also checks the link contract and that the untyped pages keep the
@@ -314,20 +355,55 @@ layout shift gate.
 
 `node e2e/pw-a11y.mjs <baseUrl>` injects [axe-core](https://github.com/dequelabs/axe-core)
 (the `axe-core` devDependency of the workspace) into the home page, a
-category, a product page, the login, registration and contact forms and the
-cart, runs the default rule set and fails on any `critical` or `serious`
-violation (rule, impact, the first target selectors and the page are printed;
-`moderate` and `minor` findings are listed as warnings) or page error. Run it
-after touching the header, the footer, a form template or a component that
-wraps light DOM content.
+category, a product page, the login, registration and contact forms, the
+cart, a CMS page, the 404 page and the PageBuilder kitchen sink page when the
+store has it, runs the default rule set and fails on any `critical` or
+`serious` violation (rule, impact, the first target selectors and the page
+are printed; `moderate` and `minor` findings are listed as warnings) or page
+error. Run it after touching the header, the footer, a form template or a
+component that wraps light DOM content.
+
+The other parts (`--only=` takes `pages`, `states`, `no-reviews`,
+`customer-lists`, `checkout`, `forced-colors`, `reduced-motion`, `targets`):
+`states` scans the open search suggestions, the filter drawer on a phone and
+the quick add dialog (focus inside, Escape returns it to the link);
+`no-reviews` a listing of a store view without reviews (`--store=<code>`, by
+default the first one the switcher offers); `customer-lists` the wish list
+and compare pages of the sample customer (needs the login reCAPTCHA
+relaxed); `forced-colors` runs axe again in forced colors and checks what axe
+cannot judge (distinct swatch colors, a visible edge on primary buttons, a
+visible focus outline; `--shots=<dir>` keeps its screenshots);
+`reduced-motion` checks that the drawers and the quick add dialog are in
+place 50 ms after they open; `targets` that no control of a listing, a
+product page, the cart and the open mini-cart is under 24 x 24 CSS px
+without 24 px of spacing, on a phone.
 
 The checkout follows with a product in the cart and is scanned twice: as it
 loads, and with the billing address form open next to the shipping one
 after a press on Place Order with nothing filled in (every error message
 showing). There a duplicate id or a second main landmark fails the run
-whatever impact the rule carries. `--only=pages|checkout` runs one half,
-`--dump=<file>` writes every violation with its nodes (selector, HTML,
+whatever impact the rule carries. `--dump=<file>` writes every violation with its nodes (selector, HTML,
 failure summary) to a JSON file.
+
+### Performance budgets
+
+`node e2e/pw-perf.mjs <baseUrl> --assert --manifest ../app/design/frontend/Magentofullstackdev/hyperion/web/manifest.json`
+loads the home page, a category, the search results, a product page and the
+empty cart in a fresh browser context (cold HTTP cache) and exits 1 when a
+page goes over its limit:
+
+| Measure | Limit |
+|---|---|
+| Script requests of a cold first load, third parties included | home 10, category 14, product 18, cart 8 |
+| Document size, uncompressed | category and search 350,000 B, product 260,000 B (home recorded only) |
+| Entry chunk plus the chunks it imports statically, gzip level 9 per file (only with `--manifest`) | 18,819 B |
+
+The sample pages need 7, 11, 14 and 5 script requests with analytics,
+reCAPTCHA and the express buttons off; the margin is for those. Other pages
+are written `role=/path` (`category=/gear/bags.html`, roles `home`,
+`category`, `search`, `product`, `cart`); `--json <file>` writes the result.
+Run it after adding a component, a loader line or a chunk group member, and
+after a change that adds markup to every tile.
 
 ### Checkout time to first byte in production mode
 
@@ -434,8 +510,9 @@ anywhere.
 htmx conventions: it runs with `historyCacheSize: 0` and
 `refreshOnHistoryMiss: true` (`HyperionCore\ViewModel\HtmxConfig`), so Back
 and Forward across a pushed URL (listing changes, account navigation) are
-full document requests for the public URL and nothing is stored in
-`sessionStorage`; never listen for `htmx:historyRestore`. An Add to Cart
+full document requests for the public URL (the listing puts the tile
+position back from `sessionStorage`, `hyperion_listing_return`); never listen
+for `htmx:historyRestore`. An Add to Cart
 form carries `hx-sync="this:drop"`, no `hx-disabled-elt` and no
 `hx-indicator`, and its button the `data-hyperion-atc` markup described in
 [Child themes](./child-themes.md#markup-contracts-the-parent-javascript-relies-on).
@@ -542,7 +619,7 @@ page cache key (customer group, store, currency).
    release candidate, run the smoke battery on the Tier 2 platforms (Magento
    2.4.8, Mage-OS 3.6). Write the release, the date and the counts of each
    run into the matrix of [Compatibility](./compatibility.md).
-3. Tag `v<version>` (for this release `v0.9.0-beta.7`) and push.
+3. Tag `v<version>` (for this release `v0.9.0-beta.8`) and push.
 4. Publish npm first or together with the tag: the child theme scaffold
    depends on the three packages at `^<version>`.
    `pnpm -r publish --access public` from `frontend/` (pnpm rewrites

@@ -6,7 +6,7 @@ declare(strict_types=1);
 /**
  * Mini-cart count badge -- returned by /hyperion/header/state (and by the
  * cart HTMX actions out of band) and swapped into `#hyperion-mini-cart-count`
- * in the header on page load. Kept visually consistent with the Tailwind utilities used
+ * in the header. Kept visually consistent with the Tailwind utilities used
  * inline in header.phtml so HTMX outerHTML swaps preserve the badge
  * layout exactly. When the cart is empty we still emit the span (with
  * the `hidden` class) so future OOB updates have a stable target.
@@ -25,12 +25,10 @@ $baseClasses = 'absolute -top-1 -end-1 min-w-[1.125rem] px-1 py-0.5 text-[10px] 
 $classes = $count > 0 ? $baseClasses : $baseClasses . ' hidden';
 ?>
 <?php /*
-    The response deliberately OMITS the hx-get / hx-trigger / hx-swap
-    attributes from the header.phtml's initial span -- once HTMX replaces
-    the span with this markup, those attributes would fire the load
-    trigger a second time and loop. Subsequent count changes arrive via
-    the add-to-cart / delete / update responses, which render this same
-    template with the `oob` block flag (hx-swap-oob), not via load.
+    The span carries no request attributes: it is only a swap target. The
+    header state response fills it, and the cart actions (add, delete,
+    update) render this same template with the `oob` block flag
+    (hx-swap-oob) to keep the count in sync.
 */ ?>
 <span id="hyperion-mini-cart-count"
       aria-live="polite"

@@ -55,7 +55,7 @@
 "Paid by the customer","Płaci klient"
 "Who pays for a return, published with the return window above.","Kto płaci za zwrot, publikowane razem z okresem zwrotu powyżej."
 "Shipping Rate for Structured Data","Stawka wysyłki dla danych strukturalnych"
-"Standard shipping cost in the store currency, published as the shipping details of the product structured data together with the shipping country below. It is not read from the carriers. Empty: no shipping details are emitted.","Standardowy koszt wysyłki w walucie sklepu, publikowany jako szczegóły wysyłki w danych strukturalnych produktu razem z krajem wysyłki poniżej. Nie jest odczytywany od przewoźników. Puste: szczegóły wysyłki nie są emitowane."
+"Standard shipping cost in the base currency, converted to the currency the page shows and published as the shipping details of the product structured data together with the shipping country below. It is not read from the carriers. Empty: no shipping details are emitted.","Standardowy koszt wysyłki w walucie bazowej, przeliczany na walutę wyświetlaną na stronie i publikowany jako szczegóły wysyłki w danych strukturalnych produktu razem z krajem wysyłki poniżej. Nie jest odczytywany od przewoźników. Puste: szczegóły wysyłki nie są emitowane."
 "Shipping Country for Structured Data","Kraj wysyłki dla danych strukturalnych"
 "Destination country of the shipping rate above. Empty: no shipping details are emitted.","Kraj docelowy stawki wysyłki powyżej. Puste: szczegóły wysyłki nie są emitowane."
 "Performance","Wydajność"

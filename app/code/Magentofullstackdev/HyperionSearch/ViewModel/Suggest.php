@@ -9,12 +9,14 @@ use Magento\Catalog\Model\Category;
 use Magento\Catalog\Model\ResourceModel\Category\CollectionFactory as CategoryCollectionFactory;
 use Magento\Framework\App\RequestInterface;
 use Magento\Framework\Escaper;
+use Magento\Framework\ObjectManager\ResetAfterRequestInterface;
 use Magento\Framework\UrlInterface;
 use Magento\Framework\View\Element\Block\ArgumentInterface;
 use Magento\Search\Model\QueryFactory;
 use Magento\Search\Model\ResourceModel\Query\CollectionFactory as QueryCollectionFactory;
 use Magento\Store\Model\Store;
 use Magento\Store\Model\StoreManagerInterface;
+use Magentofullstackdev\HyperionCore\Model\Cache\DegradedResponse;
 use Magentofullstackdev\HyperionSearch\Model\Config;
 use Magentofullstackdev\HyperionSearch\Model\QueryText;
 use Magentofullstackdev\HyperionSearch\Model\Suggest\CategoryProvider;
@@ -31,8 +33,10 @@ use Psr\Log\LoggerInterface;
  * An empty query is the instant panel the search field shows on focus: the
  * most popular terms of the store (the ones with results) and its top
  * categories (the root's children shown in the menu), no product search.
+ * A section of the panel that fails marks the request degraded: the panel
+ * is shown once, neither kept in the application cache nor sent public.
  */
-class Suggest implements ArgumentInterface
+class Suggest implements ArgumentInterface, ResetAfterRequestInterface
 {
     public const MIN_QUERY_LENGTH = 2;
     public const HIGHLIGHT_OPEN = '<strong class="font-bold text-primary">';
@@ -53,8 +57,19 @@ class Suggest implements ArgumentInterface
         private readonly TermProvider $terms,
         private readonly CategoryCollectionFactory $categoryCollectionFactory,
         private readonly QueryCollectionFactory $queryCollectionFactory,
-        private readonly LoggerInterface $logger
+        private readonly LoggerInterface $logger,
+        private readonly DegradedResponse $degradedResponse
     ) {
+    }
+
+    /**
+     * Forgets the sections computed for the previous request's query and store.
+     *
+     * @return void
+     */
+    public function _resetState(): void
+    {
+        $this->sections = null;
     }
 
     public function getQuery(): string
@@ -272,6 +287,7 @@ class Suggest implements ArgumentInterface
             return $terms;
         } catch (\Throwable $e) {
             $this->logger->error('Hyperion search: popular terms of the instant panel failed: ' . $e->getMessage());
+            $this->degradedResponse->mark();
 
             return [];
         }
@@ -319,6 +335,7 @@ class Suggest implements ArgumentInterface
             return $result;
         } catch (\Throwable $e) {
             $this->logger->error('Hyperion search: top categories of the instant panel failed: ' . $e->getMessage());
+            $this->degradedResponse->mark();
 
             return [];
         }

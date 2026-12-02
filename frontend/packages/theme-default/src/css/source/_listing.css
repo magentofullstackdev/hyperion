@@ -81,10 +81,18 @@ body:has(#hyperion-filter-drawer[hidden]) [data-hyperion-filter-open] {
  * never on a page inserted before the tiles (Load previous): those land above
  * the reading position and must have their real height when they arrive. A
  * marker, not an index: inserting tiles never changes the state of the
- * others. Grid mode only: the rows of the list mode have another height. */
+ * others. Grid mode only: the rows of the list mode have another height.
+ * `content-visibility: auto` also contains the paint of a tile on screen,
+ * which clips the ink of the card to the `li` box: the hover shadow of the
+ * card (`hover:shadow-lg`, up to 22px below the box) would be cut away on
+ * these tiles only. Paint containment clips at the overflow clip edge,
+ * which `overflow-clip-margin` moves out by 1.5rem: the shadow paints like
+ * on the first tiles, with no change of layout or hit area (an engine
+ * without the property keeps the clipped shadow). */
 [data-hyperion-tiles][data-hyperion-list-mode="grid"] > li[data-hyperion-tile-deferred] {
     content-visibility: auto;
     contain-intrinsic-block-size: auto 400px;
+    overflow-clip-margin: 1.5rem;
 }
 
 @media (max-width: 767.98px) {
@@ -102,8 +110,8 @@ body:has(#hyperion-filter-drawer[hidden]) [data-hyperion-filter-open] {
 /* --- Layered navigation: the clusters every filter card and option repeats
  * Magento_LayeredNavigation::layer/view.phtml prints dozens of option rows
  * per listing; one class each instead of the same utility list on every row
- * keeps the page small. Same declarations and states as the utilities they
- * replace (hover, keyboard focus ring, the 44px phone row); the colors stay
+ * keeps the page small. Each class carries the declarations and states of
+ * that utility list (hover, keyboard focus ring, the 44px phone row); the colors stay
  * the semantic tokens, the transition the theme default duration. */
 @layer components {
     /* A filter card (`<details>`; `group` stays in the markup for `group-open:`). */

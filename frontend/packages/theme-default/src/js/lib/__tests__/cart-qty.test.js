@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Sergiu Ro -- magentofullstackdev
-import { describe, test, expect, beforeEach, afterEach } from 'vitest';
+import { describe, test, expect, beforeEach, afterEach, vi } from 'vitest';
 import { installCartQty, qtyRulesOf } from '../cart-qty.js';
 
 const line = ({ id, qty = 2, min = 1, max = '', step = 1 }) => `
@@ -135,6 +135,45 @@ describe('cart-qty', () => {
         expect(item(7).hasAttribute('data-hyperion-qty-editing')).toBe(false);
         expect(plus(7).disabled).toBe(false);
         expect(minus(7).disabled).toBe(false);
+    });
+
+    test('after a refused change the focus returns to the stepper button the shopper pressed', () => {
+        plus(7).focus();
+        plus(7).click();
+        // The focus the busy state drops (the test environment keeps it on a disabled button).
+        plus(7).blur();
+        htmx('htmx:beforeRequest', form());
+        expect(document.activeElement).toBe(document.body);
+        const focus = vi.spyOn(plus(7), 'focus');
+        answered(422);
+        expect(document.activeElement).toBe(plus(7));
+        expect(focus).toHaveBeenCalledWith({ preventScroll: true });
+    });
+
+    test('after a refused change a button the restored quantity disables hands the focus to the field', () => {
+        minus(7).focus();
+        minus(7).click();
+        htmx('htmx:beforeRequest', form());
+        // An engine that keeps the focus on the disabled button.
+        expect(document.activeElement).toBe(minus(7));
+        // The restored quantity is the minimum: the minus button stays disabled.
+        input(7).setAttribute('value', '1');
+        answered(0);
+        expect(minus(7).disabled).toBe(true);
+        expect(document.activeElement).toBe(input(7));
+    });
+
+    test('after a refused typed change the focus goes to the field, and a focus kept elsewhere stays', () => {
+        input(9).value = '5';
+        input(9).dispatchEvent(new Event('change', { bubbles: true }));
+        htmx('htmx:beforeRequest', form());
+        answered(422);
+        expect(document.activeElement).toBe(input(9));
+        plus(7).click();
+        htmx('htmx:beforeRequest', form());
+        document.querySelector('#elsewhere').focus();
+        answered(422);
+        expect(document.activeElement).toBe(document.querySelector('#elsewhere'));
     });
 
     test('a network error, a timeout or an abort nobody superseded reverts the field too', () => {

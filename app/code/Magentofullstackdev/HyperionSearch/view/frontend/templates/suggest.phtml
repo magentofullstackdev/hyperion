@@ -254,7 +254,7 @@ $productOptionIds = [];
                                     <?= /* @noEscape -- escaped by highlight() */ $suggest->highlight((string) $product['name']) ?>
                                 </a>
                                 <span class="flex flex-wrap items-center gap-2 mt-1">
-                                    <span class="text-sm font-bold text-secondary"><?= $escaper->escapeHtml((string) $product['price_formatted']) ?></span>
+                                    <span class="text-sm font-bold text-secondary"><?= $escaper->escapeHtml((string) ($product['price_formatted'] ?? '')) ?></span>
                                     <?php if ($suggest->isSkuMatch($product)): ?>
                                         <span class="rounded bg-primary/10 px-1.5 py-0.5 text-[11px] font-mono text-primary"
                                               data-hyperion-suggest-sku>
