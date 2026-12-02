@@ -112,7 +112,10 @@ unit test, one condition of an end-to-end script and documentation text
 of the release; PHPUnit ran on every platform with that assertion. Every
 row predates the final duration of the product image transition in the
 stylesheet, which the frontend unit tests and the transition checks of
-`pw-cls.mjs` on Mage-OS 4.0 cover.
+`pw-cls.mjs` on Mage-OS 4.0 cover, and the final form of the check the
+PageBuilder content filter makes on each parsed element, which the unit
+tests cover on libxml 2.9 and 2.15 and a load of the PageBuilder page
+with every content type on Mage-OS 3.6.
 
 On both Tier 2 rows `pw-cls.mjs` ran by itself, with the install
 directory argument that its checks of tile settings need. On the

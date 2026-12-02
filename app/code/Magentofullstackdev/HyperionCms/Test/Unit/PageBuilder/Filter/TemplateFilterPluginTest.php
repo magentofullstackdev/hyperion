@@ -341,6 +341,22 @@ class TemplateFilterPluginTest extends TestCase
         );
     }
 
+    public function testAScriptInsideASlideKeepsAnEndTagInItsText(): void
+    {
+        $this->activeDesign(Area::AREA_FRONTEND, ['Magentofullstackdev/hyperion']);
+        $script = '<script type="application/ld+json">{"description":"<div>Winter sale</div>"}</script>';
+        $html = '<div data-content-type="row"><div data-content-type="slider">'
+            . '<div data-content-type="slide">' . $script . '<p>One</p></div></div><p>After</p></div>';
+
+        $result = $this->plugin()->afterFilter($this->filter, $html);
+
+        // libxml up to 2.13 ends a script at the first end tag in its text,
+        // 2.14 and later keep it whole. The slider is rewritten only from a
+        // tree that kept the script, the stored bytes stay otherwise.
+        $this->assertStringContainsString($script . '<p>One</p>', $result);
+        $this->assertStringEndsWith('<p>After</p></div>', $result);
+    }
+
     public function testSingleQuotedAndUnquotedContentTypesAreRecognized(): void
     {
         $this->activeDesign(Area::AREA_FRONTEND, ['Magentofullstackdev/hyperion']);

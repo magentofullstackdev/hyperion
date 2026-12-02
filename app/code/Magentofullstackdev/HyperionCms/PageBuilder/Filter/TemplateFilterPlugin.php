@@ -27,6 +27,11 @@ class TemplateFilterPlugin
     private const MARKER = 'data-hyperion-pb';
 
     /**
+     * Attribute of the empty element parsed after a segment, see renderSegment().
+     */
+    private const SENTINEL = 'data-hyperion-pb-end';
+
+    /**
      * One comment, one raw text element (skipped with its body) or one start
      * or end tag; quoted attribute values may contain `>`.
      */
@@ -267,20 +272,34 @@ class TemplateFilterPlugin
         $doc = new \DOMDocument('1.0', 'UTF-8');
         // The encoding declaration tells libxml the payload is UTF-8 (it
         // assumes ISO-8859-1 otherwise); LIBXML_HTML_NOIMPLIED keeps the
-        // parser from adding <html><body> around the wrapper.
+        // parser from adding <html><body> around the wrapper. libxml up to
+        // 2.13 keeps the declaration as a processing instruction, 2.14 and
+        // later (the HTML5 tokenizer) as a comment. The empty element after
+        // the segment is a sentinel: a segment that closes the wrapper early
+        // leaves it outside the wrapper, whatever the parser does with the
+        // rest (2.14 and later drop text that follows the root element).
         $loaded = $this->withLibxmlErrorsCollected(
             static fn (): bool => $doc->loadHTML(
-                '<?xml encoding="UTF-8"><div>' . $segment . '</div>',
+                '<?xml encoding="UTF-8"><div>' . $segment . '<i ' . self::SENTINEL . '></i></div>',
                 LIBXML_HTML_NOIMPLIED | LIBXML_HTML_NODEFDTD | LIBXML_NOERROR | LIBXML_NOWARNING
             )
         );
         $wrapper = $loaded ? $doc->getElementsByTagName('div')->item(0) : null;
-        if ($wrapper === null || $this->soleElementChild($doc, true) !== $wrapper) {
+        if ($wrapper === null || $this->elementChildren($doc, true) !== [$wrapper]) {
             return null;
         }
-        $element = $this->soleElementChild($wrapper, false);
+        $children = $this->elementChildren($wrapper, false);
+        if ($children === null || count($children) !== 2) {
+            return null;
+        }
+        [$element, $sentinel] = $children;
 
-        if ($element === null || $element->getAttribute('data-content-type') !== $poolKey) {
+        if ($sentinel->localName !== 'i'
+            || !$sentinel->hasAttribute(self::SENTINEL)
+            || $sentinel->hasChildNodes()
+            || $element->hasAttribute(self::SENTINEL)
+            || $element->getAttribute('data-content-type') !== $poolKey
+        ) {
             return null;
         }
 
@@ -297,34 +316,49 @@ class TemplateFilterPlugin
     }
 
     /**
-     * The only element child of the node, null when it has none, more than
-     * one, or any other content beside it (text that is not whitespace, a
-     * comment). Processing instructions are ignored when allowed (the
-     * encoding declaration at the document level).
+     * The element children of the node in order, null when the node holds
+     * any other content beside them (text that is not whitespace, a
+     * comment). When allowed, the encoding declaration is ignored as the
+     * first child (the document level): a processing instruction, or the
+     * comment newer parsers make of it.
      *
      * @param \DOMNode $parent
-     * @param bool $allowInstructions
-     * @return \DOMElement|null
+     * @param bool $allowDeclaration
+     * @return list<\DOMElement>|null
      */
-    private function soleElementChild(\DOMNode $parent, bool $allowInstructions): ?\DOMElement
+    private function elementChildren(\DOMNode $parent, bool $allowDeclaration): ?array
     {
-        $element = null;
+        $elements = [];
         foreach ($parent->childNodes as $child) {
             if ($child instanceof \DOMElement) {
-                if ($element !== null) {
-                    return null;
-                }
-                $element = $child;
+                $elements[] = $child;
             } elseif ($child instanceof \DOMText && !$child instanceof \DOMCdataSection) {
                 if (trim($child->data) !== '') {
                     return null;
                 }
-            } elseif (!$allowInstructions || !$child instanceof \DOMProcessingInstruction) {
+            } elseif (!$allowDeclaration || $child !== $parent->firstChild || !$this->isDeclaration($child)) {
                 return null;
             }
         }
 
-        return $element;
+        return $elements;
+    }
+
+    /**
+     * True for the node the parser makes of the `<?xml encoding="UTF-8">`
+     * prefix: a processing instruction named `xml`, or a comment that starts
+     * with `?xml`.
+     *
+     * @param \DOMNode $node
+     * @return bool
+     */
+    private function isDeclaration(\DOMNode $node): bool
+    {
+        if ($node instanceof \DOMProcessingInstruction) {
+            return $node->target === 'xml';
+        }
+
+        return $node instanceof \DOMComment && str_starts_with($node->data, '?xml');
     }
 
     /**

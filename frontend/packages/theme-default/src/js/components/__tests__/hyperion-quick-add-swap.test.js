@@ -62,7 +62,25 @@ class StandInXhr {
     }
 }
 
-const settle = () => new Promise((resolve) => setTimeout(resolve, 60));
+// The dialog content and the answers arrive through timers (the stand-in
+// request, htmx's swap and settle steps): wait for the state itself, a fixed
+// delay is too short on a busy machine.
+const until = (assertion) => vi.waitFor(assertion, { timeout: 4000, interval: 10 });
+// htmx binds a swapped form in its settle step, a moment after the form is in
+// the document: a submit before that goes nowhere.
+const openDialog = async () => {
+    const settled = new Promise((resolve) => {
+        const onSettle = (event) => {
+            if (!el.contains(event.target)) return;
+            document.removeEventListener('htmx:afterSettle', onSettle);
+            resolve();
+        };
+        document.addEventListener('htmx:afterSettle', onSettle);
+    });
+    el.open(42, '', $('opener'));
+    await settled;
+    expect($('inside')).not.toBeNull();
+};
 const $ = (id) => document.getElementById(id);
 let el;
 let notices;
@@ -106,13 +124,13 @@ describe('hyperion-quick-add with htmx', () => {
     });
 
     test('a 422 that carries the count still updates the badge and writes the line, and no toast is swapped in', async () => {
-        el.open(42, '', $('opener'));
-        await settle();
-        expect($('inside')).not.toBeNull();
+        await openDialog();
         $('inside').requestSubmit();
-        await settle();
-        expect($('hyperion-mini-cart-count').textContent).toBe('2');
-        expect(el.querySelector('[data-hyperion-quick-add-alert]').textContent).toBe('Some of the products are out of stock.');
+        await until(() => {
+            expect($('hyperion-mini-cart-count').textContent).toBe('2');
+            expect(el.querySelector('[data-hyperion-quick-add-alert]').textContent).toBe('Some of the products are out of stock.');
+            expect($('inside').classList.contains('htmx-request')).toBe(false);
+        });
         expect($('hyperion-notification').hidden).toBe(true);
         expect($('hyperion-notification').textContent).toBe('');
         expect(document.querySelectorAll('[data-hyperion-notification]')).toHaveLength(1);
@@ -122,17 +140,20 @@ describe('hyperion-quick-add with htmx', () => {
     });
 
     test('a 500 and a network error say the page\'s phrase in the line, and the page shows no toast', async () => {
-        el.open(42, '', $('opener'));
-        await settle();
+        await openDialog();
         const alert = el.querySelector('[data-hyperion-quick-add-alert]');
         nextAdd = { status: 500, body: 'Server error' };
         $('inside').requestSubmit();
-        await settle();
-        expect(alert.textContent).toBe('Request failed (500).');
+        await until(() => {
+            expect(alert.textContent).toBe('Request failed (500).');
+            expect($('inside').classList.contains('htmx-request')).toBe(false);
+        });
         nextAdd = 'network';
         $('inside').requestSubmit();
-        await settle();
-        expect(alert.textContent).toBe('Check your connection.');
+        await until(() => {
+            expect(alert.textContent).toBe('Check your connection.');
+            expect($('inside').classList.contains('htmx-request')).toBe(false);
+        });
         expect(notices).toEqual([]);
         expect($('hyperion-notification').hidden).toBe(true);
         expect($('hyperion-mini-cart-count').textContent).toBe('1');
@@ -142,9 +163,8 @@ describe('hyperion-quick-add with htmx', () => {
 
     test('the same answer for a form outside the dialog swaps the page toast', async () => {
         $('outside').requestSubmit();
-        await settle();
+        await until(() => expect($('hyperion-notification').getAttribute('data-tone')).toBe('error'));
         const toast = $('hyperion-notification');
-        expect(toast.getAttribute('data-tone')).toBe('error');
         expect(toast.textContent).toContain('Some of the products are out of stock.');
         expect($('hyperion-mini-cart-count').textContent).toBe('2');
     });
