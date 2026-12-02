@@ -50,7 +50,7 @@ candidate; each row shows the release and the date of its run.
 | 1 | Magento Open Source 2.4.9 (clean install on Luma sample data) | 8.4 | 7.7 | developer | 0.9.0-beta.8 | 2026-11-29 | 89 / 89 |
 | 1 | Magento Open Source 2.4.9, same install, JS, CSS and HTML minification on | 8.4 | 7.7 | production | 0.9.0-beta.8 | 2026-11-29 | 89 / 89 |
 | 1 | Mage-OS 4.0.0 (clean install on Luma sample data, OpenSearch 3.9, Valkey 8.1, MariaDB 12.3) | 8.5 | 7.7 | developer | 0.9.0-beta.8 | 2026-11-30 | 89 / 89 |
-| 1 | Magento Open Source 2.4.9 (clean install on Luma sample data, OpenSearch 3.9, Valkey 9, MariaDB 12.3) | 8.5 | 8 | developer and production | 0.9.0-beta.7 | 2026-11-27 | 86 / 86 |
+| 1 | Magento Open Source 2.4.9 (clean install on Luma sample data, OpenSearch 3.9, Valkey 9, MariaDB 12.3) | 8.5 | 8 | developer and production | 0.9.0-beta.8 | 2026-12-02 | 89 / 89 |
 | 2 | Magento Open Source 2.4.8-p5 (clean install on Luma sample data)| 8.3 | 7.6 | developer | 0.9.0-beta.8 | 2026-11-30 | 89 / 89 |
 | 2 | Mage-OS 3.6.0 (clean install on Luma sample data, OpenSearch 3.9, Valkey)| 8.4 | 7.7 | developer | 0.9.0-beta.8 | 2026-11-30 | 89 / 89 |
 
@@ -256,6 +256,7 @@ The short version; the full list is in [Known limitations](./docs/known-limitati
 - [Architecture](./ARCHITECTURE.md)
 - AI coding assistants: [CLAUDE.md](./CLAUDE.md), [AGENTS.md](./AGENTS.md), [llms.txt](./llms.txt)
 - [Changelog](./CHANGELOG.md)
+- [Roadmap](https://hyperionfront.dev/#roadmap)
 
 Frontend package READMEs: [`@magentofullstackdev/hyperion-shared`](./frontend/packages/shared/README.md),
 [`@magentofullstackdev/hyperion-theme`](./frontend/packages/theme-default/README.md),
