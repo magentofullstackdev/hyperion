@@ -1,0 +1,6 @@
+<?xml version="1.0"?>
+<page>
+    <body>
+        <referenceBlock name="optional.only" remove="true"/>
+    </body>
+</page>

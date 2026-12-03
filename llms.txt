@@ -1,6 +1,6 @@
 # Hyperion
 
-> Magento 2 storefront theme and module suite built with Tailwind CSS 3.4, Lit 3 Web Components and HTMX 2 over Varnish ESI. No RequireJS, jQuery or Knockout. MIT. Version 0.9.0-beta.8 (beta). Supported platforms and their tiers: see docs/compatibility.md (Magento Open Source and Mage-OS, PHP 8.3 to 8.5).
+> Magento 2 storefront theme and module suite built with Tailwind CSS 3.4, Lit 3 Web Components and HTMX 2 over Varnish ESI. No RequireJS, jQuery or Knockout. MIT. Version <!-- hyperion-version -->0.9.0-beta.8<!-- /hyperion-version --> (beta). Supported platforms and their tiers: see docs/compatibility.md (Magento Open Source and Mage-OS, PHP 8.3 to 8.5).
 
 Website: https://hyperionfront.dev
 Live demo: https://demo.hyperionfront.dev
@@ -14,6 +14,7 @@ npm packages: @magentofullstackdev/hyperion-shared, @magentofullstackdev/hyperio
 - [Install](docs/install.md): Composer repository, minimum-stability beta, the modules and the theme, image cache commands, the checkout flag, the production checklist (minification)
 - [Configuration](docs/configuration.md): every Hyperion setting in the admin, languages, images, search, mega menu
 - [How the storefront behaves](docs/storefront.md): listings and loading modes, tiles and quick add, the product page, search, header and cart, motion tokens, performance budgets
+- [Upgrading](docs/upgrading.md): the steps between releases, the upgrade notes of the changelog, a Composer checksum error
 - [Known limitations](docs/known-limitations.md): what the beta does not cover
 - [Compatibility](docs/compatibility.md): support policy (tiers), tested platforms with dates, PHP versions, test counts
 - [CHANGELOG](CHANGELOG.md): releases
@@ -24,7 +25,7 @@ npm packages: @magentofullstackdev/hyperion-shared, @magentofullstackdev/hyperio
 - [Checkout and payment renderers](docs/checkout.md): the Lit checkout, its REST client, renderers, translations
 - [Extending Hyperion](docs/extensions.md): payment renderers, express buttons, shipping extensions, checkout fields and slots, total rows, storefront containers and events, the testing kit
 - [PageBuilder](docs/pagebuilder.md): how PageBuilder content renders without RequireJS
-- [Varnish and caching](docs/varnish.md): the VCL, ESI, what is cached, invalidation
+- [Varnish and caching](docs/varnish.md): the VCL, ESI, what is cached, invalidation, the nginx sample, the VCL tests
 - [Architecture](ARCHITECTURE.md): the request path, the header state request, HTMX actions, listings, assets, extension points
 
 ## Contribute

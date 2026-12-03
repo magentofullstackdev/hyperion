@@ -70,7 +70,7 @@
         "typecheck": "tsc --noEmit",
         "build:types": "rm -rf types && tsc -p tsconfig.types.json && rm -rf types/shared",
         "clean": "rm -rf ../../../app/design/frontend/Magentofullstackdev/hyperion/web/assets ../../../app/design/frontend/Magentofullstackdev/hyperion/web/manifest.json",
-        "lint": "eslint 'src/**/*.{js,ts}' bin/hyperion.js '../../build/**/*.ts'",
+        "lint": "eslint 'src/**/*.{js,ts}' bin/hyperion.js '../../build/**/*.ts' '../../build/**/*.mjs'",
         "prepublishOnly": "npm run typecheck && npm run lint && npm run test",
         "prepack": "npm run build:types"
     },

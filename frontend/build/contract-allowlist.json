@@ -1,0 +1,38 @@
+{
+  "description": "Optional modules of build/contract-check.mjs. A module entry lets the theme carry a directory for a module the project may not install. A name entry excuses a referenceBlock / referenceContainer name only while its declaring module is not installed; once the module is installed the name must resolve.",
+  "entries": [
+    {
+      "module": "MageOS_ThemeOptimization",
+      "reason": "Required by mage-os/product-community-edition, absent from a Magento Open Source project; Magento merges no theme layout of a module that is not installed."
+    },
+    {
+      "module": "PayPal_Braintree",
+      "reason": "Installed by adobe-commerce/os-extensions-metapackage in a Magento Open Source project, absent from a Mage-OS project unless added; the theme's vault token templates apply only where it is installed."
+    },
+    {
+      "name": "braintree.credit",
+      "module": "PayPal_Braintree",
+      "reason": "Braintree PayPal Credit message on the product page, removed by Magento_Paypal/layout/catalog_product_view.xml of the theme."
+    },
+    {
+      "name": "product.info.addtocart.paypalButton",
+      "module": "PayPal_Braintree",
+      "reason": "Braintree PayPal button on the product page, removed by Magento_Paypal/layout/catalog_product_view.xml of the theme."
+    },
+    {
+      "name": "checkout.cart.braintree.credit",
+      "module": "PayPal_Braintree",
+      "reason": "Braintree PayPal Credit message on the cart page, removed by Magento_Paypal/layout/checkout_cart_index.xml of the theme."
+    },
+    {
+      "name": "stored.cards.customer.update",
+      "module": "PayPal_Braintree",
+      "reason": "Braintree stored card forms of the customer account, removed by Magento_Vault/layout/vault_cards_listaction.xml of the theme."
+    },
+    {
+      "name": "paymentservices.card.addcardbutton",
+      "module": "Magento_PaymentServicesPaypal",
+      "reason": "Payment Services add card button of the customer account, removed by Magento_Vault/layout/vault_cards_listaction.xml of the theme; magento/payment-services comes with adobe-commerce/os-extensions-metapackage and is absent from a Mage-OS project unless added."
+    }
+  ]
+}

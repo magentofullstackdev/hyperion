@@ -7,6 +7,11 @@ on:
   pull_request:
   schedule:
     - cron: '17 3 * * *'
+  # The release workflow runs these gates on the tagged commit.
+  workflow_call:
+
+permissions:
+  contents: read
 
 jobs:
   legs:
@@ -66,33 +71,30 @@ jobs:
       - uses: actions/checkout@v5
         with:
           path: hyperion
-      - uses: shivammathur/setup-php@v2
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
         with:
           php-version: ${{ matrix.php }}
           extensions: bcmath, gd, intl, mbstring, pdo_mysql, soap, sockets, sodium, xsl, zip
           tools: composer:v2
           coverage: none
-      - name: composer validate (the twelve manifests)
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: hyperion/frontend/.nvmrc
+      - name: composer validate (every manifest)
         if: matrix.label == 'gate'
         # Non-strict on purpose: the `version` field and the unbound `*` constraints on
         # `magento/module-*` are intentional and only raise warnings.
         run: |
           set -euo pipefail
-          manifests=(hyperion/app/code/Magentofullstackdev/*/composer.json hyperion/app/design/frontend/Magentofullstackdev/*/composer.json)
-          test "${#manifests[@]}" -eq 12
+          shopt -s nullglob
+          manifests=(hyperion/app/code/Magentofullstackdev/*/composer.json hyperion/app/design/frontend/Magentofullstackdev/*/composer.json hyperion/dev/modules/Magentofullstackdev/*/composer.json)
+          test "${#manifests[@]}" -gt 0
           for manifest in "${manifests[@]}"; do
             composer validate --no-interaction "$manifest"
           done
-      - name: Versions agree (Composer manifests and npm packages)
+      - name: Versions agree (Composer manifests, npm packages, development modules)
         if: matrix.label == 'gate'
-        run: |
-          set -euo pipefail
-          files=(hyperion/app/code/Magentofullstackdev/*/composer.json hyperion/app/design/frontend/Magentofullstackdev/*/composer.json hyperion/frontend/packages/*/package.json)
-          test "${#files[@]}" -eq 15
-          versions=$(jq -r .version "${files[@]}" | sort -u)
-          echo "$versions"
-          test "$(wc -l <<<"$versions")" -eq 1
-          test "$versions" != "null"
+        run: node hyperion/frontend/build/release.mjs --check
       - name: Locate the Composer cache
         id: composer-cache
         run: echo "dir=$(composer config --global cache-files-dir)" >> "$GITHUB_OUTPUT"
@@ -125,6 +127,14 @@ jobs:
         working-directory: magento
         # A plugin method on a type that has no such public method compiles and never runs.
         run: php ../hyperion/.github/scripts/check-plugin-targets.php "$PWD" "$PWD/../hyperion"
+      - name: Theme contract (overrides have an upstream file, referenced blocks exist)
+        if: matrix.label == 'gate' || matrix.label == 'canary' || matrix.label == 'tier-2'
+        # Reported, not blocking yet: the theme still carries unused templates and
+        # removals of blocks no module declares, which this step lists. It becomes
+        # blocking once they are gone.
+        continue-on-error: true
+        working-directory: magento
+        run: node ../hyperion/frontend/build/contract-check.mjs "$PWD" "$PWD/../hyperion"
       - name: phpcs (Magento2 standard, errors only)
         working-directory: magento
         # Deprecation notices raised inside legacy sniffs on PHP 8.4 must not fail the gate.
@@ -148,3 +158,82 @@ jobs:
             echo "::endgroup::"
           done
           test "$found" -gt 0
+
+  vcl:
+    name: VCL / Varnish ${{ matrix.varnish }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        varnish: ['7.7', '8']
+    steps:
+      - uses: actions/checkout@v5
+      - name: varnishd -C and the varnishtest suite
+        # tests/run.sh renders the shipped VCL into a temporary directory, compiles it
+        # and runs every case; the cases need no network.
+        run: >
+          docker run --rm --network none
+          -v "$PWD/app/code/Magentofullstackdev/HyperionCore/etc/varnish:/vcl:ro"
+          --entrypoint sh varnish:${{ matrix.varnish }} /vcl/tests/run.sh -j 4
+
+  core-without-optional:
+    # HyperionCore suggests reCAPTCHA UI, review and wish list instead of requiring
+    # them: Core alone must install and compile on a project that replaced them
+    # (and every package that depends on them). Non-blocking.
+    name: Core without reCAPTCHA UI, review, wish list / Mage-OS 4.0.* / PHP 8.4
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    services:
+      mysql:
+        image: mariadb:12.3
+        env:
+          MARIADB_ROOT_PASSWORD: root
+          MARIADB_DATABASE: magento
+        ports: ['3306:3306']
+        options: --health-cmd="healthcheck.sh --connect --innodb_initialized" --health-interval=10s --health-timeout=5s --health-retries=10
+      opensearch:
+        image: opensearchproject/opensearch:3
+        env:
+          discovery.type: single-node
+          DISABLE_SECURITY_PLUGIN: 'true'
+          DISABLE_INSTALL_DEMO_CONFIG: 'true'
+          OPENSEARCH_JAVA_OPTS: -Xms512m -Xmx512m
+        ports: ['9200:9200']
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          path: hyperion
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        with:
+          php-version: '8.4'
+          extensions: bcmath, gd, intl, mbstring, pdo_mysql, soap, sockets, sodium, xsl, zip
+          tools: composer:v2
+          coverage: none
+      - name: Create a Mage-OS project without the three modules
+        run: |
+          set -euo pipefail
+          composer create-project --repository-url=https://repo.mage-os.org/ "mage-os/project-community-edition:4.0.*" magento --no-interaction --no-progress
+          cd magento
+          # The three modules and every installed package that requires one of them.
+          removed=$(for p in magento/module-re-captcha-ui magento/module-review magento/module-wishlist; do
+              echo "$p"
+              composer depends --recursive --no-interaction "$p" | awk '{print $1}'
+            done | grep -E '^magento/(module|theme)-' | sort -u)
+          echo "$removed"
+          replace=$(jq -Rn '[inputs | select(length > 0) | {(.): "*"}] | add' <<< "$removed")
+          jq --argjson r "$replace" '.replace = ((.replace // {}) + $r)' composer.json > composer.tmp && mv composer.tmp composer.json
+          composer config repositories.hyperion-modules '{"type":"path","url":"../hyperion/app/code/Magentofullstackdev/*","options":{"symlink":false}}'
+          composer config minimum-stability beta
+          composer config prefer-stable true
+          composer update --no-interaction --no-progress
+          composer require "magentofullstackdev/module-hyperion-core:*" --no-interaction --no-progress
+          test ! -d vendor/magento/module-review
+          test ! -d vendor/magento/module-wishlist
+          test ! -d vendor/magento/module-re-captcha-ui
+      - name: Install and compile
+        working-directory: magento
+        run: |
+          bin/magento setup:install --base-url=http://ci.local/ --db-host=127.0.0.1 --db-name=magento --db-user=root --db-password=root \
+            --admin-firstname=CI --admin-lastname=CI --admin-email=ci@example.com --admin-user=ci --admin-password=CiPassword123 \
+            --search-engine=opensearch --opensearch-host=127.0.0.1 --opensearch-port=9200 --no-interaction
+          bin/magento setup:di:compile

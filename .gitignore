@@ -2,7 +2,7 @@
 node_modules/
 vendor/
 
-# Satis build output (see satis.json and .github/workflows/satis.yml)
+# Satis build output (see satis.json and .github/workflows/release.yml)
 .satis/
 
 # Build artifacts (keep web/assets/: those are committed for distribution)

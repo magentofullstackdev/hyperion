@@ -27,6 +27,8 @@
  *     asset, listed in manifest.json under the key `icons`.
  *   • Writes web/THIRD_PARTY_LICENSES.txt (full license text of every
  *     bundled library, htmx included) through ../../build/third-party-licenses.ts.
+ *   • Writes web/BUILD_INFO.json (package, version and toolchain of the
+ *     build) through ../../build/build-info.ts.
  */
 import { defineConfig } from 'vite';
 import { resolve, dirname, basename, relative, sep } from 'node:path';
@@ -35,6 +37,7 @@ import { readFileSync, existsSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { globSync } from 'glob';
 import { thirdPartyLicensesPlugin } from '../../build/third-party-licenses';
+import { buildInfoPlugin } from '../../build/build-info';
 
 const packageDir = dirname(fileURLToPath(import.meta.url));
 // frontend/packages/theme-default/ -> hyperion-repo root is three levels up.
@@ -473,6 +476,12 @@ export default defineConfig({
             bundle: 'theme',
             extraPackages: ['htmx.org', 'lit'],
             resolveFrom: import.meta.url,
+        }),
+        // web/BUILD_INFO.json, next to manifest.json.
+        buildInfoPlugin({
+            file: resolve(outDir, 'BUILD_INFO.json'),
+            packageDir,
+            workspaceDir: resolve(packageDir, '../..'),
         }),
     ],
     build: {

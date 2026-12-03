@@ -870,7 +870,12 @@ try {
         // ---- one visible "Out of stock" on an out of stock product page
         const stockSku = '24-UG07';
         execFileSync('docker', ['compose', '--project-directory', slotDir, 'cp', path.join(FIXTURE_DIR, 'stock-zero-fixture.php'), 'php-fpm:/tmp/stock-zero-fixture.php']);
-        const restoreStock = () => console.log(compose('php-fpm', `cd /var/www/html && php /tmp/stock-zero-fixture.php /var/www/html --remove ${stockSku}; rm -f /tmp/stock-zero-fixture.php`, 'www-data').trim());
+        // The copy belongs to the user that ran `docker compose cp`, so the
+        // file is removed as root: www-data may not delete it from /tmp.
+        const restoreStock = () => {
+            console.log(compose('php-fpm', `cd /var/www/html && php /tmp/stock-zero-fixture.php /var/www/html --remove ${stockSku}`, 'www-data').trim());
+            compose('php-fpm', 'rm -f /tmp/stock-zero-fixture.php');
+        };
         const stockRegistered = runConfig.onAbort(`stock of ${stockSku} put back`, restoreStock);
         try {
             console.log(compose('php-fpm', `cd /var/www/html && php /tmp/stock-zero-fixture.php /var/www/html --apply ${stockSku}`, 'www-data').trim());

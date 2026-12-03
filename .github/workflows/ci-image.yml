@@ -1,0 +1,60 @@
+# SPDX-License-Identifier: MIT
+#
+# Builds the prebuilt image of the end-to-end stack: Mage-OS 4.0 with the Luma
+# sample data and Hyperion of the default branch, installed once through the
+# cold path of .github/e2e/bootstrap.sh and packaged with its database dump.
+# Every e2e run installs the checkout it tests over it; the image saves the
+# Composer project, the sample data and the resized catalog images. Weekly, by
+# hand, and when the stack changes.
+name: CI image
+
+on:
+  schedule:
+    - cron: '45 1 * * 1'
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/e2e/**', '.github/workflows/ci-image.yml']
+
+concurrency:
+  group: ci-image
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  IMAGE: ghcr.io/magentofullstackdev/hyperion-ci-mageos:4.0-php8.5
+
+jobs:
+  image:
+    name: Build and publish the CI image
+    # One shared tag: only the default branch may overwrite it.
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v5
+      - name: Install Mage-OS with the sample data
+        run: |
+          set -euo pipefail
+          .github/e2e/bootstrap.sh prepare
+          .github/e2e/bootstrap.sh image
+          .github/e2e/bootstrap.sh up
+          .github/e2e/bootstrap.sh base
+          .github/e2e/bootstrap.sh hyperion
+      - name: Package the image
+        run: .github/e2e/bootstrap.sh package "$IMAGE"
+      - name: Publish
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin > /dev/null
+          docker push "$IMAGE"
+      - name: Stop the stack
+        if: always()
+        run: .github/e2e/bootstrap.sh down

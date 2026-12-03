@@ -23,7 +23,8 @@ so small, focused pull requests are the ones that get merged fastest.
 
 ## Development setup
 
-Requirements: Node 22, pnpm 10, and an install of one of the supported
+Requirements: Node 22 (the version of `frontend/.nvmrc` when you commit build
+output: `BUILD_INFO.json` records it and CI compares it), pnpm 10, and an install of one of the supported
 platforms: see the support policy and the matrix in
 [docs/compatibility.md](./docs/compatibility.md) (develop against a Tier 1
 platform when you can).
@@ -42,6 +43,34 @@ installed store: `pnpm exec playwright install chromium`, then
 `pnpm e2e https://your-store.example`; see
 [docs/development.md](./docs/development.md#end-to-end-suite). Run it
 before a pull request that touches templates, layout or components.
+
+### A store in three commands
+
+The repository carries the Docker stack the nightly end-to-end workflow runs
+(`.github/e2e/`: Mage-OS 4.0 with the Luma sample data, Varnish with the
+shipped VCL, nginx, MariaDB, OpenSearch, Valkey, Mailpit). With Docker and
+nothing else listening on port 443:
+
+```
+docker pull ghcr.io/magentofullstackdev/hyperion-ci-mageos:4.0-php8.5
+HYPERION_CI_PHP_IMAGE=ghcr.io/magentofullstackdev/hyperion-ci-mageos:4.0-php8.5 .github/e2e/bootstrap.sh warm
+node frontend/e2e/pw-suite.mjs https://hyperion-ci.test/
+```
+
+The second command installs Hyperion from your checkout into the prebuilt
+Mage-OS project; the store answers `https://hyperion-ci.test/` once
+`127.0.0.1 hyperion-ci.test` is in your hosts file (the certificate is
+self-signed). The scripts reach the store both from the browser and from
+Node, so they need that line too; `PW_HOST_RESOLVER="MAP hyperion-ci.test 127.0.0.1"`
+replaces it only for the scripts that talk to the store through the browser
+alone, such as `pw-suite`. `.github/e2e/run-scripts.sh <out dir> [script ...]`
+runs the nightly list or the scripts you name, each with its log. The packages are copies, as from a Composer
+repository: after a change run `.github/e2e/bootstrap.sh hyperion` again.
+`.github/e2e/bootstrap.sh cold` builds the same store without the prebuilt
+image (about 25 minutes on a workstation, the PHP image included), `.github/e2e/bootstrap.sh down` removes it with its
+volumes. The header of `bootstrap.sh` lists every command.
+
+### Your own install
 
 Install the theme into your Magento through a Composer path repository
 (`"symlink": true` for live edits), then follow the install steps in the

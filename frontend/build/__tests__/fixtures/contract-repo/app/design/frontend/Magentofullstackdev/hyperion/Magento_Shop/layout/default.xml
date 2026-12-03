@@ -1,0 +1,14 @@
+<?xml version="1.0"?>
+<page>
+    <body>
+        <referenceContainer name="main">
+            <block class="Magento\Framework\View\Element\Template"
+                   name="theme.block"
+                   template="Magento_Shop::own.phtml"/>
+        </referenceContainer>
+        <referenceBlock name="shop.list" remove="true"/>
+        <referenceBlock name="shop.listing" remove="true"/>
+        <referenceBlock name="hyperion.block" remove="true"/>
+        <referenceBlock name="opt.block" remove="true"/>
+    </body>
+</page>

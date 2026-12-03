@@ -1,0 +1,6 @@
+{
+    "name": "@magentofullstackdev/hyperion-shared",
+    "version": "1.4.0-beta.2",
+    "license": "MIT",
+    "type": "module"
+}

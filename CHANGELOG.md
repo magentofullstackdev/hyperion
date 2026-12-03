@@ -4,6 +4,32 @@ All notable changes to Hyperion are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+
+- Release automation: `frontend/build/release.mjs <version>` writes the version into every Composer and npm manifest (found by glob, the development sample modules as a separate group that is never published), into the version marked regions of the documentation and into `CHANGELOG.md`, and refuses a release section without the four upgrade note lines; `--check` verifies that every manifest carries one version (and the version of the tag in CI), `--dist-tag` prints the npm dist-tag of a version.
+- `.github/workflows/release.yml` on a `v*` tag (by hand: a rehearsal that publishes nothing, unless `dry_run` is switched off on a tag): the frontend and PHP gates of the tagged commit, the version and tag checks, the Composer repository (Satis) with an install smoke test into a new Mage-OS project, the npm tarballs with their checksums and a CycloneDX SBOM, npm trusted publishing (off until configured), the GitHub Pages deploy and a GitHub Release with the changelog section. It replaces `satis.yml`.
+- End-to-end CI: `.github/workflows/e2e.yml` runs the Playwright scripts every night against Mage-OS 4.0 with the Luma sample data behind the shipped VCL (`.github/e2e/`, a Docker Compose stack that also serves as a local store in three commands, see `CONTRIBUTING.md`), plus Lighthouse on four page types; `.github/workflows/ci-image.yml` publishes the prebuilt Mage-OS image it starts from.
+- `HyperionCore/etc/nginx/hyperion-edge.conf.sample`: a complete nginx configuration for the TLS edge in front of Varnish and the backend behind it (PURGE refused at the edge, proxy buffers, a rate limited sign in location, HTTP/2). The end-to-end stack renders its web server from it.
+- CI: the VCL test suite on Varnish 7.7 and 8, a Node 24 leg, `pnpm audit --prod`, a size budget of the entry script, the theme stylesheet and the checkout bundle (`frontend/build/size-budget.json`), static contract checks of the theme against the installed Mage-OS (every template override has an upstream file, every referenced block or container exists; reported, not blocking yet), an install of `HyperionCore` into a project without reCAPTCHA UI, review and wish list, Dependabot version updates and CodeQL.
+- `frontend/build/upstream-drift.mjs`: compares the upstream files of the theme's overrides between two Magento or Mage-OS trees.
+- `BUILD_INFO.json` next to the theme and checkout manifests (package version, Node, pnpm and Vite versions), and `frontend/.nvmrc`.
+- `docs/upgrading.md`: the steps of an upgrade and the recovery from a Composer checksum error.
+
+### Changed
+
+- `docs/varnish.md`: why the health probe of the VCL can mark the backend sick on a Mage-OS 4.0 install without a page cache backend (every page answers 503) and the setting that avoids it.
+- `SECURITY.md` states the supported versions by tier, the response times (acknowledgement within five working days, a fix or a disclosed plan within 30 days) and a scope that includes the VCL, the nginx sample and the demo store.
+- The Composer archives of the modules no longer contain their `Test/` directories (`archive.exclude`); the tests stay in the repository. Archives of earlier releases are unchanged.
+
+### Upgrade notes
+
+- **VCL or nginx change:** none (the nginx sample is new; no change is required).
+- **Schema or data patch:** none.
+- **Configuration default change:** none.
+- **Child theme contract change:** none.
+
 ## [0.9.0-beta.8] - 2026-12-02
 
 A storefront release: listings get a filter drawer on phones, a Load previous link and their position back after Back; the product page gets a 4:5 gallery that downloads only what it shows, swatches operable from the keyboard, a phone add bar, a size guide and JSON-LD structured data; the header search is a combobox with an instant panel; fragments render on a layout of their own; the Varnish VCL is hardened and ships with a test suite. Read the upgrade notes at the end of this section before you update.

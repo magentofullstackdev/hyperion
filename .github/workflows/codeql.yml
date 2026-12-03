@@ -1,0 +1,32 @@
+# SPDX-License-Identifier: MIT
+name: CodeQL
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: '23 4 * * 3'
+
+permissions:
+  contents: read
+
+jobs:
+  analyze:
+    name: JavaScript and TypeScript
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@v5
+      - uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          languages: javascript-typescript
+          # The committed build output is generated from the sources CodeQL already reads.
+          config: |
+            paths-ignore:
+              - app/design/frontend/Magentofullstackdev/hyperion/web/assets
+              - app/code/Magentofullstackdev/HyperionCheckout/view/frontend/web/assets
+              - '**/node_modules'
+      - uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5

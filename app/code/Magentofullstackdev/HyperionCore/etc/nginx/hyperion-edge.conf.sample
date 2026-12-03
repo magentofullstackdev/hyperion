@@ -1,0 +1,198 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Sergiu Ro -- magentofullstackdev
+#
+# Sample nginx configuration for Hyperion behind Varnish:
+#
+#   browser --TLS--> nginx edge (443) --> Varnish (6081) --> nginx backend (8080) --> php-fpm (9000)
+#
+# The edge terminates TLS and forwards every request to Varnish; Varnish talks
+# to the backend server block, which serves Magento. The shipped VCL
+# (../varnish/default.vcl) declares that backend as "web" / 8080: point its
+# `backend default` at the address of the backend server block below.
+#
+# ADAPT before use:
+#   * shop.example.com: your host name (server_name and the certificate paths);
+#   * /var/www/magento: the Magento root (the directory that holds app/ and pub/);
+#   * 127.0.0.1:6081: the address Varnish listens on;
+#   * 127.0.0.1:9000: the php-fpm pool (a unix socket works too:
+#     `server unix:/run/php/php-fpm.sock;`);
+#   * listen 127.0.0.1:8080: the backend must be reachable by Varnish only.
+#
+# Three rules matter for Hyperion and are easy to lose when this file is merged
+# into an existing configuration:
+#   1. PURGE is refused at the edge. Magento sends its purges to Varnish
+#      directly; a purge relayed by this proxy would carry the proxy's address,
+#      which the purge ACL of the VCL must never list.
+#   2. Proxy buffers above the 4k default on EVERY proxied location: Magento
+#      sends large response headers (cookies, Content-Security-Policy, Link),
+#      and a header block over the buffer size answers 502 (typically the
+#      customer login, which sets several cookies at once).
+#   3. The response headers Varnish needs (X-Magento-Tags, X-Esi) are consumed
+#      by Varnish; nothing here needs to strip or add them.
+
+# Customer sign in and password reset attempts per client address. The
+# storefront's own rate limiter covers other routes; this zone only slows down
+# credential stuffing before PHP runs.
+limit_req_zone $binary_remote_addr zone=hyperion_login:10m rate=30r/m;
+limit_req_status 429;
+
+upstream hyperion_varnish {
+    server 127.0.0.1:6081;
+    keepalive 16;
+}
+
+upstream fastcgi_backend {
+    server 127.0.0.1:9000;
+}
+
+map $http_x_forwarded_proto $fastcgi_https {
+    default off;
+    https on;
+}
+
+# -----------------------------------------------------------------------------
+# Plain HTTP: redirect to HTTPS.
+# -----------------------------------------------------------------------------
+server {
+    listen 80;
+    listen [::]:80;
+    server_name shop.example.com;
+    return 301 https://$host$request_uri;
+}
+
+# -----------------------------------------------------------------------------
+# TLS edge: nginx to Varnish.
+# -----------------------------------------------------------------------------
+server {
+    listen 443 ssl;
+    listen [::]:443 ssl;
+    http2 on;
+    server_name shop.example.com;
+
+    ssl_certificate     /etc/nginx/tls/shop.example.com.crt;
+    ssl_certificate_key /etc/nginx/tls/shop.example.com.key;
+    ssl_protocols       TLSv1.2 TLSv1.3;
+    ssl_session_cache   shared:hyperion_tls:10m;
+    ssl_session_timeout 1h;
+
+    client_max_body_size 64m;
+
+    # Shared by every proxied location of this server.
+    proxy_http_version 1.1;
+    proxy_set_header Connection "";
+    proxy_set_header Host $host;
+    proxy_set_header X-Forwarded-Host $host;
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_set_header X-Forwarded-Port $server_port;
+    proxy_buffer_size       128k;
+    proxy_buffers           4 256k;
+    proxy_busy_buffers_size 256k;
+    proxy_read_timeout      600s;
+    proxy_connect_timeout   60s;
+
+    # Customer sign in and password reset posts: rate limited, same buffers
+    # (the sign in answer is the one with the largest header block). Magento
+    # matches route, controller and action in any letter case and accepts an
+    # index.php prefix and a store code, so the match must too.
+    location ~* ^/(?:index\.php/)?(?:[a-z0-9_]+/)?customer/account/(?:loginpost|forgotpasswordpost|resetpasswordpost)(?:/|$) {
+        if ($request_method = PURGE) { return 405; }
+        limit_req zone=hyperion_login burst=20 nodelay;
+        proxy_pass http://hyperion_varnish;
+    }
+
+    location / {
+        if ($request_method = PURGE) { return 405; }
+        proxy_pass http://hyperion_varnish;
+    }
+}
+
+# -----------------------------------------------------------------------------
+# Backend: nginx to php-fpm. Varnish is its only client.
+# -----------------------------------------------------------------------------
+server {
+    listen 127.0.0.1:8080;
+    server_name shop.example.com;
+
+    set $MAGE_ROOT /var/www/magento;
+    root $MAGE_ROOT/pub;
+    index index.php;
+    autoindex off;
+    charset UTF-8;
+    error_page 404 403 = /errors/404.php;
+
+    location /.user.ini { deny all; }
+
+    location / {
+        try_files $uri $uri/ /index.php$is_args$args;
+    }
+
+    location /pub/ {
+        location ~ ^/pub/media/(downloadable|customer|import|custom_options|theme_customization/.*\.xml) { deny all; }
+        alias $MAGE_ROOT/pub/;
+        add_header X-Frame-Options "SAMEORIGIN";
+    }
+
+    location /static/ {
+        location ~ ^/static/version\d*/ {
+            rewrite ^/static/version\d*/(.*)$ /static/$1 last;
+        }
+        location ~* \.(ico|jpg|jpeg|png|gif|svg|svgz|webp|avif|avifs|js|css|eot|ttf|otf|woff|woff2|html|json|txt)$ {
+            add_header Cache-Control "public";
+            add_header X-Frame-Options "SAMEORIGIN";
+            expires +1y;
+            if (!-f $request_filename) {
+                rewrite ^/static/(version\d*/)?(.*)$ /static.php?resource=$2 last;
+            }
+        }
+        if (!-f $request_filename) {
+            rewrite ^/static/(version\d*/)?(.*)$ /static.php?resource=$2 last;
+        }
+        add_header X-Frame-Options "SAMEORIGIN";
+    }
+
+    # A missing media file (a resized product image that was never generated,
+    # a WebP or AVIF companion) goes to get.php, which creates or serves it.
+    location /media/ {
+        try_files $uri $uri/ /get.php$is_args$args;
+        location ~ ^/media/theme_customization/.*\.xml { deny all; }
+        location ~* \.(ico|jpg|jpeg|png|gif|svg|svgz|webp|avif|avifs|js|css|eot|ttf|otf|woff|woff2)$ {
+            add_header Cache-Control "public";
+            expires +1y;
+            try_files $uri $uri/ /get.php$is_args$args;
+        }
+        add_header X-Frame-Options "SAMEORIGIN";
+    }
+
+    location /media/customer/       { deny all; }
+    location /media/downloadable/   { deny all; }
+    location /media/import/         { deny all; }
+    location /media/custom_options/ { deny all; }
+    location /errors/ {
+        location ~* \.xml$ { deny all; }
+    }
+
+    location ~ ^/(index|get|static|errors/report|errors/404|errors/503|health_check)\.php$ {
+        try_files $uri =404;
+        fastcgi_pass   fastcgi_backend;
+        fastcgi_buffers 16 16k;
+        fastcgi_buffer_size 32k;
+        fastcgi_param  PHP_FLAG  "session.auto_start=off \n suhosin.session.cryptua=off";
+        fastcgi_read_timeout 600s;
+        fastcgi_connect_timeout 60s;
+        fastcgi_index  index.php;
+        fastcgi_param  SCRIPT_FILENAME  $document_root$fastcgi_script_name;
+        include        fastcgi_params;
+        fastcgi_param  HTTPS $fastcgi_https;
+    }
+
+    gzip on;
+    gzip_comp_level 6;
+    gzip_min_length 1100;
+    gzip_proxied any;
+    gzip_types text/plain text/css text/js text/xml text/javascript application/javascript application/json application/xml image/svg+xml;
+    gzip_vary on;
+
+    location ~* (\.php$|\.phtml$|\.htaccess$|\.git) { deny all; }
+}

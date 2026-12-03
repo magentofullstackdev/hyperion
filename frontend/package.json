@@ -22,7 +22,10 @@
         "lint:e2e": "eslint 'e2e/**/*.mjs'",
         "e2e": "node e2e/pw-suite.mjs",
         "e2e:check": "node e2e/pw-check.mjs",
-        "e2e:perf": "node e2e/pw-perf.mjs"
+        "e2e:perf": "node e2e/pw-perf.mjs",
+        "test:build": "node --test 'build/__tests__/*.test.mjs'",
+        "size:check": "node build/size-check.mjs",
+        "release": "node build/release.mjs"
     },
     "engines": {
         "node": ">=22.0.0"
@@ -30,6 +33,7 @@
     "type": "module",
     "devDependencies": {
         "@eslint/js": "^10.0.1",
+        "@lhci/cli": "0.16.1",
         "@playwright/test": "^1.40.0",
         "@tailwindcss/typography": "^0.5.19",
         "@types/node": "^22.0.0",

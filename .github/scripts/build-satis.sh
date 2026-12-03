@@ -4,7 +4,7 @@
 #
 # Builds the Hyperion Composer repository (Satis) into .satis/output.
 #
-# satis.json at the repository root describes ONE checkout: the twelve packages
+# satis.json at the repository root describes ONE checkout: the packages
 # of the working tree, read through Composer path repositories. A Composer
 # repository must offer every released version, so this script checks out
 # every release tag (v*) into a git worktree, points one pair of path
@@ -19,7 +19,10 @@
 #   HYPERION_PUBLISHED_REPOSITORY=<url> reads the released archives from another
 #   address than the "homepage" of satis.json; set it to an empty value to build
 #   every archive (a repository that was never published).
-# Requires: git, jq, unzip, curl, sha1sum, and either `satis` on the PATH or Docker
+#   HYPERION_SATIS_WORKING_TREE=1 also offers the version of the working tree
+#   when no tag carries it yet: a rehearsal of the next release, never for a
+#   repository that is published.
+# Requires: git, jq, unzip, curl, sha1sum, Node 22 or later, and either `satis` on the PATH or Docker
 # (composer/satis).
 # Path repository URLs are relative to the working directory (the repository
 # root), which is where Satis runs.
@@ -38,20 +41,17 @@ mkdir -p "$WORK/tags"
 # Each tag must carry its version in every composer.json: Composer path
 # repositories read the "version" field, not the tag. A single manifest that
 # lags would be archived under the wrong version and break the theme's
-# self.version requirements, so every manifest of the tag is checked and a
-# mismatch aborts the build instead of skipping the tag.
+# self.version requirements, so every manifest of the tag is checked (by the
+# release script of this checkout, which finds the manifests the same way the
+# path repositories below do) and a mismatch aborts the build instead of
+# skipping the tag.
 repos='[]'
 for tag in $(git tag -l 'v*' --sort=version:refname); do
     git worktree add --detach "$WORK/tags/$tag" "$tag" >/dev/null 2>&1
-    manifests=$(ls "$WORK/tags/$tag"/app/code/Magentofullstackdev/*/composer.json \
-        "$WORK/tags/$tag"/app/design/frontend/Magentofullstackdev/*/composer.json)
-    for manifest in $manifests; do
-        version=$(jq -r '.version // empty' "$manifest")
-        if [ "v$version" != "$tag" ]; then
-            echo "abort $tag: ${manifest#"$WORK/tags/$tag/"} has version '$version'" >&2
-            exit 1
-        fi
-    done
+    if ! node "$ROOT/frontend/build/release.mjs" --check --composer-only --root "$WORK/tags/$tag" "${tag#v}"; then
+        echo "abort $tag: a composer.json does not carry the version of the tag" >&2
+        exit 1
+    fi
     version=${tag#v}
     for glob in 'app/code/Magentofullstackdev/*' 'app/design/frontend/Magentofullstackdev/*'; do
         repos=$(jq --arg url "$WORK/tags/$tag/$glob" \
@@ -63,6 +63,15 @@ done
 if [ "$repos" = '[]' ]; then
     echo "No release tag found: building the working tree only" >&2
     repos=$(jq '.repositories' satis.json)
+elif [ "${HYPERION_SATIS_WORKING_TREE:-}" = 1 ]; then
+    current=$(jq -r '.version' app/design/frontend/Magentofullstackdev/hyperion/composer.json)
+    if git rev-parse -q --verify "refs/tags/v$current" > /dev/null; then
+        echo "working tree $current is the tag v$current: already offered"
+    else
+        node "$ROOT/frontend/build/release.mjs" --check --composer-only --root "$ROOT" "$current"
+        repos=$(jq --argjson tree "$(jq '.repositories' satis.json)" '. + $tree' <<<"$repos")
+        echo "working tree -> $current (not released)"
+    fi
 fi
 
 jq --argjson repos "$repos" --arg home "$HOMEPAGE" \

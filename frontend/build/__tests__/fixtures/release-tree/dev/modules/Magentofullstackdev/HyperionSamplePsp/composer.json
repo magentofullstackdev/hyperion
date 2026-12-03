@@ -1,0 +1,10 @@
+{
+    "name": "magentofullstackdev/module-hyperion-sample-psp",
+    "description": "Fixture development module, never published",
+    "type": "magento2-module",
+    "license": "MIT",
+    "version": "1.4.0-beta.2",
+    "require": {
+        "magentofullstackdev/module-hyperion-checkout": "self.version"
+    }
+}

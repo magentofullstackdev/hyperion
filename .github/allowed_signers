@@ -1,0 +1,6 @@
+# Keys allowed to sign release tags, in the format of ssh-keygen(1)
+# ALLOWED SIGNERS ("<principal> <key type> <public key>", one per line). The
+# release workflow verifies a tag with
+#   git -c gpg.format=ssh -c gpg.ssh.allowedSignersFile=.github/allowed_signers tag -v <tag>
+# and requires a valid signature when the repository variable
+# REQUIRE_SIGNED_TAGS is true.

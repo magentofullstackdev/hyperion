@@ -1,0 +1,6 @@
+<?xml version="1.0"?>
+<layout>
+    <container name="root">
+        <container name="main"/>
+    </container>
+</layout>

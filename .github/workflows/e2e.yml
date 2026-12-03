@@ -1,0 +1,182 @@
+# SPDX-License-Identifier: MIT
+#
+# End-to-end scripts and Lighthouse against Mage-OS 4.0 with the Luma sample
+# data, behind the shipped VCL (the stack of .github/e2e/compose.yaml). Runs
+# every night, by hand, and on pull requests that carry the `e2e` label; never
+# on a plain push. The prebuilt image of ci-image.yml saves the Mage-OS
+# install; without it (or with `cold`) the job installs from scratch.
+name: E2E
+
+on:
+  schedule:
+    - cron: '30 2 * * *'
+  workflow_dispatch:
+    inputs:
+      cold:
+        description: Install Mage-OS from scratch instead of starting from the prebuilt image
+        type: boolean
+        default: false
+      scripts:
+        description: Scripts to run, space separated (frontend/e2e names without .mjs); empty runs the nightly list
+        type: string
+        default: ''
+  pull_request:
+    types: [labeled, synchronize]
+
+concurrency:
+  group: e2e-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  IMAGE: ghcr.io/magentofullstackdev/hyperion-ci-mageos:4.0-php8.5
+
+jobs:
+  plan:
+    name: Choose the install path
+    if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'e2e')
+    runs-on: ubuntu-latest
+    permissions:
+      packages: read
+    outputs:
+      cold: ${{ steps.path.outputs.cold }}
+    steps:
+      - id: path
+        env:
+          COLD: ${{ inputs.cold }}
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin > /dev/null
+          if [ "$COLD" = "true" ]; then
+            echo "cold=true" >> "$GITHUB_OUTPUT"
+          elif docker manifest inspect "$IMAGE" > /dev/null 2>&1; then
+            echo "cold=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::$IMAGE is not available: installing from scratch"
+            echo "cold=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  e2e:
+    name: E2E scripts
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: ${{ needs.plan.outputs.cold == 'true' && 75 || 45 }}
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - uses: actions/checkout@v5
+      - name: Host name of the stack
+        run: echo "127.0.0.1 hyperion-ci.test" | sudo tee -a /etc/hosts
+      - name: Start the stack
+        env:
+          COLD: ${{ needs.plan.outputs.cold }}
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [ "$COLD" = "true" ]; then
+            .github/e2e/bootstrap.sh cold
+          else
+            echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin > /dev/null
+            docker pull -q "$IMAGE"
+            HYPERION_CI_PHP_IMAGE="$IMAGE" .github/e2e/bootstrap.sh warm
+          fi
+      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v5.0.0
+        with:
+          package_json_file: frontend/package.json
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: frontend/.nvmrc
+          cache: pnpm
+          cache-dependency-path: frontend/pnpm-lock.yaml
+      - name: Install the workspace and Chromium
+        working-directory: frontend
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm exec playwright install --with-deps chromium
+      - name: Restock the sample catalog
+        run: .github/e2e/bootstrap.sh restock
+      - name: Run the scripts
+        env:
+          SCRIPTS: ${{ inputs.scripts }}
+        # SCRIPTS is a space separated list on purpose.
+        run: |
+          # shellcheck disable=SC2086
+          .github/e2e/run-scripts.sh "$RUNNER_TEMP/e2e" $SCRIPTS
+      - name: Collect the logs
+        if: always()
+        run: |
+          mkdir -p "$RUNNER_TEMP/e2e/stack"
+          docker compose --project-directory .github/e2e cp php-fpm:/var/www/html/var/log "$RUNNER_TEMP/e2e/stack/var-log" || true
+          docker compose --project-directory .github/e2e logs --no-color > "$RUNNER_TEMP/e2e/stack/compose.log" 2>&1 || true
+      - name: Varnish log of the failed requests
+        if: failure()
+        run: |
+          docker compose --project-directory .github/e2e exec -T varnish \
+            timeout 20 varnishlog -d -g request -q 'RespStatus >= 500' > "$RUNNER_TEMP/e2e/stack/varnish-5xx.log" 2>&1 || true
+          tail -n 200 "$RUNNER_TEMP/e2e/stack/varnish-5xx.log" || true
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with:
+          name: e2e-${{ github.run_id }}
+          path: ${{ runner.temp }}/e2e
+          retention-days: 14
+      - name: Stop the stack
+        if: always()
+        run: .github/e2e/bootstrap.sh down
+
+  lighthouse:
+    name: Lighthouse
+    needs: [plan, e2e]
+    runs-on: ubuntu-latest
+    timeout-minutes: ${{ needs.plan.outputs.cold == 'true' && 75 || 45 }}
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - uses: actions/checkout@v5
+      - name: Host name of the stack
+        run: echo "127.0.0.1 hyperion-ci.test" | sudo tee -a /etc/hosts
+      - name: Start the stack
+        env:
+          COLD: ${{ needs.plan.outputs.cold }}
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [ "$COLD" = "true" ]; then
+            .github/e2e/bootstrap.sh cold
+          else
+            echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin > /dev/null
+            docker pull -q "$IMAGE"
+            HYPERION_CI_PHP_IMAGE="$IMAGE" .github/e2e/bootstrap.sh warm
+          fi
+      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v5.0.0
+        with:
+          package_json_file: frontend/package.json
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: frontend/.nvmrc
+          cache: pnpm
+          cache-dependency-path: frontend/pnpm-lock.yaml
+      - name: Install the workspace and Chromium
+        working-directory: frontend
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm exec playwright install --with-deps chromium
+      - name: Lighthouse (home, category, product, cart)
+        working-directory: frontend
+        env:
+          LHCI_OUTPUT_DIR: ${{ runner.temp }}/lighthouse
+        run: node e2e/lighthouse.mjs https://hyperion-ci.test/
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with:
+          name: lighthouse-${{ github.run_id }}
+          path: ${{ runner.temp }}/lighthouse
+          retention-days: 14
+      - name: Stop the stack
+        if: always()
+        run: .github/e2e/bootstrap.sh down

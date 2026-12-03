@@ -31,11 +31,14 @@
  *
  * Licenses: `THIRD_PARTY_LICENSES.txt` next to the assets carries the full
  * license text of every bundled library (../../build/third-party-licenses.ts).
+ * `.vite/BUILD_INFO.json` next to the manifest records the package, its
+ * version and the toolchain of the build (../../build/build-info.ts).
  */
 import { defineConfig } from 'vite';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { thirdPartyLicensesPlugin } from '../../build/third-party-licenses';
+import { buildInfoPlugin } from '../../build/build-info';
 
 const packageDir = dirname(fileURLToPath(import.meta.url));
 // frontend/packages/module-checkout/ -> the repository root is three levels up.
@@ -63,6 +66,11 @@ export default defineConfig({
             // The `lit` facade only re-exports, so the chunk scan never sees it.
             extraPackages: ['lit'],
             resolveFrom: import.meta.url,
+        }),
+        buildInfoPlugin({
+            file: resolve(outDir, '.vite/BUILD_INFO.json'),
+            packageDir,
+            workspaceDir: resolve(packageDir, '../..'),
         }),
     ],
     resolve: {

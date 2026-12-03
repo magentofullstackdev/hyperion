@@ -33,7 +33,9 @@ frontend/
   packages/module-checkout/  @magentofullstackdev/hyperion-checkout
 docs/                      this documentation
 satis.json                 Composer repository definition (path repositories of this tree)
-.github/workflows/         frontend.yml, php.yml, satis.yml; ISSUE_TEMPLATE/, PULL_REQUEST_TEMPLATE.md
+.github/workflows/         frontend.yml, php.yml, release.yml, e2e.yml, ci-image.yml, codeql.yml
+.github/e2e/               the end-to-end stack (compose.yaml, bootstrap.sh, run-scripts.sh)
+.github/                   dependabot.yml, allowed_signers, ISSUE_TEMPLATE/, PULL_REQUEST_TEMPLATE.md
 .github/scripts/           build-satis.sh (one path repository per release tag),
                            check-plugin-targets.php (every plugin method has a target)
 ```
@@ -405,6 +407,28 @@ are written `role=/path` (`category=/gear/bags.html`, roles `home`,
 Run it after adding a component, a loader line or a chunk group member, and
 after a change that adds markup to every tile.
 
+### Lighthouse
+
+`node e2e/lighthouse.mjs <baseUrl>` (from `frontend/`, settings in
+`frontend/lighthouserc.cjs`) runs Lighthouse CI on the home page, a category
+(`/gear/bags.html`), a product (`/joust-duffle-bag.html`) and the cart with
+one product (added by a Playwright prelude, its cookies sent with the cart
+runs): mobile, CPU 4x, three runs per page, then a table of the medians, the
+assertions and the reports in `LHCI_OUTPUT_DIR`. The assertions only warn:
+they become errors once the CI runner's own medians are known. Reference on
+the end-to-end stack (`.github/e2e/`, developer mode, Mage-OS 4.0 with the
+Luma sample data), medians of five executions:
+
+| Page | Performance | Accessibility | Best practices | SEO | CLS | TBT | LCP | Script bytes | Stylesheet bytes |
+|---|---|---|---|---|---|---|---|---|---|
+| home | 0.98 | 1 | 1 | 0.92 | 0 | 24 ms | 2,349 ms | 65,326 | 29,302 |
+| category | 1 | 1 | 1 | 0.90 | 0 | 15 ms | 1,424 ms | 72,764 | 29,302 |
+| product | 1 | 1 | 1 | 1 | 0 | 25 ms | 1,816 ms | 81,085 | 29,302 |
+| cart | 1 | 1 | 1 | 0.91 | 0 | 34 ms | 1,766 ms | 69,358 | 29,302 |
+
+No third party request on any of them. `PW_HOST_RESOLVER` works as for the
+other scripts, `CHROME_PATH` defaults to Playwright's Chromium.
+
 ### Checkout time to first byte in production mode
 
 The checkout page is never cached, so its server time is what every shopper
@@ -526,13 +550,36 @@ match: a hashed file directly under `assets/`, named `name.<hash>` or
 
 ## CI workflows
 
-`.github/workflows/frontend.yml` (push to `main`, pull requests): Node 22,
-`pnpm install --frozen-lockfile`, `pnpm -r typecheck`, `pnpm -r lint`,
-`pnpm -r test`, `pnpm -r build`, the committed-assets check (`git status
---porcelain` over `app/**/web/assets/*`, `app/**/web/css/*`, the two
-manifests and `app/**/web/THIRD_PARTY_LICENSES.txt`; the trailing `/*` is
-what makes a git pathspec match the files of a directory), then `pnpm pack`
-of every package to prove the tarballs build.
+`.github/workflows/frontend.yml` (push to `main`, pull requests, and called
+by the release workflow): two legs, the Node version of `frontend/.nvmrc`
+(check name `Build, typecheck, lint, test`) and Node 24 (`Build, typecheck,
+lint, test (Node 24)`). Each runs `pnpm install --frozen-lockfile`,
+`pnpm -r typecheck`, `pnpm -r lint`, `pnpm lint:e2e`, `pnpm -r test`,
+`pnpm test:build` (the `node:test` suites of the scripts in `frontend/build/`)
+and `pnpm -r build`. Then:
+
+- the committed-assets check, on the `.nvmrc` leg only (`git status
+  --porcelain` over `app/**/web/assets/*`, `app/**/web/css/*`, the two
+  manifests, the two `BUILD_INFO.json` and `app/**/web/THIRD_PARTY_LICENSES.txt`;
+  the trailing `/*` is what makes a git pathspec match the files of a
+  directory). `BUILD_INFO.json` records the Node major and minor version of
+  the build, so build the committed assets with the version of `.nvmrc`;
+- `pnpm size:check`: the gzip size (level 9) of the theme entry chunk, the
+  theme stylesheet, the checkout entry and its stylesheet must stay within 5
+  percent of `frontend/build/size-budget.json`. A deliberate growth is
+  recorded with `node build/size-check.mjs --update` and committed with the
+  change that causes it;
+- the checkout boot set budget and the checkout `pack:check`;
+- `pnpm pack` of every package and `node build/check-tarballs.mjs`: every
+  file of a tarball comes from its package's `files`, `LICENSE` and
+  `README.md` are there, no test, test runner configuration, sandbox fixture
+  or development stylesheet ships;
+- `pnpm audit --prod` on the `.nvmrc` leg, reported as a warning, never
+  blocking.
+
+A second job, `actionlint and shellcheck`, lints every workflow (actionlint
+also runs shellcheck on each `run` block) and the shell scripts of
+`.github/scripts/`, `.github/e2e/` and the VCL test runner.
 
 `.github/workflows/php.yml` (push to `main`, pull requests, and a nightly
 schedule at 03:17 UTC): creates a Mage-OS project from `repo.mage-os.org`
@@ -551,41 +598,99 @@ The legs:
 | `tier-2 / Mage-OS 3.6.* / PHP 8.4` | 3.6 | 8.4 | no |
 | `canary / Mage-OS * / PHP 8.5` (nightly run only) | newest release | 8.5 | no |
 
-The two `gate` legs also run `composer validate` on the twelve manifests and
-check that the twelve Composer `version` fields and the three npm ones are
-one and the same string. The non-blocking legs report a failure without
+The two `gate` legs also run `composer validate` on every manifest
+(`app/code`, the theme and `dev/modules`, found by pattern) and
+`node frontend/build/release.mjs --check`: every Composer and npm manifest
+carries one and the same version. After the compile, the gate, tier-2 and
+canary legs run the theme contract check,
+`node frontend/build/contract-check.mjs <magento root> <repository root>`:
+every template override of the theme has an upstream file in an enabled
+module (a template without one must be referenced by a layout, a template or
+a PHP class), and every `referenceBlock` and `referenceContainer` of the
+frontend layout names a block or container that an enabled module, a Hyperion
+module or the theme declares. Optional modules a project may lack (Braintree,
+Payment Services, Mage-OS only modules) are listed with their reason in
+`frontend/build/contract-allowlist.json`; an entry only excuses a name while
+its module is absent. The step is reported without blocking for now: it lists
+unused templates and removals of undeclared blocks the theme still carries.
+`node frontend/build/upstream-drift.mjs <project A> <project B>` is the
+matching report (not a gate): for every override it compares the upstream
+file between two installs (Magento and Mage-OS, or two releases), ignoring
+whitespace and license headers, so an upstream change that an override must
+follow shows up before a release. The non-blocking legs report a failure without
 failing the workflow. A branch protection rule that lists required checks
 names the two `gate` checks. Magento Open Source is not installed in CI (its
 repository needs keys): Magento 2.4.9 and 2.4.8 are covered by the batteries
 of [Compatibility](./compatibility.md).
 
-`.github/workflows/satis.yml` (release tags `v*`, or by hand): runs
+Two more jobs of `php.yml`: `vcl` runs `varnishd -C` and the `varnishtest`
+suite of the VCL (see [Varnish](./varnish.md), "Tests") on Varnish 7.7 and 8;
+`core-without-optional` (non-blocking) installs `HyperionCore` alone into a
+Mage-OS project that `replace`s reCAPTCHA UI, review and wish list (and every
+package requiring them) and compiles it, the proof that Core only suggests
+those modules.
+
+`.github/workflows/release.yml` (a pushed `v*` tag, or by hand with
+`dry_run`, on by default): the release pipeline, described step by step in
+"Release procedure" below. Its Composer part runs
 `.github/scripts/build-satis.sh`, which checks out every `v*` tag into a git
 worktree, generates a `satis.json` with one pair of path repositories per
 tag from the root `satis.json`, runs Satis (the `composer/satis` Docker
-image) and deploys the output (`packages.json`, `p2/`, `dist/*.zip`,
-`index.html`) to GitHub Pages with `actions/deploy-pages`. The index is
-written again on every run; the archives of the releases the published site
-already serves are fetched from it first and kept byte for byte, so only the
-archives of a new release are built. The reason: a `composer.lock` records
-the checksum of every archive, and an archive that is built again keeps its
-URL but gets other file times and another checksum, so `composer install`
-from a lock written before that build fails with "The checksum verification
-of the file failed" on a machine without a Composer cache. The build
-therefore aborts when the published site cannot be read, when a published
-archive does not match the checksum of its metadata, and when a released
-version would change or disappear. `HYPERION_PUBLISHED_REPOSITORY=<url>`
-reads the released archives from another address; an empty value builds
-every archive (a repository that was never published). One-time
-setup: repository Settings > Pages > Source = "GitHub Actions". The build
-aborts when any of the twelve `composer.json` files of a tag carries a
-`version` other than the tag (a lagging module would be archived under the
-wrong version and the theme's `self.version` requirements would never
-resolve), and when an archive lacks `LICENSE` (every package carries its own
-copy) or, for the theme and HyperionCheckout, `THIRD_PARTY_LICENSES.txt`. The
-same script builds the working tree alone when no tag
-exists (`.github/scripts/build-satis.sh http://127.0.0.1:8099` was used to
-rehearse an install from a local HTTP server).
+image) and produces the repository (`packages.json`, `p2/`, `dist/*.zip`,
+`index.html`) that the workflow deploys to GitHub Pages with
+`actions/deploy-pages`. The index is written again on every run; the
+archives of the releases the published site already serves are fetched from
+it first and kept byte for byte, so only the archives of a new release are
+built. The reason: a `composer.lock` records the checksum of every archive,
+and an archive that is built again keeps its URL but gets other file times
+and another checksum, so `composer install` from a lock written before that
+build fails with "The checksum verification of the file failed" on a
+machine without a Composer cache ([Upgrading](./upgrading.md) has the
+recovery). The build therefore aborts when the published site cannot be
+read, when a published archive does not match the checksum of its metadata,
+and when a released version would change or disappear.
+`HYPERION_PUBLISHED_REPOSITORY=<url>` reads the released archives from
+another address; an empty value builds every archive (a repository that was
+never published; the `rebuild_all` input of the workflow, never for a
+repository people install from). The build aborts when a `composer.json` of
+a tag carries a `version` other than the tag (checked by
+`release.mjs --check --composer-only --root <worktree> <version>`: a lagging
+module would be archived under the wrong version and the theme's
+`self.version` requirements would never resolve), and when an archive lacks
+`LICENSE` (every package carries its own copy) or, for the theme and
+HyperionCheckout, `THIRD_PARTY_LICENSES.txt`. The module archives leave out
+`Test/` (`archive.exclude` of each `composer.json`). The same script builds
+the working tree alone when no tag exists, and
+`.github/scripts/build-satis.sh http://127.0.0.1:8099` builds a repository
+for a local HTTP server (the release workflow installs from such a copy
+before it deploys).
+
+`.github/workflows/e2e.yml` (nightly at 02:30 UTC, by hand, and on a pull
+request labeled `e2e`): starts the stack of `.github/e2e/` (Mage-OS 4.0 with
+the Luma sample data behind nginx, rendered from
+`HyperionCore/etc/nginx/hyperion-edge.conf.sample`, and Varnish with the
+shipped VCL; see `CONTRIBUTING.md`, "A store in three commands") from the
+prebuilt image, installs the checkout, and runs
+`.github/e2e/run-scripts.sh` (by default `pw-suite`, `pw-a11y`, `pw-cls`,
+`pw-ui-polish`, `pw-listing-state`, `pw-search-shield`, `pw-megamenu`,
+`pw-megamenu-admin`, `pw-catalogmode`; the `scripts` input picks others).
+The job summary lists each script with its result and duration; the logs,
+screenshots and a Varnish log of the 5xx answers are kept for 14 days. A
+second job runs Lighthouse (`frontend/e2e/lighthouse.mjs`, settings in
+`frontend/lighthouserc.cjs`: mobile, CPU 4x, three runs per page) on the home
+page, a category, a product and the cart with one product; its budgets warn,
+they do not fail the run. `.github/workflows/ci-image.yml` (weekly, by hand,
+and when `.github/e2e/` changes on `main`) builds the prebuilt image
+(`ghcr.io/magentofullstackdev/hyperion-ci-mageos:4.0-php8.5`) through the
+cold path and publishes it; without the image the e2e workflow takes the
+cold path itself.
+
+`.github/workflows/codeql.yml` runs CodeQL on the JavaScript and TypeScript
+sources (the committed build output is left out), and `.github/dependabot.yml`
+asks for weekly updates of the npm workspace (grouped by tool, majors of
+Tailwind, htmx, Lit and Vite held back) and of the pinned actions, and
+monthly updates of the e2e images. One-time setup of the repository: see
+"Release procedure".
 
 ## Purchase restrictions (extension point)
 
@@ -607,36 +712,89 @@ page cache key (customer group, store, currency).
 
 ## Release procedure
 
-1. Align the version: the same string in the twelve `composer.json` files
-   (11 modules + theme) and the three `package.json` files. The Composer
-   `version` field must equal the git tag (Satis and Packagist read tags; a
-   mismatch skips the tag). Update `CHANGELOG.md`.
-2. Rehearse: fresh clone, `pnpm install --frozen-lockfile`, both workflows
-   green, `pnpm -r publish --dry-run`, `composer validate` in every
-   package, then the Tier 1 platforms: install into Magento 2.4.9 and
+1. Write the release notes under `## [Unreleased]` of `CHANGELOG.md`. Its
+   `### Upgrade notes` start with four lines, each with a value (`none` is
+   one), then the numbered details:
+
+   ```markdown
+   ### Upgrade notes
+
+   - **VCL or nginx change:** none
+   - **Schema or data patch:** none
+   - **Configuration default change:** none
+   - **Child theme contract change:** none
+   ```
+2. Set the version: `node build/release.mjs <version>` from `frontend/`
+   (`--dry-run` shows what it would write). It writes the version into every
+   Composer and npm manifest (found by pattern; the development modules of
+   `dev/modules/` follow, they are never published), into the version
+   markers of the documentation (a pair of `hyperion-version` HTML comments), turns
+   `[Unreleased]` into `[<version>] - <date>` under a new empty
+   `[Unreleased]` and updates the compare links. It refuses, and writes
+   nothing, when the version is not above the current one, the manifests
+   disagree, a marker is missing or the four upgrade note lines are not
+   there. `node build/release.mjs --check` verifies the result (CI runs it on
+   every push). Then `pnpm -r build` with the Node version of
+   `frontend/.nvmrc`: `BUILD_INFO.json` carries the version, so the committed
+   build output changes with every bump and CI refuses a release commit
+   without it.
+3. Rehearse: the two workflows green on the release commit, a run of
+   `release.yml` by hand on it (a rehearsal: the gates, the Composer
+   repository with the version of the commit added to the released ones and
+   its install smoke test, `npm publish --dry-run`, nothing deployed), then the Tier 1 platforms: install into Magento 2.4.9 and
    Mage-OS 4.0 and run the full battery on each (PHP 8.4 and 8.5 between
    them), plus one production-mode run with JS and CSS minification on. On a
    release candidate, run the smoke battery on the Tier 2 platforms (Magento
    2.4.8, Mage-OS 3.6). Write the release, the date and the counts of each
    run into the matrix of [Compatibility](./compatibility.md).
-3. Tag `v<version>` (for this release `v0.9.0-beta.8`) and push.
-4. Publish npm first or together with the tag: the child theme scaffold
-   depends on the three packages at `^<version>`.
-   `pnpm -r publish --access public` from `frontend/` (pnpm rewrites
-   `workspace:^` to the real version in the tarballs). No `--tag beta`:
-   while every release is in the `0.9.0-beta.*` series, publishing to the
-   default `latest` dist-tag is what makes
+4. Tag `v<version>` (for this release <!-- hyperion-version -->`v0.9.0-beta.8`<!-- /hyperion-version -->), annotated and signed
+   (`git tag -s` with an SSH signing key, `gpg.format ssh`, listed in
+   `.github/allowed_signers`: the workflow verifies SSH signatures), and push
+   the tag. `release.yml` then:
+   - runs the frontend and PHP gates on the tagged commit;
+   - checks that every manifest carries the version of the tag and that the
+     tag is annotated and signed (an error when the repository variable
+     `REQUIRE_SIGNED_TAGS` is `true`, a warning otherwise);
+   - builds the Composer repository, keeping the published archives (its log
+     says `released archives kept: <n>`, twelve per earlier release), and
+     installs `magentofullstackdev/theme-hyperion:<version>` from a local copy
+     of it into a new Mage-OS project (`setup:install`, `setup:upgrade`,
+     `setup:di:compile`) before anything is deployed;
+   - packs the three npm packages, inspects the tarballs
+     (`build/check-tarballs.mjs`), writes `SHA256SUMS` and a CycloneDX SBOM of
+     the production dependencies;
+   - publishes the packages to npm through a trusted publisher (no token),
+     shared, then theme, then checkout, when the repository variable
+     `NPM_TRUSTED_PUBLISHING` is `true`; a version already on the registry is
+     skipped, so a rerun is safe;
+   - deploys the Composer repository to GitHub Pages
+     (`https://magentofullstackdev.github.io/hyperion/`);
+   - creates the GitHub Release with the changelog section of the version,
+     the tarballs, the checksums and the SBOM (a pre-release for a version
+     with a suffix).
+5. The npm dist-tag comes from `node build/release.mjs --dist-tag`: a stable
+   version and, while no stable version exists, a pre-release go to the
+   default `latest` (that is what makes
    `npm install @magentofullstackdev/hyperion-theme` and
    `npx -p @magentofullstackdev/hyperion-theme hyperion create Vendor/Theme`
-   resolve out of the box (with `--tag beta` and no earlier version, `latest`
-   never exists and both commands fail with "No matching version found").
-   `--tag beta` is reserved for pre-releases published once `1.0.0` is on
-   `latest`.
-5. Composer channel: pushing the tag triggers `satis.yml`, which builds the
-   archives of the new tag, keeps the published ones and publishes the
-   Composer repository on GitHub Pages
-   (`https://magentofullstackdev.github.io/hyperion/`). Check the workflow
-   run (its log says `released archives kept: <n>`, twelve per earlier
-   release), then `composer require magentofullstackdev/theme-hyperion:^<version>`
-   in a clean project as described in [Install](./install.md).
-6. GitHub release with the changelog section and the known limitations.
+   resolve out of the box: published only under another tag, `latest` never
+   exists and both commands fail with "No matching version found"); a
+   pre-release published after a stable version goes to `next`.
+6. Check the result: `composer require magentofullstackdev/theme-hyperion:^<version>`
+   in a clean project as described in [Install](./install.md), and
+   `npm view @magentofullstackdev/hyperion-theme dist-tags`.
+
+Without trusted publishing configured, the npm job is skipped and the
+packages are published by hand from the clean, tagged checkout:
+`pnpm -r publish --access public --tag <dist-tag>` from `frontend/` (pnpm
+rewrites `workspace:^` to the real version in the tarballs; it refuses an
+uncommitted tree, so publish from the release commit).
+
+One-time setup of the repository (the header of `release.yml` repeats it):
+Pages > Source = "GitHub Actions" and a `v*` tag rule in the `github-pages`
+environment; an `npm-publish` environment with a required reviewer and, on
+npmjs.com, a trusted publisher for each package (this repository, workflow
+`release.yml`, environment `npm-publish`), then `NPM_TRUSTED_PUBLISHING=true`;
+the maintainers' signing keys in `.github/allowed_signers`, then
+`REQUIRE_SIGNED_TAGS=true`; the label `e2e` for pull requests that should run
+the end-to-end workflow; the package of the CI image on GHCR set to public.

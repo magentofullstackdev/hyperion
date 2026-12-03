@@ -5,38 +5,82 @@ on:
   push:
     branches: [main]
   pull_request:
+  # The release workflow runs these gates on the tagged commit.
+  workflow_call:
+
+permissions:
+  contents: read
 
 jobs:
   frontend:
-    name: Build, typecheck, lint, test
+    # The leg of frontend/.nvmrc is the one whose build must equal the committed
+    # assets (BUILD_INFO.json records the Node version); the Node 24 leg runs the
+    # same gates without that comparison.
+    # The Node 22 leg keeps the check name branch rules may list.
+    name: Build, typecheck, lint, test${{ matrix.node != '22' && format(' (Node {0})', matrix.node) || '' }}
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        node: ['22', '24']
     defaults:
       run:
         working-directory: frontend
     steps:
       - uses: actions/checkout@v5
-      - uses: pnpm/action-setup@v5
+      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v5.0.0
         with:
           package_json_file: frontend/package.json
       - uses: actions/setup-node@v5
         with:
-          node-version: 22
+          # setup-node prefers node-version when both are set: the 22 leg passes only the file.
+          node-version: ${{ matrix.node != '22' && matrix.node || '' }}
+          node-version-file: ${{ matrix.node == '22' && 'frontend/.nvmrc' || '' }}
           cache: pnpm
           cache-dependency-path: frontend/pnpm-lock.yaml
       - run: pnpm install --frozen-lockfile
       - run: pnpm -r typecheck
       - run: pnpm -r lint
+      - run: pnpm lint:e2e
       - run: pnpm -r test
+      - name: Tests of the release and check scripts
+        run: pnpm test:build
       - run: pnpm -r build
       - name: Committed build assets must match the sources
+        if: matrix.node == '22'
         run: |
           cd ..
           # The trailing /* is what makes the pathspec match the files inside the asset directories.
-          git status --porcelain -- 'app/**/web/assets/*' 'app/**/web/css/*' 'app/**/web/manifest.json' 'app/**/.vite/manifest.json' 'app/**/web/THIRD_PARTY_LICENSES.txt'
-          test -z "$(git status --porcelain -- 'app/**/web/assets/*' 'app/**/web/css/*' 'app/**/web/manifest.json' 'app/**/.vite/manifest.json' 'app/**/web/THIRD_PARTY_LICENSES.txt')"
+          paths=('app/**/web/assets/*' 'app/**/web/css/*' 'app/**/web/manifest.json' 'app/**/.vite/manifest.json' 'app/**/BUILD_INFO.json' 'app/**/web/THIRD_PARTY_LICENSES.txt')
+          git status --porcelain -- "${paths[@]}"
+          test -z "$(git status --porcelain -- "${paths[@]}")"
+      - name: Size budget (entry script, theme stylesheet, checkout bundle)
+        run: pnpm size:check
       - name: Checkout boot set within its budget
         run: pnpm --filter @magentofullstackdev/hyperion-checkout budget
       - name: Checkout package ships its public files
         run: pnpm --filter @magentofullstackdev/hyperion-checkout pack:check
       - name: Publishable tarballs
-        run: pnpm -r exec pnpm pack --pack-destination /tmp/tarballs && ls -la /tmp/tarballs
+        run: |
+          pnpm -r exec pnpm pack --pack-destination "$RUNNER_TEMP/tarballs"
+          node build/check-tarballs.mjs "$RUNNER_TEMP/tarballs"
+      - name: pnpm audit (production dependencies, reported only)
+        if: matrix.node == '22'
+        run: |
+          if ! pnpm audit --prod > "$RUNNER_TEMP/audit.txt" 2>&1; then
+            echo "::warning title=pnpm audit --prod::advisories in production dependencies, see the log of this step"
+          fi
+          cat "$RUNNER_TEMP/audit.txt"
+
+  workflows:
+    name: actionlint and shellcheck
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: actionlint (runs shellcheck on every run block)
+        run: docker run --rm -v "$PWD:/repo" -w /repo rhysd/actionlint:1.7.12 -color
+      - name: shellcheck of the scripts
+        run: |
+          shopt -s nullglob
+          docker run --rm -v "$PWD:/mnt:ro" -w /mnt koalaman/shellcheck:v0.11.0 \
+            .github/scripts/*.sh .github/e2e/*.sh app/code/Magentofullstackdev/HyperionCore/etc/varnish/tests/run.sh

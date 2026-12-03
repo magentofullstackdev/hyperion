@@ -1,0 +1,9 @@
+<?xml version="1.0"?>
+<page>
+    <body>
+        <referenceContainer name="main">
+            <block name="hyperion.block" template="Magentofullstackdev_HyperionCore::esi.phtml"/>
+        </referenceContainer>
+        <referenceBlock name="theme.block"/>
+    </body>
+</page>

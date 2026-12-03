@@ -33,6 +33,8 @@ contains the `magentofullstackdev/*` packages; Magento itself keeps coming
 from `repo.magento.com` or `repo.mage-os.org` as before. Run this once from
 the Magento root:
 
+<!-- hyperion-version -->
+
 ```bash
 composer config repositories.hyperion composer https://magentofullstackdev.github.io/hyperion/
 composer config minimum-stability beta
@@ -47,6 +49,8 @@ flag on the root constraint (`^0.9.0-beta.8`) does not reach those
 transitive requirements. `prefer-stable` keeps every other package on its
 stable release, and Magento projects already ship with it set. The step
 disappears with the first stable release.
+
+<!-- /hyperion-version -->
 
 `magentofullstackdev/theme-hyperion` requires the ten runtime modules, so
 one command installs the suite (11 packages, 12 with the sample data module):

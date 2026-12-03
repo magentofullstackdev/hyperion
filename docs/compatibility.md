@@ -270,8 +270,8 @@ level 5 and PHPUnit for every module that has tests. Two legs are blocking:
 Mage-OS 4.0 with PHP 8.4 and with PHP 8.5. Three legs are informative and
 never fail the workflow: PHP 8.3 on Mage-OS 4.0, Mage-OS 3.6 on PHP 8.4,
 and a nightly canary that installs the newest Mage-OS release on PHP 8.5.
-The blocking legs also validate the twelve Composer manifests and check that
-the fifteen version fields agree. `.github/workflows/frontend.yml` runs the
+The blocking legs also validate every Composer manifest and check that every
+Composer and npm manifest carries the same version. `.github/workflows/frontend.yml` runs the
 type check, the lint, the unit tests and the build, and fails when the
 committed assets differ from a fresh build. Details:
 [Development](./development.md#ci-workflows). Magento Open Source itself is

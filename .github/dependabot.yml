@@ -1,0 +1,45 @@
+# SPDX-License-Identifier: MIT
+#
+# Version updates. Every pull request runs the frontend workflow, whose
+# committed-assets check fails when a dependency changes the bytes of a build:
+# such an update needs `pnpm -r build` and the rebuilt assets in the same pull
+# request, never a merge of the manifest change alone.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /frontend
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 10
+    groups:
+      vitest:
+        patterns: ['vitest', '@vitest/*']
+      eslint:
+        patterns: ['eslint', '@eslint/*', 'typescript-eslint', 'globals']
+      vite:
+        patterns: ['vite', 'vite-*', '@vitejs/*']
+      playwright:
+        patterns: ['@playwright/*', 'playwright']
+    ignore:
+      # Major versions of these change the output or the contract of the theme
+      # and are upgraded deliberately.
+      - dependency-name: tailwindcss
+        update-types: ['version-update:semver-major']
+      - dependency-name: htmx.org
+        update-types: ['version-update:semver-major']
+      - dependency-name: lit
+        update-types: ['version-update:semver-major']
+      - dependency-name: vite
+        update-types: ['version-update:semver-major']
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+  - package-ecosystem: docker
+    directories: ['/.github/e2e/php', '/.github/e2e/app']
+    schedule:
+      interval: monthly
+  - package-ecosystem: docker-compose
+    directory: /.github/e2e
+    schedule:
+      interval: monthly

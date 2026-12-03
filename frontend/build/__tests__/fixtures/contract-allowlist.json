@@ -1,0 +1,6 @@
+{
+  "entries": [
+    { "module": "Magento_Optional", "reason": "Optional module of the fixture project." },
+    { "name": "opt.block", "module": "Magento_Optional", "reason": "Declared by the optional module." }
+  ]
+}

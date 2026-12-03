@@ -1,0 +1,132 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Sergiu Ro -- magentofullstackdev
+#
+# End-to-end stack: Mage-OS with the Luma sample data behind the shipped VCL,
+# the topology of a production store (TLS edge, Varnish, backend, php-fpm).
+#
+#   https://hyperion-ci.test (web:443) -> varnish:80 -> web:8080 -> php-fpm:9000
+#
+# Driven by bootstrap.sh in this directory (read its header first). The e2e
+# scripts take this directory as their Magento install directory argument:
+#   docker compose --project-directory .github/e2e exec -T -u www-data php-fpm bin/magento ...
+#
+# The services have static addresses because Varnish resolves its backend when
+# it loads the VCL and nginx resolves its upstreams when it starts: with names
+# on both sides neither could start first. bootstrap.sh writes the same
+# addresses into the VCL (backend, purge ACL, debug ACL) and into
+# hyperion/security/trusted_proxies.
+name: hyperion-ci
+
+x-db-env: &db-env
+  MYSQL_DATABASE: magento
+  MYSQL_USER: magento
+  MYSQL_PASSWORD: magento
+
+services:
+  db:
+    image: mariadb:12.3
+    environment:
+      <<: *db-env
+      MARIADB_ROOT_PASSWORD: root
+      MARIADB_DATABASE: magento
+      MARIADB_USER: magento
+      MARIADB_PASSWORD: magento
+    command: ["--max_allowed_packet=256M", "--innodb_buffer_pool_size=1G", "--innodb_log_file_size=256M"]
+    volumes:
+      - db:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+    networks:
+      ci:
+        ipv4_address: 172.31.249.2
+
+  opensearch:
+    image: opensearchproject/opensearch:3
+    environment:
+      discovery.type: single-node
+      DISABLE_SECURITY_PLUGIN: "true"
+      DISABLE_INSTALL_DEMO_CONFIG: "true"
+      OPENSEARCH_JAVA_OPTS: -Xms1g -Xmx1g
+    ulimits:
+      memlock: { soft: -1, hard: -1 }
+      nofile: { soft: 65536, hard: 65536 }
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fs http://localhost:9200/_cluster/health || exit 1"]
+      interval: 5s
+      timeout: 5s
+      retries: 60
+    networks:
+      ci:
+        ipv4_address: 172.31.249.3
+
+  cache:
+    image: valkey/valkey:8.1-alpine
+    healthcheck:
+      test: ["CMD", "valkey-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    networks:
+      ci:
+        ipv4_address: 172.31.249.6
+
+  mailpit:
+    image: axllent/mailpit:v1.27
+    networks:
+      ci:
+        ipv4_address: 172.31.249.7
+
+  php-fpm:
+    # hyperion-ci-php:8.5 is built from ./php by bootstrap.sh (cold path); the
+    # prebuilt image of ci-image.yml (application tree and database dump
+    # inside) replaces it through HYPERION_CI_PHP_IMAGE.
+    image: ${HYPERION_CI_PHP_IMAGE:-hyperion-ci-php:8.5}
+    environment:
+      <<: *db-env
+    volumes:
+      - magento:/var/www/html
+      - ${HYPERION_CI_CHECKOUT:-../..}:/opt/hyperion:ro
+    depends_on:
+      db: { condition: service_healthy }
+      opensearch: { condition: service_healthy }
+      cache: { condition: service_healthy }
+    networks:
+      ci:
+        ipv4_address: 172.31.249.5
+
+  varnish:
+    image: varnish:7.7
+    command: ["-p", "http_resp_hdr_len=65536", "-p", "http_resp_size=98304", "-p", "workspace_backend=262144", "-s", "malloc,512m"]
+    volumes:
+      - ./.work/default.vcl:/etc/varnish/default.vcl:ro
+    networks:
+      ci:
+        ipv4_address: 172.31.249.10
+
+  web:
+    image: nginx:1.29-alpine
+    volumes:
+      - magento:/var/www/html:ro
+      - ./.work/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./.work/tls:/etc/nginx/tls:ro
+    ports:
+      - "${HYPERION_CI_HTTPS_PORT:-443}:443"
+    depends_on:
+      - php-fpm
+      - varnish
+    networks:
+      ci:
+        ipv4_address: 172.31.249.4
+
+volumes:
+  db:
+  magento:
+
+networks:
+  ci:
+    ipam:
+      config:
+        - subnet: 172.31.249.0/24

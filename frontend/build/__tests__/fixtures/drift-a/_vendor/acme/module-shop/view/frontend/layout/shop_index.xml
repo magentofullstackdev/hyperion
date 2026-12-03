@@ -1,0 +1,11 @@
+<?xml version="1.0"?>
+<!--
+/**
+ * Copyright 2013 Vendor One
+ */
+-->
+<page>
+    <body>
+        <block name="shop.list" template="Magento_Shop::list.phtml"/>
+    </body>
+</page>

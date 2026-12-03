@@ -1,0 +1,342 @@
+# SPDX-License-Identifier: MIT
+#
+# Release of a tag v<version>: the gates of the tagged commit, the Composer
+# repository (Satis) with an install smoke test, the npm packages (trusted
+# publishing), GitHub Pages and the GitHub Release.
+#
+# One-time setup in the repository settings, until then the matching job is
+# skipped or only warns:
+#   * Pages > Source = "GitHub Actions"; Environments > github-pages: a `v*`
+#     tag rule (the deploy runs from a tag).
+#   * Environments > npm-publish with a required reviewer; on npmjs.com a
+#     trusted publisher (this repository, workflow release.yml, environment
+#     npm-publish) for each package; then the repository variable
+#     NPM_TRUSTED_PUBLISHING=true. Until then the npm job is skipped and the
+#     packages are published by hand (docs/development.md, "Release procedure").
+#   * The repository variable REQUIRE_SIGNED_TAGS=true once tags are annotated
+#     and signed by a key listed in .github/allowed_signers; until then a
+#     lightweight or unsigned tag only raises a warning.
+#
+# Only a tag publishes. workflow_dispatch with dry_run (the default) is a
+# rehearsal of the same chain that publishes nothing: npm publish --dry-run, no
+# Pages deploy, no GitHub Release; dispatched on a tag with dry_run off it
+# publishes that tag again (a version already on npm is skipped), for a run
+# that stopped half way. rebuild_all never publishes.
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Rehearse without publishing (npm --dry-run, no Pages deploy, no GitHub Release); off publishes, on a tag only
+        type: boolean
+        default: true
+      rebuild_all:
+        description: Build every Composer archive again instead of keeping the published ones (checks a build from scratch; never published)
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  # Every run on a tag shares one group: two publishing runs would each build the
+  # Composer repository without the other's release and deploy over each other.
+  group: ${{ github.ref_type == 'tag' && 'release-publish' || format('release-{0}', github.ref) }}
+  cancel-in-progress: false
+
+env:
+  # The same expression decides the Pages and GitHub Release jobs below.
+  DRY_RUN: ${{ github.ref_type != 'tag' || (github.event_name == 'workflow_dispatch' && (inputs.dry_run || inputs.rebuild_all)) }}
+
+jobs:
+  frontend:
+    name: Frontend gates
+    uses: ./.github/workflows/frontend.yml
+
+  php:
+    name: PHP gates
+    uses: ./.github/workflows/php.yml
+
+  verify:
+    name: Versions and tag
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      dist-tag: ${{ steps.dist-tag.outputs.dist-tag }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: frontend/.nvmrc
+      - name: Every manifest carries the version of the tag
+        # On a tag push GITHUB_REF_TYPE=tag and GITHUB_REF_NAME=v<version>: --check compares them.
+        run: node frontend/build/release.mjs --check
+      - id: version
+        run: echo "version=$(jq -r .version app/design/frontend/Magentofullstackdev/hyperion/composer.json)" >> "$GITHUB_OUTPUT"
+      - name: CHANGELOG.md has a section for the version
+        # Checked here, before anything is published: the GitHub Release takes its text from it.
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          grep -qF "## [$VERSION] - " CHANGELOG.md || { echo "::error::CHANGELOG.md has no section ## [$VERSION]"; exit 1; }
+          awk -v v="$VERSION" 'index($0, "## [" v "]") == 1 { on = 1; next } on && /^## \[/ { exit } on && NF { found = 1 } END { exit !found }' CHANGELOG.md \
+            || { echo "::error::the CHANGELOG.md section of $VERSION is empty"; exit 1; }
+      - id: dist-tag
+        name: npm dist-tag
+        # Strict: a failed registry lookup stops the release instead of guessing latest.
+        run: node frontend/build/release.mjs --dist-tag --dist-tag-strict
+      - name: The tag is annotated and signed
+        if: github.ref_type == 'tag'
+        env:
+          REQUIRED: ${{ vars.REQUIRE_SIGNED_TAGS == 'true' }}
+        run: |
+          set -euo pipefail
+          # The checkout of a tag push may hold the tag as a lightweight ref:
+          # fetch the tag object itself before reading its type.
+          git fetch --force origin "refs/tags/$GITHUB_REF_NAME:refs/tags/$GITHUB_REF_NAME"
+          problem=''
+          if [ "$(git cat-file -t "refs/tags/$GITHUB_REF_NAME")" != tag ]; then
+            problem="$GITHUB_REF_NAME is a lightweight tag (create it with git tag -s)"
+          elif ! grep -qvE '^[[:space:]]*(#|$)' .github/allowed_signers; then
+            problem=".github/allowed_signers lists no key, the signature of $GITHUB_REF_NAME cannot be verified"
+          elif ! git -c gpg.format=ssh -c gpg.ssh.allowedSignersFile=.github/allowed_signers tag -v "$GITHUB_REF_NAME"; then
+            problem="the signature of $GITHUB_REF_NAME does not verify against .github/allowed_signers"
+          fi
+          if [ -n "$problem" ]; then
+            if [ "$REQUIRED" = "true" ]; then
+              echo "::error title=Release tag::$problem"
+              exit 1
+            fi
+            echo "::warning title=Release tag::$problem (REQUIRE_SIGNED_TAGS is not set)"
+          fi
+
+  satis:
+    name: Composer repository and install smoke test
+    needs: [verify, frontend, php]
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    services:
+      mysql:
+        image: mariadb:12.3
+        env:
+          MARIADB_ROOT_PASSWORD: root
+          MARIADB_DATABASE: magento
+        ports: ['3306:3306']
+        options: --health-cmd="healthcheck.sh --connect --innodb_initialized" --health-interval=10s --health-timeout=5s --health-retries=10
+      opensearch:
+        image: opensearchproject/opensearch:3
+        env:
+          discovery.type: single-node
+          DISABLE_SECURITY_PLUGIN: 'true'
+          DISABLE_INSTALL_DEMO_CONFIG: 'true'
+          OPENSEARCH_JAVA_OPTS: -Xms512m -Xmx512m
+        ports: ['9200:9200']
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: frontend/.nvmrc
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        with:
+          php-version: '8.4'
+          extensions: bcmath, gd, intl, mbstring, pdo_mysql, soap, sockets, sodium, xsl, zip
+          tools: composer:v2
+          coverage: none
+      - name: Build the repository from every release tag
+        env:
+          REBUILD_ALL: ${{ github.event_name == 'workflow_dispatch' && inputs.rebuild_all }}
+          # A rehearsal on a branch installs the version of its commit, which no tag carries yet.
+          HYPERION_SATIS_WORKING_TREE: ${{ github.ref_type != 'tag' && '1' || '' }}
+        run: |
+          set -euo pipefail
+          if [ "$REBUILD_ALL" = "true" ]; then
+            # Every archive is built again: their checksums change, and so do the
+            # locks of the stores that installed them. Only for a deliberate repair.
+            HYPERION_PUBLISHED_REPOSITORY='' .github/scripts/build-satis.sh
+          else
+            .github/scripts/build-satis.sh
+          fi
+          test -f .satis/output/packages.json
+      - name: Install smoke test from the built repository
+        env:
+          VERSION: ${{ needs.verify.outputs.version }}
+        run: |
+          set -euo pipefail
+          # The built repository is served locally under the path of its homepage,
+          # so the dist URLs of the metadata resolve.
+          home=$(jq -r .homepage satis.json)
+          prefix=${home#https://*/}
+          # A copy: the output itself is what Pages publishes, with the real addresses.
+          mkdir -p "$RUNNER_TEMP/www/$(dirname "$prefix")"
+          cp -a .satis/output "$RUNNER_TEMP/www/$prefix"
+          sed -e "s#${home%/}#http://127.0.0.1:8099/$prefix#g" -i "$RUNNER_TEMP/www/$prefix/packages.json" "$RUNNER_TEMP/www/$prefix"/p2/magentofullstackdev/*.json
+          php -S 127.0.0.1:8099 -t "$RUNNER_TEMP/www" > "$RUNNER_TEMP/php-server.log" 2>&1 &
+          composer create-project --repository-url=https://repo.mage-os.org/ "mage-os/project-community-edition:4.0.*" "$RUNNER_TEMP/magento" --no-interaction --no-progress
+          cd "$RUNNER_TEMP/magento"
+          composer config secure-http false
+          composer config repositories.hyperion composer "http://127.0.0.1:8099/$prefix"
+          composer config minimum-stability beta
+          composer config prefer-stable true
+          composer require "magentofullstackdev/theme-hyperion:$VERSION" --no-interaction --no-progress
+          test -d vendor/magentofullstackdev/module-hyperion-core
+          bin/magento setup:install --base-url=http://ci.local/ --db-host=127.0.0.1 --db-name=magento --db-user=root --db-password=root \
+            --admin-firstname=CI --admin-lastname=CI --admin-email=ci@example.com --admin-user=ci --admin-password=CiPassword123 \
+            --search-engine=opensearch --opensearch-host=127.0.0.1 --opensearch-port=9200 --no-interaction
+          bin/magento setup:upgrade
+          bin/magento setup:di:compile
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: .satis/output
+
+  pack:
+    name: npm tarballs and SBOM
+    needs: [verify, frontend, php]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v5.0.0
+        with:
+          package_json_file: frontend/package.json
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: frontend/.nvmrc
+          cache: pnpm
+          cache-dependency-path: frontend/pnpm-lock.yaml
+      - name: Build, and the build must leave the tree as committed
+        working-directory: frontend
+        run: |
+          set -euo pipefail
+          pnpm install --frozen-lockfile
+          pnpm -r build
+          git status --porcelain
+          test -z "$(git status --porcelain)"
+      - name: Pack and inspect the tarballs
+        working-directory: frontend
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/tarballs"
+          pnpm -r exec pnpm pack --pack-destination "$RUNNER_TEMP/tarballs"
+          node build/check-tarballs.mjs "$RUNNER_TEMP/tarballs"
+          (cd "$RUNNER_TEMP/tarballs" && sha256sum ./*.tgz > SHA256SUMS)
+      - name: SBOM of the production dependencies
+        run: |
+          set -euo pipefail
+          # The graph a consumer installs: the three tarballs in an empty npm project.
+          mkdir -p "$RUNNER_TEMP/sbom" && cd "$RUNNER_TEMP/sbom"
+          npm init -y > /dev/null
+          npm install --omit=dev --ignore-scripts --no-audit --no-fund "$RUNNER_TEMP"/tarballs/*.tgz
+          npx --yes @cyclonedx/cyclonedx-npm@7.0.1 --omit dev --output-format JSON --output-file "$RUNNER_TEMP/tarballs/sbom.cdx.json"
+      - uses: actions/upload-artifact@v5
+        with:
+          name: npm-tarballs
+          path: ${{ runner.temp }}/tarballs
+          retention-days: 90
+
+  npm:
+    name: Publish to npm
+    needs: [verify, pack, satis]
+    if: vars.NPM_TRUSTED_PUBLISHING == 'true'
+    runs-on: ubuntu-latest
+    environment: npm-publish
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v5
+        with:
+          name: npm-tarballs
+          path: tarballs
+      - uses: actions/setup-node@v5
+        with:
+          # npm 11.5.1 or later publishes through a trusted publisher (no token).
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+      - name: Publish shared, theme, checkout
+        env:
+          VERSION: ${{ needs.verify.outputs.version }}
+          DIST_TAG: ${{ needs.verify.outputs.dist-tag }}
+        run: |
+          set -euo pipefail
+          npm --version
+          for name in hyperion-shared hyperion-theme hyperion-checkout; do
+            pkg="@magentofullstackdev/$name"
+            tarball=$(ls tarballs/magentofullstackdev-"$name"-"$VERSION".tgz)
+            if [ "$DRY_RUN" = "true" ]; then
+              npm publish "$tarball" --access public --tag "$DIST_TAG" --dry-run
+              continue
+            fi
+            # A rerun never publishes a version again.
+            if [ "$(npm view "$pkg@$VERSION" version 2> /dev/null || true)" = "$VERSION" ]; then
+              echo "$pkg@$VERSION is already published"
+              continue
+            fi
+            npm publish "$tarball" --access public --tag "$DIST_TAG"
+            # A package published for the first time answers with a placeholder
+            # for a few minutes: wait for the version, never publish again.
+            for _ in $(seq 1 30); do
+              [ "$(npm view "$pkg@$VERSION" version 2> /dev/null || true)" = "$VERSION" ] && break
+              sleep 10
+            done
+            npm view "$pkg" dist-tags
+          done
+
+  pages:
+    name: Deploy the Composer repository
+    needs: [satis, pack, npm]
+    # !cancelled(): the npm job is skipped until trusted publishing is configured,
+    # which must not skip this one; a failed pack, satis or npm job still stops it.
+    if: ${{ !cancelled() && !(github.ref_type != 'tag' || (github.event_name == 'workflow_dispatch' && (inputs.dry_run || inputs.rebuild_all))) && needs.satis.result == 'success' && needs.pack.result == 'success' && (needs.npm.result == 'success' || needs.npm.result == 'skipped') }}
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5
+
+  github-release:
+    name: GitHub Release
+    needs: [verify, pack, pages]
+    if: ${{ !cancelled() && !(github.ref_type != 'tag' || (github.event_name == 'workflow_dispatch' && (inputs.dry_run || inputs.rebuild_all))) && needs.pages.result == 'success' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v5
+        with:
+          name: npm-tarballs
+          path: tarballs
+      - name: Create the release from the CHANGELOG section
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ needs.verify.outputs.version }}
+        run: |
+          set -euo pipefail
+          awk -v v="$VERSION" '
+            index($0, "## [" v "]") == 1 { on = 1; next }
+            on && /^## \[/ { exit }
+            on { print }
+          ' CHANGELOG.md > notes.md
+          test -s notes.md
+          printf '\n---\nCommit: %s\n' "$GITHUB_SHA" >> notes.md
+          prerelease=''
+          case $VERSION in *-*) prerelease=--prerelease ;; esac
+          assets=(tarballs/*.tgz tarballs/SHA256SUMS tarballs/sbom.cdx.json)
+          # A run dispatched again on the tag keeps the release text and refreshes the files.
+          if gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" --clobber "${assets[@]}"
+            exit 0
+          fi
+          gh release create "$GITHUB_REF_NAME" --verify-tag --title "Hyperion $VERSION" --notes-file notes.md $prerelease "${assets[@]}"

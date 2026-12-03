@@ -1,0 +1,12 @@
+<?xml version="1.0"?>
+<page>
+    <body>
+        <referenceContainer name="main">
+            <block class="Magento\Framework\View\Element\Template"
+                   template="Magento_Shop::list.phtml"
+                   name="shop.list"/>
+            <uiComponent name="shop.listing"/>
+        </referenceContainer>
+        <!-- <block name="commented.block"/> -->
+    </body>
+</page>

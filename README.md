@@ -18,7 +18,7 @@ Built and maintained by [Sergiu Ro](https://magentofullstack.dev).
 
 | | |
 |---|---|
-| Release | 0.9.0-beta.8, public beta |
+| Release | <!-- hyperion-version -->0.9.0-beta.8<!-- /hyperion-version -->, public beta |
 | Website | [hyperionfront.dev](https://hyperionfront.dev) |
 | Live demo | [demo.hyperionfront.dev](https://demo.hyperionfront.dev) |
 | License | [MIT](./LICENSE) |
@@ -86,6 +86,8 @@ PHPUnit notes: [Compatibility](./docs/compatibility.md).
 The verified procedure, run from the Magento root (details and every option in
 [Install](./docs/install.md)):
 
+<!-- hyperion-version -->
+
 ```bash
 composer config repositories.hyperion composer https://magentofullstackdev.github.io/hyperion/
 composer config minimum-stability beta      # beta release; prefer-stable keeps everything else stable
@@ -102,6 +104,8 @@ bin/magento setup:config:set --http-cache-hosts=<varnish host>:<port>
 bin/magento config:set hyperion/security/trusted_proxies <varnish ip>,<tls proxy ip>   # when PHP sits behind a proxy
 bin/magento cache:flush
 ```
+
+<!-- /hyperion-version -->
 
 Then load `app/code/Magentofullstackdev/HyperionCore/etc/varnish/default.vcl`
 into Varnish after adapting the backend host / port and the purge ACL
@@ -243,6 +247,7 @@ The short version; the full list is in [Known limitations](./docs/known-limitati
 ## Documentation
 
 - [Install](./docs/install.md)
+- [Upgrading](./docs/upgrading.md)
 - [Configuration](./docs/configuration.md)
 - [How the storefront behaves](./docs/storefront.md)
 - [Varnish and caching](./docs/varnish.md)

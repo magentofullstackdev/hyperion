@@ -1,0 +1,15 @@
+{
+    "name": "magentofullstackdev/module-hyperion-checkout",
+    "description": "Fixture module with a sibling requirement",
+    "type": "magento2-module",
+    "license": "MIT",
+    "version": "1.4.0-beta.2",
+    "require": {
+        "magentofullstackdev/module-hyperion-core": "self.version"
+    },
+    "extra": {
+        "nested": {
+            "version": "unrelated"
+        }
+    }
+}

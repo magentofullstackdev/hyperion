@@ -97,6 +97,16 @@ at Varnish's default, so one good poll after a start or a VCL load marks the
 backend healthy; a probe that starts further below the threshold answers 503
 for several seconds after every reload.
 
+`/health_check.php` answers 500, and every page then 503, when the database
+or a cache backend cannot be reached, and also when a cache frontend of
+`app/etc/env.php` has options but no `backend`. Mage-OS 4.0 writes such an
+entry for `page_cache` when `setup:install` runs without `--page-cache`
+(only the `igbinary` serializer). Give the page cache a backend even though
+Varnish caches the pages, for example
+`bin/magento setup:config:set --page-cache=redis --page-cache-redis-server=<host> --page-cache-redis-db=1`,
+then check that `curl -s -o /dev/null -w '%{http_code}' http://<backend>/health_check.php`
+prints 200.
+
 **Purge ACL.** The `purge` ACL decides who may send `PURGE` (a cache BAN).
 It ships as:
 
@@ -157,6 +167,16 @@ proxy_buffer_size 32k;
 proxy_buffers 8 32k;
 proxy_busy_buffers_size 64k;
 ```
+
+A complete nginx configuration with these rules in place ships next to the
+VCL: `HyperionCore/etc/nginx/hyperion-edge.conf.sample` (in the Composer
+package, under `vendor/magentofullstackdev/module-hyperion-core/etc/nginx/`).
+It holds the TLS edge (HTTP/2, `PURGE` refused, proxy buffers on every
+proxied location, a rate limited location for the customer sign in and
+password reset posts) and the backend server block Varnish talks to
+(`/media/` misses routed to `get.php`). The lines to adapt are listed in
+its header. The end-to-end stack of the repository renders its web server
+from this file, so the sample is exercised by every nightly run.
 
 Magento side:
 
@@ -316,3 +336,7 @@ code is `varnishtest`'s. The cases:
 The script reads the `default.vcl` next to `tests/` and expects the shipped
 `backend default` block (host `web`): it stops with a message when that
 block was changed, so run it on the shipped file, not on your adapted copy.
+
+CI runs the suite on every push and pull request on Varnish 7.7 and 8 (the
+`vcl` job of `.github/workflows/php.yml`). A change of the VCL comes with a
+new or updated case.
