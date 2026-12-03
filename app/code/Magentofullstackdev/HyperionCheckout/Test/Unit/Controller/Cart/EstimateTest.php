@@ -6,6 +6,10 @@ declare(strict_types=1);
 namespace Magentofullstackdev\HyperionCheckout\Test\Unit\Controller\Cart;
 
 use Magento\Checkout\Model\Session as CheckoutSession;
+use Magento\Customer\Api\AddressRepositoryInterface;
+use Magento\Customer\Api\Data\AddressInterface;
+use Magento\Directory\Model\AllowedCountries;
+use Magento\Framework\App\Config\ScopeConfigInterface;
 use Magento\Framework\App\Request\Http as HttpRequest;
 use Magento\Framework\Controller\Result\Raw;
 use Magento\Framework\Controller\Result\RawFactory;
@@ -18,8 +22,10 @@ use Magento\Quote\Api\CartRepositoryInterface;
 use Magento\Quote\Model\Quote;
 use Magento\Quote\Model\Quote\Address;
 use Magento\Quote\Model\Quote\Address\Rate;
+use Magento\Store\Model\Store;
 use Magentofullstackdev\HyperionCheckout\Controller\Cart\Estimate;
 use Magentofullstackdev\HyperionCheckout\Model\Cart\EstimateDestination;
+use Magentofullstackdev\HyperionCheckout\Model\Cart\EstimateRequest;
 use Magentofullstackdev\HyperionCore\Model\CacheHeaders;
 use Magentofullstackdev\HyperionCore\Model\Htmx\FragmentRenderer;
 use Magentofullstackdev\HyperionCore\Model\Htmx\MessageCollector;
@@ -29,9 +35,12 @@ use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
 
 /**
- * A rate the carrier answered with an error is never a shipping method of
- * the quote: posting its code is refused, and a quote that carries one
- * loses it at the next estimate.
+ * A rate the carrier answered with an error, and the in-store pickup rate,
+ * are never a shipping method the cart applies: posting their code is
+ * refused, and a quote that carries one loses it at the next estimate. A
+ * country the store does not allow is refused. A destination that differs
+ * from the address book entry the signed-in customer's quote is linked to
+ * is estimated without saving anything.
  *
  * @covers \Magentofullstackdev\HyperionCheckout\Controller\Cart\Estimate
  */
@@ -45,9 +54,14 @@ class EstimateTest extends TestCase
     private CartRepositoryInterface $quoteRepository;
     private Address $address;
     private ?object $extensionAttributes = null;
+    private bool $autoselectCheapest = false;
+    private bool $htmx = false;
+    private EstimateRequest $estimateRequest;
+    private ?AddressRepositoryInterface $addressBook = null;
 
     protected function setUp(): void
     {
+        $this->estimateRequest = new EstimateRequest();
         $this->messageManager = $this->createMock(MessageManagerInterface::class);
         $this->quoteRepository = $this->createMock(CartRepositoryInterface::class);
         $this->address = $this->address([
@@ -183,6 +197,200 @@ class EstimateTest extends TestCase
         $this->controller([], $destination)->execute();
     }
 
+    public function testACountryTheStoreDoesNotAllowIsRefusedAndNotWritten(): void
+    {
+        $this->messageManager->expects(self::once())->method('addErrorMessage')->with('Please select a country.');
+        $this->quoteRepository->expects(self::never())->method('save');
+
+        $this->controller(['country_id' => 'FR'])->execute();
+
+        self::assertNull($this->address->getCountryId());
+        self::assertFalse($this->estimateRequest->isSubmitted());
+    }
+
+    public function testPostingTheInStorePickupRateIsRefused(): void
+    {
+        $this->address = $this->address([
+            $this->rate(['code' => 'flatrate_flatrate', 'carrier' => 'flatrate', 'method' => 'flatrate', 'price' => 5.0]),
+            $this->pickupRate(),
+        ]);
+        $this->messageManager->expects(self::once())->method('addErrorMessage')->with(self::NOT_AVAILABLE);
+        $this->quoteRepository->expects(self::once())->method('save');
+
+        $this->controller(['estimate_method' => 'instore_pickup'])->execute();
+
+        self::assertSame('', (string) $this->address->getShippingMethod());
+    }
+
+    public function testAQuoteThatCarriesTheInStorePickupRateLosesItAtAnEstimate(): void
+    {
+        $this->address = $this->address([$this->pickupRate()]);
+        $this->address->setData('shipping_method', 'instore_pickup');
+        $this->messageManager->expects(self::never())->method('addErrorMessage');
+        $this->quoteRepository->expects(self::once())->method('save');
+
+        $this->controller([])->execute();
+
+        self::assertSame('', (string) $this->address->getShippingMethod());
+    }
+
+    public function testWithAutoselectOnTheCheapestChoosableRateIsApplied(): void
+    {
+        $this->autoselectCheapest = true;
+        $this->address = $this->address([
+            $this->rate(['code' => 'tablerate_bestway', 'method' => 'bestway', 'price' => 15.0]),
+            $this->rate(['code' => 'flatrate_flatrate', 'method' => 'flatrate', 'price' => 5.0]),
+            $this->rate(['code' => 'ups_error', 'error_message' => 'No rates.', 'price' => 0.0]),
+            $this->pickupRate(),
+        ]);
+        $this->messageManager->expects(self::never())->method('addErrorMessage');
+        $this->quoteRepository->expects(self::once())->method('save');
+
+        $this->controller([])->execute();
+
+        self::assertSame('flatrate_flatrate', $this->address->getShippingMethod());
+    }
+
+    public function testWithAutoselectOffNoMethodIsApplied(): void
+    {
+        $this->messageManager->expects(self::never())->method('addErrorMessage');
+        $this->quoteRepository->expects(self::once())->method('save');
+
+        $this->controller([])->execute();
+
+        self::assertSame('', (string) $this->address->getShippingMethod());
+        self::assertTrue($this->estimateRequest->isSubmitted());
+        self::assertFalse($this->estimateRequest->isPreview());
+    }
+
+    public function testAutoselectKeepsAMethodTheQuoteAlreadyHas(): void
+    {
+        $this->autoselectCheapest = true;
+        $this->address = $this->address([
+            $this->rate(['code' => 'flatrate_flatrate', 'method' => 'flatrate', 'price' => 5.0]),
+            $this->rate(['code' => 'tablerate_bestway', 'method' => 'bestway', 'price' => 15.0]),
+        ]);
+        $this->address->setData('shipping_method', 'tablerate_bestway');
+        $this->messageManager->expects(self::never())->method('addErrorMessage');
+        $this->quoteRepository->expects(self::once())->method('save');
+
+        $this->controller([])->execute();
+
+        self::assertSame('tablerate_bestway', $this->address->getShippingMethod());
+    }
+
+    public function testADestinationOtherThanTheLinkedBookEntryIsAPreviewThatSavesNothing(): void
+    {
+        $this->address->setData(['customer_address_id' => 7, 'country_id' => 'DE', 'postcode' => '10115']);
+        $this->addressBook = $this->addressBook(7, 'DE', '10115');
+        $this->messageManager->expects(self::never())->method('addErrorMessage');
+        $this->messageManager->expects(self::once())->method('addNoticeMessage');
+        $this->quoteRepository->expects(self::never())->method('save');
+        $destination = $this->signedInDestination();
+        $destination->expects(self::never())->method('takeEntered');
+        $destination->expects(self::never())->method('rememberEntered');
+
+        $this->controller(['estimate_method' => 'flatrate_flatrate'], $destination)->execute();
+
+        self::assertTrue($this->estimateRequest->isPreview());
+        self::assertSame(7, (int) $this->address->getCustomerAddressId(), 'the link to the book entry stays');
+        self::assertSame('US', $this->address->getCountryId(), 'the typed destination is rendered');
+        self::assertSame('flatrate_flatrate', $this->address->getShippingMethod(), 'applied to the unsaved state');
+    }
+
+    public function testAPreviewAnsweredInTheCartFragmentAddsNoMessage(): void
+    {
+        $this->htmx = true;
+        $this->address->setData(['customer_address_id' => 7, 'country_id' => 'DE', 'postcode' => '10115']);
+        $this->addressBook = $this->addressBook(7, 'DE', '10115');
+        $this->messageManager->expects(self::never())->method('addNoticeMessage');
+        $this->quoteRepository->expects(self::never())->method('save');
+
+        $destination = $this->signedInDestination();
+        $destination->expects(self::never())->method('rememberEntered');
+
+        $this->controller([], $destination)->execute();
+
+        self::assertTrue($this->estimateRequest->isPreview());
+    }
+
+    public function testTheQuotesOwnMethodPostedAgainForADestinationWithoutItIsDroppedSilently(): void
+    {
+        $this->autoselectCheapest = true;
+        $this->address->setData('shipping_method', 'tablerate_bestway');
+        $this->messageManager->expects(self::never())->method('addErrorMessage');
+        $this->quoteRepository->expects(self::once())->method('save');
+
+        $this->controller(['estimate_method' => 'tablerate_bestway'])->execute();
+
+        self::assertSame('flatrate_flatrate', $this->address->getShippingMethod(), 'the cheapest rate is applied');
+    }
+
+    public function testTheSameDestinationAsTheLinkedBookEntryIsSaved(): void
+    {
+        $this->address->setData(['customer_address_id' => 7, 'country_id' => 'US', 'postcode' => '48201']);
+        $this->addressBook = $this->addressBook(7, 'US', '48 201', 33);
+        $this->messageManager->expects(self::never())->method('addErrorMessage');
+        $this->quoteRepository->expects(self::once())->method('save');
+        $destination = $this->signedInDestination();
+        $destination->expects(self::once())->method('takeEntered')->willReturn(
+            ['country_id' => 'US', 'region_id' => '33', 'region' => '', 'postcode' => '48201']
+        );
+        $destination->expects(self::once())->method('rememberEntered');
+
+        $this->controller([], $destination)->execute();
+
+        self::assertFalse($this->estimateRequest->isPreview());
+    }
+
+    public function testAnAddressWithoutABookEntryIsSaved(): void
+    {
+        $addressBook = $this->createMock(AddressRepositoryInterface::class);
+        $addressBook->expects(self::never())->method('getById');
+        $this->addressBook = $addressBook;
+        $this->messageManager->expects(self::never())->method('addErrorMessage');
+        $this->quoteRepository->expects(self::once())->method('save');
+
+        $destination = $this->signedInDestination();
+        $destination->expects(self::once())->method('rememberEntered');
+
+        $this->controller([], $destination)->execute();
+
+        self::assertFalse($this->estimateRequest->isPreview());
+    }
+
+    /**
+     * An estimate destination of a signed-in customer's quote that compares
+     * destinations like the real one.
+     *
+     * @return EstimateDestination&MockObject
+     */
+    private function signedInDestination(): EstimateDestination
+    {
+        $destination = $this->getMockBuilder(EstimateDestination::class)
+            ->disableOriginalConstructor()
+            ->onlyMethods(['isSignedInCart', 'takeEntered', 'rememberEntered'])
+            ->getMock();
+        $destination->method('isSignedInCart')->willReturn(true);
+        return $destination;
+    }
+
+    private function addressBook(int $id, string $country, string $postcode, int $regionId = 33): AddressRepositoryInterface
+    {
+        $entry = $this->createStub(AddressInterface::class);
+        $entry->method('getCountryId')->willReturn($country);
+        $entry->method('getPostcode')->willReturn($postcode);
+        $entry->method('getRegionId')->willReturn($regionId);
+        $book = $this->createStub(AddressRepositoryInterface::class);
+        $book->method('getById')->willReturnMap([[$id, $entry]]);
+        return $book;
+    }
+
+    private function pickupRate(): Rate
+    {
+        return $this->rate(['code' => 'instore_pickup', 'carrier' => 'instore', 'method' => 'pickup', 'price' => 0.0]);
+    }
+
     /**
      * @param array<string, string> $post fields posted on top of the destination
      */
@@ -191,21 +399,38 @@ class EstimateTest extends TestCase
         $post += ['country_id' => 'US', 'region_id' => '33', 'postcode' => '48201'];
         $request = $this->createStub(HttpRequest::class);
         $request->method('getParam')->willReturnCallback(static fn (string $key) => $post[$key] ?? null);
-        $request->method('getHeader')->willReturn(false);
+        $request->method('getHeader')->willReturn($this->htmx ? 'true' : false);
         $request->method('isPost')->willReturn(true);
         $formKeyValidator = $this->createStub(FormKeyValidator::class);
         $formKeyValidator->method('validate')->willReturn(true);
+        $store = $this->createStub(Store::class);
+        $store->method('getWebsiteId')->willReturn(1);
         $quote = $this->createStub(Quote::class);
         $quote->method('getId')->willReturn(5);
+        $quote->method('getStoreId')->willReturn(1);
+        $quote->method('getStore')->willReturn($store);
         $quote->method('isVirtual')->willReturn(false);
         $quote->method('getShippingAddress')->willReturn($this->address);
         $quote->method('getExtensionAttributes')->willReturn($this->extensionAttributes);
+        $allowedCountries = $this->createStub(AllowedCountries::class);
+        $allowedCountries->method('getAllowedCountries')->willReturn(['US' => 'US', 'DE' => 'DE']);
+        $scopeConfig = $this->createStub(ScopeConfigInterface::class);
+        $scopeConfig->method('isSetFlag')->willReturnCallback(
+            fn (string $path) => $path === Estimate::CONFIG_AUTOSELECT_CHEAPEST && $this->autoselectCheapest
+        );
         $checkoutSession = $this->createStub(CheckoutSession::class);
         $checkoutSession->method('getQuote')->willReturn($quote);
         $redirect = $this->createStub(Redirect::class);
         $redirect->method('setPath')->willReturnSelf();
         $redirectFactory = $this->createStub(RedirectFactory::class);
         $redirectFactory->method('create')->willReturn($redirect);
+        $raw = $this->createStub(Raw::class);
+        $rawFactory = $this->createStub(RawFactory::class);
+        $rawFactory->method('create')->willReturn($raw);
+        $cacheHeaders = $this->createStub(CacheHeaders::class);
+        $cacheHeaders->method('applyPrivate')->willReturn($raw);
+        $messages = $this->createStub(MessageCollector::class);
+        $messages->method('collect')->willReturn(['has_error' => false, 'html' => '']);
 
         return new Estimate(
             $request,
@@ -214,13 +439,17 @@ class EstimateTest extends TestCase
             $this->quoteRepository,
             $this->messageManager,
             $redirectFactory,
-            $this->createStub(RawFactory::class),
-            $this->createStub(CacheHeaders::class),
-            $this->createStub(MessageCollector::class),
+            $rawFactory,
+            $cacheHeaders,
+            $messages,
             $this->createStub(NotificationRenderer::class),
             $this->createStub(FragmentRenderer::class),
             $this->createStub(LoggerInterface::class),
-            $destination ?? $this->createStub(EstimateDestination::class)
+            $destination ?? $this->createStub(EstimateDestination::class),
+            $allowedCountries,
+            $scopeConfig,
+            $this->estimateRequest,
+            $this->addressBook ?? $this->createStub(AddressRepositoryInterface::class)
         );
     }
 
@@ -348,7 +577,11 @@ class EstimateTest extends TestCase
             $this->createStub(NotificationRenderer::class),
             $fragments,
             $this->createStub(LoggerInterface::class),
-            $destination
+            $destination,
+            $this->createStub(AllowedCountries::class),
+            $this->createStub(ScopeConfigInterface::class),
+            new EstimateRequest(),
+            $this->createStub(AddressRepositoryInterface::class)
         );
     }
 

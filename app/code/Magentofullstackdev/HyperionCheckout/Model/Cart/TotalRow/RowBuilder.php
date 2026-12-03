@@ -19,6 +19,8 @@ class RowBuilder
     public const KIND_DETAIL = 'detail';
     public const KIND_DISCOUNT = 'discount';
     public const KIND_GRAND = 'grand';
+    /** A line of text without a value (the cart summary's shipping note); not a kind of the totals pool. */
+    public const KIND_NOTE = 'note';
 
     /**
      * @param PriceCurrencyInterface $priceCurrency

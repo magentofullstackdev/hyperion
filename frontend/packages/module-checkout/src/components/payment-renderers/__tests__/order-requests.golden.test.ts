@@ -377,16 +377,22 @@ async function navigated(): Promise<string> {
 function billingCopy(guest = false): Json {
     return {
         city: 'Milano',
+        company: '',
         country_id: 'IT',
         ...(guest ? { email: 'roni_cost@example.com' } : {}),
+        fax: '',
         firstname: 'Veronica',
         lastname: 'Costello',
+        middlename: '',
         postcode: '20121',
+        prefix: '',
         region: 'Milano',
         region_code: '',
         region_id: 0,
         street: ['Via Roma 1', 'Interno 4'],
+        suffix: '',
         telephone: '+39 02 1234567',
+        vat_id: '',
     };
 }
 

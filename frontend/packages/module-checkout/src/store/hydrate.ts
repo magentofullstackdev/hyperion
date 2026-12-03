@@ -13,7 +13,8 @@
  *     addresses, email). The addresses selected are the ones of the quote
  *     when `hyperion.initial.quoteAddresses` tells them (a saved address by
  *     its id, an address typed in the checkout as a new address), the
- *     default addresses otherwise.
+ *     default addresses otherwise. A saved address in a country the store
+ *     does not sell to (not in `directoryData`) is never selected.
  *   - A guest hydrates from `hyperion.guestQuote` (the quote shipping and
  *     billing addresses and email, emitted by
  *     `Model\Checkout\GuestQuoteConfigProvider`).
@@ -42,7 +43,7 @@ import type { CheckoutConfig, InitialStateConfig, QuoteAddressConfig } from '../
 import { AGREEMENT_MODE_AUTO } from '../types/config.js';
 import { isAuthenticatedCustomer } from '../types/customer.js';
 import type { ShippingMethod } from '../types/shipping.js';
-import { isAddressComplete, regionIdOf, regionTextOf } from '../utils/address-validation.js';
+import { isAddressComplete, isCountryAllowed, regionIdOf, regionTextOf } from '../utils/address-validation.js';
 import { normaliseQuoteAddress } from '../utils/checkout-config.js';
 import { restoreDraft } from './drafts.js';
 import { isPickupRate, reconcilePaymentSelection, type FlowActions } from './flow-actions.js';
@@ -133,19 +134,27 @@ function hydrateCustomer(store: Store, config: CheckoutConfig): QuoteMatch {
     const customer = config.customerData;
     store.customer.set(customer);
     const savedAddresses = Object.values(customer.addresses);
+    // A saved address in a country the store does not sell to is listed,
+    // never chosen: its card is disabled.
+    const allowed = savedAddresses.filter((a) => isCountryAllowed(a.country_id, config['directoryData']));
     const findSaved = (id: unknown): Address | null =>
-        savedAddresses.find((a) => String(a.id) === String(id)) ?? null;
+        allowed.find((a) => String(a.id) === String(id)) ?? null;
     store.savedAddresses.set(savedAddresses);
     // Pre-select the default addresses like the saved-address picker does
     // on click: the id alone shows the card as selected, but rates and
-    // totals are computed from `shippingAddress` / `billingAddress`.
+    // totals are computed from `shippingAddress` / `billingAddress`. A
+    // default that cannot be used gives way to the first saved address that
+    // can, else to none (the new address form).
+    const defaultOf = (id: string | null | undefined): Address | null => findSaved(id) ?? allowed[0] ?? null;
     if (customer.default_shipping) {
-        store.selectedShippingAddressId.set(customer.default_shipping);
-        store.shippingAddress.set(findSaved(customer.default_shipping));
+        const address = defaultOf(customer.default_shipping);
+        store.selectedShippingAddressId.set(address?.id ?? null);
+        store.shippingAddress.set(address);
     }
     if (customer.default_billing) {
-        store.selectedBillingAddressId.set(customer.default_billing);
-        store.billingAddress.set(findSaved(customer.default_billing));
+        const address = defaultOf(customer.default_billing);
+        store.selectedBillingAddressId.set(address?.id ?? null);
+        store.billingAddress.set(address);
     }
     if (customer.email) {
         store.email.set(customer.email);
@@ -155,8 +164,9 @@ function hydrateCustomer(store: Store, config: CheckoutConfig): QuoteMatch {
     // the shopper picked, or the new address typed in the checkout.
     const quote = config.hyperion.initial?.quoteAddresses;
     if (!quote) return match;
+    const declared = declaredExtensionCodes(config);
     if (!store.isVirtual.get()) {
-        const shipping = quoteAddressOf(quote.shipping, findSaved);
+        const shipping = quoteAddressOf(quote.shipping, findSaved, declared);
         if (shipping) {
             store.selectedShippingAddressId.set(shipping.address.id ?? null);
             store.shippingAddress.set(shipping.address);
@@ -167,7 +177,7 @@ function hydrateCustomer(store: Store, config: CheckoutConfig): QuoteMatch {
         match.billing = !store.isVirtual.get();
         return match;
     }
-    const billing = quoteAddressOf(quote.billing, findSaved);
+    const billing = quoteAddressOf(quote.billing, findSaved, declared);
     if (billing) {
         store.selectedBillingAddressId.set(billing.address.id ?? null);
         store.billingAddress.set(billing.address);
@@ -178,33 +188,46 @@ function hydrateCustomer(store: Store, config: CheckoutConfig): QuoteMatch {
 }
 
 /**
+ * A quote address as the store keeps it, with the values it holds for the
+ * declared address fields, passed through as the server emits them:
+ * `custom_attributes` as a list of `{ attribute_code, value }` (declared
+ * codes only), `extension_attributes` as a map. The server may emit other
+ * extension attributes of the quote address too; only the codes of the
+ * declared address fields (`declared`) stay on the address, so the others
+ * are never sent back with the next save.
+ */
+function storeAddressOf(raw: QuoteAddressConfig | null | undefined, declared: readonly string[]): Address | null {
+    const address = normaliseQuoteAddress(raw);
+    const { custom_attributes, extension_attributes } = (raw ?? {}) as Partial<Address>;
+    if (address !== null && custom_attributes) address.custom_attributes = custom_attributes;
+    const kept = Object.entries(extension_attributes ?? {}).filter(([code]) => declared.includes(code));
+    if (address !== null && kept.length > 0) address.extension_attributes = Object.fromEntries(kept);
+    return address;
+}
+
+/** The codes of the declared address fields stored as extension attributes. */
+function declaredExtensionCodes(config: CheckoutConfig): readonly string[] {
+    return (config.hyperion.addressFields ?? [])
+        .filter((field) => field?.target === 'extension_attributes')
+        .map((field) => field.code);
+}
+
+/**
  * The store address for a quote address of a customer. With a
  * `customer_address_id` of the address book it is that saved address, and
  * `matches` tells whether the quote still holds the same fields (the saved
  * address may have been edited since). Without an id the quote holds an
  * address typed in the checkout: it comes back as a new address, to be
  * saved to the address book unless the quote says otherwise. Null when the
- * quote has no address, or one whose saved address is gone.
+ * quote has no address, or one whose saved address `findSaved` does not
+ * give (gone, or in a country the store does not sell to).
  */
-/**
- * A quote address as the store keeps it, with the values it holds for the
- * declared address fields, passed through as the server emits them: for the
- * declared codes only and only when there is one, `custom_attributes` as a
- * list of `{ attribute_code, value }`, `extension_attributes` as a map.
- */
-function storeAddressOf(raw: QuoteAddressConfig | null | undefined): Address | null {
-    const address = normaliseQuoteAddress(raw);
-    const { custom_attributes, extension_attributes } = (raw ?? {}) as Partial<Address>;
-    if (address !== null && custom_attributes) address.custom_attributes = custom_attributes;
-    if (address !== null && extension_attributes) address.extension_attributes = extension_attributes;
-    return address;
-}
-
 function quoteAddressOf(
     raw: QuoteAddressConfig | null,
-    findSaved: (id: unknown) => Address | null
+    findSaved: (id: unknown) => Address | null,
+    declared: readonly string[]
 ): { address: Address; matches: boolean } | null {
-    const typed = storeAddressOf(raw);
+    const typed = storeAddressOf(raw, declared);
     if (!raw || !typed) return null;
     const id = raw['customer_address_id'];
     const hasId = (typeof id === 'string' || typeof id === 'number') && String(id).trim() !== '' && Number(id) !== 0;
@@ -255,8 +278,9 @@ function hydrateGuest(store: Store, config: CheckoutConfig): QuoteMatch {
     if (guest.email) {
         store.email.set(guest.email);
     }
-    const shipping = store.isVirtual.get() ? null : storeAddressOf(guest.shippingAddress);
-    const billing = storeAddressOf(guest.billingAddress);
+    const declared = declaredExtensionCodes(config);
+    const shipping = store.isVirtual.get() ? null : storeAddressOf(guest.shippingAddress, declared);
+    const billing = storeAddressOf(guest.billingAddress, declared);
     // A guest address is never saved to an address book: the flag is set
     // explicitly so the address is complete for `<address-form>`, which
     // otherwise adds the default and emits the address again at mount (an

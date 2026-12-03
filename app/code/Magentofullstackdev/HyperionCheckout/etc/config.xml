@@ -38,9 +38,18 @@
         </hyperion_checkout>
         <!--
             Requests per 10 seconds and client for the cart shipping estimator and for the cart
-            summary of the express buttons (0 = no limit).
+            summary of the express buttons (0 = no limit). The cart group: the free shipping
+            progress (off by default), the estimator's cheapest rate (off, as core's cart), the
+            "Shipping from" row of the cart totals (on).
         -->
         <hyperion>
+            <cart>
+                <free_shipping_bar>0</free_shipping_bar>
+                <free_shipping_threshold/>
+                <free_shipping_basis>auto</free_shipping_basis>
+                <estimate_autoselect_cheapest>0</estimate_autoselect_cheapest>
+                <show_shipping_estimate_row>1</show_shipping_estimate_row>
+            </cart>
             <security>
                 <cart_estimate_limit>10</cart_estimate_limit>
                 <cart_summary_limit>20</cart_summary_limit>

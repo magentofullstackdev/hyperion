@@ -115,6 +115,7 @@ class InitialStateConfigProviderTest extends TestCase
             static fn ($code) => $models[(string)$code] ?? false
         );
         $address->method('getGroupedAllShippingRates')->willReturn($grouped);
+        $address->method('getExtensionAttributes')->willReturn($data['extension'] ?? null);
         return $address;
     }
 
@@ -155,16 +156,111 @@ class InitialStateConfigProviderTest extends TestCase
     }
 
     /**
-     * Declared field values read from a `fiscal_code` value of the address data, none without it.
+     * Declared field values read from a `fiscal_code` value of the address
+     * data (a custom attribute) and a `declared_extension` value (extension
+     * attributes), none without them.
      */
     private function declaredValues(): AddressFieldsValues
     {
         $values = $this->createStub(AddressFieldsValues::class);
         $values->method('export')->willReturnCallback(static function (Address $address): array {
+            $result = [];
             $code = $address->getData('fiscal_code');
-            return $code === null ? [] : ['custom_attributes' => [['attribute_code' => 'fiscal_code', 'value' => $code]]];
+            if ($code !== null) {
+                $result['custom_attributes'] = [['attribute_code' => 'fiscal_code', 'value' => $code]];
+            }
+            $extension = $address->getData('declared_extension');
+            if (is_array($extension)) {
+                $result['extension_attributes'] = $extension;
+            }
+            return $result;
         });
         return $values;
+    }
+
+    /**
+     * An extension attributes object of a quote address, as the generated
+     * class exports it.
+     *
+     * @param array<string, mixed> $values
+     */
+    private function extensionAttributes(array $values): object
+    {
+        return new class ($values) {
+            /**
+             * @param array<string, mixed> $values
+             */
+            public function __construct(private readonly array $values)
+            {
+            }
+
+            /**
+             * @return array<string, mixed>
+             */
+            public function __toArray(): array
+            {
+                return $this->values;
+            }
+        };
+    }
+
+    public function testTheScalarExtensionAttributesOfTheShippingAddressAreEmitted(): void
+    {
+        $shipping = $this->address(
+            [
+                'customer_address_id' => 12,
+                'extension' => $this->extensionAttributes([
+                    'pickup_location_code' => 'paris-1',
+                    'gift_registry_id' => 5,
+                    'leave_at_door' => false,
+                    'weight_share' => 0.5,
+                    'note' => '',
+                    'missing' => null,
+                    'discounts' => [['amount' => 1]],
+                    'object' => new \stdClass(),
+                ]),
+            ] + self::ADDRESS,
+            [self::FLAT_RATE]
+        );
+        $billing = $this->address(['address_type' => 'billing', 'customer_address_id' => 12] + self::ADDRESS);
+        $provider = $this->provider($this->quote(['customer_id' => 7]), [$shipping, $billing], true);
+        $addresses = $this->initial($provider->getConfig())['quoteAddresses'] ?? null;
+
+        self::assertSame(
+            ['pickup_location_code' => 'paris-1', 'gift_registry_id' => 5, 'leave_at_door' => false, 'weight_share' => 0.5],
+            $addresses['shipping']['extension_attributes']
+        );
+        self::assertTrue($addresses['billingSameAsShipping'], 'the billing comparison reads the declared fields only');
+    }
+
+    public function testADeclaredExtensionFieldKeepsItsExportedValue(): void
+    {
+        $shipping = $this->address(
+            [
+                'declared_extension' => ['delivery_note' => 'Ring twice'],
+                'extension' => $this->extensionAttributes(['delivery_note' => 'raw', 'pickup_location_code' => 'paris-1']),
+            ] + self::ADDRESS,
+            [self::FLAT_RATE]
+        );
+        $provider = $this->provider($this->quote(['customer_id' => 7]), [$shipping], true);
+        $addresses = $this->initial($provider->getConfig())['quoteAddresses'] ?? null;
+
+        self::assertSame(
+            ['delivery_note' => 'Ring twice', 'pickup_location_code' => 'paris-1'],
+            $addresses['shipping']['extension_attributes']
+        );
+    }
+
+    public function testAShippingAddressWithoutExtensionAttributesHasNoExtensionKey(): void
+    {
+        $shipping = $this->address(
+            ['extension' => $this->extensionAttributes(['note' => ''])] + self::ADDRESS,
+            [self::FLAT_RATE]
+        );
+        $provider = $this->provider($this->quote(['customer_id' => 7]), [$shipping], true);
+        $addresses = $this->initial($provider->getConfig())['quoteAddresses'] ?? null;
+
+        self::assertArrayNotHasKey('extension_attributes', $addresses['shipping']);
     }
 
     /**

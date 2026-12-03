@@ -101,6 +101,9 @@ import { applyFilters } from '../extension/filters.js';
 import { extensionsSettled, refreshGates } from '../extension/gates.js';
 import { configHoldsSave, shippingExtensionView } from '../components/shipping-extension-view.js';
 
+/** The optional text fields of an address, sent as '' when empty for an address typed in the checkout. */
+const OPTIONAL_TEXT_FIELDS = ['company', 'fax', 'vat_id', 'prefix', 'middlename', 'suffix'] as const;
+
 /**
  * The quote address Magento receives, built from the checkout's address
  * (`Magento\Quote\Api\Data\AddressInterface` allowlist). A saved address of
@@ -134,7 +137,9 @@ function addressToRequestPayload(addr: Address): AddressRequestPayload {
     //   3. No region, or only a typed one, on an address typed in the
     //      checkout -> the missing parts travel as explicit empty values.
     //      Core merges the request over the quote address, so a key left
-    //      out would keep the region of the country chosen before.
+    //      out would keep the region of the country chosen before. The
+    //      optional text fields of such an address travel the same way: a
+    //      company left out would keep the name of a pickup point.
     if (addr.region_id != null && addr.region_id !== '') {
         out.region_id = Number(addr.region_id);
     }
@@ -164,6 +169,7 @@ function addressToRequestPayload(addr: Address): AddressRequestPayload {
         out.customer_address_id = savedId;
     } else {
         out.save_in_address_book = addr.save_in_address_book === true ? 1 : 0;
+        for (const field of OPTIONAL_TEXT_FIELDS) out[field] ??= '';
         if (out.region_id === undefined) {
             out.region_id = 0;
             out.region ??= '';
@@ -733,7 +739,8 @@ export function createFlowActions(): FlowActions {
             run: async () => {
                 if (waitingShippingTicket === ticket) waitingShippingTicket = null;
                 const snapshot = readShippingSnapshot();
-                if (snapshot === null) throw new WriteNotNeeded();
+                // A rate held when the write starts is not sent: the save follows when the hold ends.
+                if (snapshot === null || shippingHeld()) throw new WriteNotNeeded();
                 // A separate billing address that is not complete yet is
                 // left out (core treats it as optional): the shipping
                 // method reaches the quote now, the billing address with
@@ -806,7 +813,10 @@ export function createFlowActions(): FlowActions {
 
     async function saveShippingAndEstimateTotals(): Promise<void> {
         if (isOrdering()) return;
-        if (canSendShipping()) await enqueueShipping('action');
+        // A hold that begins while a save runs: that save carries what the
+        // extension withdrew, so a newer write supersedes it (its failure
+        // and its success are dropped) and, held, sends nothing itself.
+        if (canSendShipping() || (runningShipping !== null && shippingHeld())) await enqueueShipping('action');
         await queue.whenIdle();
     }
 

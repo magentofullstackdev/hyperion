@@ -1,0 +1,48 @@
+{
+    "name": "magentofullstackdev/module-hyperion-delivery",
+    "description": "Hyperion Delivery: delivery date, time slot and courier note in the checkout, and the delivery estimate of the product page",
+    "type": "magento2-module",
+    "license": "MIT",
+    "version": "0.9.0-beta.8",
+    "homepage": "https://hyperionfront.dev",
+    "archive": {
+        "exclude": ["/Test"]
+    },
+    "authors": [
+        {
+            "name": "Sergiu Ro",
+            "email": "sergiu.ro@magentofullstack.dev",
+            "homepage": "https://magentofullstack.dev",
+            "role": "Lead Developer"
+        }
+    ],
+    "support": {
+        "issues": "https://github.com/magentofullstackdev/hyperion/issues",
+        "source": "https://github.com/magentofullstackdev/hyperion"
+    },
+    "require": {
+        "php": "~8.3.0 || ~8.4.0 || ~8.5.0",
+        "magento/framework": "^103.0.8",
+        "magento/module-backend": "*",
+        "magento/module-catalog": "*",
+        "magento/module-checkout": "*",
+        "magento/module-config": "*",
+        "magento/module-directory": "*",
+        "magento/module-eav": "*",
+        "magento/module-quote": "*",
+        "magento/module-sales": "*",
+        "magento/module-shipping": "*",
+        "magento/module-store": "*",
+        "magentofullstackdev/module-hyperion-catalog": "self.version",
+        "magentofullstackdev/module-hyperion-checkout": "self.version",
+        "magentofullstackdev/module-hyperion-core": "self.version"
+    },
+    "autoload": {
+        "files": [
+            "registration.php"
+        ],
+        "psr-4": {
+            "Magentofullstackdev\\HyperionDelivery\\": ""
+        }
+    }
+}

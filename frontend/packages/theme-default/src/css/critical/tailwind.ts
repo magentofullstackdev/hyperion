@@ -116,7 +116,7 @@ export const FOLD_CATEGORY: string[] = [
     `${SRC}/js/components/hyperion-swatches.js`,
 ];
 
-/** Product page: gallery skeleton, title, price, swatches, add to cart, express buttons, PayPal, tabs strip. */
+/** Product page: gallery skeleton, title, price, swatches, add to cart, express buttons, PayPal, delivery estimate, tabs strip. */
 export const FOLD_PRODUCT: string[] = [
     `${THEME}/Magento_Catalog/templates/product/view.phtml`,
     `${THEME}/Magento_Catalog/templates/product/view/**/*.phtml`,
@@ -132,10 +132,13 @@ export const FOLD_PRODUCT: string[] = [
     `${MODULES}/HyperionCheckout/view/frontend/templates/express/**/*.phtml`,
     `${THEME}/Magento_Paypal/templates/paylater/**/*.phtml`,
     `${THEME}/Magento_Wishlist/templates/item/configure/**/*.phtml`,
+    // The delivery estimate under the Add to Cart button.
+    `${MODULES}/HyperionDelivery/view/frontend/templates/product/**/*.phtml`,
     ...PRICING_PHP,
     `${SRC}/js/components/hyperion-swatches.js`,
     `${SRC}/js/components/hyperion-paypal-buttons.js`,
     `${SRC}/js/components/hyperion-msrp-popup.js`,
+    `${SRC}/js/components/hyperion-delivery-estimate.js`,
 ];
 
 /**

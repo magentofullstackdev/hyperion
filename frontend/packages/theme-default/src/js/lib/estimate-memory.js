@@ -1,0 +1,269 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 Sergiu Ro -- magentofullstackdev
+
+// The shipping estimator of the cart page: the keyboard focus after its
+// swaps and the last destination the shopper estimated.
+//
+// Focus. An estimate replaces `#hyperion-cart-items`, the estimator with it.
+// htmx puts the focus back on an element of the same `id` by itself (the
+// postcode field); a rate radio or the Estimate button has none, so the
+// focus would fall to the body and the next Tab would leave the cart. When
+// the request came from the estimator form and the focus (or, without one,
+// the control that triggered it) was inside that form, the control with the
+// same `id`, else the same `name` and `value`, of the new form takes the
+// focus, without scrolling. Nothing moves when the focus is still on a
+// control of the estimator (htmx restored it, or nothing was swapped).
+//
+// Destination. After an estimate whose answer offers rates
+// (`data-hyperion-estimate-outcome="rates"` on the new section) the country,
+// region and postcode are stored in localStorage under
+// `hyperion_estimate_dest:<data-hyperion-estimate-key>` (one entry per store
+// view). A cart page whose estimator holds no destination (outcome `none`,
+// an empty postcode) and that the shopper has not edited gets those fields
+// back WITHOUT posting: no request leaves, the shopper presses Estimate or
+// edits a field. Emptying the region and the postcode removes the entry.
+// Nothing but the destination is stored; a storage the browser refuses is
+// ignored.
+//
+// Delegated listeners on the document, added once: the estimator comes and
+// goes with the swaps of the cart. The shipping policy dialog of the
+// estimator gets its fallback for browsers without Invoker Commands from the
+// same install (lib/shipping-policy.js).
+
+import { installShippingPolicy } from './shipping-policy.js';
+
+const SECTION = '[data-hyperion-cart-estimate]';
+const FORM = '[data-hyperion-cart-estimate-form]';
+const KEY_ATTRIBUTE = 'data-hyperion-estimate-key';
+const OUTCOME_ATTRIBUTE = 'data-hyperion-estimate-outcome';
+const REGION_SELECT = 'hyperion-region-select';
+const STORAGE_PREFIX = 'hyperion_estimate_dest:';
+const FIELDS = ['country_id', 'region_id', 'region', 'postcode'];
+
+// The `change` event of a prefilled country (the region list follows it)
+// carries this mark; its request is canceled at `htmx:confirm`.
+const PREFILL = Symbol('hyperion-estimate-prefill');
+
+const installed = new WeakSet();
+
+const storageOf = (doc) => {
+    try {
+        return doc.defaultView?.localStorage ?? null;
+    } catch {
+        return null;
+    }
+};
+
+const storageKey = (section) => {
+    const key = section?.getAttribute(KEY_ATTRIBUTE) ?? '';
+    return key === '' ? null : STORAGE_PREFIX + key;
+};
+
+/** The named control of a form ('' name means inactive: the region control the country does not use). */
+const field = (form, name) => form?.querySelector(`[name="${name}"]`) ?? null;
+
+/**
+ * The destination of an estimator form.
+ *
+ * @param {HTMLFormElement} form
+ * @returns {{country_id: string, region_id: string, region: string, postcode: string}}
+ */
+export function readDestination(form) {
+    const destination = {};
+    for (const name of FIELDS) destination[name] = String(field(form, name)?.value ?? '').trim();
+    return destination;
+}
+
+function load(doc, key) {
+    try {
+        const raw = storageOf(doc)?.getItem(key);
+        const value = raw ? JSON.parse(raw) : null;
+        if (!value || typeof value !== 'object' || typeof value.country_id !== 'string' || value.country_id === '') return null;
+        return Object.fromEntries(FIELDS.map((name) => [name, typeof value[name] === 'string' ? value[name] : '']));
+    } catch {
+        return null;
+    }
+}
+
+function save(doc, key, destination) {
+    try {
+        storageOf(doc)?.setItem(key, JSON.stringify(destination));
+    } catch {
+        // A full or refused storage only loses the convenience.
+    }
+}
+
+function forget(doc, key) {
+    try {
+        storageOf(doc)?.removeItem(key);
+    } catch {
+        // As above.
+    }
+}
+
+// A field the shopper changed against what the page printed. A select is
+// changed when its selection differs from the option printed `selected` (the
+// first option when none is).
+const edited = (control) => {
+    if (control.tagName === 'SELECT') {
+        const options = [...control.options];
+        const marked = options.map((option) => option.hasAttribute('selected')).lastIndexOf(true);
+        const printed = marked === -1 ? 0 : marked;
+        return options.some((option, index) => option.selected !== (index === printed));
+    }
+    return /^(checkbox|radio)$/.test(control.type) ? control.checked !== control.defaultChecked : control.value !== control.defaultValue;
+};
+
+/**
+ * Put a remembered destination into an estimator that holds none. Returns
+ * whether the fields were filled.
+ *
+ * @param {Element} section
+ */
+function prefill(section) {
+    const doc = section.ownerDocument;
+    const key = storageKey(section);
+    const form = section.querySelector(FORM);
+    if (!key || !form || section.getAttribute(OUTCOME_ATTRIBUTE) !== 'none') return false;
+    const postcode = field(form, 'postcode');
+    const country = field(form, 'country_id');
+    if (!postcode || !country || postcode.value.trim() !== '') return false;
+    if ([...form.querySelectorAll('input, select, textarea')].some((control) => control.type !== 'hidden' && edited(control))) return false;
+    const destination = load(doc, key);
+    if (!destination || ![...country.options].some((option) => option.value === destination.country_id)) return false;
+
+    // The region control restores these when it builds the list of the country.
+    const regions = form.querySelector(REGION_SELECT);
+    regions?.setAttribute('region-id', destination.region_id);
+    regions?.setAttribute('region', destination.region);
+    if (country.value !== destination.country_id) {
+        country.value = destination.country_id;
+        const change = new Event('change', { bubbles: true });
+        change[PREFILL] = true;
+        country.dispatchEvent(change);
+    }
+    const regionId = field(form, 'region_id');
+    if (regionId && [...(regionId.options ?? [])].some((option) => option.value === destination.region_id)) {
+        regionId.value = destination.region_id;
+    }
+    const region = field(form, 'region');
+    if (region) region.value = destination.region;
+    postcode.value = destination.postcode;
+    return true;
+}
+
+/**
+ * The control of a new form that stands for one of the old form: same `id`,
+ * else same `name` and `value` (a rate radio), else same `name`, else the
+ * same kind of button.
+ */
+function counterpart(form, remembered) {
+    const { id, name, value, tag, type } = remembered;
+    if (id) {
+        const byId = form.ownerDocument.getElementById(id);
+        if (byId && form.contains(byId)) return byId;
+    }
+    const controls = [...form.querySelectorAll('input, select, textarea, button')];
+    if (name) {
+        const same = controls.filter((control) => control.getAttribute('name') === name);
+        return same.find((control) => control.value === value) ?? same.find((control) => control.checked) ?? same[0] ?? null;
+    }
+    return controls.find((control) => control.tagName === tag && control.type === type) ?? null;
+}
+
+const describeControl = (control) => ({
+    id: control.id || '',
+    name: control.getAttribute('name') || '',
+    value: control.value ?? '',
+    tag: control.tagName,
+    type: control.type ?? '',
+});
+
+/**
+ * Install the focus restore, the destination memory and the shipping policy
+ * fallback on a document. The listeners are added once per document; every
+ * call puts a remembered destination into the estimator on the page when it
+ * holds none.
+ *
+ * @param {Document} doc
+ */
+export function installEstimateMemory(doc = document) {
+    installShippingPolicy(doc);
+    const current = doc.querySelector(SECTION);
+    if (current) prefill(current);
+    if (installed.has(doc)) return;
+    installed.add(doc);
+
+    // The estimate in flight: its request, the control to give the focus back to.
+    let pending = null;
+
+    doc.addEventListener('htmx:confirm', (event) => {
+        if (event.detail?.triggeringEvent?.[PREFILL]) event.preventDefault();
+    });
+
+    doc.addEventListener('htmx:beforeRequest', (event) => {
+        const detail = event.detail ?? {};
+        const form = detail.elt?.closest?.(FORM);
+        if (!form) {
+            if (pending && detail.xhr !== pending.xhr) pending = null;
+            return;
+        }
+        // The focused control of the form; with the focus nowhere (a click
+        // that does not focus), the control that triggered the request. A
+        // focus outside the form is not the estimator's to move.
+        const active = doc.activeElement;
+        const trigger = detail.requestConfig?.triggeringEvent?.target;
+        let origin = null;
+        if (active && active !== doc.body) {
+            if (form.contains(active)) origin = active;
+        } else if (trigger instanceof Element && form.contains(trigger)) {
+            origin = trigger;
+        }
+        pending = { xhr: detail.xhr, control: origin ? describeControl(origin) : null, element: origin };
+    });
+
+    doc.addEventListener('htmx:afterRequest', (event) => {
+        if (pending && event.detail?.xhr === pending.xhr && event.detail?.successful === false) pending = null;
+    });
+
+    doc.addEventListener('htmx:afterSwap', (event) => {
+        const detail = event.detail ?? {};
+        if (!pending || detail.xhr !== pending.xhr) {
+            // A swap of the cart that was no estimate (a quantity update) may
+            // bring a new, empty estimator.
+            const section = doc.querySelector(SECTION);
+            if (section) prefill(section);
+            return;
+        }
+        const { control, element } = pending;
+        pending = null;
+        const section = doc.querySelector(SECTION);
+        const form = section?.querySelector(FORM);
+        if (!section || !form) return;
+
+        const key = storageKey(section);
+        if (key && section.getAttribute(OUTCOME_ATTRIBUTE) === 'rates') {
+            const destination = readDestination(form);
+            if (destination.country_id !== '') save(doc, key, destination);
+        }
+
+        if (!control) return;
+        const active = doc.activeElement;
+        // htmx gave the focus back (same id), or the control was not replaced.
+        if (active && active !== doc.body && (form.contains(active) || (active === element && element.isConnected))) return;
+        counterpart(form, control)?.focus({ preventScroll: true });
+    });
+
+    // The shopper empties the destination: the entry goes.
+    const onEdit = (event) => {
+        if (event[PREFILL]) return;
+        const form = event.target?.closest?.(FORM);
+        const section = form?.closest(SECTION);
+        const key = storageKey(section);
+        if (!key) return;
+        const { region_id: regionId, region, postcode } = readDestination(form);
+        if (regionId === '' && region === '' && postcode === '') forget(doc, key);
+    };
+    doc.addEventListener('input', onEdit);
+    doc.addEventListener('change', onEdit);
+}

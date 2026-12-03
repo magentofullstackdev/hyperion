@@ -179,6 +179,12 @@ export interface HyperionConfig extends Partial<HyperionExtensionConfig> {
      * orders its rows by it, like the cart page.
      */
     totalsSort?: Readonly<Record<string, number>>;
+    /**
+     * The messages core attached to the quote items (a backorder notice, a
+     * quantity the stock refused), by item id, as plain translated text. An
+     * item without a message has no entry.
+     */
+    itemMessages?: Readonly<Record<string, readonly string[]>>;
 }
 
 export type ShippingPreselect = 'cheapest' | 'first' | 'none';
@@ -218,8 +224,13 @@ export interface MinimumOrderConfig {
 /**
  * A quote address as the provider emits it: flat, every scalar a string or
  * null, `street` a list. `normaliseQuoteAddress()` turns it into an `Address`.
+ * `extension_attributes` may carry any scalar extension attribute of the
+ * quote address by its code; hydration keeps on the store address only the
+ * codes of the declared address fields.
  */
-export type QuoteAddressConfig = Readonly<Record<string, unknown>>;
+export type QuoteAddressConfig = Readonly<Record<string, unknown>> & {
+    readonly extension_attributes?: Readonly<Record<string, string | number | boolean>> | undefined;
+};
 
 export interface GuestQuoteConfig {
     email: string | null;

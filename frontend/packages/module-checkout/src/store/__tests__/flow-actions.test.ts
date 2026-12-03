@@ -86,6 +86,7 @@ import { MagentoApiError, NetworkError, RequestTimeoutError } from '../../api/cl
 import { setCheckoutConfig } from '../../bootstrap-config.js';
 import paymentRenderers from '../../fixtures/payment-renderers.json' with { type: 'json' };
 import { navigateTo } from '../../utils/navigate.js';
+import { shippingExtensionView } from '../../components/shipping-extension-view.js';
 import { minimumOrderError } from '../../utils/minimum-order.js';
 import type { CheckoutConfig } from '../../types/config.js';
 import type { Address } from '../../types/address.js';
@@ -295,6 +296,12 @@ describe('flow actions', () => {
                     firstname: 'Veronica',
                     lastname: 'Costello',
                     email: 'ok@example.com',
+                    company: '',
+                    fax: '',
+                    vat_id: '',
+                    prefix: '',
+                    middlename: '',
+                    suffix: '',
                     region: '',
                     region_id: 0,
                     region_code: '',
@@ -347,6 +354,24 @@ describe('flow actions', () => {
                 expect(sent).not.toHaveProperty('region_id');
                 expect(sent).not.toHaveProperty('region');
                 expect(sent).not.toHaveProperty('region_code');
+            });
+
+            it('the optional fields a typed address leaves empty travel as empty text, so the quote drops what an earlier address set', async () => {
+                const sent = await savedShippingAddress({ ...address, company: null, fax: null, vat_id: '' });
+                expect(sent).toMatchObject({ company: '', fax: '', vat_id: '', prefix: '', middlename: '', suffix: '' });
+            });
+
+            it('a filled optional field travels as typed', async () => {
+                const sent = await savedShippingAddress({ ...address, company: 'Acme', middlename: 'Ann' });
+                expect(sent).toMatchObject({ company: 'Acme', middlename: 'Ann', fax: '' });
+            });
+
+            it('a saved address gets no empty optional fields: core takes them from the address book', async () => {
+                store.isGuest.set(false);
+                const sent = await savedShippingAddress({ ...address, id: '12', company: null });
+                for (const field of ['company', 'fax', 'vat_id', 'prefix', 'middlename', 'suffix']) {
+                    expect(sent).not.toHaveProperty(field);
+                }
             });
         });
 
@@ -2450,6 +2475,93 @@ describe('flow actions', () => {
             expect(shippingMocks.saveGuestShippingInformation).toHaveBeenCalledTimes(1);
             expect(store.appliedShippingMethod.get()).toEqual(BESTWAY);
             expect(placeOrderBlocker(store, selectors)).toBeNull();
+        });
+    });
+
+    describe('a shipping extension that holds the rate while its save runs', () => {
+        let held = false;
+
+        beforeEach(() => {
+            held = false;
+            store.availableShippingMethods.set([method('flatrate', 'flatrate'), method('tablerate', 'bestway', 9)]);
+            store.selectedPaymentMethod.set('checkmo');
+            shippingExtensionView.set({
+                address: (editor) => editor,
+                afterMethods: () => null,
+                summary: () => null,
+                holdsSave: () => held,
+                validate: async () => true,
+            });
+        });
+
+        afterEach(() => { shippingExtensionView.set(null); });
+
+        it('drops the failure of the save that carried what the extension withdrew, and sends nothing while held', async () => {
+            const running = deferred<PaymentDetails>();
+            shippingMocks.saveGuestShippingInformation.mockReturnValueOnce(running.promise);
+            const switched = flow.selectShippingMethod(BESTWAY);
+            expect(store.isSavingShipping.get()).toBe(true);
+
+            // The element of the new rate withdraws its value and reports invalid.
+            held = true;
+            store.shippingDirty.set(true);
+            void flow.saveShippingAndEstimateTotals();
+            running.reject(new Error('The delivery date is not available. Choose another date.'));
+            await switched;
+            await flow.queue.whenIdle();
+
+            expect(shippingMocks.saveGuestShippingInformation).toHaveBeenCalledTimes(1);
+            expect(store.sectionStatus.get()['shipping-methods'] ?? null).toBeNull();
+            expect(store.globalError.get()).toBeNull();
+            expect(store.appliedShippingMethod.get()).toBeNull();
+            expect(selectors.canPlaceOrder.get()).toBe(false);
+        });
+
+        it('does not take the answer of that save as the rate the quote confirmed', async () => {
+            const running = deferred<PaymentDetails>();
+            shippingMocks.saveGuestShippingInformation.mockReturnValueOnce(running.promise);
+            paymentMocks.getGuestPaymentInformation.mockResolvedValue(details('61.00'));
+            const switched = flow.selectShippingMethod(BESTWAY);
+
+            held = true;
+            void flow.saveShippingAndEstimateTotals();
+            running.resolve(details('61.00'));
+            await switched;
+            await flow.queue.whenIdle();
+
+            expect(shippingMocks.saveGuestShippingInformation).toHaveBeenCalledTimes(1);
+            expect(store.appliedShippingMethod.get()).toBeNull();
+        });
+
+        it('sends the waiting save once the hold ends before it starts', async () => {
+            const running = deferred<PaymentDetails>();
+            shippingMocks.saveGuestShippingInformation.mockReturnValueOnce(running.promise).mockResolvedValue(details('61.00'));
+            const switched = flow.selectShippingMethod(BESTWAY);
+
+            held = true;
+            void flow.saveShippingAndEstimateTotals();
+            held = false;
+            store.shippingDirty.set(true);
+            running.reject(new Error('The delivery date is not available. Choose another date.'));
+            await switched;
+            await flow.queue.whenIdle();
+
+            expect(shippingMocks.saveGuestShippingInformation).toHaveBeenCalledTimes(2);
+            expect(store.sectionStatus.get()['shipping-methods'] ?? null).toBeNull();
+            expect(store.appliedShippingMethod.get()).toEqual(BESTWAY);
+        });
+
+        it('still reports the failed save of a rate nothing holds', async () => {
+            const running = deferred<PaymentDetails>();
+            shippingMocks.saveGuestShippingInformation.mockReturnValueOnce(running.promise);
+            const switched = flow.selectShippingMethod(BESTWAY);
+
+            running.reject(new Error('Carrier unavailable'));
+            await switched;
+            await flow.queue.whenIdle();
+
+            expect(store.sectionStatus.get()['shipping-methods']?.message).toBe('Carrier unavailable');
+            expect(store.appliedShippingMethod.get()).toBeNull();
         });
     });
 

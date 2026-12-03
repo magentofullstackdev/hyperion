@@ -21,6 +21,7 @@ use Magentofullstackdev\HyperionCheckout\Model\Checkout\ShippingExtensionsConfig
 use Magentofullstackdev\HyperionCheckout\Model\Extension\EntryRules;
 use Magentofullstackdev\HyperionCheckout\Model\Payment\LogOnce;
 use Magentofullstackdev\HyperionCheckout\Model\Shipping\ExtensionPool as ShippingExtensionPool;
+use Magentofullstackdev\HyperionCheckout\Model\Shipping\MapAdapterPool;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
 
@@ -109,8 +110,16 @@ class ExtensionsConfigProvidersTest extends TestCase
      */
     private function shipping(array $extensions, bool $virtual = false, bool $enabled = true): string
     {
+        $rules = $this->rules();
+        $logger = $this->createStub(LoggerInterface::class);
         $provider = new ShippingExtensionsConfigProvider(
-            new ShippingExtensionPool($this->rules(), $this->logOnce(), $this->createStub(LoggerInterface::class), $extensions),
+            new ShippingExtensionPool(
+                $rules,
+                $this->logOnce(),
+                $logger,
+                new MapAdapterPool($rules, $this->logOnce(), $logger),
+                $extensions
+            ),
             $this->session($virtual),
             $this->scopeConfig($enabled),
             $this->createStub(LoggerInterface::class)
@@ -159,6 +168,29 @@ class ExtensionsConfigProvidersTest extends TestCase
             . '"kit":null,"apiVersion":"1","required":true,"sortOrder":10,"options":{"mapZoom":14},'
             . '"phrases":{"Choose a locker":"Choose a locker"},"value":null}]}}',
             $this->shipping(['vendor_lockers' => self::LOCKER])
+        );
+    }
+
+    public function testAKitEntryIsPrintedWithItsKitIdAndCamelCaseOptions(): void
+    {
+        self::assertSame(
+            '{"hyperion":{"shippingExtensions":[{"id":"acme_lockers",'
+            . '"match":{"carrier":"acme","method":"/^locker_/"},"slot":"below-method",'
+            . '"tag":null,"moduleUrl":null,"kit":"pickup-points","apiVersion":"1","required":true,"sortOrder":10,'
+            . '"options":{"endpoint":"acme/lockers/search","overrideAddress":true,"separateBilling":true},'
+            . '"phrases":{},"value":null}]}}',
+            $this->shipping(['acme_lockers' => [
+                'match' => ['carrier' => 'acme', 'method' => '/^locker_/'],
+                'slot' => 'below-method',
+                'kit' => 'pickup-points',
+                'required' => true,
+                'sort_order' => 10,
+                'options' => [
+                    'endpoint' => 'acme/lockers/search',
+                    'override_address' => true,
+                    'separate_billing' => true,
+                ],
+            ]])
         );
     }
 

@@ -1,0 +1,42 @@
+<?php
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 Sergiu Ro -- magentofullstackdev
+declare(strict_types=1);
+
+/**
+ * The "Delivery preferences" box of the admin order view (order information
+ * tab, `order_additional_info`). Nothing is printed for an order without
+ * preferences. The date is formatted in the admin user's locale; the note
+ * is shopper input, escaped like every value.
+ *
+ * @var \Magento\Framework\View\Element\Template $block
+ * @var \Magento\Framework\Escaper $escaper
+ * @var \Magentofullstackdev\HyperionCore\Model\ViewModelRegistry $viewModels
+ */
+
+use Magentofullstackdev\HyperionDelivery\ViewModel\OrderDelivery;
+
+$delivery = $viewModels->require(OrderDelivery::class);
+$order = $delivery->getCurrentOrder();
+$lines = $order === null ? [] : $delivery->getLines($order);
+if ($lines === []) {
+    return;
+}
+?>
+<section class="admin__page-section hyperion-order-delivery">
+    <div class="admin__page-section-title">
+        <span class="title"><?= $escaper->escapeHtml(__('Delivery preferences')) ?></span>
+    </div>
+    <div class="admin__page-section-content">
+        <table class="admin__table-secondary">
+            <tbody>
+            <?php foreach ($lines as $line): ?>
+                <tr>
+                    <th scope="row"><?= $escaper->escapeHtml($line['label']) ?></th>
+                    <td><?= /* @noEscape */ nl2br($escaper->escapeHtml($line['value'])) ?></td>
+                </tr>
+            <?php endforeach; ?>
+            </tbody>
+        </table>
+    </div>
+</section>

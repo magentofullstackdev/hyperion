@@ -1,0 +1,39 @@
+<?xml version="1.0"?>
+<!--
+  SPDX-License-Identifier: MIT
+  Copyright (c) 2026 Sergiu Ro - magentofullstackdev
+-->
+<config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="urn:magento:module:Magento_Store:etc/config.xsd">
+    <default>
+        <hyperion_delivery>
+            <date>
+                <enabled>0</enabled>
+                <required>0</required>
+                <first_day_offset>1</first_day_offset>
+                <horizon_days>14</horizon_days>
+            </date>
+            <slots>
+                <enabled>0</enabled>
+            </slots>
+            <note>
+                <enabled>1</enabled>
+                <max_length>250</max_length>
+                <leave_safe>0</leave_safe>
+            </note>
+            <calendar>
+                <cutoff>14:00</cutoff>
+                <handling_days>1</handling_days>
+                <dispatch_weekdays>1,2,3,4,5</dispatch_weekdays>
+                <delivery_weekdays>1,2,3,4,5</delivery_weekdays>
+            </calendar>
+            <estimate>
+                <enabled>0</enabled>
+                <transit_min>1</transit_min>
+                <transit_max>2</transit_max>
+                <show_countdown>1</show_countdown>
+                <backorder_extra_days>0</backorder_extra_days>
+            </estimate>
+        </hyperion_delivery>
+    </default>
+</config>

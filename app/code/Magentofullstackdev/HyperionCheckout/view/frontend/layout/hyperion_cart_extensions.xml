@@ -25,7 +25,8 @@
     for each cart mutation (it is part of the swapped summary card): no markup with an id that
     something outside the card points at, no inline script (htmx drops it).
 
-    hyperion.cart.totals.before   top of the card, under the "Summary" heading
+    hyperion.cart.totals.before   top of the card, under the "Summary" heading (holds the free
+                                  shipping progress, hyperion.cart.free_shipping)
     hyperion.cart.totals.after    after the totals rows, before the checkout link
     hyperion.express.cart         under the checkout link (express checkout buttons); not
                                   printed while the quote cannot go to the checkout
@@ -38,7 +39,12 @@
       xsi:noNamespaceSchemaLocation="urn:magento:framework:View/Layout/etc/page_configuration.xsd">
     <body>
         <referenceBlock name="hyperion.cart.totals">
-            <container name="hyperion.cart.totals.before" as="totals_before" label="Cart Summary: Top"/>
+            <container name="hyperion.cart.totals.before" as="totals_before" label="Cart Summary: Top">
+                <!-- Free shipping progress (hyperion/cart/free_shipping_bar); prints nothing while off. -->
+                <block class="Magento\Framework\View\Element\Template"
+                       name="hyperion.cart.free_shipping"
+                       template="Magento_Checkout::cart/free-shipping.phtml"/>
+            </container>
             <container name="hyperion.cart.totals.after" as="totals_after" label="Cart Summary: Before the Checkout Link"/>
             <block class="Magento\Framework\View\Element\Template"
                    name="hyperion.cart.sticky_bar"

@@ -41,14 +41,16 @@ const UTILITY_SOURCES = [
  * Where CSS declarations are written: the stylesheets of the theme and the
  * shared tokens, the shadow sheets (`css` literals) and inline styles of the
  * theme scripts, and inline styles of the templates. The transactional email
- * sheets are left out: mail clients do not support the logical properties.
+ * sheets and the email partials of the modules (`templates/email/`, rendered
+ * into transactional emails with inline styles) are left out: mail clients do
+ * not support the logical properties.
  */
 const STYLE_SOURCES = [
     { dir: 'frontend/packages/theme-default/src/css', file: /\.css$/, skip: /\/css\/email\// },
     { dir: 'frontend/packages/shared/src', file: /\.css$/ },
     { dir: 'frontend/packages/theme-default/src/js', file: /\.(js|ts)$/ },
     { dir: 'app/design/frontend/Magentofullstackdev/hyperion', file: /\.phtml$/ },
-    { dir: 'app/code/Magentofullstackdev', file: /\/view\/frontend\/.*\.phtml$/ },
+    { dir: 'app/code/Magentofullstackdev', file: /\/view\/frontend\/.*\.phtml$/, skip: /\/templates\/email\// },
 ];
 
 /** Never scanned: build output, dependencies, tests and translations. */

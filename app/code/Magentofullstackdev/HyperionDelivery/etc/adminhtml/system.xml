@@ -1,0 +1,148 @@
+<?xml version="1.0"?>
+<!--
+  SPDX-License-Identifier: MIT
+  Copyright (c) 2026 Sergiu Ro - magentofullstackdev
+-->
+<config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="urn:magento:module:Magento_Config:etc/system_file.xsd">
+    <system>
+        <section id="hyperion_delivery" translate="label" sortOrder="220" showInDefault="1" showInWebsite="1" showInStore="1">
+            <label>Delivery</label>
+            <tab>hyperion</tab>
+            <resource>Magentofullstackdev_HyperionDelivery::config</resource>
+            <group id="calendar" translate="label comment" sortOrder="10" showInDefault="1" showInWebsite="1" showInStore="0">
+                <label>Dispatch Calendar</label>
+                <comment>Shared by the delivery date of the checkout and the delivery estimate of the product page. Times are in the time zone of the store view.</comment>
+                <field id="cutoff" translate="label comment" type="text" sortOrder="10" showInDefault="1" showInWebsite="1" showInStore="0" canRestore="1">
+                    <label>Order Cutoff</label>
+                    <backend_model>Magentofullstackdev\HyperionDelivery\Model\Config\Backend\Cutoff</backend_model>
+                    <comment>24-hour time (HH:MM). An order placed on a dispatch day before this time is handled the same day.</comment>
+                </field>
+                <field id="handling_days" translate="label comment" type="text" sortOrder="20" showInDefault="1" showInWebsite="1" showInStore="0" canRestore="1">
+                    <label>Handling Days</label>
+                    <validate>validate-digits validate-digits-range digits-range-0-60</validate>
+                    <comment>Dispatch days between the order and the dispatch. 0 dispatches on the day the order is handled.</comment>
+                </field>
+                <field id="dispatch_weekdays" translate="label" type="multiselect" sortOrder="30" showInDefault="1" showInWebsite="1" showInStore="0" canRestore="1">
+                    <label>Dispatch Weekdays</label>
+                    <source_model>Magentofullstackdev\HyperionDelivery\Model\Config\Source\Weekdays</source_model>
+                </field>
+                <field id="delivery_weekdays" translate="label" type="multiselect" sortOrder="40" showInDefault="1" showInWebsite="1" showInStore="0" canRestore="1">
+                    <label>Delivery Weekdays</label>
+                    <source_model>Magentofullstackdev\HyperionDelivery\Model\Config\Source\Weekdays</source_model>
+                </field>
+                <field id="holidays" translate="label comment" type="textarea" sortOrder="50" showInDefault="1" showInWebsite="1" showInStore="0">
+                    <label>Holidays</label>
+                    <backend_model>Magentofullstackdev\HyperionDelivery\Model\Config\Backend\Holidays</backend_model>
+                    <comment>One date per line: YYYY-MM-DD for a single day, MM-DD for a day that repeats every year. No dispatch and no delivery on these days.</comment>
+                </field>
+            </group>
+            <group id="date" translate="label" sortOrder="20" showInDefault="1" showInWebsite="1" showInStore="0">
+                <label>Delivery Date in the Checkout</label>
+                <field id="enabled" translate="label comment" type="select" sortOrder="10" showInDefault="1" showInWebsite="1" showInStore="0" canRestore="1">
+                    <label>Enable Delivery Date</label>
+                    <source_model>Magento\Config\Model\Config\Source\Yesno</source_model>
+                    <comment>Lets the shopper choose a delivery day under the shipping methods. Set up the dispatch calendar first.</comment>
+                </field>
+                <field id="required" translate="label comment" type="select" sortOrder="20" showInDefault="1" showInWebsite="1" showInStore="0" canRestore="1">
+                    <label>Delivery Date Required</label>
+                    <source_model>Magento\Config\Model\Config\Source\Yesno</source_model>
+                    <comment>The order cannot be placed until a delivery day is chosen. Orders created in the admin or by integrations are not affected.</comment>
+                    <depends><field id="enabled">1</field></depends>
+                </field>
+                <field id="first_day_offset" translate="label comment" type="text" sortOrder="30" showInDefault="1" showInWebsite="1" showInStore="0" canRestore="1">
+                    <label>First Selectable Day</label>
+                    <validate>validate-digits validate-digits-range digits-range-0-60</validate>
+                    <comment>Delivery days after the dispatch day for the first day the shopper can choose.</comment>
+                    <depends><field id="enabled">1</field></depends>
+                </field>
+                <field id="horizon_days" translate="label comment" type="text" sortOrder="40" showInDefault="1" showInWebsite="1" showInStore="0" canRestore="1">
+                    <label>Selectable Days</label>
+                    <validate>validate-digits validate-digits-range digits-range-1-60</validate>
+                    <comment>How many delivery days are offered, from 1 to 60. Up to 14 days show as a list, more as a date field.</comment>
+                    <depends><field id="enabled">1</field></depends>
+                </field>
+                <field id="methods" translate="label comment" sortOrder="50" showInDefault="1" showInWebsite="1" showInStore="0">
+                    <label>Shipping Methods</label>
+                    <frontend_model>Magentofullstackdev\HyperionDelivery\Block\Adminhtml\Form\Field\DateMethods</frontend_model>
+                    <backend_model>Magento\Config\Model\Config\Backend\Serialized\ArraySerialized</backend_model>
+                    <comment>Empty: every shipping method except the in-store pickup offers a date, with the values above. With rows, only the matching methods do. A method is carrier_method (flatrate_flatrate); * matches any characters (tablerate_*). An empty cell takes the value above.</comment>
+                    <depends><field id="enabled">1</field></depends>
+                </field>
+            </group>
+            <group id="slots" translate="label" sortOrder="30" showInDefault="1" showInWebsite="1" showInStore="1">
+                <label>Time Slots</label>
+                <field id="enabled" translate="label comment" type="select" sortOrder="10" showInDefault="1" showInWebsite="1" showInStore="0" canRestore="1">
+                    <label>Enable Time Slots</label>
+                    <source_model>Magento\Config\Model\Config\Source\Yesno</source_model>
+                    <comment>Offers a time slot for the chosen delivery day. Needs the delivery date.</comment>
+                </field>
+                <field id="rows" translate="label comment" sortOrder="20" showInDefault="1" showInWebsite="1" showInStore="1">
+                    <label>Slots</label>
+                    <frontend_model>Magentofullstackdev\HyperionDelivery\Block\Adminhtml\Form\Field\Slots</frontend_model>
+                    <backend_model>Magento\Config\Model\Config\Backend\Serialized\ArraySerialized</backend_model>
+                    <comment>Code: letters, digits and _, starting with a letter (kept on the order). Label: as the shopper reads it; set the rows on a store view to translate the labels. From and To: HH:MM. Weekdays: ISO numbers, 1 = Monday to 7 = Sunday, comma separated, empty for every delivery day. Methods: carrier_method patterns, comma separated, empty for every method.</comment>
+                    <depends><field id="enabled">1</field></depends>
+                </field>
+            </group>
+            <group id="note" translate="label" sortOrder="40" showInDefault="1" showInWebsite="1" showInStore="1">
+                <label>Note for the Courier</label>
+                <field id="enabled" translate="label comment" type="select" sortOrder="10" showInDefault="1" showInWebsite="1" showInStore="0" canRestore="1">
+                    <label>Enable Courier Note</label>
+                    <source_model>Magento\Config\Model\Config\Source\Yesno</source_model>
+                    <comment>A plain text note for the courier under the shipping methods. Not offered for the in-store pickup.</comment>
+                </field>
+                <field id="max_length" translate="label comment" type="text" sortOrder="20" showInDefault="1" showInWebsite="1" showInStore="0" canRestore="1">
+                    <label>Maximum Length</label>
+                    <backend_model>Magentofullstackdev\HyperionDelivery\Model\Config\Backend\NoteMaxLength</backend_model>
+                    <validate>validate-digits validate-digits-range digits-range-1-500</validate>
+                    <comment>Characters, from 1 to 500.</comment>
+                    <depends><field id="enabled">1</field></depends>
+                </field>
+                <field id="label" translate="label comment" type="text" sortOrder="30" showInDefault="1" showInWebsite="1" showInStore="1">
+                    <label>Field Label</label>
+                    <comment>Empty: "Note for the courier", translated.</comment>
+                    <depends><field id="enabled">1</field></depends>
+                </field>
+                <field id="leave_safe" translate="label comment" type="select" sortOrder="40" showInDefault="1" showInWebsite="1" showInStore="0" canRestore="1">
+                    <label>Offer "Leave in a Safe Place"</label>
+                    <source_model>Magento\Config\Model\Config\Source\Yesno</source_model>
+                    <comment>A checkbox next to the note.</comment>
+                    <depends><field id="enabled">1</field></depends>
+                </field>
+            </group>
+            <group id="estimate" translate="label" sortOrder="50" showInDefault="1" showInWebsite="1" showInStore="1">
+                <label>Delivery Estimate on the Product Page</label>
+                <field id="enabled" translate="label comment" type="select" sortOrder="10" showInDefault="1" showInWebsite="1" showInStore="1" canRestore="1">
+                    <label>Enable Delivery Estimate</label>
+                    <source_model>Magento\Config\Model\Config\Source\Yesno</source_model>
+                    <comment>Prints the expected delivery days under Add to Cart, computed in the browser from the dispatch calendar. Saving this section refreshes the cached product pages.</comment>
+                </field>
+                <field id="transit_min" translate="label comment" type="text" sortOrder="20" showInDefault="1" showInWebsite="1" showInStore="0" canRestore="1">
+                    <label>Fastest Transit</label>
+                    <validate>validate-digits validate-digits-range digits-range-0-60</validate>
+                    <comment>Delivery days after the dispatch day.</comment>
+                    <depends><field id="enabled">1</field></depends>
+                </field>
+                <field id="transit_max" translate="label comment" type="text" sortOrder="30" showInDefault="1" showInWebsite="1" showInStore="0" canRestore="1">
+                    <label>Slowest Transit</label>
+                    <validate>validate-digits validate-digits-range digits-range-0-60</validate>
+                    <comment>Delivery days after the dispatch day; never below the fastest transit.</comment>
+                    <depends><field id="enabled">1</field></depends>
+                </field>
+                <field id="show_countdown" translate="label comment" type="select" sortOrder="40" showInDefault="1" showInWebsite="1" showInStore="1" canRestore="1">
+                    <label>Show the Order Countdown</label>
+                    <source_model>Magento\Config\Model\Config\Source\Yesno</source_model>
+                    <comment>"Order within 2 h 15 min" while an order today is still dispatched today.</comment>
+                    <depends><field id="enabled">1</field></depends>
+                </field>
+                <field id="backorder_extra_days" translate="label comment" type="text" sortOrder="50" showInDefault="1" showInWebsite="1" showInStore="0" canRestore="1">
+                    <label>Extra Handling Days for Backorders</label>
+                    <validate>validate-digits validate-digits-range digits-range-0-60</validate>
+                    <comment>Added to the handling days when the product is on backorder. The product attribute "Handling Days" replaces the handling days of the calendar for one product.</comment>
+                    <depends><field id="enabled">1</field></depends>
+                </field>
+            </group>
+        </section>
+    </system>
+</config>

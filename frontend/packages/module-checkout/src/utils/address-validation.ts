@@ -115,6 +115,18 @@ function readDirectoryData(raw: unknown): Readonly<Record<string, unknown>> {
     return raw && typeof raw === 'object' && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
 }
 
+/**
+ * Whether the store sells to the country: `directoryData` lists the allowed
+ * countries only. Every country passes while the directory is unknown.
+ */
+export function isCountryAllowed(
+    countryId: string | null | undefined,
+    directory: unknown = peekCheckoutConfig()?.['directoryData']
+): boolean {
+    const known = readDirectoryData(directory);
+    return Object.keys(known).length === 0 || known[countryId ?? ''] !== undefined;
+}
+
 /** Field visibility as configured; core's defaults when the config lacks a key. */
 export function readAddressFieldConfig(): AddressFieldConfig {
     const cfg = (peekCheckoutConfig() ?? {}) as unknown as Record<string, unknown>;

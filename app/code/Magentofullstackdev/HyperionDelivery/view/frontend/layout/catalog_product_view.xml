@@ -1,0 +1,21 @@
+<?xml version="1.0"?>
+<!--
+  SPDX-License-Identifier: MIT
+  Copyright (c) 2026 Sergiu Ro - magentofullstackdev
+-->
+<!--
+    The delivery estimate under Add to Cart. Part of the cached product view and of the
+    edge cached page: the block prints only store rules and phrases (the browser computes
+    the dates), never session data, and is not cacheable="false".
+-->
+<page xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+      xsi:noNamespaceSchemaLocation="urn:magento:framework:View/Layout/etc/page_configuration.xsd">
+    <body>
+        <referenceContainer name="hyperion.product.info.after_addtocart">
+            <block class="Magentofullstackdev\HyperionDelivery\Block\Product\DeliveryEstimate"
+                   name="hyperion.delivery.estimate"
+                   before="-"
+                   template="Magentofullstackdev_HyperionDelivery::product/delivery-estimate.phtml"/>
+        </referenceContainer>
+    </body>
+</page>

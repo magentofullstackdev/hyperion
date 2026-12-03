@@ -1,0 +1,35 @@
+<?xml version="1.0"?>
+<!--
+  SPDX-License-Identifier: MIT
+  Copyright (c) 2026 Sergiu Ro - magentofullstackdev
+-->
+<!--
+    The storefront reaches the pickup location search through REST only, so
+    the plugins live in this area. Core also calls the same service while it
+    collects rates and totals (the carrier's validators, the shipping
+    description): the rate limiter counts only the pickup location route, and
+    the two enrichment plugins act only on what such a request asks for (an
+    area, a quantity).
+-->
+<config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="urn:magento:framework:ObjectManager/etc/config.xsd">
+    <type name="Magento\InventoryInStorePickupApi\Api\GetPickupLocationsInterface">
+        <plugin name="hyperion_store_pickup_rate_limit"
+                type="Magentofullstackdev\HyperionStorePickup\Plugin\Webapi\RateLimitPickupLocations"
+                sortOrder="1"/>
+        <plugin name="hyperion_store_pickup_distance"
+                type="Magentofullstackdev\HyperionStorePickup\Plugin\AddDistanceToPickupLocations"
+                sortOrder="10"/>
+        <plugin name="hyperion_store_pickup_availability"
+                type="Magentofullstackdev\HyperionStorePickup\Plugin\AddAvailabilityToPickupLocations"
+                sortOrder="20"/>
+    </type>
+    <!-- The `groups` argument of the limiter has no other item in this area. -->
+    <type name="Magentofullstackdev\HyperionCore\Model\Security\RateLimiter">
+        <arguments>
+            <argument name="groups" xsi:type="array">
+                <item name="pickup_search" xsi:type="string">hyperion/security/pickup_search_limit</item>
+            </argument>
+        </arguments>
+    </type>
+</config>

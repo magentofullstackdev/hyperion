@@ -5,10 +5,12 @@ declare(strict_types=1);
 
 namespace Magentofullstackdev\HyperionCheckout\Model;
 
+use Magentofullstackdev\HyperionCheckout\Model\Cart\ItemMessages;
 use Magentofullstackdev\HyperionCheckout\Model\Checkout\TranslationCatalog;
 use Magentofullstackdev\HyperionCheckout\Model\Config\Source\RateFields;
 use Magentofullstackdev\HyperionCheckout\Model\Config\Source\ShippingPreselect;
 use Magento\Checkout\Model\ConfigProviderInterface;
+use Magento\Checkout\Model\Session as CheckoutSession;
 use Magento\Customer\Model\Url as CustomerUrl;
 use Magento\Directory\Helper\Data as DirectoryHelper;
 use Magento\Framework\App\Config\ScopeConfigInterface;
@@ -18,6 +20,7 @@ use Magento\Framework\UrlInterface;
 use Magento\Quote\Model\Quote\Address\Total\Collector as TotalsCollector;
 use Magento\Quote\Model\Quote\Validator\MinimumOrderAmount\ValidationMessage;
 use Magento\Store\Model\ScopeInterface;
+use Psr\Log\LoggerInterface;
 
 /**
  * Hyperion extension of the Magento `checkoutConfig` composite payload.
@@ -76,6 +79,9 @@ use Magento\Store\Model\ScopeInterface;
  *   (`sales/totals_sort`), total code to position, so the summary orders
  *   its rows by the rule of the cart page (`Model\Cart\TotalRowPool`);
  *   only the numeric entries, absent when there is none.
+ * - `hyperion.itemMessages` -- the messages core attached to the cart lines
+ *   (the backorder notice, a refused quantity), item id to plain texts, as
+ *   the cart prints them (`Model\Cart\ItemMessages`); always an object.
  * - `directoryData` -- country dictionary the address form needs to render
  *   the country select and decide whether the region field is a populated
  *   `<select>` or a free-text input. Stock Magento ships this data through
@@ -136,6 +142,7 @@ class ConfigProvider implements ConfigProviderInterface
         'CAPTCHA is required.',
         'Please provide CAPTCHA code and try again',
         'Too many coupon code requests, please try again later.',
+        '"%field_name" does not contains valid value.',
     ];
 
     private const GUEST_CHECKOUT_LOGIN_PATH = 'checkout/options/enable_guest_checkout_login';
@@ -160,7 +167,10 @@ class ConfigProvider implements ConfigProviderInterface
         private readonly EncoderInterface $urlEncoder,
         private readonly ValidationMessage $minimumOrderMessage,
         private readonly RateFields $rateFields,
-        private readonly ShippingPreselect $shippingPreselect
+        private readonly ShippingPreselect $shippingPreselect,
+        private readonly CheckoutSession $checkoutSession,
+        private readonly ItemMessages $itemMessages,
+        private readonly LoggerInterface $logger
     ) {
     }
 
@@ -185,6 +195,7 @@ class ConfigProvider implements ConfigProviderInterface
             'forgotPasswordUrl' => $this->urlBuilder->getUrl('customer/account/forgotpassword'),
             'topDestinations' => $this->buildTopDestinations(),
             'minimumOrder' => $this->buildMinimumOrder(),
+            'itemMessages' => $this->buildItemMessages(),
         ];
         $errorPhrases = $this->buildErrorPhrases();
         if ($errorPhrases !== []) {
@@ -206,6 +217,22 @@ class ConfigProvider implements ConfigProviderInterface
             'faxConfig' => $this->normalizeShow(self::FAX_SHOW_PATH, 'no'),
             'vatFrontendVisibility' => $this->flag(self::VAT_FRONTEND_VISIBILITY_PATH),
         ];
+    }
+
+    /**
+     * The messages of the quote's lines by item id. An object even when no
+     * line has one: an empty PHP array would be encoded as a JSON list.
+     *
+     * @return object
+     */
+    private function buildItemMessages(): object
+    {
+        try {
+            return (object) $this->itemMessages->forQuote($this->checkoutSession->getQuote());
+        } catch (\Throwable $e) {
+            $this->logger->error('Hyperion checkout: the cart line messages are unavailable', ['exception' => $e]);
+            return new \stdClass();
+        }
     }
 
     /**

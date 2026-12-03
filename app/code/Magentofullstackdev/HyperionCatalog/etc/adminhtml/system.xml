@@ -46,6 +46,11 @@
                     <label>Size guide CMS block</label>
                     <comment>Identifier of the CMS block the product page opens from its Size guide button. The button shows only when an enabled block with this identifier exists for the store view. Leave empty to hide it.</comment>
                 </field>
+                <field id="show_backorder_notice" translate="label comment" type="select" sortOrder="80" showInDefault="1" showInWebsite="1" showInStore="1" canRestore="1">
+                    <label>Backorder Notice Without Customer Notification</label>
+                    <source_model>Magento\Config\Model\Config\Source\Yesno</source_model>
+                    <comment>A product with nothing left in stock whose Backorders setting is Allow Qty Below 0 and Notify Customer always shows Available on backorder on the product page and for the chosen variant. Yes shows it for Allow Qty Below 0 too. Refresh the Blocks HTML output and Page Cache types in Cache Management after changing it.</comment>
+                </field>
             </group>
         </section>
     </system>

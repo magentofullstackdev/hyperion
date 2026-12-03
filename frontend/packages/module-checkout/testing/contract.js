@@ -152,6 +152,25 @@ function versionProblems(tag) {
 }
 
 /**
+ * `keepAcrossMethods` of a shipping element class: absent, or a boolean.
+ *
+ * @param {string} tag
+ * @returns {string[]}
+ */
+function keepAcrossMethodsProblems(tag) {
+    const ctor = customElements.get(tag);
+    if (ctor === undefined) return [];
+    try {
+        const declared = /** @type {{ keepAcrossMethods?: unknown }} */ (/** @type {unknown} */ (ctor)).keepAcrossMethods;
+        return declared === undefined || typeof declared === 'boolean'
+            ? []
+            : [`static keepAcrossMethods must be a boolean, got ${typeof declared}`];
+    } catch (_error) {
+        return ['static keepAcrossMethods could not be read'];
+    }
+}
+
+/**
  * @param {string[]} problems
  * @returns {string[]}
  */
@@ -431,7 +450,7 @@ export function runShippingExtensionContract({ tag, it, expect, options = {} }) 
     };
 
     it(`<${tag}> is defined with the supported hyperionApi major`, () => {
-        expect(versionProblems(tag)).toEqual([]);
+        expect([...versionProblems(tag), ...keepAcrossMethodsProblems(tag)]).toEqual([]);
     });
 
     it(`<${tag}> restores from value without changing it`, async () => {

@@ -34,8 +34,8 @@ use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
 
 /**
- * The swatch config carries the per variant "Only N left" notices under the
- * store's stock threshold, the buy request's options as defaultValues, the
+ * The swatch config carries the availability notice of each variant (low
+ * stock, backorder, preorder), the buy request's options as defaultValues, the
  * FPT lines per variant on the product page, the stage candidates of every
  * variant image on the product page and only what the component reads in
  * the compact form; the tiles get their color dots from the first
@@ -43,9 +43,8 @@ use Psr\Log\LoggerInterface;
  */
 class SwatchConfigTest extends TestCase
 {
-    /** @var array<int, float> stock left per child id; a child missing here is above the threshold */
-    private array $lowStock = [];
-    private float $threshold = 0.0;
+    /** @var array<int, array{string, string}> availability state and sentence per child id; a missing child is in stock */
+    private array $availability = [];
     /** @var Product[] */
     private array $children = [];
     private const PRICE_FORMAT = [
@@ -195,15 +194,25 @@ class SwatchConfigTest extends TestCase
         self::assertCount($expected, $config['attributes']['93']['options']);
     }
 
-    public function testStockNoticesListTheVariantsWithinTheThreshold(): void
+    public function testStockNoticesAreRecordsOfTheVariantsThatHaveANotice(): void
     {
-        $this->threshold = 5.0;
-        $this->children = [$this->child(11), $this->child(12), $this->child(13)];
-        $this->lowStock = [11 => 3.0, 13 => 2.5];
+        $this->children = [$this->child(11), $this->child(12), $this->child(13), $this->child(14), $this->child(15)];
+        $this->availability = [
+            11 => ['low', 'Only 3 left'],
+            13 => ['backorder', ''],
+            14 => ['preorder', 'Preorder: available from January 20, 2030'],
+            15 => ['out_of_stock', ''],
+        ];
 
-        $config = $this->decode($this->viewModel($this->stockStub())->getSerializedConfig($this->configurable()));
+        $json = $this->viewModel($this->stockStub())->getSerializedConfig($this->configurable());
+        $config = $this->decode($json);
 
-        self::assertSame([11 => 'Only 3 left', 13 => 'Only 2.5 left'], $config['stockNotices']);
+        self::assertSame([
+            11 => ['state' => 'low', 'text' => 'Only 3 left'],
+            13 => ['state' => 'backorder', 'text' => ''],
+            14 => ['state' => 'preorder', 'text' => 'Preorder: available from January 20, 2030'],
+        ], $config['stockNotices']);
+        self::assertStringContainsString('"stockNotices":{"11":{"state":"low","text":"Only 3 left"}', $json, 'an object keyed by child id');
     }
 
     public function testTheConfigCarriesTheTranslatedComponentLabels(): void
@@ -240,37 +249,35 @@ class SwatchConfigTest extends TestCase
         return ['product page' => [false], 'tile' => [true]];
     }
 
-    public function testNoThresholdEmitsNothingAndReadsNoStock(): void
+    public function testVariantsThatArePlainlyInStockEmitNothing(): void
     {
-        $this->threshold = 0.0;
-        $this->children = [$this->child(11)];
-        $stock = $this->createMock(Stock::class);
-        $stock->method('getThresholdQty')->willReturn(0.0);
-        $stock->expects(self::never())->method('isLowStockVisible');
-
-        $config = $this->decode($this->viewModel($stock)->getSerializedConfig($this->configurable()));
-
-        self::assertArrayNotHasKey('stockNotices', $config);
-    }
-
-    public function testVariantsAboveTheThresholdEmitNothing(): void
-    {
-        $this->threshold = 5.0;
         $this->children = [$this->child(11), $this->child(12)];
-        $this->lowStock = [];
 
         $config = $this->decode($this->viewModel($this->stockStub())->getSerializedConfig($this->configurable()));
 
         self::assertArrayNotHasKey('stockNotices', $config);
     }
 
+    public function testEveryVariantIsAskedOnceForItsAvailability(): void
+    {
+        $this->children = [$this->child(11), $this->child(12), $this->child(13)];
+        $stock = $this->createMock(Stock::class);
+        $stock->expects(self::exactly(3))->method('getAvailability')->willReturn(
+            ['state' => 'backorder', 'qty_left' => 0.0, 'date' => null, 'backorders' => 2]
+        );
+        $stock->expects(self::exactly(3))->method('getAvailabilityText')->willReturn('Available on backorder');
+
+        $config = $this->decode($this->viewModel($stock)->getSerializedConfig($this->configurable()));
+
+        self::assertSame(['state' => 'backorder', 'text' => 'Available on backorder'], $config['stockNotices'][12]);
+    }
+
     public function testCompactTileConfigCarriesNoStockNotices(): void
     {
-        $this->threshold = 5.0;
         $this->children = [$this->child(11)];
-        $this->lowStock = [11 => 1.0];
+        $this->availability = [11 => ['low', 'Only 1 left']];
         $stock = $this->createMock(Stock::class);
-        $stock->expects(self::never())->method('getThresholdQty');
+        $stock->expects(self::never())->method('getAvailability');
 
         $config = $this->decode($this->viewModel($stock)->getSerializedConfig($this->configurable(), true));
 
@@ -970,12 +977,17 @@ class SwatchConfigTest extends TestCase
     private function stockStub(): Stock
     {
         $stock = $this->createStub(Stock::class);
-        $stock->method('getThresholdQty')->willReturnCallback(fn (): float => $this->threshold);
-        $stock->method('isLowStockVisible')->willReturnCallback(
-            fn (Product $product): bool => isset($this->lowStock[(int) $product->getId()])
+        $stock->method('getAvailability')->willReturnCallback(
+            fn (Product $product): array => [
+                'state' => $this->availability[(int) $product->getId()][0] ?? 'in_stock',
+                'qty_left' => 0.0,
+                'date' => null,
+                'backorders' => 0,
+                'child' => (int) $product->getId(),
+            ]
         );
-        $stock->method('getStockQtyLeft')->willReturnCallback(
-            fn (Product $product): float => $this->lowStock[(int) $product->getId()] ?? 100.0
+        $stock->method('getAvailabilityText')->willReturnCallback(
+            fn (array $availability): string => $this->availability[$availability['child']][1] ?? ''
         );
 
         return $stock;

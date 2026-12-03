@@ -104,6 +104,17 @@ export const CAPTCHA_PHRASES: readonly string[] = [
 export const COUPON_REFUSAL_PREFIX = 'The coupon code couldn\'t be applied: ';
 
 /**
+ * What the web API answers for a text field that holds a `<script>` element
+ * (`Magento\Framework\Webapi\ServiceInputProcessor`), with the field's code
+ * as the `field_name` parameter; a value it cannot convert is refused with
+ * the same parameter. The rendered text names that code: a refusal of the
+ * order comment (`ORDER_COMMENT_FIELD`) gets a sentence of its own, the
+ * refusal of any other field keeps the server's text.
+ */
+export const INVALID_FIELD_VALUE_PHRASE = '"%field_name" does not contains valid value.';
+export const ORDER_COMMENT_FIELD = 'hyperion_order_comment';
+
+/**
  * The 404 answers that mean the quote itself is gone: the first one when
  * its field is the cart or its customer. Other 404 answers of a cart route
  * (a coupon code that does not exist) are refusals of the value sent, with
@@ -215,6 +226,16 @@ function couponRefusalReason(err: MagentoApiError): string | null {
     return text === undefined ? null : text.slice(COUPON_REFUSAL_PREFIX.length).trim();
 }
 
+/**
+ * A refusal of the order comment field: named by the `field_name` parameter
+ * (the phrase itself may arrive in the store's language), or by the rendered
+ * phrase when the answer carried no parameters.
+ */
+function refusesOrderComment(err: MagentoApiError): boolean {
+    return err.parameters.field_name === ORDER_COMMENT_FIELD
+        || (err.message.includes(`"${ORDER_COMMENT_FIELD}"`) && matchesPhrase(err.message, [INVALID_FIELD_VALUE_PHRASE]));
+}
+
 function saysQuoteIsGone(err: MagentoApiError): boolean {
     if (matchesPhrase(err.rawMessage, [NO_ACTIVE_CART_PHRASE])
         || matchesPhrase(err.message, [NO_ACTIVE_CART_PHRASE])) {
@@ -285,6 +306,9 @@ function classifyAnswer(err: MagentoApiError, ctx: ErrorContext): CheckoutError 
     // Another entity is missing: the phrase names a field of the data model, not something a shopper can act on.
     if (texts.some((text) => text.startsWith('No such entity with '))) {
         return { ...base, kind: 'unexpected', message: t('Hyperion_Checkout::unexpected_error') };
+    }
+    if (refusesOrderComment(err)) {
+        return { ...base, kind: 'validation', message: t('Hyperion_Checkout::order_comment_refused') };
     }
     if (status >= 400 && hasServerMessage) {
         return { ...base, kind: 'validation', message: err.message };

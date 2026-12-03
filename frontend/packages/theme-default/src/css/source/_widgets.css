@@ -8,8 +8,9 @@
  * The Luma sample CMS content (the home page promo grid, the content
  * headings, the "Left Menu" category blocks, the sample privacy policy
  * page) is styled by the optional Magentofullstackdev_HyperionSampleData
- * module (`view/frontend/web/css/source/luma-sample.css`, delivered as the
- * sample data's `pub/media/styles.css`), not by the theme.
+ * module (`view/frontend/web/css/sample-content.css`, a static view file
+ * linked on the CMS and category pages of the Hyperion store views), not by
+ * the theme.
  *
  * The Magento-native `Magento_CatalogWidget::product/widget/content/
  * grid.phtml` widget already renders through Hyperion's product tile, so

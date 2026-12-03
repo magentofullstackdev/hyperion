@@ -122,6 +122,7 @@ const ON_PRESENCE = {
     'hyperion-recently-viewed': () => import('./components/hyperion-recently-viewed.js'),
     'hyperion-gtag': () => import('./components/hyperion-gtag.js'),
     'hyperion-captcha': () => import('./components/hyperion-captcha.js'),
+    'hyperion-delivery-estimate': () => import('./components/hyperion-delivery-estimate.js'),
     '[data-hyperion-topmenu]': () => import('./lib/mega-hover.js').then((m) => m.installMegaHover(document)),
     // The phone header that hides while the page scrolls down.
     '[data-hyperion-header-autohide]': () => import('./lib/header-scroll.js').then((m) => m.installHeaderScroll(document)),
@@ -145,6 +146,8 @@ const ON_PRESENCE = {
     '[data-hyperion-sendfriend]': () => import('./lib/sendfriend.js').then((m) => m.installSendFriend(document)),
     // The cart page: quantity steppers, busy state and focus of its form.
     '#hyperion-cart-form': () => import('./lib/cart-qty.js').then((m) => m.installCartQty(document)),
+    // The shipping estimator of the cart: focus after its swaps, the last destination.
+    '[data-hyperion-cart-estimate]': () => import('./lib/estimate-memory.js').then((m) => m.installEstimateMemory(document)),
     // Section menus of CMS content (the sample Privacy Policy page).
     '.block-collapsible-nav': () => import('./lib/collapsible-nav.js').then((m) => m.installCollapsibleNav(document)),
     // Print This Page controls (the print pages' wrappers carry the attribute too, without a control).

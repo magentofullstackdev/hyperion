@@ -119,6 +119,49 @@ describe('phone bar rules of the product sheet', () => {
         expect(cartBar).toContain('data-hyperion-sticky-for=');
     });
 
+    test('the cart bar puts the total label on a row of its own below 360 px, and at every phone width while the total does not include shipping', () => {
+        // Every layout variable of the template reads `$stacked ? '<stacked>' : '<by width>'`.
+        const layout = (name) => {
+            const found = cartBar.match(new RegExp(`\\$${name} = \\$stacked\\s*\\? '([^']*)'\\s*: '([^']*)';`));
+            expect(found, name).not.toBeNull();
+            const list = (text) => text.split(/\s+/).filter(Boolean).sort();
+            return { stacked: list(found[1]), byWidth: list(found[2]) };
+        };
+        const NARROW = 'max-[359px]:';
+        const narrow = (classes) => classes.filter((name) => name.startsWith(NARROW)).map((name) => name.slice(NARROW.length)).sort();
+        const wide = (classes) => classes.filter((name) => !name.startsWith(NARROW)).sort();
+
+        // Below 360 px the layout by width is the stacked one; from 360 px up the bar is the one it was.
+        const bar = layout('barLayout');
+        expect(bar.stacked).toEqual(['content-center', 'flex-wrap', 'gap-x-3', 'gap-y-1', 'h-auto', 'pt-1']);
+        expect(narrow(bar.byWidth)).toEqual(bar.stacked);
+        expect(wide(bar.byWidth)).toEqual(['gap-4']);
+        const text = layout('textLayout');
+        expect(text.stacked).toEqual(['contents']);
+        expect(narrow(text.byWidth)).toEqual(text.stacked);
+        expect(wide(text.byWidth)).toEqual(['flex', 'flex-col']);
+        const label = layout('labelLayout');
+        expect(label.stacked).toEqual(['basis-full']);
+        expect(narrow(label.byWidth)).toEqual(label.stacked);
+        expect(wide(label.byWidth)).toEqual([]);
+        const link = layout('linkLayout');
+        expect(link.stacked).toEqual(['basis-0', 'grow', 'px-3']);
+        expect(narrow(link.byWidth)).toEqual(link.stacked);
+        expect(wide(link.byWidth)).toEqual(['px-5']);
+
+        // The row that says shipping is not in the total selects the stacked layout.
+        expect(cartBar).toMatch(/\$row\['code'\] === 'shipping_estimate'\) \{\s*\$stacked = true;/);
+        // The link keeps its height in both layouts.
+        expect(cartBar).toMatch(/\$linkClasses = '[^']*\bmin-h-11\b/);
+        // Nothing is clamped, truncated or hidden, and the reading order stays label, amount, link.
+        expect(cartBar).not.toMatch(/\b(?:truncate|line-clamp-\d|overflow-hidden|text-ellipsis|sr-only)\b/);
+        const labelAt = cartBar.indexOf("$grandRow['label']");
+        const amountAt = cartBar.indexOf('data-hyperion-checkout-bar-total');
+        expect(labelAt).toBeGreaterThan(-1);
+        expect(amountAt).toBeGreaterThan(labelAt);
+        expect(cartBar.indexOf('data-hyperion-checkout-bar-link')).toBeGreaterThan(amountAt);
+    });
+
     test('the rows below the fold of the product page render like the rest of the page', () => {
         expect(sheet).not.toMatch(/content-visibility|contain-intrinsic/);
     });

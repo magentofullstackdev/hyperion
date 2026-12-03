@@ -20,7 +20,7 @@ import {
     runShippingExtensionContract,
 } from '../index.js';
 import { EXTENSION_API } from '../../src/extension/version.ts';
-import { defineReferenceElements } from './reference-elements.js';
+import { ReferenceShipping, defineReferenceElements } from './reference-elements.js';
 
 defineReferenceElements();
 
@@ -273,6 +273,14 @@ describe('mount helpers', () => {
         const { element, context } = mountShippingElement('reference-shipping', { value: { state: { point: 'P1' } } });
         expect(/** @type {any} */ (element).method).toEqual(context.snapshot().shippingMethod);
         expect(element.textContent).toBe('P1');
+    });
+
+    it('mounts a shipping element whose tag carries the checkout prefix, as the first-party kits do', () => {
+        if (customElements.get('hc-reference-kit') === undefined) {
+            customElements.define('hc-reference-kit', class extends ReferenceShipping {});
+        }
+        const { element } = mountShippingElement('hc-reference-kit', { value: { state: { point: 'K1' } } });
+        expect(element.textContent).toBe('K1');
     });
 
     it('hands a slot element its slot and an express button its placement', async () => {

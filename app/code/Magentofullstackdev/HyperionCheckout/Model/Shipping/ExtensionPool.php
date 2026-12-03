@@ -25,8 +25,17 @@ use Psr\Log\LoggerInterface;
  *   slot              `below-method`, `after-methods` or `replaces-address`
  *   tag, module       the custom element and the asset id that defines it
  *                     (`Vendor_Module::js/file.js`)
- *   kit               reserved for the configurable kits of a later release:
- *                     an entry that uses it is dropped
+ *   kit               instead of `tag` and `module`: a first-party element of
+ *                     the checkout bundle, one of `KITS`. A kit entry carries
+ *                     no `tag`, `module`, `internal` or `builtin`; an unknown
+ *                     kit drops the entry with one notice. Its static
+ *                     `options` are written in snake_case and emitted in
+ *                     camelCase (`KIT_OPTION_KEYS`, other keys unchanged); the
+ *                     options of its `options_provider` are emitted as
+ *                     returned. A `pickup-points` entry may name a map
+ *                     adapter (`map_adapter`, a code of `MapAdapterPool`),
+ *                     emitted as the `map` option, and its `endpoint` is a
+ *                     storefront route path, never an absolute URL.
  *   required          Place Order waits until the element reports valid
  *   sort_order        lower first
  *   options           static options of the element
@@ -52,6 +61,51 @@ class ExtensionPool
     public const SLOTS_WITHOUT_MATCH = [self::SLOT_AFTER_METHODS, self::SLOT_REPLACES_ADDRESS];
     public const SUMMARY_MAX_LINES = 3;
 
+    public const KIT_PICKUP_POINTS = 'pickup-points';
+    public const KIT_DELIVERY_DATE = 'delivery-date';
+    public const KIT_DELIVERY_NOTE = 'delivery-note';
+    public const KIT_STORE_PICKUP = 'store-pickup';
+    /** The kits the checkout bundle ships. */
+    public const KITS = [
+        self::KIT_PICKUP_POINTS,
+        self::KIT_DELIVERY_DATE,
+        self::KIT_DELIVERY_NOTE,
+        self::KIT_STORE_PICKUP,
+    ];
+
+    /**
+     * The static option keys of each kit, as written in `di.xml` => as the
+     * element reads them. A key that is not listed is emitted unchanged.
+     */
+    public const KIT_OPTION_KEYS = [
+        self::KIT_PICKUP_POINTS => [
+            'override_address' => 'overrideAddress',
+            'separate_billing' => 'separateBilling',
+            'search_by' => 'searchBy',
+            'point_types' => 'pointTypes',
+        ],
+        self::KIT_DELIVERY_DATE => [],
+        self::KIT_DELIVERY_NOTE => [
+            'max_length' => 'maxLength',
+            'leave_safe' => 'leaveSafe',
+        ],
+        self::KIT_STORE_PICKUP => [
+            'website_code' => 'websiteCode',
+            'search_radius_km' => 'searchRadiusKm',
+            'search_limit' => 'searchLimit',
+            'default_country_id' => 'defaultCountryId',
+            'name_on_address' => 'nameOnAddress',
+            'show_availability' => 'showAvailability',
+            'distance_unit' => 'distanceUnit',
+            'directions_url' => 'directionsUrl',
+            'blocked_payment_methods' => 'blockedPaymentMethods',
+        ],
+    ];
+
+    /** The static option of a `pickup-points` entry that names a map adapter. */
+    private const MAP_ADAPTER_OPTION = 'map_adapter';
+    /** Keys a kit entry may not carry: the element comes from the checkout bundle. */
+    private const NOT_FOR_KITS = ['tag', 'module', 'internal', 'builtin'];
     private const VALUE_KEYS = ['address', 'information', 'summary', 'state'];
     private const KNOWN_KEYS = [
         'match', 'slot', 'tag', 'module', 'kit', 'internal', 'required', 'sort_order', 'options',
@@ -65,12 +119,14 @@ class ExtensionPool
      * @param EntryRules $rules
      * @param LogOnce $logOnce
      * @param LoggerInterface $logger
+     * @param MapAdapterPool $mapAdapters
      * @param array<string, mixed> $extensions
      */
     public function __construct(
         private readonly EntryRules $rules,
         private readonly LogOnce $logOnce,
         private readonly LoggerInterface $logger,
+        private readonly MapAdapterPool $mapAdapters,
         private readonly array $extensions = []
     ) {
     }
@@ -88,7 +144,8 @@ class ExtensionPool
     /**
      * The entries for a quote, in the `ShippingExtensionConfig` shape, sorted.
      *
-     * `$staticOrigins` receives the static origins the module URLs use.
+     * `$staticOrigins` receives the static origins the module URLs use,
+     * those of the map adapters resolved while building included.
      *
      * @param CartInterface $quote
      * @param string[] $staticOrigins
@@ -103,7 +160,7 @@ class ExtensionPool
                 $result[] = $config;
             }
         }
-        $staticOrigins = array_values(array_unique($staticOrigins));
+        $staticOrigins = array_values(array_unique(array_merge($staticOrigins, $this->mapAdapters->getStaticOrigins())));
         return $result;
     }
 
@@ -121,7 +178,10 @@ class ExtensionPool
         foreach ($this->extensions as $name => $item) {
             $name = (string) $name;
             try {
-                $entries[$name] = $this->validate($name, $item);
+                $entry = $this->validate($name, $item);
+                if ($entry !== null) {
+                    $entries[$name] = $entry;
+                }
             } catch (InvalidEntryException $e) {
                 $this->logOnce->error(
                     'Hyperion checkout: shipping extension "' . $name . '" dropped: ' . $e->getMessage(),
@@ -141,35 +201,42 @@ class ExtensionPool
     }
 
     /**
-     * The static part of an item.
+     * The static part of an item, null for an entry of an unknown kit (dropped with a notice).
      *
      * @param string $name
      * @param mixed $item
-     * @return array<string, mixed>
+     * @return array<string, mixed>|null
      * @throws InvalidEntryException
      */
-    private function validate(string $name, mixed $item): array
+    private function validate(string $name, mixed $item): ?array
     {
         if (!is_array($item)) {
             throw new InvalidEntryException('the item is not an array');
         }
         $this->rules->assertName($name);
-        $this->rules->ignoreUnknownKeys(EntryRules::POOL_SHIPPING, $name, $item, self::KNOWN_KEYS);
 
-        $module = $this->rules->module($item);
-        $hasKit = isset($item['kit']) && $item['kit'] !== '' && $item['kit'] !== null;
-        $hasTag = isset($item['tag']) && $item['tag'] !== '';
-        if ($hasKit && ($module !== '' || $hasTag)) {
-            throw new InvalidEntryException('an entry declares either "kit" or "module" and "tag", not both');
+        $kit = $this->kit($item);
+        $this->rules->ignoreUnknownKeys(EntryRules::POOL_SHIPPING, $name, $item, self::KNOWN_KEYS);
+        if ($kit === null) {
+            $module = $this->rules->module($item);
+            $hasTag = isset($item['tag']) && $item['tag'] !== '';
+            if ($module === '' || !$hasTag) {
+                throw new InvalidEntryException('"module" and "tag" are required');
+            }
+            $internal = $this->rules->internal(EntryRules::POOL_SHIPPING, $name, $item, $module);
+            $tag = $this->rules->tag($item['tag'], $internal);
+        } else {
+            if (!in_array($kit, self::KITS, true)) {
+                $this->logOnce->notice(sprintf(
+                    'Hyperion checkout: shipping extension "%s": the kit "%s" is not known, the entry is dropped.',
+                    $name,
+                    $kit
+                ), ['entry' => $name, 'kit' => $kit]);
+                return null;
+            }
+            $module = '';
+            $tag = null;
         }
-        if ($hasKit) {
-            throw new InvalidEntryException('kits are not available in this version');
-        }
-        if ($module === '' || !$hasTag) {
-            throw new InvalidEntryException('"module" and "tag" are required');
-        }
-        $internal = $this->rules->internal(EntryRules::POOL_SHIPPING, $name, $item, $module);
-        $tag = $this->rules->tag($item['tag'], $internal);
 
         $slot = isset($item['slot']) && is_string($item['slot']) ? $item['slot'] : '';
         if (!in_array($slot, self::SLOTS, true)) {
@@ -185,6 +252,7 @@ class ExtensionPool
             'slot' => $slot,
             'tag' => $tag,
             'module' => $module,
+            'kit' => $kit,
             'api_version' => $this->rules->apiVersion($item),
             'required' => EntryRules::isTrue($item['required'] ?? false),
             'sort_order' => (int) ($item['sort_order'] ?? 0),
@@ -193,6 +261,37 @@ class ExtensionPool
             'value_provider' => $this->rules->className($item, 'value_provider'),
             'phrases' => $item['phrases'] ?? [],
         ];
+    }
+
+    /**
+     * The `kit` of an item, null when it has none.
+     *
+     * A kit entry that also carries a key of a `module` + `tag` entry is refused.
+     *
+     * @param array<mixed> $item
+     * @return string|null
+     * @throws InvalidEntryException
+     */
+    private function kit(array $item): ?string
+    {
+        $kit = $item['kit'] ?? null;
+        if ($kit === null || $kit === '') {
+            return null;
+        }
+        if (!is_string($kit) || trim($kit) === '') {
+            throw new InvalidEntryException('"kit" must be a kit id');
+        }
+        $module = isset($item['module']) && $item['module'] !== '';
+        $tag = isset($item['tag']) && $item['tag'] !== '';
+        if ($module || $tag) {
+            throw new InvalidEntryException('an entry declares either "kit" or "module" and "tag", not both');
+        }
+        foreach (self::NOT_FOR_KITS as $key) {
+            if (array_key_exists($key, $item)) {
+                throw new InvalidEntryException('a kit entry may not carry "' . $key . '"');
+            }
+        }
+        return trim($kit);
     }
 
     /**
@@ -251,8 +350,18 @@ class ExtensionPool
     {
         try {
             $origin = null;
-            $moduleUrl = $this->rules->moduleUrl($entry['module'], $origin);
-            $options = $this->rules->resolveOptions($entry['options_provider'], $entry['options'], $quote);
+            if ($entry['kit'] === null) {
+                $moduleUrl = $this->rules->moduleUrl($entry['module'], $origin);
+                $options = $this->rules->resolveOptions($entry['options_provider'], $entry['options'], $quote);
+            } else {
+                $moduleUrl = null;
+                $options = $this->rules->resolveOptions(
+                    $entry['options_provider'],
+                    $this->kitOptions($entry['kit'], $entry['options']),
+                    $quote
+                );
+                $this->assertKitOptions($entry['kit'], $options);
+            }
             $value = $this->value($this->rules->resolveValue($entry['value_provider'], $quote));
         } catch (SkipExtensionException $e) {
             return null;
@@ -279,7 +388,7 @@ class ExtensionPool
             'slot' => $entry['slot'],
             'tag' => $entry['tag'],
             'moduleUrl' => $moduleUrl,
-            'kit' => null,
+            'kit' => $entry['kit'],
             'apiVersion' => $entry['api_version'],
             'required' => $entry['required'],
             'sortOrder' => $entry['sort_order'],
@@ -287,6 +396,53 @@ class ExtensionPool
             'phrases' => (object) $this->rules->phrases(['phrases' => $entry['phrases']]),
             'value' => $value,
         ];
+    }
+
+    /**
+     * The static options of a kit entry with the keys the element reads.
+     *
+     * @param string $kit
+     * @param array<string, mixed> $options
+     * @return array<string, mixed>
+     */
+    private function kitOptions(string $kit, array $options): array
+    {
+        $keys = self::KIT_OPTION_KEYS[$kit] ?? [];
+        $result = [];
+        foreach ($options as $key => $option) {
+            if ($kit === self::KIT_PICKUP_POINTS && $key === self::MAP_ADAPTER_OPTION) {
+                $map = $this->mapAdapters->resolve(is_string($option) ? $option : '');
+                $map['options'] = (object) $map['options'];
+                $result['map'] = $map;
+                continue;
+            }
+            $result[$keys[$key] ?? $key] = $option;
+        }
+        return $result;
+    }
+
+    /**
+     * Refuses kit options the element must never receive: an absolute
+     * `endpoint` of the `pickup-points` kit (its requests stay on the store's
+     * origin; a carrier API on another host is reached through the carrier's
+     * own storefront route).
+     *
+     * @param string $kit
+     * @param array<string, mixed> $options
+     * @return void
+     * @throws InvalidEntryException
+     */
+    private function assertKitOptions(string $kit, array $options): void
+    {
+        if ($kit !== self::KIT_PICKUP_POINTS || !array_key_exists('endpoint', $options)) {
+            return;
+        }
+        $endpoint = $options['endpoint'];
+        if (!is_string($endpoint)
+            || preg_match('#^\s*([a-z][a-z0-9+.\-]*:|[/\\\\]{2})#i', $endpoint)
+        ) {
+            throw new InvalidEntryException('"endpoint" must be a storefront route path, not an absolute URL');
+        }
     }
 
     /**

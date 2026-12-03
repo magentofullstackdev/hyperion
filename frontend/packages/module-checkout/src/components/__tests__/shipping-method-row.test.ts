@@ -78,6 +78,24 @@ describe('<shipping-method-row>', () => {
         expect(text(free.querySelector('[data-shipping-method-price]'))).toBe('Free');
     });
 
+    it.each([
+        ['excluding', { isDisplayShippingPriceExclTax: true, isDisplayShippingBothPrices: false }],
+        ['including', { isDisplayShippingPriceExclTax: false, isDisplayShippingBothPrices: false }],
+        ['both', { isDisplayShippingPriceExclTax: false, isDisplayShippingBothPrices: true }],
+    ] as const)('reads "Free" for a zero price when the store shows the %s price', async (_mode, display) => {
+        const free = await mount({ ...RATE, method_code: 'free', amount: 0, price_excl_tax: 0, price_incl_tax: 0 }, {}, display);
+        expect(text(free.querySelector('[data-shipping-method-price]'))).toBe('Free');
+    });
+
+    it('names the radio with the title and both amounts when the store shows both prices', async () => {
+        const el = await mount(RATE, {}, { isDisplayShippingPriceExclTax: false, isDisplayShippingBothPrices: true });
+        const radio = el.querySelector<HTMLInputElement>('input[type="radio"]')!;
+        const labels = Array.from(radio.labels ?? []);
+        expect(labels).toHaveLength(1);
+        expect(labels[0]!.htmlFor).toBe(radio.id);
+        expect(text(labels[0]!)).toBe('Flat Rate: Fixed €5.00 excl. tax, €6.10 incl. tax');
+    });
+
     it('prints only the method under a carrier subheading and keeps the carrier in the accessible name', async () => {
         const el = await mount(RATE, { grouped: true });
         const title = el.querySelector('[data-shipping-method-title]')!;

@@ -1,0 +1,27 @@
+<?php
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 Sergiu Ro -- magentofullstackdev
+declare(strict_types=1);
+
+/**
+ * The delivery preferences of an order on the storefront order view and
+ * print page, rendered by ViewModel\OrderDelivery::getHtml(). Block data
+ * `delivery_lines`: labeled plain text values (the note is shopper input).
+ *
+ * @var \Magento\Framework\View\Element\Template $block
+ * @var \Magento\Framework\Escaper $escaper
+ */
+$lines = (array) $block->getData('delivery_lines');
+if ($lines === []) {
+    return;
+}
+?>
+<section class="hyperion-order-delivery" aria-labelledby="hyperion-order-delivery-title">
+<h2 id="hyperion-order-delivery-title" class="text-base font-semibold"><?= $escaper->escapeHtml(__('Delivery preferences')) ?></h2>
+<dl class="mt-2 grid gap-x-4 gap-y-1 text-sm sm:grid-cols-[auto_1fr]">
+<?php foreach ($lines as $line): ?>
+<dt class="text-muted"><?= $escaper->escapeHtml((string) ($line['label'] ?? '')) ?></dt>
+<dd class="whitespace-pre-line break-words"><?= $escaper->escapeHtml((string) ($line['value'] ?? '')) ?></dd>
+<?php endforeach; ?>
+</dl>
+</section>

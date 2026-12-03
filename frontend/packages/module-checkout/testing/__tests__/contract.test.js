@@ -312,6 +312,19 @@ describe('shipping contract', () => {
         ]);
     });
 
+    it('accepts keepAcrossMethods as a boolean and fails on any other value', async () => {
+        const kept = define('reference-shipping-kept', class extends ReferenceShipping {
+            static keepAcrossMethods = true;
+        });
+        const broken = define('broken-shipping-kept', class extends ReferenceShipping {
+            static keepAcrossMethods = 'yes';
+        });
+        const passing = await runSuite(({ it: register, expect: check }) => runShippingExtensionContract({ tag: kept, it: register, expect: check }));
+        expect(problemsOf(passing, 'hyperionApi')).toEqual([]);
+        const failing = await runSuite(({ it: register, expect: check }) => runShippingExtensionContract({ tag: broken, it: register, expect: check }));
+        expect(problemsOf(failing, 'hyperionApi')).toEqual(['static keepAcrossMethods must be a boolean, got string']);
+    });
+
     it('fails when the element replaces the value it was given', async () => {
         const tag = define('broken-shipping-value', class extends ReferenceShipping {
             /** @override */

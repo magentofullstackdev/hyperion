@@ -111,6 +111,7 @@ class StructuredData implements ArgumentInterface
      * @param JsonLd $jsonLd
      * @param TimezoneInterface $localeDate
      * @param MapPriceGate $mapPriceGate
+     * @param Stock $stock
      */
     public function __construct(
         private readonly Registry $registry,
@@ -126,7 +127,8 @@ class StructuredData implements ArgumentInterface
         private readonly EavConfig $eavConfig,
         private readonly JsonLd $jsonLd,
         private readonly TimezoneInterface $localeDate,
-        private readonly MapPriceGate $mapPriceGate
+        private readonly MapPriceGate $mapPriceGate,
+        private readonly Stock $stock
     ) {
     }
 
@@ -268,7 +270,7 @@ class StructuredData implements ArgumentInterface
                 'highPrice' => $this->formatPrice(max($prices)),
                 'offerCount' => count($prices),
                 'priceCurrency' => $this->currencyCode(),
-                'availability' => 'https://schema.org/InStock',
+                'availability' => $this->availability($product),
                 'itemCondition' => 'https://schema.org/NewCondition',
             ]);
 
@@ -314,6 +316,29 @@ class StructuredData implements ArgumentInterface
     }
 
     /**
+     * The schema.org availability of an offer: OutOfStock when the product is
+     * not available, otherwise BackOrder or PreOrder for those states of
+     * ViewModel\Stock::getAvailability(), InStock for every other state. A
+     * group of many variants takes the state of the parent product (a parent
+     * with a future "available from" date is a preorder).
+     *
+     * @param Product $product
+     * @return string
+     */
+    private function availability(Product $product): string
+    {
+        if (!$product->isAvailable()) {
+            return 'https://schema.org/OutOfStock';
+        }
+
+        return match ($this->stock->getAvailability($product)['state']) {
+            Stock::STATE_BACKORDER => 'https://schema.org/BackOrder',
+            Stock::STATE_PREORDER => 'https://schema.org/PreOrder',
+            default => 'https://schema.org/InStock',
+        };
+    }
+
+    /**
      * The offer of a product, null when its page hides the price (MAP).
      *
      * @param Product $product
@@ -329,9 +354,7 @@ class StructuredData implements ArgumentInterface
             '@type' => 'Offer',
             'price' => $this->formatPrice($this->finalPrice($product)),
             'priceCurrency' => $this->currencyCode(),
-            'availability' => $product->isAvailable()
-                ? 'https://schema.org/InStock'
-                : 'https://schema.org/OutOfStock',
+            'availability' => $this->availability($product),
             'url' => $url,
             'itemCondition' => 'https://schema.org/NewCondition',
         ];
@@ -395,9 +418,7 @@ class StructuredData implements ArgumentInterface
         }
         $offer += [
             'priceCurrency' => $this->currencyCode(),
-            'availability' => $product->isAvailable()
-                ? 'https://schema.org/InStock'
-                : 'https://schema.org/OutOfStock',
+            'availability' => $this->availability($product),
             'itemCondition' => 'https://schema.org/NewCondition',
         ];
 

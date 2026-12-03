@@ -46,12 +46,14 @@ export default defineConfig([
         },
     },
     {
-        // The checkout's payment renderers and first-party extensions reach
-        // the checkout only through the public API: the context they are
-        // handed, their properties and their events.
+        // The checkout's payment renderers, first-party extensions and
+        // shipping kits reach the checkout only through the public API: the
+        // context they are handed, their properties and their events.
         files: [
             'packages/module-checkout/src/components/payment-renderers/**/*.ts',
             'packages/module-checkout/src/components/extensions/**/*.ts',
+            'packages/module-checkout/src/components/kits/**/*.ts',
+            'packages/module-checkout/src/components/points/**/*.ts',
         ],
         ignores: ['**/__tests__/**'],
         rules: {

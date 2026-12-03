@@ -395,4 +395,73 @@ describe('<address-selector> saved address step', () => {
         await settle(el);
         expect(store.selectedShippingAddressId.get()).toBe('1');
     });
+
+    describe('a saved address in a country the store does not sell to', () => {
+        const NOTES = {
+            'Hyperion_Checkout::address_country_not_shipped': 'We don\'t deliver to this country.',
+            'Hyperion_Checkout::address_country_not_billed': 'This country can\'t be used for billing.',
+        };
+        const ABROAD: Address = { ...SECOND, id: '5', country_id: 'LU', region_id: null, region: null, city: 'Luxembourg' };
+
+        beforeEach(() => {
+            setActiveCatalogForTests({ ...(enUS as Record<string, string>), ...NOTES }, 'en_US');
+        });
+
+        it.each([
+            ['shipping', 'We don\'t deliver to this country.'],
+            ['billing', 'This country can\'t be used for billing.'],
+        ] as const)('is a disabled card in the %s selector, described by a note in text', async (mode, note) => {
+            store.savedAddresses.set([SAVED, ABROAD]);
+            if (mode === 'shipping') {
+                store.selectedShippingAddressId.set('1');
+                store.shippingAddress.set(SAVED);
+            } else {
+                store.selectedBillingAddressId.set('1');
+                store.billingAddress.set(SAVED);
+            }
+            const { el } = await mountBare(mode);
+
+            const card = el.querySelector('[data-hyperion-address-card="5"]')!;
+            const radio = card.querySelector<HTMLInputElement>('input[type="radio"]')!;
+            expect(card.hasAttribute('data-hyperion-address-unavailable')).toBe(true);
+            expect(radio.disabled).toBe(true);
+            expect(radio.checked).toBe(false);
+            expect(radio.name).toBe(`saved-${mode}-address`);
+            const described = document.getElementById(radio.getAttribute('aria-describedby') ?? '');
+            expect(described?.textContent?.trim()).toBe(note);
+            expect(card.querySelector('label')!.classList.contains('cursor-pointer')).toBe(false);
+            // The country the directory does not list is still named, not left as its code.
+            expect(card.querySelector('address-card')?.textContent).toContain('Luxembourg');
+            expect(card.querySelector('[data-hyperion-address-incomplete]')).toBeNull();
+            expect(card.querySelector('[data-hyperion-address-edit]')).toBeNull();
+            // The allowed card stays an ordinary, selected choice.
+            const allowed = el.querySelector<HTMLInputElement>('[data-hyperion-address-card="1"] input[type="radio"]')!;
+            expect(allowed.disabled).toBe(false);
+            expect(allowed.checked).toBe(true);
+            expect(el.querySelector('[data-hyperion-address-card="1"] [data-hyperion-address-unavailable]')).toBeNull();
+        });
+
+        it('opens the new address form when no saved address can be used', async () => {
+            store.savedAddresses.set([ABROAD]);
+            const { el, picks } = await mountBare();
+
+            expect(picks).toEqual([]);
+            expect(el.querySelector('[data-hyperion-address-card="5"] input[type="radio"]')).toHaveProperty('disabled', true);
+            expect(el.querySelector('address-form')).not.toBeNull();
+            expect(store.selectedShippingAddressId.get()).toBeNull();
+            expect(store.shippingAddress.get()).not.toHaveProperty('id');
+        });
+
+        it('a store that still holds such an address at mount gets the first usable one instead', async () => {
+            store.savedAddresses.set([ABROAD, SECOND]);
+            store.selectedShippingAddressId.set('5');
+            store.shippingAddress.set(ABROAD);
+            const { el, picks } = await mountBare();
+
+            expect(store.selectedShippingAddressId.get()).toBe('2');
+            expect(store.shippingAddress.get()).toBe(SECOND);
+            expect(picks).toEqual([SECOND]);
+            expect(el.querySelector('address-form')).toBeNull();
+        });
+    });
 });

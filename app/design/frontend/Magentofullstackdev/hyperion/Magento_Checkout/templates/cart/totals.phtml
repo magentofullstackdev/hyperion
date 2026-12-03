@@ -25,6 +25,10 @@ declare(strict_types=1);
  *
  * The card is sticky from `lg` only, where it has a column of its own.
  *
+ * While no shipping method is applied, the rows carry a `shipping_estimate` line ("Shipping
+ * from", kind `detail`) or a `shipping_note` line (kind `note`): text without a value, printed
+ * with an empty value cell (CartData::getCartTotalsRows()).
+ *
  * @var \Magentofullstackdev\HyperionCheckout\Block\Cart\Totals $block
  * @var \Magento\Framework\Escaper $escaper
  */
@@ -36,8 +40,9 @@ $rowClasses = [
     'detail' => 'flex items-center justify-between text-xs',
     'discount' => 'flex items-center justify-between text-success',
     'grand' => 'flex items-center justify-between pt-3 border-t border-subtle',
+    'note' => 'flex items-center justify-between text-xs',
 ];
-$labelClasses = ['grand' => 'text-base font-bold text-secondary', 'discount' => ''];
+$labelClasses = ['grand' => 'text-base font-bold text-secondary', 'discount' => '', 'detail' => 'text-muted'];
 $valueClasses = ['grand' => 'text-xl font-bold text-secondary', 'discount' => 'font-medium'];
 $rows = $block->getRows();
 ?>
@@ -70,9 +75,14 @@ $rows = $block->getRows();
                         <span class="text-xs text-muted">(<?= $escaper->escapeHtml($row['note']) ?>)</span>
                     <?php endif; ?>
                 </dt>
-                <dd class="<?= $escaper->escapeHtmlAttr($valueClasses[$row['kind']] ?? 'font-medium text-secondary') ?>">
-                    <?= $escaper->escapeHtml($row['value']) ?>
-                </dd>
+                <?php if ($row['value'] === ''): ?>
+                    <?php /* A line of text: the group keeps its (empty) definition. */ ?>
+                    <dd></dd>
+                <?php else: ?>
+                    <dd class="<?= $escaper->escapeHtmlAttr($valueClasses[$row['kind']] ?? 'font-medium text-secondary') ?>">
+                        <?= $escaper->escapeHtml($row['value']) ?>
+                    </dd>
+                <?php endif; ?>
             </div>
         <?php endforeach; ?>
     </dl>

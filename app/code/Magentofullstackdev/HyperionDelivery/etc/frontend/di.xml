@@ -1,0 +1,42 @@
+<?xml version="1.0"?>
+<!--
+  SPDX-License-Identifier: MIT
+  Copyright (c) 2026 Sergiu Ro - magentofullstackdev
+-->
+<config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="urn:magento:framework:ObjectManager/etc/config.xsd">
+    <!--
+        The two kits of the checkout, registered in the public shipping extension pool like
+        any third-party entry. A switched-off kit withdraws its entry from its options provider.
+        `match`: every carrier except the in-store pickup (`instore`); the pattern matches the
+        whole carrier code.
+    -->
+    <type name="Magentofullstackdev\HyperionCheckout\Model\Shipping\ExtensionPool">
+        <arguments>
+            <argument name="extensions" xsi:type="array">
+                <item name="hyperion_delivery_date" xsi:type="array">
+                    <item name="match" xsi:type="array">
+                        <item name="carrier" xsi:type="string">/(?!instore$).*/</item>
+                    </item>
+                    <item name="slot" xsi:type="string">after-methods</item>
+                    <item name="kit" xsi:type="string">delivery-date</item>
+                    <item name="required" xsi:type="boolean">true</item>
+                    <item name="sort_order" xsi:type="number">10</item>
+                    <item name="options_provider" xsi:type="string">Magentofullstackdev\HyperionDelivery\Model\Checkout\DateOptions</item>
+                    <item name="value_provider" xsi:type="string">Magentofullstackdev\HyperionDelivery\Model\Checkout\DateValue</item>
+                </item>
+                <item name="hyperion_delivery_note" xsi:type="array">
+                    <item name="match" xsi:type="array">
+                        <item name="carrier" xsi:type="string">/(?!instore$).*/</item>
+                    </item>
+                    <item name="slot" xsi:type="string">after-methods</item>
+                    <item name="kit" xsi:type="string">delivery-note</item>
+                    <item name="required" xsi:type="boolean">false</item>
+                    <item name="sort_order" xsi:type="number">20</item>
+                    <item name="options_provider" xsi:type="string">Magentofullstackdev\HyperionDelivery\Model\Checkout\NoteOptions</item>
+                    <item name="value_provider" xsi:type="string">Magentofullstackdev\HyperionDelivery\Model\Checkout\NoteValue</item>
+                </item>
+            </argument>
+        </arguments>
+    </type>
+</config>

@@ -283,7 +283,32 @@ export interface ShippingContext extends CheckoutContext {
     readonly extensionId: string;
 }
 
-/** Its class declares `static hyperionApi` (`ExtensionElementClass`). */
+/**
+ * The class of a shipping extension element.
+ *
+ * `keepAcrossMethods` (optional, default false): false or absent, the
+ * checkout creates one element per rate the entry matches, and each element
+ * gets only the value reported for its own rate. True, the checkout keeps
+ * ONE element for all the rates the entry matches: when the shopper selects
+ * another of them, the same element is kept (connected where it was in the
+ * `after-methods` and `replaces-address` slots, moved to the row of the new
+ * rate in `below-method`) and its `method` is set to the new rate; the
+ * value it reported stays the entry's value (validity
+ * and summary included) until it reports again, and the next shipping save
+ * carries it. The element decides what survives the new `method` (it
+ * reports a new value when a choice no longer applies). While a selected
+ * rate does not match, the entry is inactive and its element keeps the
+ * method it last served; selected again, it gets back the value it last
+ * reported. The value is dropped only when no offered rate matches the
+ * entry. Read once the element's module has loaded.
+ */
+export interface ShippingExtensionElementClass extends ExtensionElementClass {
+    new (): ShippingExtensionElement;
+    readonly hyperionApi: string;                      // "1"
+    readonly keepAcrossMethods?: boolean;
+}
+
+/** Its class declares `static hyperionApi` (`ShippingExtensionElementClass`). */
 export interface ShippingExtensionElement extends HTMLElement {
     context: ShippingContext;
     options: Readonly<Record<string, unknown>>;
@@ -305,6 +330,115 @@ export interface ShippingEvents {
         separateBilling: boolean;                      // force a separate billing address
     }>;
     'hyperion-shipping:rates-refresh': CustomEvent<Record<string, never>>;
+}
+
+/* ------------------------------------------------------------------ shipping kits */
+
+/**
+ * A pickup point or a parcel locker, as a carrier's search endpoint answers
+ * it. Every text is plain text except `descriptionHtml`, which is sanitized
+ * before it is rendered.
+ */
+export interface PickupPoint {
+    id: string; name: string; type?: string;
+    address: { street: readonly string[]; city: string; postcode: string; country_id: string;
+               region?: string | null; region_id?: number | null };
+    lat?: number | null; lng?: number | null;
+    distanceM?: number | null;
+    /** `day` 1 is Monday, 7 is Sunday; `open` and `close` are local times of the point (`HH:MM`). */
+    openingHours?: readonly { day: 1|2|3|4|5|6|7; open?: string; close?: string; closed?: boolean }[];
+    openingHoursText?: string | null;       // plain text
+    descriptionHtml?: string | null;        // sanitized before render (in-store pickup only)
+    alwaysOpen?: boolean;
+    features?: readonly string[];
+    available: boolean;                     // false = listed, not selectable
+    unavailableNote?: string | null;
+    phone?: string | null;
+    note?: string | null;                   // plain text
+}
+
+/** A point as a map adapter receives it: only points with numeric coordinates are passed. */
+export interface PickupMapPoint { id: string; name: string; lat: number; lng: number; selected: boolean; }
+
+/**
+ * A map adapter. The adapter module's default export is a factory:
+ * `() => PickupMapAdapter`. It is imported only when the shopper asks for
+ * the map; the list of points stays the accessible control.
+ */
+export interface PickupMapAdapter {
+    /** true when the map itself is keyboard and screen reader usable; otherwise its container is hidden from both. */
+    readonly accessible?: boolean;
+    mount(container: HTMLElement, init: {
+        points: readonly PickupMapPoint[]; locale: string; options: Readonly<Record<string, unknown>>;
+        onSelect: (id: string) => void;
+    }): Promise<void> | void;
+    update(points: readonly PickupMapPoint[]): void;
+    destroy(): void;
+}
+
+/** The map of a pickup kit; `moduleUrl` null means no map. */
+export interface PickupMapConfig {
+    /** The code of the adapter the server resolved (`none` when there is no map). */
+    readonly adapter?: string;
+    readonly moduleUrl: string | null;
+    readonly options?: Readonly<Record<string, unknown>>;
+}
+
+/** A way to search for pickup points. */
+export type PickupSearchBy = 'postcode' | 'city' | 'geolocation';
+
+/** Options of the `pickup-points` kit (camelCase in the emitted configuration). */
+export interface PickupPointsKitOptions {
+    /** The carrier's search controller, relative to the store base URL. */
+    readonly endpoint: string;
+    /** The extension attribute that carries the chosen point. */
+    readonly attribute: string;
+    /** Where the attribute goes: the shipping address or the shipping information. */
+    readonly target?: 'address' | 'information';
+    /** What the attribute holds: the point id, or `{ id, name, type }`. */
+    readonly payload?: 'id' | 'object';
+    /** The point's address replaces the typed one (name and telephone kept). */
+    readonly overrideAddress?: boolean;
+    /** With `overrideAddress`: the billing address is entered on its own. */
+    readonly separateBilling?: boolean;
+    /** One way, or the list of ways, the shopper may search. */
+    readonly searchBy?: PickupSearchBy | readonly PickupSearchBy[];
+    /** Point types the shopper may filter by: `PickupPoint.type` codes, or the code with its label. */
+    readonly pointTypes?: readonly (string | { readonly code: string; readonly label?: string })[];
+    /** The most points a search shows. */
+    readonly limit?: number;
+    /** Texts that replace the kit's own, already translated. */
+    readonly labels?: { readonly heading?: string; readonly select?: string; readonly [key: string]: string | undefined };
+    readonly map?: PickupMapConfig | null;
+}
+
+/** Options of the `delivery-date` kit. Dates are civil dates, `YYYY-MM-DD`. */
+export interface DeliveryDateKitOptions {
+    /** A date must be chosen before the order can be placed. */
+    readonly required: boolean;
+    /** The selectable dates; `methods` lists the `carrier_method` codes a date is offered for, null for every method. */
+    readonly days: readonly { readonly date: string; readonly methods: readonly string[] | null }[];
+    /**
+     * The time slots; `weekdays` lists the days of the week a slot is offered
+     * on (1 is Monday, 7 is Sunday; null or empty for every day), `methods`
+     * the `carrier_method` codes (null for every method).
+     */
+    readonly slots: readonly {
+        readonly code: string;
+        readonly label: string;
+        readonly weekdays: readonly number[] | null;
+        readonly methods: readonly string[] | null;
+    }[];
+}
+
+/** Options of the `delivery-note` kit. */
+export interface DeliveryNoteKitOptions {
+    /** The most characters the note may hold. */
+    readonly maxLength: number;
+    /** The label of the note, already translated; null or empty for the kit's own. */
+    readonly label: string | null;
+    /** Offer the "leave in a safe place" checkbox. */
+    readonly leaveSafe: boolean;
 }
 
 /* ------------------------------------------------------------------ generic API */
@@ -492,7 +626,13 @@ export interface ShippingExtensionConfig {
     readonly match: { readonly carrier: string | null; readonly method: string | null } | null;
     readonly slot: 'below-method' | 'after-methods' | 'replaces-address';
     readonly tag: string | null; readonly moduleUrl: string | null;
-    readonly kit: string | null;                       // reserved for a later release; null in this release
+    /**
+     * A first-party element registered by name instead of `module` and `tag`
+     * (then both are null); its options are the kit's (`PickupPointsKitOptions`,
+     * `DeliveryDateKitOptions`, `DeliveryNoteKitOptions`). `store-pickup` is
+     * reserved for the in-store pickup module.
+     */
+    readonly kit: 'pickup-points' | 'delivery-date' | 'delivery-note' | 'store-pickup' | null;
     readonly apiVersion: string; readonly required: boolean; readonly sortOrder: number;
     readonly options: Readonly<Record<string, unknown>>;
     readonly phrases: Readonly<Record<string, string>>;

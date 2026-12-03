@@ -70,11 +70,14 @@ $isGrouped = $product->getTypeId() === 'grouped';
 $stockVm = $viewModels->require(\Magentofullstackdev\HyperionCatalog\ViewModel\Stock::class);
 $qtyRules = $stockVm->getQtyInputAttributes($product);
 $qtyIncrement = $stockVm->getQtyIncrements($product);
-$lowStockVisible = $isAvailable && $stockVm->isLowStockVisible($product);
-$stockQtyLeft = $lowStockVisible ? $stockVm->getStockQtyLeft($product) : 0.0;
+// The availability of a product that can be bought: in stock, low in stock, on back order or on
+// preorder, with the sentence the shopper reads ('' when there is none to show).
+$availability = $isAvailable ? $stockVm->getAvailability($product) : [];
+$availabilityState = (string) ($availability['state'] ?? '');
+$availabilityText = $availability !== [] ? $stockVm->getAvailabilityText($availability) : '';
 // "Display Products Availability in Stock on Storefront": the In stock / Out of stock row.
 $stockStatusDisplayed = $stockVm->isStockStatusDisplayed();
-$qtyText = static fn (float $qty): string => rtrim(rtrim(number_format($qty, 2, '.', ''), '0'), '.');
+$qtyText = static fn (float $qty): string => rtrim(rtrim(number_format($qty, 4, '.', ''), '0'), '.');
 $hasFileOption = false;
 foreach ($product->getOptions() ?: [] as $customOption) {
     if ($customOption->getType() === \Magento\Catalog\Api\Data\ProductCustomOptionInterface::OPTION_TYPE_FILE) {
@@ -432,8 +435,15 @@ data-hyperion-super="<?= (int) $attrId ?>">
 <?php /* A grouped product has one quantity per associated product instead.
          The stepper: 44px buttons around a 16px field (a smaller font makes iOS zoom
          on focus), fixed height whatever the buttons do. lib/qty-stepper.js moves the
-         field by its `step` inside `min` / `max`; without it the field works alone. */ ?>
-<?php $qtyStepIsDecimal = $qtyRules['step'] > 0 && floor($qtyRules['step']) !== (float) $qtyRules['step']; ?>
+         field by its `step` inside `min` / `max`; without it the field works alone.
+         A product sold in decimal quantities without an increment takes any value
+         (`step="any"`, a minimum that may be below 1) and the decimal keypad. */ ?>
+<?php
+$qtyStep = (float) $qtyRules['step'];
+$qtyDecimal = (bool) ($qtyRules['decimal'] ?? false);
+$qtyStepValue = $qtyStep > 0 ? $qtyText($qtyStep) : ($qtyDecimal ? 'any' : '');
+$qtyInputMode = $qtyDecimal || ($qtyStep > 0 && floor($qtyStep) !== $qtyStep) ? 'decimal' : 'numeric';
+?>
 <div class="flex items-center gap-3<?= $isGrouped ? ' hidden' : '' ?>">
 <label for="qty" class="text-sm font-medium text-secondary">
 <?= $escaper->escapeHtml(__('Qty')) ?> </label>
@@ -448,7 +458,7 @@ focus:outline-none focus:ring-2 focus:ring-primary">&minus;</button>
 id="qty" name="qty"
 value="<?= $escaper->escapeHtmlAttr($qtyText(max((float) $block->getProductDefaultQty(), $qtyRules['value']))) ?>"
 min="<?= $escaper->escapeHtmlAttr($qtyText($qtyRules['min'])) ?>"
-<?php if ($qtyRules['max'] > 0): ?>max="<?= $escaper->escapeHtmlAttr($qtyText($qtyRules['max'])) ?>"<?php endif; ?> <?php if ($qtyRules['step'] > 0): ?>step="<?= $escaper->escapeHtmlAttr($qtyText($qtyRules['step'])) ?>"<?php endif; ?> inputmode="<?= $qtyStepIsDecimal ? 'decimal' : 'numeric' ?>"
+<?php if ($qtyRules['max'] > 0): ?>max="<?= $escaper->escapeHtmlAttr($qtyText($qtyRules['max'])) ?>"<?php endif; ?> <?php if ($qtyStepValue !== ''): ?>step="<?= $escaper->escapeHtmlAttr($qtyStepValue) ?>"<?php endif; ?> inputmode="<?= /* @noEscape */ $qtyInputMode ?>"
 class="w-14 text-center text-base text-secondary bg-surface border-x border-subtle
 [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none
 [&::-webkit-outer-spin-button]:appearance-none
@@ -579,22 +589,24 @@ transition-colors">
 <?= $block->getChildHtml('sendfriend') ?> </div>
 <?php /* -- Stock + price alerts --------------------
         The availability follows the inventory setting; the "Only N left" notices
-        follow their own threshold, as in core. */ ?>
-<?php if ($stockStatusDisplayed || ($isAvailable && ($lowStockVisible || $isConfigurable))): ?>
+        follow their own threshold, as in core. A product on back order or on preorder
+        says so in the same pill (HyperionCatalog\ViewModel\Stock decides the sentence). */ ?>
+<?php if ($stockStatusDisplayed || ($isAvailable && ($availabilityText !== '' || $isConfigurable))): ?>
 <div class="flex items-center gap-2 text-sm" data-hyperion-stock-status>
 <?php if ($isAvailable): ?>
 <?php if ($stockStatusDisplayed): ?>
 <?= /* @noEscape */ $icons->render('check', 'w-4 h-4 text-success') ?> <span class="text-success font-medium">
 <?= $escaper->escapeHtml(__('In Stock')) ?> </span>
 <?php endif; ?>
-<?php if ($lowStockVisible): ?>
+<?php if ($availabilityText !== '' && in_array($availabilityState, ['low', 'backorder', 'preorder'], true)): ?>
 <span class="inline-flex items-center rounded-full bg-warning/10 px-2 py-0.5 text-xs font-semibold text-warning-strong"
-data-hyperion-low-stock="<?= $escaper->escapeHtmlAttr($qtyText($stockQtyLeft)) ?>">
-<?= $escaper->escapeHtml(__('Only %1 left', $qtyText($stockQtyLeft))) ?> </span>
+data-hyperion-availability="<?= $escaper->escapeHtmlAttr($availabilityState) ?>"<?php if ($availabilityState === 'low'): ?> data-hyperion-low-stock="<?= $escaper->escapeHtmlAttr($qtyText((float) ($availability['qty_left'] ?? 0))) ?>"<?php endif; ?>>
+<?= $escaper->escapeHtml($availabilityText) ?> </span>
 <?php endif; ?>
 <?php if ($isConfigurable): ?>
-<?php /* "Only N left" of the matched variant: <hyperion-swatches> (`stock-target`) fills it
-         from the `stockNotices` of its config and hides it while no variant matches. No
+<?php /* The notice of the matched variant ("Only N left", back order, preorder):
+         <hyperion-swatches> (`stock-target`) fills it from the `stockNotices` records of
+         its config and hides it while no variant matches or the sentence is empty. No
          display utility here: the `hidden` attribute must keep winning. */ ?>
 <p id="hyperion-variant-stock"
 data-hyperion-variant-stock

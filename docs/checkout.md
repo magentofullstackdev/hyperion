@@ -288,13 +288,15 @@ store's privacy notice should say so where that is required.
   "same as shipping" choice; the selected shipping method; the code of the
   selected payment method; a coupon code typed but not applied; gift
   message texts not saved yet. While a shipping extension (a pickup point)
-  replaces the shipping address, a fingerprint of that address (country,
-  postcode, city, street, company) is kept next to the draft, under
-  `hyperion.checkout.override.v1:<store>:<cart>`: after a reload it tells
-  the checkout that the address on the cart is the point's, so the typed
-  address comes back when the shopper chooses another rate. It has the
-  draft's lifetime, goes with the draft and with the override, and is not
-  written while drafts are off.
+  replaces the shipping address, a record is kept next to the draft, under
+  `hyperion.checkout.override.v2:<store>:<cart>`: a fingerprint of that
+  address (country, postcode, city, street, company) and the shipping
+  address the shopper had before it (as typed, or the id of a saved
+  address). After a reload it tells the checkout that the address on the
+  cart is the point's, so the earlier address comes back when the shopper
+  chooses another rate, after any number of reloads. It has the draft's
+  lifetime, goes with the draft, with the override and once the address is
+  back, and is not written while drafts are off.
 - **What is never stored:** a password; anything of a payment (card or bank
   data, nonces, tokens, device data, a purchase order number, a stored card
   or account selection); a CAPTCHA or reCAPTCHA answer; the accepted terms;

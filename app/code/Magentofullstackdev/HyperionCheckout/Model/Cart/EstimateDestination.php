@@ -225,6 +225,48 @@ class EstimateDestination
     }
 
     /**
+     * Whether two destinations are the same place for the carriers: the same
+     * country, the same region (by id, or by text without an id) and the
+     * same postcode, compared without case and spaces.
+     *
+     * @param array<string, string> $first country_id, region_id, region, postcode
+     * @param array<string, string> $second country_id, region_id, region, postcode
+     * @return bool
+     */
+    public function isSameDestination(array $first, array $second): bool
+    {
+        return $this->comparable($first) === $this->comparable($second);
+    }
+
+    /**
+     * Whether the quote belongs to the customer the session is signed in as.
+     *
+     * @param Quote $quote
+     * @return bool
+     */
+    public function isSignedInCart(Quote $quote): bool
+    {
+        return (int) $quote->getData('customer_id') > 0 && $this->customerSession->isLoggedIn();
+    }
+
+    /**
+     * A destination reduced to what decides the rates.
+     *
+     * @param array<string, string> $destination country_id, region_id, region, postcode
+     * @return string[]
+     */
+    private function comparable(array $destination): array
+    {
+        $regionId = trim((string) ($destination['region_id'] ?? ''));
+        return [
+            strtoupper(trim((string) ($destination['country_id'] ?? ''))),
+            $regionId,
+            $regionId === '' ? mb_strtolower(trim((string) ($destination['region'] ?? ''))) : '',
+            strtoupper((string) preg_replace('/\s+/', '', (string) ($destination['postcode'] ?? ''))),
+        ];
+    }
+
+    /**
      * Whether the quote belongs to a customer while the session is not signed in.
      *
      * @param Quote $quote

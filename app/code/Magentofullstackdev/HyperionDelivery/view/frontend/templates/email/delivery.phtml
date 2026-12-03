@@ -1,0 +1,31 @@
+<?php
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 Sergiu Ro -- magentofullstackdev
+declare(strict_types=1);
+
+/**
+ * The delivery preferences of an order in the order and shipment emails:
+ * `{{var hyperion_delivery_html|raw}}` in the email template (see
+ * docs/delivery.md). A small table with inline styles, as mail clients
+ * ignore style sheets. Block data `delivery_lines`: labeled plain text
+ * values (the note is shopper input).
+ *
+ * @var \Magento\Framework\View\Element\Template $block
+ * @var \Magento\Framework\Escaper $escaper
+ */
+$lines = (array) $block->getData('delivery_lines');
+if ($lines === []) {
+    return;
+}
+?>
+<table class="hyperion-delivery" role="presentation" style="border-collapse: collapse; margin: 12px 0; width: 100%;">
+    <tr>
+        <th colspan="2" style="font-weight: 600; padding: 0 0 6px; text-align: left;"><?= $escaper->escapeHtml(__('Delivery preferences')) ?></th>
+    </tr>
+    <?php foreach ($lines as $line): ?>
+    <tr>
+        <td style="color: #4b5563; padding: 2px 12px 2px 0; vertical-align: top; white-space: nowrap;"><?= $escaper->escapeHtml((string) ($line['label'] ?? '')) ?></td>
+        <td style="padding: 2px 0; vertical-align: top;"><?= /* @noEscape */ nl2br($escaper->escapeHtml((string) ($line['value'] ?? ''))) ?></td>
+    </tr>
+    <?php endforeach; ?>
+</table>

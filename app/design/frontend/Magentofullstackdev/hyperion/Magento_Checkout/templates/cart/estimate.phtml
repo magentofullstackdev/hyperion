@@ -8,11 +8,35 @@ declare(strict_types=1);
  *
  * One form posts to Magentofullstackdev\HyperionCheckout\Controller\Cart\Estimate
  * (HTMX, the whole cart body is swapped back, the summary included): the
- * destination (country, region, postcode through <hyperion-region-select>)
- * and, once rates are collected, the chosen method as a radio. Picking a
- * radio submits at once; the Estimate button submits the destination.
+ * destination (country, postcode, region through <hyperion-region-select>)
+ * and, once rates are collected, the chosen method as a radio. A change of
+ * the country or the region, a changed postcode (600 ms after its change)
+ * and a picked radio submit by themselves; the Estimate button is the path
+ * without JavaScript. A newer request replaces the one in flight, and while
+ * one is in flight the rate list is dimmed and its radios are disabled. The
+ * country change waits a moment so <hyperion-region-select> has switched
+ * the region field first; a required region left empty halts the request
+ * (htmx validates the form without reporting it) until it is picked.
  * A rate the carrier answered with an error is a line of text (carrier and
- * message) without a radio or a price.
+ * message) without a radio or a price; the rates of a carrier with more
+ * than one method are grouped under its title; a rate that costs nothing
+ * reads "Free". The "no quotes" line shows whenever no usable rate is
+ * listed for a destination that was submitted or stored.
+ *
+ * For the estimator script (`lib/estimate-memory.js`), the panel carries
+ * `data-hyperion-estimate-key` (the store code) and
+ * `data-hyperion-estimate-outcome`: `none` (no destination submitted by the
+ * request this markup answers), `rates` (submitted, a usable rate listed,
+ * a preview included) or `empty` (submitted, no usable rate). The ids of the
+ * fields and of the Estimate button, and the name and value of every rate
+ * radio, are the same in every answer.
+ *
+ * An estimate for another destination than the address book entry a
+ * signed-in customer chose in the checkout is a preview: nothing is saved
+ * and one sentence says so. With the store's shipping policy enabled, a
+ * button under the heading opens its text in a native modal dialog
+ * (Invoker Commands, `commandfor` / `command`; the text is escaped and keeps
+ * its line breaks, as in the checkout).
  *
  * The page never asks the carriers. A logged-in customer whose quote has no
  * destination yet gets the rates of the default shipping address when the
@@ -44,6 +68,15 @@ $estimate = $cartData->getEstimateAddress();
 $rates = $cartData->getShippingRates();
 $selected = $cartData->getSelectedShippingMethod();
 $hasAvailableRate = array_filter($rates, static fn (array $rate): bool => $rate['available']) !== [];
+$outcome = $cartData->getEstimateOutcome();
+$policy = $cartData->getShippingPolicy();
+// Methods per carrier: a carrier with more than one gets a group under its title.
+$methodsPerCarrier = [];
+foreach ($rates as $rate) {
+    if ($rate['available']) {
+        $methodsPerCarrier[$rate['carrier_title']] = ($methodsPerCarrier[$rate['carrier_title']] ?? 0) + 1;
+    }
+}
 $countryId = $estimate['country_id'];
 $regionsForCountry = $addressForm->getRegionsForCountry($countryId);
 $requiredCountries = $addressForm->getCountriesWithRequiredStates();
@@ -54,12 +87,19 @@ $regionFieldHidden = $regionsForCountry !== [] && !$regionRequired && !$optional
 $open = $cartData->hasEstimate();
 $prefilled = (bool) $block->getData('prefilled');
 $lazyRates = !$prefilled && $rates === [] && $cartData->canPrefillShippingRates();
+$showEmpty = !$hasAvailableRate
+    && ($outcome === CartData::ESTIMATE_OUTCOME_EMPTY
+        || $rates !== []
+        || (!$lazyRates && $countryId !== '' && $estimate['postcode'] !== ''));
+$noQuotes = __('Sorry, no quotes are available for this order at this time.');
 $inputClass = 'w-full px-3 py-2 border border-subtle rounded-lg bg-surface text-sm text-secondary '
     . 'focus:outline-none focus:ring-2 focus:ring-primary focus:border-primary';
 $labelClass = 'block text-xs font-medium text-muted mb-1';
 ?>
 <details class="group mb-4 rounded-lg border border-subtle"
          data-hyperion-cart-estimate
+         data-hyperion-estimate-key="<?= $escaper->escapeHtmlAttr($cartData->getEstimateKey()) ?>"
+         data-hyperion-estimate-outcome="<?= $escaper->escapeHtmlAttr($outcome) ?>"
          <?= $open ? 'open' : '' ?>>
     <summary class="flex items-center justify-between cursor-pointer select-none px-3 py-2 text-sm
                     font-medium text-secondary hover:text-primary
@@ -68,12 +108,63 @@ $labelClass = 'block text-xs font-medium text-muted mb-1';
         <?= /* @noEscape */ $icons->render('chevron-down', 'w-4 h-4 transition-transform group-open:rotate-180') ?>
     </summary>
 
+    <?php if ($policy !== null): ?>
+        <div class="px-3 pb-2">
+            <button type="button"
+                    commandfor="hyperion-shipping-policy"
+                    command="show-modal"
+                    aria-haspopup="dialog"
+                    class="inline-flex min-h-6 items-center rounded text-xs font-medium text-primary underline
+                           underline-offset-2 hover:text-primary-hover
+                           focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                    data-hyperion-shipping-policy-open>
+                <?= $escaper->escapeHtml(__('See our Shipping Policy')) ?>
+            </button>
+        </div>
+        <dialog id="hyperion-shipping-policy"
+                class="mx-auto mt-16 mb-auto w-[calc(100%-2rem)] max-w-lg h-fit max-h-[calc(100dvh-8rem)]
+                       overflow-hidden rounded-xl border border-subtle bg-surface p-0 text-secondary shadow-xl
+                       backdrop:bg-black/50"
+                aria-labelledby="hyperion-shipping-policy-title"
+                data-hyperion-shipping-policy>
+            <div class="flex max-h-[calc(100dvh-8rem)] flex-col">
+                <div class="flex items-center justify-between gap-4 border-b border-subtle px-5 py-3">
+                    <h2 id="hyperion-shipping-policy-title" class="text-lg font-bold leading-snug text-secondary">
+                        <?= $escaper->escapeHtml(__('Shipping Policy')) ?>
+                    </h2>
+                    <button type="button"
+                            commandfor="hyperion-shipping-policy"
+                            command="close"
+                            class="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded text-muted
+                                   hover:text-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                            aria-label="<?= $escaper->escapeHtmlAttr(__('Close')) ?>"
+                            data-hyperion-shipping-policy-close>
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"
+                             aria-hidden="true">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/>
+                        </svg>
+                    </button>
+                </div>
+                <div class="overflow-y-auto px-5 py-4 text-sm leading-6" tabindex="0">
+                    <?= /* @noEscape */ nl2br($escaper->escapeHtml($policy)) ?>
+                </div>
+            </div>
+        </dialog>
+    <?php endif; ?>
+
     <form action="<?= $escaper->escapeUrl($block->getUrl('hyperion/cart/estimate')) ?>"
           method="post"
           hx-post="<?= $escaper->escapeUrl($block->getUrl('hyperion/cart/estimate')) ?>"
           hx-target="#hyperion-cart-items"
           hx-swap="outerHTML"
-          hx-trigger="submit, change from:find [data-hyperion-cart-estimate-rates-slot]"
+          hx-trigger="submit,
+                      change from:find [data-hyperion-cart-estimate-rates-slot],
+                      change delay:50ms from:#estimate_country_id,
+                      change from:#estimate_region_id,
+                      change changed delay:600ms from:#estimate_postcode"
+          hx-sync="this:replace"
+          hx-indicator="#hyperion-cart-estimate-rates"
+          hx-disabled-elt="#hyperion-cart-estimate-rates input[type=radio]"
           class="px-3 pb-3 space-y-3"
           data-hyperion-cart-estimate-form>
         <input type="hidden" name="form_key" value="<?= $escaper->escapeHtmlAttr($formKey) ?>">
@@ -92,6 +183,7 @@ $labelClass = 'block text-xs font-medium text-muted mb-1';
                     <?= $escaper->escapeHtml(__('Country')) ?>
                 </label>
                 <select name="country_id" id="estimate_country_id" data-country-select required
+                        autocomplete="country"
                         class="<?= $escaper->escapeHtmlAttr($inputClass) ?>">
                     <?php foreach ($addressForm->getCountryOptions() as $option): ?>
                         <option value="<?= $escaper->escapeHtmlAttr($option['value']) ?>"
@@ -102,6 +194,16 @@ $labelClass = 'block text-xs font-medium text-muted mb-1';
                 </select>
             </div>
 
+            <div>
+                <label for="estimate_postcode" class="<?= $escaper->escapeHtmlAttr($labelClass) ?>">
+                    <?= $escaper->escapeHtml(__('Zip/Postal Code')) ?>
+                </label>
+                <input type="text" name="postcode" id="estimate_postcode" data-postcode-input
+                       value="<?= $escaper->escapeHtmlAttr($estimate['postcode']) ?>"
+                       autocomplete="postal-code"
+                       class="<?= $escaper->escapeHtmlAttr($inputClass) ?>">
+            </div>
+
             <div data-region-field <?= $regionFieldHidden ? 'hidden' : '' ?>>
                 <label for="estimate_region_id" data-region-label class="<?= $escaper->escapeHtmlAttr($labelClass) ?>">
                     <?= $escaper->escapeHtml(__('State/Province')) ?>
@@ -109,6 +211,7 @@ $labelClass = 'block text-xs font-medium text-muted mb-1';
                 <select name="<?= $regionsForCountry !== [] ? 'region_id' : '' ?>"
                         id="estimate_region_id"
                         data-region-select
+                        autocomplete="address-level1"
                         <?= $regionsForCountry === [] ? 'hidden' : '' ?>
                         <?= $regionRequired && $regionsForCountry !== [] ? 'required' : '' ?>
                         class="<?= $escaper->escapeHtmlAttr($inputClass) ?>">
@@ -124,23 +227,15 @@ $labelClass = 'block text-xs font-medium text-muted mb-1';
                        name="<?= $regionsForCountry === [] ? 'region' : '' ?>"
                        id="estimate_region"
                        data-region-input
+                       autocomplete="address-level1"
                        value="<?= $escaper->escapeHtmlAttr($estimate['region']) ?>"
                        <?= $regionsForCountry !== [] ? 'hidden' : '' ?>
-                       class="<?= $escaper->escapeHtmlAttr($inputClass) ?>">
-            </div>
-
-            <div>
-                <label for="estimate_postcode" class="<?= $escaper->escapeHtmlAttr($labelClass) ?>">
-                    <?= $escaper->escapeHtml(__('Zip/Postal Code')) ?>
-                </label>
-                <input type="text" name="postcode" id="estimate_postcode" data-postcode-input
-                       value="<?= $escaper->escapeHtmlAttr($estimate['postcode']) ?>"
-                       autocomplete="postal-code"
                        class="<?= $escaper->escapeHtmlAttr($inputClass) ?>">
             </div>
         </hyperion-region-select>
 
         <button type="submit"
+                id="hyperion-cart-estimate-submit"
                 class="inline-flex items-center px-4 py-2 rounded-lg text-sm font-medium
                        bg-surface border border-subtle text-secondary
                        hover:border-primary hover:text-primary transition-colors
@@ -158,11 +253,34 @@ $labelClass = 'block text-xs font-medium text-muted mb-1';
                  hx-swap="innerHTML"
              <?php endif; ?>>
         <?php if ($rates !== []): ?>
-            <fieldset class="space-y-2 pt-2 border-t border-subtle" data-hyperion-cart-estimate-rates>
+            <fieldset id="hyperion-cart-estimate-rates"
+                      class="space-y-2 pt-2 border-t border-subtle transition-opacity [&.htmx-request]:opacity-60"
+                      data-hyperion-cart-estimate-rates>
                 <legend class="text-xs font-medium text-muted pt-2">
                     <?= $escaper->escapeHtml(__('Shipping method')) ?>
                 </legend>
-                <?php foreach ($rates as $rate): ?>
+                <?php $openGroup = null; ?>
+                <?php foreach ($rates as $index => $rate): ?>
+                    <?php
+                    $group = $rate['available'] && ($methodsPerCarrier[$rate['carrier_title']] ?? 0) > 1
+                        ? $rate['carrier_title']
+                        : null;
+                    ?>
+                    <?php if ($openGroup !== null && $group !== $openGroup): ?>
+                        <?php $openGroup = null; ?>
+                        </div>
+                    <?php endif; ?>
+                    <?php if ($group !== null && $openGroup === null): ?>
+                        <?php $openGroup = $group; ?>
+                        <?php $groupId = 'hyperion-cart-estimate-carrier-' . $index; ?>
+                        <div role="group" class="space-y-2"
+                             aria-labelledby="<?= $escaper->escapeHtmlAttr($groupId) ?>"
+                             data-hyperion-cart-estimate-carrier>
+                            <p id="<?= $escaper->escapeHtmlAttr($groupId) ?>"
+                               class="text-xs font-semibold text-secondary">
+                                <?= $escaper->escapeHtml($group) ?>
+                            </p>
+                    <?php endif; ?>
                     <?php if (!$rate['available']): ?>
                         <?php /* A rate the carrier answered with an error: information, never a choice. */ ?>
                         <p class="text-xs text-muted" data-hyperion-cart-estimate-unavailable>
@@ -171,6 +289,7 @@ $labelClass = 'block text-xs font-medium text-muted mb-1';
                         </p>
                         <?php continue; ?>
                     <?php endif; ?>
+                    <?php $free = $rate['price'] <= 0.0; ?>
                     <label class="flex items-center justify-between gap-3 text-sm text-secondary cursor-pointer">
                         <span class="flex items-center gap-2">
                             <input type="radio"
@@ -178,11 +297,15 @@ $labelClass = 'block text-xs font-medium text-muted mb-1';
                                    value="<?= $escaper->escapeHtmlAttr($rate['code']) ?>"
                                    <?= $rate['code'] === $selected ? 'checked' : '' ?>
                                    class="text-primary focus:ring-primary">
-                            <span><?= $escaper->escapeHtml($rate['title']) ?></span>
+                            <span><?= $escaper->escapeHtml($group !== null && $rate['method_title'] !== ''
+                                ? $rate['method_title']
+                                : $rate['title']) ?></span>
                         </span>
                         <span class="font-medium text-end" data-hyperion-cart-estimate-price>
-                            <span data-hyperion-cart-estimate-amount><?= $escaper->escapeHtml($rate['formatted_price']) ?></span>
-                            <?php if ($rate['formatted_price_excl'] !== null): ?>
+                            <span data-hyperion-cart-estimate-amount><?= $escaper->escapeHtml(
+                                $free ? __('Free') : $rate['formatted_price']
+                            ) ?></span>
+                            <?php if (!$free && $rate['formatted_price_excl'] !== null): ?>
                                 <span class="block text-xs font-normal text-muted">
                                     (<?= $escaper->escapeHtml(__('Excl. Tax')) ?>:
                                     <?= $escaper->escapeHtml($rate['formatted_price_excl']) ?>)
@@ -191,15 +314,23 @@ $labelClass = 'block text-xs font-medium text-muted mb-1';
                         </span>
                     </label>
                 <?php endforeach; ?>
-                <?php if (!$hasAvailableRate): ?>
+                <?php if ($openGroup !== null): ?>
+                    </div>
+                <?php endif; ?>
+                <?php if ($showEmpty): ?>
                     <p class="text-xs text-muted" data-hyperion-cart-estimate-empty>
-                        <?= $escaper->escapeHtml(__('Sorry, no quotes are available for this order at this time.')) ?>
+                        <?= $escaper->escapeHtml($noQuotes) ?>
                     </p>
                 <?php endif; ?>
             </fieldset>
-        <?php elseif (!$lazyRates && $countryId !== '' && $estimate['postcode'] !== ''): ?>
+        <?php elseif ($showEmpty): ?>
             <p class="text-xs text-muted" data-hyperion-cart-estimate-empty>
-                <?= $escaper->escapeHtml(__('Sorry, no quotes are available for this order at this time.')) ?>
+                <?= $escaper->escapeHtml($noQuotes) ?>
+            </p>
+        <?php endif; ?>
+        <?php if ($cartData->isEstimatePreview()): ?>
+            <p class="mt-2 text-xs text-muted" data-hyperion-cart-estimate-preview>
+                <?= $escaper->escapeHtml(__('These figures are an estimate for the destination entered above. Your order ships to the address chosen at checkout.')) ?>
             </p>
         <?php endif; ?>
         </div>

@@ -359,3 +359,7 @@ products,products
 "%1 items (few)","%1 items (few)"
 "%1 items (many)","%1 items (many)"
 "Added","Added"
+"Add %1 more for free shipping","Add %1 more for free shipping"
+"You get free shipping","You get free shipping"
+"Shipping: %1 (%2)","Shipping: %1 (%2)"
+"These figures are an estimate for the destination entered above. Your order ships to the address chosen at checkout.","These figures are an estimate for the destination entered above. Your order ships to the address chosen at checkout."

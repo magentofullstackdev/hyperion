@@ -38,15 +38,20 @@
  *     `hyperion:gallery-update` event carries `{ productId, images }`, the
  *     product id being the configurable's own (`config.productId`).
  *   * `hyperion-swatch-change` event is dispatched with
- *     `{ detail: { superAttributes, price, sku, productId, image, stockNotice } }`.
+ *     `{ detail: { superAttributes, price, sku, productId, image, stockNotice, state } }`;
+ *     `state` is the matched variant's availability (`low`, `backorder`,
+ *     `preorder`, or `in_stock` for a variant without a notice record and
+ *     while no variant matches).
  *   * `config.defaultValues` (`{attributeId: optionId}`, the options of the
  *     buy request a wish list or cart item was saved with) are applied on
  *     first render exactly like clicks, so the edit page opens preselected.
  *     Without them the product page reads a deep link once: the hash
  *     `#<attributeId>=<optionId>&...` and the query `?<attributeCode>=<optionId>`.
- *   * `config.stockNotices` (`{childId: "Only N left"}`, the variants within
- *     the store's stock threshold) fills the `stock-target` element with the
- *     matched variant's notice and hides it while no variant matches.
+ *   * `config.stockNotices` (`{childId: {state, text}}`, the variants that
+ *     are low in stock, on back order or on preorder) fills the
+ *     `stock-target` element with the matched variant's `text` ("Only 3
+ *     left", "Available on backorder") and hides it while no variant matches
+ *     or the text is empty.
  *
  * Attributes (all strings so server-render sets them verbatim):
  * - `config` -- JSON blob (required).
@@ -1047,11 +1052,25 @@ export class HyperionSwatches extends LitElement {
         return typeof value === 'string' && value !== '' ? value : fallback;
     }
 
-    // "Only N left" of a variant, '' when it is not within the threshold
-    // (HyperionCatalog\ViewModel\SwatchConfig `stockNotices`).
+    // The notice record of a variant (HyperionCatalog\ViewModel\SwatchConfig
+    // `stockNotices`): `{ state, text }`, null for a variant in stock.
+    _getStockRecord(productId) {
+        if (!productId) return null;
+        const record = this._parsedConfig?.stockNotices?.[String(productId)];
+        return record && typeof record === 'object' ? record : null;
+    }
+
+    // The sentence of a variant's notice, '' when it has none.
     _getStockNotice(productId) {
-        if (!productId) return '';
-        return String(this._parsedConfig?.stockNotices?.[String(productId)] ?? '');
+        const text = this._getStockRecord(productId)?.text;
+        return typeof text === 'string' ? text : '';
+    }
+
+    // The availability of a variant: the state of its record, `in_stock`
+    // without one (and while no variant matches).
+    _getStockState(productId) {
+        const state = this._getStockRecord(productId)?.state;
+        return typeof state === 'string' && state !== '' ? state : 'in_stock';
     }
 
     // The notice shows only for a fully matched variant and goes away as soon
@@ -1081,6 +1100,7 @@ export class HyperionSwatches extends LitElement {
                 productId: productId ? Number(productId) : null,
                 image: this._getMainImage(productId),
                 stockNotice: this._getStockNotice(productId),
+                state: this._getStockState(productId),
             },
         }));
     }

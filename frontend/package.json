@@ -20,6 +20,7 @@
         "lint": "pnpm -r lint",
         "clean": "pnpm -r clean",
         "lint:e2e": "eslint 'e2e/**/*.mjs'",
+    "lint:examples": "eslint --stdin --stdin-filename docs-example/adapter.js < ../docs/examples/pickup-map-leaflet/adapter.js",
         "e2e": "node e2e/pw-suite.mjs",
         "e2e:check": "node e2e/pw-check.mjs",
         "e2e:perf": "node e2e/pw-perf.mjs",

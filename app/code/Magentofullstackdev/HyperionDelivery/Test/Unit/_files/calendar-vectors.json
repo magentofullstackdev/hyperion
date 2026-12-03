@@ -1,0 +1,731 @@
+{
+  "version": 1,
+  "vectors": [
+    {
+      "name": "weekday before the cutoff",
+      "input": {
+        "now": "2026-12-03T09:30:00Z",
+        "tz": "Europe/Rome",
+        "cutoff": "14:00",
+        "handling": 1,
+        "dispatch": [1, 2, 3, 4, 5],
+        "deliver": [1, 2, 3, 4, 5, 6],
+        "holidays": ["2026-12-25"],
+        "min": 1,
+        "max": 2
+      },
+      "expected": {
+        "today": "2026-12-03",
+        "start": "2026-12-03",
+        "countdown": true,
+        "cutoffInstant": "2026-12-03T13:00:00Z",
+        "dispatch": "2026-12-04",
+        "earliest": "2026-12-05",
+        "latest": "2026-12-07"
+      }
+    },
+    {
+      "name": "weekday after the cutoff",
+      "input": {
+        "now": "2026-12-03T14:30:00Z",
+        "tz": "Europe/Rome",
+        "cutoff": "14:00",
+        "handling": 1,
+        "dispatch": [1, 2, 3, 4, 5],
+        "deliver": [1, 2, 3, 4, 5],
+        "holidays": [],
+        "min": 1,
+        "max": 2
+      },
+      "expected": {
+        "today": "2026-12-03",
+        "start": "2026-12-04",
+        "countdown": false,
+        "dispatch": "2026-12-07",
+        "earliest": "2026-12-08",
+        "latest": "2026-12-09"
+      }
+    },
+    {
+      "name": "exactly at the cutoff minute counts as after the cutoff",
+      "input": {
+        "now": "2026-12-03T13:00:00Z",
+        "tz": "Europe/Rome",
+        "cutoff": "14:00",
+        "handling": 1,
+        "dispatch": [1, 2, 3, 4, 5],
+        "deliver": [1, 2, 3, 4, 5],
+        "holidays": [],
+        "min": 1,
+        "max": 2
+      },
+      "expected": {
+        "today": "2026-12-03",
+        "start": "2026-12-04",
+        "countdown": false,
+        "dispatch": "2026-12-07",
+        "earliest": "2026-12-08",
+        "latest": "2026-12-09"
+      }
+    },
+    {
+      "name": "one minute before the cutoff, delivery skips the weekend",
+      "input": {
+        "now": "2026-12-03T12:59:00Z",
+        "tz": "Europe/Rome",
+        "cutoff": "14:00",
+        "handling": 1,
+        "dispatch": [1, 2, 3, 4, 5],
+        "deliver": [1, 2, 3, 4, 5],
+        "holidays": [],
+        "min": 1,
+        "max": 2
+      },
+      "expected": {
+        "today": "2026-12-03",
+        "start": "2026-12-03",
+        "countdown": true,
+        "cutoffInstant": "2026-12-03T13:00:00Z",
+        "dispatch": "2026-12-04",
+        "earliest": "2026-12-07",
+        "latest": "2026-12-08"
+      }
+    },
+    {
+      "name": "Friday after the cutoff starts on Monday",
+      "input": {
+        "now": "2026-12-04T15:00:00Z",
+        "tz": "Europe/Rome",
+        "cutoff": "14:00",
+        "handling": 1,
+        "dispatch": [1, 2, 3, 4, 5],
+        "deliver": [1, 2, 3, 4, 5],
+        "holidays": [],
+        "min": 1,
+        "max": 2
+      },
+      "expected": {
+        "today": "2026-12-04",
+        "start": "2026-12-07",
+        "countdown": false,
+        "dispatch": "2026-12-08",
+        "earliest": "2026-12-09",
+        "latest": "2026-12-10"
+      }
+    },
+    {
+      "name": "Saturday is not a dispatch day",
+      "input": {
+        "now": "2026-12-05T09:00:00Z",
+        "tz": "Europe/Rome",
+        "cutoff": "14:00",
+        "handling": 1,
+        "dispatch": [1, 2, 3, 4, 5],
+        "deliver": [1, 2, 3, 4, 5],
+        "holidays": [],
+        "min": 1,
+        "max": 2
+      },
+      "expected": {
+        "today": "2026-12-05",
+        "start": "2026-12-07",
+        "countdown": false,
+        "dispatch": "2026-12-08",
+        "earliest": "2026-12-09",
+        "latest": "2026-12-10"
+      }
+    },
+    {
+      "name": "Sunday is not a dispatch day",
+      "input": {
+        "now": "2026-12-06T09:00:00Z",
+        "tz": "Europe/Rome",
+        "cutoff": "14:00",
+        "handling": 1,
+        "dispatch": [1, 2, 3, 4, 5],
+        "deliver": [1, 2, 3, 4, 5],
+        "holidays": [],
+        "min": 1,
+        "max": 2
+      },
+      "expected": {
+        "today": "2026-12-06",
+        "start": "2026-12-07",
+        "countdown": false,
+        "dispatch": "2026-12-08",
+        "earliest": "2026-12-09",
+        "latest": "2026-12-10"
+      }
+    },
+    {
+      "name": "a holiday today moves the start to the next dispatch day",
+      "input": {
+        "now": "2026-12-08T08:00:00Z",
+        "tz": "Europe/Rome",
+        "cutoff": "14:00",
+        "handling": 1,
+        "dispatch": [1, 2, 3, 4, 5],
+        "deliver": [1, 2, 3, 4, 5],
+        "holidays": ["2026-12-08"],
+        "min": 1,
+        "max": 2
+      },
+      "expected": {
+        "today": "2026-12-08",
+        "start": "2026-12-09",
+        "countdown": false,
+        "dispatch": "2026-12-10",
+        "earliest": "2026-12-11",
+        "latest": "2026-12-14"
+      }
+    },
+    {
+      "name": "a holiday on a Friday followed by the weekend delays the dispatch",
+      "input": {
+        "now": "2026-12-24T09:00:00Z",
+        "tz": "Europe/Rome",
+        "cutoff": "14:00",
+        "handling": 1,
+        "dispatch": [1, 2, 3, 4, 5],
+        "deliver": [1, 2, 3, 4, 5],
+        "holidays": ["2026-12-25", "2026-12-26"],
+        "min": 1,
+        "max": 2
+      },
+      "expected": {
+        "today": "2026-12-24",
+        "start": "2026-12-24",
+        "countdown": true,
+        "cutoffInstant": "2026-12-24T13:00:00Z",
+        "dispatch": "2026-12-28",
+        "earliest": "2026-12-29",
+        "latest": "2026-12-30"
+      }
+    },
+    {
+      "name": "a holiday on the computed delivery day",
+      "input": {
+        "now": "2026-12-03T09:30:00Z",
+        "tz": "Europe/Rome",
+        "cutoff": "14:00",
+        "handling": 1,
+        "dispatch": [1, 2, 3, 4, 5],
+        "deliver": [1, 2, 3, 4, 5],
+        "holidays": ["2026-12-07"],
+        "min": 1,
+        "max": 2
+      },
+      "expected": {
+        "today": "2026-12-03",
+        "start": "2026-12-03",
+        "countdown": true,
+        "cutoffInstant": "2026-12-03T13:00:00Z",
+        "dispatch": "2026-12-04",
+        "earliest": "2026-12-08",
+        "latest": "2026-12-09"
+      }
+    },
+    {
+      "name": "a holiday inside the delivery span",
+      "input": {
+        "now": "2026-12-03T09:30:00Z",
+        "tz": "Europe/Rome",
+        "cutoff": "14:00",
+        "handling": 1,
+        "dispatch": [1, 2, 3, 4, 5],
+        "deliver": [1, 2, 3, 4, 5],
+        "holidays": ["2026-12-08"],
+        "min": 1,
+        "max": 2
+      },
+      "expected": {
+        "today": "2026-12-03",
+        "start": "2026-12-03",
+        "countdown": true,
+        "cutoffInstant": "2026-12-03T13:00:00Z",
+        "dispatch": "2026-12-04",
+        "earliest": "2026-12-07",
+        "latest": "2026-12-09"
+      }
+    },
+    {
+      "name": "handling 0 dispatches on the start day",
+      "input": {
+        "now": "2026-12-03T09:30:00Z",
+        "tz": "Europe/Rome",
+        "cutoff": "14:00",
+        "handling": 0,
+        "dispatch": [1, 2, 3, 4, 5],
+        "deliver": [1, 2, 3, 4, 5],
+        "holidays": [],
+        "min": 1,
+        "max": 2
+      },
+      "expected": {
+        "today": "2026-12-03",
+        "start": "2026-12-03",
+        "countdown": true,
+        "cutoffInstant": "2026-12-03T13:00:00Z",
+        "dispatch": "2026-12-03",
+        "earliest": "2026-12-04",
+        "latest": "2026-12-07"
+      }
+    },
+    {
+      "name": "handling 2 after the cutoff on a Thursday",
+      "input": {
+        "now": "2026-12-03T14:30:00Z",
+        "tz": "Europe/Rome",
+        "cutoff": "14:00",
+        "handling": 2,
+        "dispatch": [1, 2, 3, 4, 5],
+        "deliver": [1, 2, 3, 4, 5],
+        "holidays": [],
+        "min": 1,
+        "max": 2
+      },
+      "expected": {
+        "today": "2026-12-03",
+        "start": "2026-12-04",
+        "countdown": false,
+        "dispatch": "2026-12-08",
+        "earliest": "2026-12-09",
+        "latest": "2026-12-10"
+      }
+    },
+    {
+      "name": "min equal to max gives a single day",
+      "input": {
+        "now": "2026-12-03T09:30:00Z",
+        "tz": "Europe/Rome",
+        "cutoff": "14:00",
+        "handling": 1,
+        "dispatch": [1, 2, 3, 4, 5],
+        "deliver": [1, 2, 3, 4, 5],
+        "holidays": [],
+        "min": 2,
+        "max": 2
+      },
+      "expected": {
+        "today": "2026-12-03",
+        "start": "2026-12-03",
+        "countdown": true,
+        "cutoffInstant": "2026-12-03T13:00:00Z",
+        "dispatch": "2026-12-04",
+        "earliest": "2026-12-08",
+        "latest": "2026-12-08"
+      }
+    },
+    {
+      "name": "min 0 delivers on the dispatch day at the earliest",
+      "input": {
+        "now": "2026-12-03T09:30:00Z",
+        "tz": "Europe/Rome",
+        "cutoff": "14:00",
+        "handling": 1,
+        "dispatch": [1, 2, 3, 4, 5],
+        "deliver": [1, 2, 3, 4, 5],
+        "holidays": [],
+        "min": 0,
+        "max": 1
+      },
+      "expected": {
+        "today": "2026-12-03",
+        "start": "2026-12-03",
+        "countdown": true,
+        "cutoffInstant": "2026-12-03T13:00:00Z",
+        "dispatch": "2026-12-04",
+        "earliest": "2026-12-04",
+        "latest": "2026-12-07"
+      }
+    },
+    {
+      "name": "31 December into January across a New Year holiday",
+      "input": {
+        "now": "2026-12-31T10:00:00Z",
+        "tz": "Europe/Rome",
+        "cutoff": "14:00",
+        "handling": 1,
+        "dispatch": [1, 2, 3, 4, 5],
+        "deliver": [1, 2, 3, 4, 5],
+        "holidays": ["2027-01-01"],
+        "min": 1,
+        "max": 2
+      },
+      "expected": {
+        "today": "2026-12-31",
+        "start": "2026-12-31",
+        "countdown": true,
+        "cutoffInstant": "2026-12-31T13:00:00Z",
+        "dispatch": "2027-01-04",
+        "earliest": "2027-01-05",
+        "latest": "2027-01-06"
+      }
+    },
+    {
+      "name": "28 February of a leap year steps through 29 February",
+      "input": {
+        "now": "2028-02-28T15:00:00Z",
+        "tz": "Europe/Rome",
+        "cutoff": "14:00",
+        "handling": 1,
+        "dispatch": [1, 2, 3, 4, 5],
+        "deliver": [1, 2, 3, 4, 5],
+        "holidays": [],
+        "min": 1,
+        "max": 2
+      },
+      "expected": {
+        "today": "2028-02-28",
+        "start": "2028-02-29",
+        "countdown": false,
+        "dispatch": "2028-03-01",
+        "earliest": "2028-03-02",
+        "latest": "2028-03-03"
+      }
+    },
+    {
+      "name": "spring daylight saving day in Rome, before the change, cutoff in summer time",
+      "input": {
+        "now": "2026-03-29T00:30:00Z",
+        "tz": "Europe/Rome",
+        "cutoff": "14:00",
+        "handling": 1,
+        "dispatch": [1, 2, 3, 4, 5, 6, 7],
+        "deliver": [1, 2, 3, 4, 5, 6, 7],
+        "holidays": [],
+        "min": 1,
+        "max": 2
+      },
+      "expected": {
+        "today": "2026-03-29",
+        "start": "2026-03-29",
+        "countdown": true,
+        "cutoffInstant": "2026-03-29T12:00:00Z",
+        "dispatch": "2026-03-30",
+        "earliest": "2026-03-31",
+        "latest": "2026-04-01"
+      }
+    },
+    {
+      "name": "spring daylight saving day in Rome with weekday dispatch",
+      "input": {
+        "now": "2026-03-29T10:00:00Z",
+        "tz": "Europe/Rome",
+        "cutoff": "14:00",
+        "handling": 1,
+        "dispatch": [1, 2, 3, 4, 5],
+        "deliver": [1, 2, 3, 4, 5],
+        "holidays": [],
+        "min": 1,
+        "max": 2
+      },
+      "expected": {
+        "today": "2026-03-29",
+        "start": "2026-03-30",
+        "countdown": false,
+        "dispatch": "2026-03-31",
+        "earliest": "2026-04-01",
+        "latest": "2026-04-02"
+      }
+    },
+    {
+      "name": "autumn daylight saving day in Rome, before the change, cutoff in standard time",
+      "input": {
+        "now": "2026-10-25T00:30:00Z",
+        "tz": "Europe/Rome",
+        "cutoff": "14:00",
+        "handling": 1,
+        "dispatch": [1, 2, 3, 4, 5, 6, 7],
+        "deliver": [1, 2, 3, 4, 5, 6, 7],
+        "holidays": [],
+        "min": 1,
+        "max": 2
+      },
+      "expected": {
+        "today": "2026-10-25",
+        "start": "2026-10-25",
+        "countdown": true,
+        "cutoffInstant": "2026-10-25T13:00:00Z",
+        "dispatch": "2026-10-26",
+        "earliest": "2026-10-27",
+        "latest": "2026-10-28"
+      }
+    },
+    {
+      "name": "autumn daylight saving day in Rome, half an hour before the cutoff",
+      "input": {
+        "now": "2026-10-25T12:30:00Z",
+        "tz": "Europe/Rome",
+        "cutoff": "14:00",
+        "handling": 1,
+        "dispatch": [1, 2, 3, 4, 5, 6, 7],
+        "deliver": [1, 2, 3, 4, 5, 6, 7],
+        "holidays": [],
+        "min": 1,
+        "max": 2
+      },
+      "expected": {
+        "today": "2026-10-25",
+        "start": "2026-10-25",
+        "countdown": true,
+        "cutoffInstant": "2026-10-25T13:00:00Z",
+        "dispatch": "2026-10-26",
+        "earliest": "2026-10-27",
+        "latest": "2026-10-28"
+      }
+    },
+    {
+      "name": "spring daylight saving day in New York, before the change",
+      "input": {
+        "now": "2026-03-08T06:30:00Z",
+        "tz": "America/New_York",
+        "cutoff": "12:00",
+        "handling": 1,
+        "dispatch": [1, 2, 3, 4, 5, 6, 7],
+        "deliver": [1, 2, 3, 4, 5, 6],
+        "holidays": [],
+        "min": 1,
+        "max": 3
+      },
+      "expected": {
+        "today": "2026-03-08",
+        "start": "2026-03-08",
+        "countdown": true,
+        "cutoffInstant": "2026-03-08T16:00:00Z",
+        "dispatch": "2026-03-09",
+        "earliest": "2026-03-10",
+        "latest": "2026-03-12"
+      }
+    },
+    {
+      "name": "New York evening is already the next day in UTC",
+      "input": {
+        "now": "2026-12-04T02:00:00Z",
+        "tz": "America/New_York",
+        "cutoff": "14:00",
+        "handling": 1,
+        "dispatch": [1, 2, 3, 4, 5],
+        "deliver": [1, 2, 3, 4, 5],
+        "holidays": [],
+        "min": 1,
+        "max": 2
+      },
+      "expected": {
+        "today": "2026-12-03",
+        "start": "2026-12-04",
+        "countdown": false,
+        "dispatch": "2026-12-07",
+        "earliest": "2026-12-08",
+        "latest": "2026-12-09"
+      }
+    },
+    {
+      "name": "Auckland is already the next day while UTC is not",
+      "input": {
+        "now": "2026-12-03T12:30:00Z",
+        "tz": "Pacific/Auckland",
+        "cutoff": "14:00",
+        "handling": 1,
+        "dispatch": [1, 2, 3, 4, 5],
+        "deliver": [1, 2, 3, 4, 5],
+        "holidays": [],
+        "min": 1,
+        "max": 2
+      },
+      "expected": {
+        "today": "2026-12-04",
+        "start": "2026-12-04",
+        "countdown": true,
+        "cutoffInstant": "2026-12-04T01:00:00Z",
+        "dispatch": "2026-12-07",
+        "earliest": "2026-12-08",
+        "latest": "2026-12-09"
+      }
+    },
+    {
+      "name": "Sydney daylight saving end in the southern autumn",
+      "input": {
+        "now": "2026-04-04T14:30:00Z",
+        "tz": "Australia/Sydney",
+        "cutoff": "14:00",
+        "handling": 1,
+        "dispatch": [1, 2, 3, 4, 5, 6, 7],
+        "deliver": [1, 2, 3, 4, 5, 6, 7],
+        "holidays": [],
+        "min": 1,
+        "max": 2
+      },
+      "expected": {
+        "today": "2026-04-05",
+        "start": "2026-04-05",
+        "countdown": true,
+        "cutoffInstant": "2026-04-05T04:00:00Z",
+        "dispatch": "2026-04-06",
+        "earliest": "2026-04-07",
+        "latest": "2026-04-08"
+      }
+    },
+    {
+      "name": "Kolkata half-hour offset before the cutoff",
+      "input": {
+        "now": "2026-12-03T08:00:00Z",
+        "tz": "Asia/Kolkata",
+        "cutoff": "14:00",
+        "handling": 1,
+        "dispatch": [1, 2, 3, 4, 5],
+        "deliver": [1, 2, 3, 4, 5],
+        "holidays": [],
+        "min": 1,
+        "max": 2
+      },
+      "expected": {
+        "today": "2026-12-03",
+        "start": "2026-12-03",
+        "countdown": true,
+        "cutoffInstant": "2026-12-03T08:30:00Z",
+        "dispatch": "2026-12-04",
+        "earliest": "2026-12-07",
+        "latest": "2026-12-08"
+      }
+    },
+    {
+      "name": "Kolkata half-hour offset after the cutoff",
+      "input": {
+        "now": "2026-12-03T08:45:00Z",
+        "tz": "Asia/Kolkata",
+        "cutoff": "14:00",
+        "handling": 1,
+        "dispatch": [1, 2, 3, 4, 5],
+        "deliver": [1, 2, 3, 4, 5],
+        "holidays": [],
+        "min": 1,
+        "max": 2
+      },
+      "expected": {
+        "today": "2026-12-03",
+        "start": "2026-12-04",
+        "countdown": false,
+        "dispatch": "2026-12-07",
+        "earliest": "2026-12-08",
+        "latest": "2026-12-09"
+      }
+    },
+    {
+      "name": "a future from date replaces today as the start",
+      "input": {
+        "now": "2026-12-03T09:30:00Z",
+        "tz": "Europe/Rome",
+        "cutoff": "14:00",
+        "handling": 1,
+        "dispatch": [1, 2, 3, 4, 5],
+        "deliver": [1, 2, 3, 4, 5],
+        "holidays": [],
+        "min": 1,
+        "max": 2,
+        "from": "2026-12-15"
+      },
+      "expected": {
+        "today": "2026-12-03",
+        "start": "2026-12-15",
+        "countdown": false,
+        "dispatch": "2026-12-16",
+        "earliest": "2026-12-17",
+        "latest": "2026-12-18"
+      }
+    },
+    {
+      "name": "a future from date on a Saturday starts on the next dispatch day",
+      "input": {
+        "now": "2026-12-03T09:30:00Z",
+        "tz": "Europe/Rome",
+        "cutoff": "14:00",
+        "handling": 1,
+        "dispatch": [1, 2, 3, 4, 5],
+        "deliver": [1, 2, 3, 4, 5],
+        "holidays": [],
+        "min": 1,
+        "max": 2,
+        "from": "2026-12-19"
+      },
+      "expected": {
+        "today": "2026-12-03",
+        "start": "2026-12-21",
+        "countdown": false,
+        "dispatch": "2026-12-22",
+        "earliest": "2026-12-23",
+        "latest": "2026-12-24"
+      }
+    },
+    {
+      "name": "a from date in the past is ignored",
+      "input": {
+        "now": "2026-12-03T09:30:00Z",
+        "tz": "Europe/Rome",
+        "cutoff": "14:00",
+        "handling": 1,
+        "dispatch": [1, 2, 3, 4, 5],
+        "deliver": [1, 2, 3, 4, 5],
+        "holidays": [],
+        "min": 1,
+        "max": 2,
+        "from": "2026-12-01"
+      },
+      "expected": {
+        "today": "2026-12-03",
+        "start": "2026-12-03",
+        "countdown": true,
+        "cutoffInstant": "2026-12-03T13:00:00Z",
+        "dispatch": "2026-12-04",
+        "earliest": "2026-12-07",
+        "latest": "2026-12-08"
+      }
+    },
+    {
+      "name": "a from date equal to today is ignored",
+      "input": {
+        "now": "2026-12-03T14:30:00Z",
+        "tz": "Europe/Rome",
+        "cutoff": "14:00",
+        "handling": 1,
+        "dispatch": [1, 2, 3, 4, 5],
+        "deliver": [1, 2, 3, 4, 5],
+        "holidays": [],
+        "min": 1,
+        "max": 2,
+        "from": "2026-12-03"
+      },
+      "expected": {
+        "today": "2026-12-03",
+        "start": "2026-12-04",
+        "countdown": false,
+        "dispatch": "2026-12-07",
+        "earliest": "2026-12-08",
+        "latest": "2026-12-09"
+      }
+    },
+    {
+      "name": "a delivery week with a single delivery weekday",
+      "input": {
+        "now": "2026-12-03T09:30:00Z",
+        "tz": "Europe/Rome",
+        "cutoff": "14:00",
+        "handling": 1,
+        "dispatch": [1, 2, 3, 4, 5],
+        "deliver": [3],
+        "holidays": [],
+        "min": 1,
+        "max": 2
+      },
+      "expected": {
+        "today": "2026-12-03",
+        "start": "2026-12-03",
+        "countdown": true,
+        "cutoffInstant": "2026-12-03T13:00:00Z",
+        "dispatch": "2026-12-04",
+        "earliest": "2026-12-09",
+        "latest": "2026-12-16"
+      }
+    }
+  ]
+}

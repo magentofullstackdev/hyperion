@@ -29,13 +29,58 @@
 //
 // Delegated on the document: the cart section is swapped on every change.
 // The mini-cart drawer has its own stepper logic inside its shadow root.
+//
+// The same install tells the rest of the page that the cart changed
+// (`installCartChangeSignal`): every answer of the cart page that brings a
+// new cart section or a new totals card (a quantity change, a removed line,
+// an estimate, a rate choice, a coupon applied or canceled) dispatches ONE
+// `hyperion:cart-changed` on the document, which marks a mini-cart body
+// fetched earlier as stale. The header badge alone misses the answers that
+// keep the item count.
 
 const FORM = '#hyperion-cart-form';
 const ROOT = '[data-hyperion-cart-root]';
+const TOTALS = '[data-hyperion-cart-totals]';
 const LINE = '[data-hyperion-cart-item]';
 const INPUT = '[data-hyperion-qty]';
 const STEP = '[data-hyperion-qty-step]';
 const EDITING = 'data-hyperion-qty-editing';
+export const CART_CHANGED_EVENT = 'hyperion:cart-changed';
+
+const signaled = new WeakSet();
+
+/**
+ * Dispatch `hyperion:cart-changed` on the document once per htmx answer that
+ * swapped in a cart section or a totals card, as the main target or out of
+ * band. htmx fires `htmx:afterSwap` on every element an answer swapped in,
+ * all with the details of that answer, so the answer's request (or, without
+ * one, the details object) counts it once. Another swap of the page (the
+ * header state, a toast, the rate list inside the card) dispatches nothing.
+ * Installed once per document; the returned function removes it.
+ *
+ * @param {Document} [root]
+ * @returns {() => void}
+ */
+export function installCartChangeSignal(root = document) {
+    if (signaled.has(root)) return () => {};
+    signaled.add(root);
+    const counted = new WeakSet();
+    const onAfterSwap = (event) => {
+        const swapped = event.target;
+        if (!swapped?.matches?.(`${ROOT}, ${TOTALS}`)) return;
+        const answer = event.detail?.xhr ?? event.detail;
+        if (answer && typeof answer === 'object') {
+            if (counted.has(answer)) return;
+            counted.add(answer);
+        }
+        root.dispatchEvent(new CustomEvent(CART_CHANGED_EVENT));
+    };
+    root.addEventListener('htmx:afterSwap', onAfterSwap);
+    return () => {
+        root.removeEventListener('htmx:afterSwap', onAfterSwap);
+        signaled.delete(root);
+    };
+}
 
 // The quantity rules of a line, read from its number input. The stepper
 // moves by a numeric `step` (1 while it is absent or `any`); a decimal or
@@ -222,8 +267,10 @@ export function installCartQty(root = document) {
     root.addEventListener('htmx:afterRequest', onAfterRequest);
     root.addEventListener('htmx:beforeSwap', onBeforeSwap);
     root.addEventListener('htmx:afterSwap', onAfterSwap);
+    const removeSignal = installCartChangeSignal(root);
 
     return () => {
+        removeSignal();
         root.removeEventListener('click', onClick);
         root.removeEventListener('change', onChange);
         root.removeEventListener('htmx:beforeRequest', onBeforeRequest);

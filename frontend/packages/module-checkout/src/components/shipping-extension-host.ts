@@ -15,13 +15,27 @@
  *     one instance per entry and rate (`<id>|<carrier>:<method>`), and kept,
  *     so a re-render of the rate list never creates it again. `context`,
  *     `options`, `method` and `value` are set before it is connected;
- *     `method` and `value` are set again when they change.
+ *     `method` and `value` are set again when they change. An entry with
+ *     `kit` loads the kit's element through its built-in id (`kits/builtins.ts`),
+ *     never through a URL; an unknown kit is an entry that could not be loaded.
+ *   - One element for every rate. An element class that declares
+ *     `static keepAcrossMethods = true` gets ONE instance for all the rates
+ *     its entry matches (`<id>|*`): a switch between two of them keeps the
+ *     element (in place under the rates or the address, moved to the row of
+ *     the new rate in `below-method`) and sets its `method`. While the entry is not active
+ *     the element keeps the method it last served. The class is known once
+ *     its module loaded: until then the entry has an instance per rate, and
+ *     the first load that finds the member makes its instance serve the
+ *     selected rate and drops the others.
  *   - Values. The last value an element reported, else the value the quote
  *     holds (`value` of the entry), else the one of the restored draft. A
  *     value belongs to the rate it was reported for: it is kept while that
  *     rate is offered (a rate refresh keeps it) and dropped when the rate
- *     disappears. `store.shippingExtensionData` holds the state of the
- *     ACTIVE entries, in `sortOrder` (the draft and the summary read it).
+ *     disappears. The value of an entry with one element for every rate
+ *     belongs to the entry: it applies to every rate the entry matches and
+ *     is dropped only when no offered rate matches the entry.
+ *     `store.shippingExtensionData` holds the state of the ACTIVE entries,
+ *     in `sortOrder` (the draft and the summary read it).
  *   - Payload. The host's request filter (registered first) merges, for
  *     every active entry, `value.address` into
  *     `shipping_address.extension_attributes` and `value.information` into
@@ -89,12 +103,21 @@ import { fromAddressSnapshot } from '../extension/address-snapshot.js';
 import { CALL_TIMEOUTS, callExtension } from '../extension/call.js';
 import { createShippingContext } from '../extension/context.js';
 import { shippingExtensionsValid } from '../extension/gates.js';
-import { loadExtensionElement } from '../extension/loader.js';
+import { loadExtensionElement, type ExtensionElementDescriptor } from '../extension/loader.js';
 import { matchesShippingMethod } from '../extension/match-shipping.js';
 import { plainMessage } from '../extension/public-error.js';
 import { registerRequestFilter } from '../extension/request-filters.js';
 import { watchValue } from '../extension/watch.js';
-import { DRAFT_TTL_MS, OVERRIDE_KEY_PREFIX, readDraft, restoredShippingExtensions } from '../store/drafts.js';
+import {
+    addressOfSlice,
+    cleanSlice,
+    DRAFT_TTL_MS,
+    OVERRIDE_KEY_PREFIX,
+    readDraft,
+    restoredShippingExtensions,
+    sliceOf,
+    type DraftAddressSlice,
+} from '../store/drafts.js';
 import { flowActions } from '../store/flow-actions.js';
 import { getStore } from '../store/index.js';
 import { validationRequests } from '../store/validation-request.js';
@@ -104,6 +127,7 @@ import { peekCheckoutConfig } from '../bootstrap-config.js';
 import { isAddressComplete } from '../utils/address-validation.js';
 import { t } from '../utils/i18n.js';
 import { shippingExtensionView } from './shipping-extension-view.js';
+import { kitBuiltin, kitTag } from './kits/builtins.js';
 import './address-card.js';
 
 export type ShippingPlacement = ShippingExtensionConfig['slot'];
@@ -122,11 +146,13 @@ interface ShippingElement extends HTMLElement {
 }
 
 interface Instance {
-    /** `<id>|<rate key>`. */
-    readonly key: string;
+    /** `<id>|<rate key>`, or `<id>|*` for the one instance of every rate. */
+    key: string;
     readonly entry: ShippingExtensionConfig;
-    /** `<carrier>:<method>` of the rate it serves; '' for an entry without `match`. */
-    readonly rateKey: string;
+    /** `<carrier>:<method>` of the rate it serves (the last one it served when `shared`); '' for an entry without `match`. */
+    rateKey: string;
+    /** The one instance of every rate the entry matches (its class declares `keepAcrossMethods`). */
+    shared: boolean;
     status: 'loading' | 'ready' | 'failed';
     element: ShippingElement | null;
     assignedMethod: string | null;
@@ -144,10 +170,15 @@ interface Retained {
 let entries: readonly ShippingExtensionConfig[] = [];
 const instances = new Map<string, Instance>();
 const retained = new Map<string, Retained>();
+/** The ids of the entries whose element class declares `keepAcrossMethods`, known once a load found it. */
+const keptAcrossMethods = new Set<string>();
+const EVERY_RATE = '*';
 /** Bumped whenever an instance changes state: the hosts draw again. */
 const revision = new Signal.State(0);
 let stops: Unsubscribe[] = [];
 let saveTimer: ReturnType<typeof setTimeout> | null = null;
+/** A value of this turn asks for its save in a microtask that has not run yet. */
+let saveAsked = false;
 let lastData = '';
 
 function bump(): void {
@@ -225,10 +256,36 @@ function methodSnapshot(entry: ShippingExtensionConfig, rateKey: string): Shippi
     });
 }
 
-/** The value an instance is to show: the entry's value for its rate. */
+function keepsAcrossMethods(entry: ShippingExtensionConfig): boolean {
+    return keptAcrossMethods.has(entry.id);
+}
+
+/** The key of the instance that serves `rateKey` for the entry. */
+function instanceKey(entry: ShippingExtensionConfig, rateKey: string): string {
+    return `${entry.id}|${keepsAcrossMethods(entry) ? EVERY_RATE : rateKey}`;
+}
+
+/** Whether an element class declares `static keepAcrossMethods = true`; a member that cannot be read counts as absent. */
+function declaresKeepAcrossMethods(elementClass: unknown, id: string): boolean {
+    try {
+        return (elementClass as { keepAcrossMethods?: unknown } | null)?.keepAcrossMethods === true;
+    } catch (err) {
+        console.error(`[hyperion-checkout] the keepAcrossMethods member of the shipping extension "${id}" could not be read`, err);
+        return false;
+    }
+}
+
+/** The value kept for an entry when it applies to the rate `rateKey`; null otherwise. */
+function keptFor(entry: ShippingExtensionConfig, rateKey: string): Retained | null {
+    const kept = retained.get(entry.id);
+    if (kept === undefined) return null;
+    return kept.rateKey === rateKey || kept.rateKey === null || keepsAcrossMethods(entry) ? kept : null;
+}
+
+/** The value an instance is to show: the entry's value for its rate, or for every rate. */
 function valueFor(instance: Instance): Retained | null {
     const kept = retained.get(instance.entry.id);
-    return kept !== undefined && kept.rateKey === instance.rateKey ? kept : null;
+    return kept !== undefined && (instance.shared || kept.rateKey === instance.rateKey) ? kept : null;
 }
 
 function assign(instance: Instance): void {
@@ -237,8 +294,13 @@ function assign(instance: Instance): void {
     const method = methodSnapshot(instance.entry, instance.rateKey);
     const methodKey = JSON.stringify(method);
     const value = valueFor(instance)?.value ?? null;
+    // The one element of every rate keeps the method it served while its
+    // entry is not active, or while the selected rate is not offered (a
+    // refresh on its way): a choice it dropped then would be lost, since
+    // the host takes no event from an inactive element.
+    const followsMethod = !instance.shared || instance.assignedMethod === null || (method !== null && isActive(instance));
     try {
-        if (methodKey !== instance.assignedMethod) {
+        if (followsMethod && methodKey !== instance.assignedMethod) {
             instance.assignedMethod = methodKey;
             el.method = method;
         }
@@ -287,7 +349,8 @@ function setOverride(next: ShippingAddressOverride | null): void {
 }
 
 function isActive(instance: Instance): boolean {
-    return activeRateKey(instance.entry, getStore().selectedShippingMethod.get()) === instance.rateKey;
+    const rateKey = activeRateKey(instance.entry, getStore().selectedShippingMethod.get());
+    return instance.shared ? rateKey !== null : rateKey === instance.rateKey;
 }
 
 function listen(instance: Instance, el: ShippingElement): void {
@@ -311,7 +374,19 @@ function listen(instance: Instance, el: ShippingElement): void {
         if (kept !== null && JSON.stringify(kept.value) === JSON.stringify(value)) return;
         getStore().shippingDirty.set(true);
         setRetained(id, { value, rateKey: instance.rateKey, valid: false, message: null });
-        scheduleSave();
+        // The one element of every rate answers a change of `method` while
+        // the save of the new rate runs with its previous value: the save
+        // that replaces it is asked for once the validity the element
+        // reports in the same turn is in, or a required entry would hold it.
+        if (instance.shared) {
+            saveAsked = true;
+            queueMicrotask(() => {
+                saveAsked = false;
+                scheduleSave();
+            });
+        } else {
+            scheduleSave();
+        }
     });
     on('hyperion-shipping:valid', () => {
         setRetained(id, { value: valueFor(instance)?.value ?? null, rateKey: instance.rateKey, valid: true, message: null });
@@ -319,6 +394,8 @@ function listen(instance: Instance, el: ShippingElement): void {
     on('hyperion-shipping:invalid', (detail) => {
         const message = isPlainObject(detail) ? plainMessage(detail.message) : null;
         setRetained(id, { value: valueFor(instance)?.value ?? null, rateKey: instance.rateKey, valid: false, message });
+        // A required entry now holds its rate: the save running for it is superseded.
+        if (instance.entry.required === true && getStore().isSavingShipping.get()) void flowActions().saveShippingAndEstimateTotals();
     });
     on('hyperion-shipping:address-override', (detail) => {
         if (!isPlainObject(detail)) return;
@@ -341,21 +418,44 @@ function listen(instance: Instance, el: ShippingElement): void {
     });
 }
 
+/**
+ * How the element of an entry loads: a kit through its built-in id, any
+ * other entry through its module URL. Null when the entry names neither (an
+ * unknown kit id, no tag).
+ */
+function elementSource(entry: ShippingExtensionConfig): ExtensionElementDescriptor | null {
+    if (entry.kit !== null && entry.kit !== undefined) {
+        const tag = kitTag(entry.kit);
+        if (tag === null) {
+            console.error(`[hyperion-checkout] the shipping extension "${entry.id}" names an unknown kit "${String(entry.kit)}"`);
+            return null;
+        }
+        return { id: entry.id, tag, moduleUrl: null, builtin: kitBuiltin(entry.kit), internal: true };
+    }
+    return typeof entry.tag === 'string' && entry.tag !== ''
+        ? { id: entry.id, tag: entry.tag, moduleUrl: entry.moduleUrl, builtin: null }
+        : null;
+}
+
 async function load(instance: Instance): Promise<void> {
     const { entry } = instance;
     instance.status = 'loading';
     bump();
-    const result = typeof entry.tag === 'string' && entry.tag !== ''
-        ? await loadExtensionElement({ id: entry.id, tag: entry.tag, moduleUrl: entry.moduleUrl, builtin: null })
+    const source = elementSource(entry);
+    const result = source !== null
+        ? await loadExtensionElement(source)
         : { state: 'load-failed' as const, elementClass: null };
-    if (result.state !== 'ready' || typeof entry.tag !== 'string') {
+    if (result.state !== 'ready' || source === null) {
         instance.status = 'failed';
         bump();
         sync();
         return;
     }
+    // Another instance of the entry found the member first and serves every rate now.
+    if (keepsAcrossMethods(entry) && !instance.shared) return;
+    if (!instance.shared && declaresKeepAcrossMethods(result.elementClass, entry.id)) serveEveryRate(instance);
     try {
-        const el = document.createElement(entry.tag) as ShippingElement;
+        const el = document.createElement(source.tag) as ShippingElement;
         el.context = createShippingContext({ id: entry.id, phrases: entry.phrases ?? {} });
         el.options = Object.freeze({ ...(entry.options ?? {}) });
         instance.element = el;
@@ -371,13 +471,44 @@ async function load(instance: Instance): Promise<void> {
     sync();
 }
 
+/**
+ * The element class of the entry declares `keepAcrossMethods`: `instance`
+ * becomes the one instance of every rate, serving the selected rate, and
+ * the other instances of the entry (still loading, or failed) go. A value
+ * kept for another rate applies to the selected one from now on, so the
+ * save of this rate, which went without it, is asked for again.
+ */
+function serveEveryRate(instance: Instance): void {
+    const { entry } = instance;
+    for (const [key, other] of [...instances]) {
+        if (other.entry.id === entry.id) instances.delete(key);
+    }
+    keptAcrossMethods.add(entry.id);
+    instance.shared = true;
+    instance.key = instanceKey(entry, instance.rateKey);
+    instances.set(instance.key, instance);
+    const current = activeRateKey(entry, getStore().selectedShippingMethod.get());
+    if (current === null) return;
+    instance.rateKey = current;
+    const kept = retained.get(entry.id);
+    if (kept?.value && kept.rateKey !== null && kept.rateKey !== current) {
+        getStore().shippingDirty.set(true);
+        scheduleSave();
+    }
+}
+
 function instanceFor(entry: ShippingExtensionConfig, rateKey: string): Instance {
-    const key = `${entry.id}|${rateKey}`;
+    const key = instanceKey(entry, rateKey);
     let instance = instances.get(key);
     if (instance === undefined) {
-        instance = { key, entry, rateKey, status: 'loading', element: null, assignedMethod: null, assignedValue: undefined };
+        instance = {
+            key, entry, rateKey, shared: keepsAcrossMethods(entry),
+            status: 'loading', element: null, assignedMethod: null, assignedValue: undefined,
+        };
         instances.set(key, instance);
         void load(instance);
+    } else if (instance.shared) {
+        instance.rateKey = rateKey;
     }
     return instance;
 }
@@ -388,9 +519,15 @@ function sync(): void {
     const selected = store.selectedShippingMethod.get();
     const state = store.estimateState.get();
     if (state === 'ready' || state === 'empty') {
-        const offered = new Set(store.availableShippingMethods.get().filter(isUsable).map(rateKeyOf));
+        const usable = store.availableShippingMethods.get().filter(isUsable);
+        const offered = new Set(usable.map(rateKeyOf));
         for (const [id, kept] of [...retained]) {
-            if (kept.rateKey !== null && kept.rateKey !== '' && !offered.has(kept.rateKey)) retained.delete(id);
+            if (kept.rateKey === null || kept.rateKey === '') continue;
+            const owner = keptAcrossMethods.has(id) ? entries.find((entry) => entry.id === id) : undefined;
+            const stale = owner !== undefined
+                ? !usable.some((rate) => matchesShippingMethod(owner.match, rate))
+                : !offered.has(kept.rateKey);
+            if (stale) retained.delete(id);
         }
     }
     const data: Record<string, ShippingExtensionState> = {};
@@ -420,8 +557,9 @@ function sync(): void {
     // The rate held its save while the gate was closed: it goes out now.
     const opened = shippingExtensionsValid.get() !== null && gate === null;
     shippingExtensionsValid.set(gate);
-    // A save already scheduled (a value of this turn) is the one that goes.
-    if (opened && saveTimer === null) flowActions().flushShippingForm();
+    // A save already scheduled or asked for (a value of this turn) is the
+    // one that goes: a second one here would send the same value twice.
+    if (opened && saveTimer === null && !saveAsked) flowActions().flushShippingForm();
     const override = store.shippingAddressOverride.get();
     if (override !== null && !(override.extensionId in data)) setOverride(null);
     // In the same turn as the override it follows: the editor the override
@@ -436,19 +574,29 @@ function sync(): void {
 /**
  * The quote holds the address an extension put in place of the typed one
  * (a pickup point): after a reload the page starts from it as if it were
- * typed. The typed address is still in the draft of the tab; it is kept
+ * typed. The address the shopper had before (typed, or a saved one) is kept
  * here and put back once no extension with a value is active any more
- * (another rate), so the editor shows what the shopper typed.
+ * (another rate), so the editor shows it again.
  *
- * Only when the quote's address IS the one an override sent: while an
- * override is set its address is recorded next to the draft (same storage,
- * store, quote and lifetime; nothing when drafts are off), and the draft's
- * address is put back only when the hydrated address matches that record.
- * An address written elsewhere since (the cart estimator, another tab, an
- * express return) does not match and is kept.
+ * While an override is set the host keeps a record next to the draft (same
+ * storage, store, quote and lifetime; nothing when drafts are off): the
+ * fingerprint of the override's address and the shipping slice the shopper
+ * had before it. Every page reloaded on the point rewrites the draft from
+ * the point, so the record, not the draft, carries that slice from one
+ * reload to the next. The earlier address is put back only when the
+ * hydrated address matches the record's fingerprint; an address written
+ * elsewhere since (the cart estimator, another tab, an express return) does
+ * not match, is kept, and the record goes. So does a record that was put
+ * back, or whose address the shopper edited while no override was active.
  */
 let typedBeforeReload: Address | null = null;
 let hydratedAddress: Address | null = null;
+
+interface OverrideRecord {
+    readonly fingerprint: string;
+    /** The shipping slice the shopper had before the override; null when none is known. */
+    readonly before: DraftAddressSlice | null;
+}
 
 function addressFingerprint(address: Address): string {
     return JSON.stringify([
@@ -467,27 +615,54 @@ function overrideKey(): string | null {
     return `${OVERRIDE_KEY_PREFIX}:${config.storeCode}:${String(key)}`;
 }
 
-function recordOverride(address: Address | null): void {
+function writeRecord(record: OverrideRecord | null): void {
     const key = overrideKey();
     if (key === null) return;
     try {
-        if (address === null) sessionStorage.removeItem(key);
-        else sessionStorage.setItem(key, JSON.stringify({ fingerprint: addressFingerprint(address), savedAt: Date.now() }));
+        if (record === null) sessionStorage.removeItem(key);
+        else sessionStorage.setItem(key, JSON.stringify({ ...record, savedAt: Date.now() }));
     } catch {
-        // Storage unavailable (private mode, quota): the typed address is not put back after a reload.
+        // Storage unavailable (private mode, quota): the earlier address is not put back after a reload.
     }
 }
 
-function recordedOverride(): string | null {
+/** The override record of the running quote; null when there is none or it expired (an expired one is removed). */
+function readRecord(): OverrideRecord | null {
     const key = overrideKey();
     if (key === null) return null;
     try {
-        const raw = JSON.parse(sessionStorage.getItem(key) ?? 'null') as { fingerprint?: unknown; savedAt?: unknown } | null;
-        const fresh = typeof raw?.savedAt === 'number' && Date.now() - raw.savedAt < DRAFT_TTL_MS;
-        return fresh && typeof raw?.fingerprint === 'string' ? raw.fingerprint : null;
+        const raw = JSON.parse(sessionStorage.getItem(key) ?? 'null') as { fingerprint?: unknown; savedAt?: unknown; before?: unknown } | null;
+        if (raw === null) return null;
+        if (typeof raw.savedAt !== 'number' || Date.now() - raw.savedAt >= DRAFT_TTL_MS || typeof raw.fingerprint !== 'string') {
+            sessionStorage.removeItem(key);
+            return null;
+        }
+        return { fingerprint: raw.fingerprint, before: raw.before ? cleanSlice(raw.before) : null };
     } catch {
         return null;
     }
+}
+
+/**
+ * Record the override whose address is `address`, with the shipping slice
+ * the shopper had before it: what the store holds, unless that is the point
+ * the page started from (a reloaded page), whose earlier slice is carried
+ * over. Null removes the record.
+ */
+function recordOverride(address: Address | null): void {
+    if (address === null) {
+        writeRecord(null);
+        return;
+    }
+    const store = getStore();
+    const current = store.shippingAddress.get();
+    const previous = readRecord();
+    const print = current === null ? null : addressFingerprint(current);
+    const fromPoint = print === previous?.fingerprint || (hydratedAddress !== null && print === addressFingerprint(hydratedAddress));
+    const before = current !== null && !fromPoint
+        ? sliceOf(current, store.selectedShippingAddressId.get(), false)
+        : typedBeforeReload !== null ? sliceOf(typedBeforeReload, null, false) : previous?.before ?? null;
+    writeRecord({ fingerprint: addressFingerprint(address), before });
 }
 
 function rememberTypedAddress(): void {
@@ -496,23 +671,31 @@ function rememberTypedAddress(): void {
     const key = store.isGuest.get() ? store.maskedQuoteId.get() : store.quoteId.get();
     const current = store.shippingAddress.get();
     if (config === null || key === null || current === null || !entries.some((entry) => cleanShippingValue(entry.value) !== null)) return;
-    if (recordedOverride() !== addressFingerprint(current)) return;
-    const slice = readDraft(config.storeCode, String(key))?.shipping;
-    if (!slice) return;
-    const typed: Address | null = slice.addressId !== null
-        ? store.savedAddresses.get().find((address) => String(address.id) === slice.addressId) ?? null
-        : slice.address !== null
-            ? { country_id: '', street: [], telephone: '', city: '', firstname: '', lastname: '', ...slice.address }
-            : null;
-    if (typed === null || typed.country_id === '' || addressFingerprint(typed) === addressFingerprint(current)) return;
-    typedBeforeReload = typed;
+    const record = readRecord();
+    if (record === null) return;
+    const print = addressFingerprint(current);
+    if (record.fingerprint !== print) {
+        writeRecord(null);
+        return;
+    }
     hydratedAddress = current;
+    // The draft still holds the earlier address until a page reloaded on
+    // the point rewrites it; then the record has it.
+    const slice = readDraft(config.storeCode, String(key))?.shipping;
+    const fromDraft = slice ? addressOfSlice(store, slice) : null;
+    const typed = fromDraft !== null && addressFingerprint(fromDraft) !== print
+        ? fromDraft
+        : record.before !== null ? addressOfSlice(store, record.before) : null;
+    if (typed === null || typed.country_id === '' || addressFingerprint(typed) === print) return;
+    typedBeforeReload = typed;
+    writeRecord({ fingerprint: record.fingerprint, before: sliceOf(typed, null, false) });
 }
 
 function restoreTypedAddress(): void {
     const store = getStore();
     const typed = typedBeforeReload;
     typedBeforeReload = null;
+    writeRecord(null);
     // An edit of the shopper since the reload wins.
     if (typed === null || store.shippingAddress.get() !== hydratedAddress) return;
     store.shippingAddress.set(typed);
@@ -530,8 +713,7 @@ function holdsSave(selected: SelectedShippingMethod | null): boolean {
         if (entry.required !== true) return false;
         const rateKey = activeRateKey(entry, selected);
         if (rateKey === null) return false;
-        const kept = retained.get(entry.id);
-        return !(kept?.valid === true && (kept.rateKey === rateKey || kept.rateKey === null));
+        return keptFor(entry, rateKey)?.valid !== true;
     });
 }
 
@@ -542,8 +724,8 @@ function activeValues(): { id: string; value: ShippingExtensionValue }[] {
     for (const entry of entries) {
         const rateKey = activeRateKey(entry, selected);
         if (rateKey === null) continue;
-        const kept = retained.get(entry.id);
-        if (kept?.value && (kept.rateKey === rateKey || kept.rateKey === null)) out.push({ id: entry.id, value: kept.value });
+        const kept = keptFor(entry, rateKey);
+        if (kept?.value) out.push({ id: entry.id, value: kept.value });
     }
     return out;
 }
@@ -593,11 +775,10 @@ let validatedForOrder = false;
 
 /** `validate()` of the active elements of the selected rate; false when one answered false, threw or timed out. */
 function validateActive(): Promise<boolean> {
-    const selected = getStore().selectedShippingMethod.get();
     const answers: Array<Promise<boolean>> = [];
     for (const instance of instances.values()) {
         const el = instance.element;
-        if (el === null || activeRateKey(instance.entry, selected) !== instance.rateKey) continue;
+        if (el === null || !isActive(instance)) continue;
         if (typeof el.validate !== 'function') continue;
         const id = instance.entry.id;
         answers.push(callExtension(`the shipping extension "${id}"`, () => el.validate?.() ?? true, CALL_TIMEOUTS.validate).then(
@@ -688,6 +869,7 @@ export function resetShippingExtensionsForTests(): void {
     entries = [];
     instances.clear();
     retained.clear();
+    keptAcrossMethods.clear();
     lastData = '';
     validatedForOrder = false;
     typedBeforeReload = null;
@@ -695,6 +877,7 @@ export function resetShippingExtensionsForTests(): void {
     shippingExtensionView.set(null);
     if (saveTimer !== null) clearTimeout(saveTimer);
     saveTimer = null;
+    saveAsked = false;
     bump();
 }
 
@@ -773,7 +956,7 @@ export class ShippingExtensionHost extends SignalWatcher(LitElement) {
             if (entry.slot !== this.placement) continue;
             const rateKey = activeRateKey(entry, selected);
             if (rateKey === null) continue;
-            const instance = instances.get(`${entry.id}|${rateKey}`);
+            const instance = instances.get(instanceKey(entry, rateKey));
             if (instance === undefined || instance.status === 'loading') continue;
             shown.push({ key: instance.key, instance });
         }

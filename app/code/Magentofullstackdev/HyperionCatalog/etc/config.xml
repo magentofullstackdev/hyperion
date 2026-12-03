@@ -15,6 +15,7 @@
                 <tile_badges>new,sale</tile_badges>
                 <tile_hide_rating_mobile>1</tile_hide_rating_mobile>
                 <size_guide_block>hyperion_size_guide</size_guide_block>
+                <show_backorder_notice>0</show_backorder_notice>
             </catalog>
         </hyperion>
     </default>

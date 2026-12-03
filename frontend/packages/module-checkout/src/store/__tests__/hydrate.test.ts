@@ -767,4 +767,144 @@ describe('hydration from the state the quote already holds', () => {
         hydrateStore(empty, guestConfig(null));
         expect(empty.appliedCoupon.get()).toBeNull();
     });
+
+    describe('a saved address in a country the store does not sell to', () => {
+        /** The countries the store sells to: Luxembourg is not one of them. */
+        const DIRECTORY = { US: { name: 'United States' }, IT: { name: 'Italy' } };
+
+        /** The customer of `customerWithInitial` with address 1 moved to `country` and the store's directory. */
+        function customerAbroad(initial: InitialStateConfig | null, country = 'LU', extra: Record<string, unknown> = {}): CheckoutConfig {
+            const config = customerWithInitial(initial);
+            const customer = config.customerData as CustomerDataAuthenticated;
+            return {
+                ...config,
+                directoryData: DIRECTORY,
+                customerData: {
+                    ...customer,
+                    addresses: { ...customer.addresses, '1': { ...customer.addresses['1']!, country_id: country } },
+                    ...extra,
+                },
+            } as unknown as CheckoutConfig;
+        }
+
+        it('is not chosen as the default: the first allowed saved address is, for shipping and billing', () => {
+            const config = customerAbroad(null);
+            setCheckoutConfig(withPaymentRenderers(config));
+            hydrateStore(store, config);
+
+            expect(store.savedAddresses.get().map((a) => a.id)).toEqual(['1', '2']);
+            expect(store.selectedShippingAddressId.get()).toBe('2');
+            expect(store.shippingAddress.get()?.id).toBe('2');
+            expect(store.selectedBillingAddressId.get()).toBe('2');
+            expect(store.billingAddress.get()?.id).toBe('2');
+        });
+
+        it('named by the quote is not restored and the stored state is not trusted', () => {
+            const config = customerAbroad(initialState({
+                quoteAddresses: {
+                    shipping: { ...SECOND_ON_QUOTE, country_id: 'LU', customer_address_id: 1 },
+                    billing: { ...SECOND_ON_QUOTE, country_id: 'LU', customer_address_id: '1' },
+                    billingSameAsShipping: false,
+                },
+            }));
+            setCheckoutConfig(withPaymentRenderers(config));
+            hydrateStore(store, config);
+
+            expect(store.selectedShippingAddressId.get()).toBe('2');
+            expect(store.selectedBillingAddressId.get()).toBe('2');
+            expect(store.estimateState.get()).toBe('idle');
+            expect(store.appliedShippingMethod.get()).toBeNull();
+            const flow = fakeFlow();
+            startInitialRequests(store, flow, schedule);
+            expect(flow.estimateShipping).toHaveBeenCalledTimes(1);
+        });
+
+        it('leaves nothing selected when no saved address can be used, so the new address form opens', () => {
+            const config = customerAbroad(null);
+            const customer = config.customerData as CustomerDataAuthenticated;
+            const abroad = {
+                ...config,
+                customerData: {
+                    ...customer,
+                    addresses: { ...customer.addresses, '2': { ...customer.addresses['2']!, country_id: 'LU' } },
+                },
+            } as unknown as CheckoutConfig;
+            setCheckoutConfig(withPaymentRenderers(abroad));
+            hydrateStore(store, abroad);
+
+            expect(store.savedAddresses.get()).toHaveLength(2);
+            expect(store.selectedShippingAddressId.get()).toBeNull();
+            expect(store.shippingAddress.get()).toBeNull();
+            expect(store.selectedBillingAddressId.get()).toBeNull();
+            expect(store.billingAddress.get()).toBeNull();
+            const flow = fakeFlow();
+            startInitialRequests(store, flow, schedule);
+            expect(flow.estimateShipping).not.toHaveBeenCalled();
+        });
+
+        it('a default id that names no listed address gives way to the first allowed one, never to an id without an address', () => {
+            const config = customerAbroad(null, 'US', { default_shipping: '77', default_billing: '77' });
+            setCheckoutConfig(withPaymentRenderers(config));
+            hydrateStore(store, config);
+
+            expect(store.selectedShippingAddressId.get()).toBe('1');
+            expect(store.shippingAddress.get()?.id).toBe('1');
+            expect(store.selectedBillingAddressId.get()).toBe('1');
+            expect(store.billingAddress.get()?.id).toBe('1');
+        });
+
+        it('every country is allowed while the directory is unknown', () => {
+            const config = { ...customerAbroad(null), directoryData: undefined } as unknown as CheckoutConfig;
+            setCheckoutConfig(withPaymentRenderers(config));
+            hydrateStore(store, config);
+
+            expect(store.selectedShippingAddressId.get()).toBe('1');
+        });
+    });
+
+    describe('extension attributes of the quote address', () => {
+        const DECLARED = [{
+            code: 'sdi_code', label: 'SDI code', type: 'text', target: 'extension_attributes', forms: ['shipping'],
+            required: false, pattern: null, maxLength: null, options: [], countries: [], autocomplete: null, hint: null, sortOrder: 10,
+        }];
+        const ATTRIBUTES = { sdi_code: 'ABC1234', carrier_point_id: 'HL-001', carrier_flag: true, carrier_rank: 3 };
+
+        function withAddressFields(config: CheckoutConfig): CheckoutConfig {
+            return { ...config, hyperion: { ...config.hyperion, addressFields: DECLARED } } as unknown as CheckoutConfig;
+        }
+
+        it('keeps only the declared ones on the store address of a customer, and the next shipping save sends only those', async () => {
+            shippingMocks.estimateCustomerShippingMethods.mockResolvedValue([rate('flatrate', 'flatrate')]);
+            shippingMocks.saveCustomerShippingInformation.mockResolvedValue({
+                payment_methods: [{ code: 'checkmo', title: 'Check / Money order' }],
+                totals: { grand_total: '39.00' } as Totals,
+            });
+            boot(withAddressFields(customerWithInitial(initialState({
+                appliedShippingMethod: { carrier_code: 'ups', method_code: 'GND' },
+                quoteAddresses: {
+                    shipping: { ...SHIPPING, customer_address_id: null, extension_attributes: ATTRIBUTES },
+                    billing: null,
+                    billingSameAsShipping: true,
+                },
+            }))));
+
+            expect(store.shippingAddress.get()?.extension_attributes).toEqual({ sdi_code: 'ABC1234' });
+            await vi.waitFor(() => { expect(shippingMocks.saveCustomerShippingInformation).toHaveBeenCalledTimes(1); });
+            const [request] = shippingMocks.saveCustomerShippingInformation.mock.calls[0]!;
+            expect(request.addressInformation.shipping_address.extension_attributes).toEqual({ sdi_code: 'ABC1234' });
+            expect(request.addressInformation.billing_address?.extension_attributes).toEqual({ sdi_code: 'ABC1234' });
+        });
+
+        it('keeps none of them on a guest address when no address field is declared', () => {
+            const config = guestWithInitial(null, {
+                email: 'guest@example.com',
+                shippingAddress: { ...SHIPPING, extension_attributes: ATTRIBUTES },
+                billingAddress: null,
+            });
+            setCheckoutConfig(withPaymentRenderers(config));
+            hydrateStore(store, config);
+
+            expect(store.shippingAddress.get()).not.toHaveProperty('extension_attributes');
+        });
+    });
 });

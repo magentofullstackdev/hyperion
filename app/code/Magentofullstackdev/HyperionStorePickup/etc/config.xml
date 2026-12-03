@@ -1,0 +1,35 @@
+<?xml version="1.0"?>
+<!--
+  SPDX-License-Identifier: MIT
+  Copyright (c) 2026 Sergiu Ro - magentofullstackdev
+-->
+<!--
+    In-store pickup in the Hyperion checkout. The carrier settings stay core's
+    (`carriers/instore/*`, `active` 0 by default), so an install that enables
+    this module and changes nothing else shows no pickup at all.
+
+    `hyperion/security/pickup_search_limit`: searches of the pickup location
+    route (/V1/inventory/in-store-pickup/pickup-locations) per 10 seconds and
+    client, 0 = no limit.
+-->
+<config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="urn:magento:module:Magento_Store:etc/config.xsd">
+    <default>
+        <hyperion_checkout>
+            <store_pickup>
+                <enabled>1</enabled>
+                <search_limit>20</search_limit>
+                <name_on_address>collector</name_on_address>
+                <show_availability>1</show_availability>
+                <map_adapter>none</map_adapter>
+                <directions_url>https://www.openstreetmap.org/?mlat={lat}&amp;mlon={lng}#map=17/{lat}/{lng}</directions_url>
+                <distance_unit>auto</distance_unit>
+            </store_pickup>
+        </hyperion_checkout>
+        <hyperion>
+            <security>
+                <pickup_search_limit>30</pickup_search_limit>
+            </security>
+        </hyperion>
+    </default>
+</config>

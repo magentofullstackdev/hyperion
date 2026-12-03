@@ -54,6 +54,8 @@
     },
     "suggest": {
         "magento/module-msrp": "Minimum advertised price (click for price) support in the Hyperion catalog",
+        "magento/module-inventory-sales-api": "Multi-Source Inventory: stock notices count the reservations of open orders (salable quantity)",
+        "magento/module-inventory-configuration-api": "Multi-Source Inventory: backorder and out-of-stock threshold settings of the website's stock",
         "mage-os/module-seo": "Mage-OS SEO: when it is enabled with its Open Graph tags on, it owns the Open Graph output and Hyperion stands down"
     }
 }

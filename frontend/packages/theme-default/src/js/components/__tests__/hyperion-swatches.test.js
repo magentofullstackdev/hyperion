@@ -3,8 +3,8 @@
 
 // hyperion-swatches -- configurable product swatches; `defaultValues` (the
 // options of a wish list or cart item's buy request) preselect on first
-// render; `stockNotices` fill the `stock-target` element for the matched
-// variant.
+// render; the `stockNotices` records fill the `stock-target` element for
+// the matched variant and give the change event its `state`.
 
 import { describe, test, expect, vi } from 'vitest';
 import '../hyperion-swatches.js';
@@ -180,7 +180,7 @@ describe('hyperion-swatches price format', () => {
 });
 
 describe('hyperion-swatches stock notices', () => {
-    const notices = { stockNotices: { 12: 'Only 3 left' } };
+    const notices = { stockNotices: { 12: { state: 'low', text: 'Only 3 left' } } };
 
     test('the notice of the matched variant shows, another variant hides it again', async () => {
         const { el, stock } = fixture(config(notices));
@@ -210,6 +210,65 @@ describe('hyperion-swatches stock notices', () => {
         expect(stock.hidden).toBe(false);
         expect(stock.textContent).toBe('Only 3 left');
         expect(detail.stockNotice).toBe('Only 3 left');
+        expect(detail.state).toBe('low');
+    });
+
+    test('a back-ordered or preordered variant shows its sentence and gives its state to the change event', async () => {
+        const { el, stock } = fixture(config({
+            stockNotices: {
+                12: { state: 'backorder', text: 'Available on backorder' },
+                13: { state: 'preorder', text: 'Preorder: available from 9 January 2027' },
+            },
+        }));
+        const states = [];
+        el.addEventListener('hyperion-swatch-change', (event) => { states.push(event.detail.state); });
+        await mount(el);
+
+        el.shadowRoot.querySelector('[data-option-id="49"]').click();
+        el.shadowRoot.querySelector('[data-option-id="167"]').click();
+        await el.updateComplete;
+        expect(stock.hidden).toBe(false);
+        expect(stock.textContent).toBe('Available on backorder');
+
+        el.shadowRoot.querySelector('[data-option-id="166"]').click();
+        await el.updateComplete;
+        expect(stock.hidden).toBe(true);
+        expect(states.at(-1)).toBe('in_stock');
+        el.shadowRoot.querySelector('[data-option-id="50"]').click();
+        await el.updateComplete;
+        expect(stock.hidden).toBe(false);
+        expect(stock.textContent).toBe('Preorder: available from 9 January 2027');
+        expect(states.at(-1)).toBe('preorder');
+        expect(states).toContain('backorder');
+    });
+
+    test('a record with an empty sentence keeps the element hidden but still gives its state', async () => {
+        const { el, stock } = fixture(config({ stockNotices: { 12: { state: 'backorder', text: '' } } }));
+        let detail = null;
+        el.addEventListener('hyperion-swatch-change', (event) => { detail = event.detail; });
+        await mount(el);
+        el.shadowRoot.querySelector('[data-option-id="49"]').click();
+        el.shadowRoot.querySelector('[data-option-id="167"]').click();
+        await el.updateComplete;
+        expect(stock.hidden).toBe(true);
+        expect(stock.textContent).toBe('');
+        expect(detail.productId).toBe(12);
+        expect(detail.state).toBe('backorder');
+        expect(detail.stockNotice).toBe('');
+    });
+
+    test('a variant without a record and an incomplete selection are in stock for the change event', async () => {
+        const { el } = fixture(config(notices));
+        const details = [];
+        el.addEventListener('hyperion-swatch-change', (event) => { details.push(event.detail); });
+        await mount(el);
+        el.shadowRoot.querySelector('[data-option-id="49"]').click();
+        await el.updateComplete;
+        el.shadowRoot.querySelector('[data-option-id="166"]').click();
+        await el.updateComplete;
+        expect(details.at(-1).productId).toBe(11);
+        expect(details.at(-1).state).toBe('in_stock');
+        expect(details.filter((detail) => detail.productId === null).every((detail) => detail.state === 'in_stock')).toBe(true);
     });
 
     test('a variant without a notice and a config without notices leave the element hidden', async () => {

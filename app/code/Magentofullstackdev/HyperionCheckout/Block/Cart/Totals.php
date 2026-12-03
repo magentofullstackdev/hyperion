@@ -38,13 +38,14 @@ class Totals extends Template
     }
 
     /**
-     * Totals rows that follow the store's tax display settings.
+     * Totals rows that follow the store's tax display settings, with the
+     * shipping summary of the cart (`CartData::getCartTotalsRows()`).
      *
      * @return array<int, array{code: string, label: string, note: string, value: string, kind: string}>
      */
     public function getRows(): array
     {
-        return $this->cartData->getTotalsRows();
+        return $this->cartData->getCartTotalsRows();
     }
 
     /**

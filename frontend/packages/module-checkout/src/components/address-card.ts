@@ -4,8 +4,9 @@
 /**
  * <address-card>: read-only display of a saved address. Used by
  * <address-selector> to render each saved-address row. The country is
- * printed by its name from the directory data, its code when the
- * directory does not know it.
+ * printed by its name from the directory data; a country the directory
+ * does not list (one the store does not sell to) is named by the browser
+ * in the store's language, by its code when the browser does not know it.
  */
 import { LitElement, html } from 'lit';
 import { property } from 'lit/decorators.js';
@@ -15,10 +16,17 @@ import { peekCheckoutConfig } from '../bootstrap-config.js';
 import { formatFullName } from '../utils/name-fields.js';
 
 function countryName(countryId: string): string {
-    const directory = (peekCheckoutConfig() as unknown as { directoryData?: Record<string, unknown> } | null)?.directoryData;
-    const entry = directory?.[countryId];
+    const config = peekCheckoutConfig();
+    const entry = (config?.['directoryData'] as Record<string, unknown> | undefined)?.[countryId];
     const name = entry && typeof entry === 'object' ? (entry as { name?: unknown }).name : null;
-    return typeof name === 'string' && name !== '' ? name : countryId;
+    if (typeof name === 'string' && name !== '') return name;
+    try {
+        const locale = (config?.hyperion?.locale ?? 'en').replace('_', '-');
+        return new Intl.DisplayNames([locale], { type: 'region' }).of(countryId) ?? countryId;
+    } catch {
+        // Not a region code the browser knows: the code itself is the name.
+        return countryId;
+    }
 }
 
 export class AddressCard extends LitElement {

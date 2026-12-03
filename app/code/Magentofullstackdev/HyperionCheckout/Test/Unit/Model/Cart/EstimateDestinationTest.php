@@ -169,4 +169,50 @@ class EstimateDestinationTest extends TestCase
         $this->destination(true)->takeEntered($build(7, 0));
         $this->destination(false)->takeEntered($build(null, 0));
     }
+
+    /**
+     * @return array<string, array{array<string, string>, array<string, string>, bool}>
+     */
+    public static function destinations(): array
+    {
+        $book = ['country_id' => 'US', 'region_id' => '33', 'region' => 'Michigan', 'postcode' => '48201'];
+        return [
+            'the same place' => [$book, $book, true],
+            'a postcode written with a space and lower case' => [
+                ['country_id' => 'GB', 'region_id' => '', 'region' => '', 'postcode' => 'sw1a 1aa'],
+                ['country_id' => 'GB', 'region_id' => '', 'region' => '', 'postcode' => 'SW1A1AA'],
+                true,
+            ],
+            'a region id decides over the region text' => [
+                ['region' => ''] + $book,
+                $book,
+                true,
+            ],
+            'a region text without id, other case' => [
+                ['country_id' => 'IT', 'region_id' => '', 'region' => 'lombardia', 'postcode' => '20100'],
+                ['country_id' => 'IT', 'region_id' => '', 'region' => 'Lombardia', 'postcode' => '20100'],
+                true,
+            ],
+            'another postcode' => [['postcode' => '48202'] + $book, $book, false],
+            'another country' => [['country_id' => 'CA'] + $book, $book, false],
+            'another region' => [['region_id' => '12'] + $book, $book, false],
+        ];
+    }
+
+    /**
+     * @param array<string, string> $first
+     * @param array<string, string> $second
+     */
+    #[\PHPUnit\Framework\Attributes\DataProvider('destinations')]
+    public function testTwoDestinationsAreTheSamePlaceForTheCarriers(array $first, array $second, bool $same): void
+    {
+        self::assertSame($same, $this->destination(true)->isSameDestination($first, $second));
+    }
+
+    public function testOnlyACustomersQuoteOfASignedInSessionIsASignedInCart(): void
+    {
+        self::assertTrue($this->destination(true)->isSignedInCart($this->quote(7)));
+        self::assertFalse($this->destination(false)->isSignedInCart($this->quote(7)));
+        self::assertFalse($this->destination(true)->isSignedInCart($this->quote(null)));
+    }
 }

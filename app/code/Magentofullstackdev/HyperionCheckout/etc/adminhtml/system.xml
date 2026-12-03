@@ -14,6 +14,13 @@
     change asks for new rates) and `.../preselect` (which rate is selected for a
     shopper who has not chosen one).
 
+    Five fields join the Cart group (`cart`) of the Hyperion Theme section
+    (Magentofullstackdev_HyperionCore), all of website scope: the free shipping progress line of
+    the cart and the mini-cart (`hyperion/cart/free_shipping_bar`, `.../free_shipping_threshold`,
+    `.../free_shipping_basis`), the cheapest rate the cart estimator applies by itself
+    (`.../estimate_autoselect_cheapest`) and the "Shipping from" row of the cart totals
+    (`.../show_shipping_estimate_row`).
+
     Two fields join the Anti-Abuse Shield group (`security`) of the Hyperion Theme section
     (Magentofullstackdev_HyperionCore), both request budgets of the rate
     limiter: `hyperion/security/cart_estimate_limit` (the cart page's shipping
@@ -140,6 +147,35 @@
             </group>
         </section>
         <section id="hyperion">
+            <group id="cart">
+                <field id="free_shipping_bar" translate="label comment" type="select" sortOrder="30" showInDefault="1" showInWebsite="1" showInStore="0">
+                    <label>Show the free shipping progress</label>
+                    <source_model>Magento\Config\Model\Config\Source\Yesno</source_model>
+                    <comment>A line with a progress bar in the cart summary and the mini-cart: the amount still missing for free shipping, or that the cart ships free.</comment>
+                </field>
+                <field id="free_shipping_threshold" translate="label comment" type="text" sortOrder="40" showInDefault="1" showInWebsite="1" showInStore="0">
+                    <label>Free shipping threshold</label>
+                    <validate>validate-zero-or-greater validate-number</validate>
+                    <comment>In the base currency. Empty: the minimum order amount of the Free Shipping carrier while that carrier is enabled. Cart price rules that grant free shipping are not read for a threshold.</comment>
+                    <depends><field id="free_shipping_bar">1</field></depends>
+                </field>
+                <field id="free_shipping_basis" translate="label comment" type="select" sortOrder="50" showInDefault="1" showInWebsite="1" showInStore="0">
+                    <label>Amount compared with the threshold</label>
+                    <source_model>Magentofullstackdev\HyperionCheckout\Model\Config\Source\FreeShippingBasis</source_model>
+                    <comment>Automatic follows the "Include Tax to Amount" setting of the Free Shipping carrier.</comment>
+                    <depends><field id="free_shipping_bar">1</field></depends>
+                </field>
+                <field id="estimate_autoselect_cheapest" translate="label comment" type="select" sortOrder="60" showInDefault="1" showInWebsite="1" showInStore="0">
+                    <label>Apply the cheapest rate of a cart estimate</label>
+                    <source_model>Magento\Config\Model\Config\Source\Yesno</source_model>
+                    <comment>When the shopper estimates shipping in the cart without choosing a method, the cheapest rate is applied, so the totals include it.</comment>
+                </field>
+                <field id="show_shipping_estimate_row" translate="label comment" type="select" sortOrder="70" showInDefault="1" showInWebsite="1" showInStore="0">
+                    <label>Show the cheapest shipping rate in the cart totals</label>
+                    <source_model>Magento\Config\Model\Config\Source\Yesno</source_model>
+                    <comment>While no shipping method is chosen, the cart totals show the cheapest rate already estimated as "Shipping from", not added to the total. Otherwise they say that shipping and taxes are calculated at checkout.</comment>
+                </field>
+            </group>
             <group id="security">
                 <field id="cart_estimate_limit"
                        translate="label comment"

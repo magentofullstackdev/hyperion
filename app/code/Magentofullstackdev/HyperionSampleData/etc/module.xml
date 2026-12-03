@@ -16,27 +16,35 @@
         type and title, while Magento_WidgetSampleData is enabled) and
         their layout links to Magentofullstackdev/hyperion; any other
         widget or layout update bound to Luma is not touched;
-      - writes its sample content stylesheet
-        (view/frontend/web/css/source/luma-sample.css: promo grid, content
-        headings, category menus, the sample privacy policy page) over the
-        sample data pub/media/styles.css (recognized by its selectors, the
-        original is kept as styles.css.luma.bak), which the sample data
-        links from design/head/includes; the theme itself does not style
-        the sample content;
+      - takes the {{MEDIA_URL}}styles.css link of the sample data out of
+        design/head/includes for the store views on Hyperion and gives
+        pub/media/styles.css back when it holds the copy of the sample
+        content styles an earlier release of the module wrote there (the
+        Luma original from styles.css.luma.bak); store views on another
+        theme keep their link (Model/MediaStylesheetCleanup, also run once
+        by a data patch);
       - adds three sample products (bundle, virtual, customizable
         options) when the Luma sample catalog is present.
 
+    On the Hyperion store views the sample content styles
+    (view/frontend/web/css/sample-content.css: promo grid, content
+    headings, category menus, the sample privacy policy page) load as a
+    versioned static file, render blocking, on the CMS pages (home and 404
+    included) and the category pages only, through the layout handle
+    hyperion_sample_content (Observer/AddSampleContentHandle). The theme
+    itself does not style the sample content.
+
     Data patches, applied once: the store name, the footer about block,
     the product page blocks hyperion_pdp_buybox and hyperion_size_guide
-    (each only when no block with its identifier exists), and the
-    styles.css link for the Hyperion store views that lack it.
+    (each only when no block with its identifier exists), and the removal
+    of the styles.css link described above.
 
     Every step is idempotent and logs instead of failing the upgrade.
 
     Not required by the theme package on purpose: install it only when
     you want the Luma sample content on Hyperion. On a production store
     that serves Luma and Hyperion side by side, read the notes on the
-    shared media stylesheet in the documentation first.
+    sample widgets in the documentation first.
 -->
 <config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:noNamespaceSchemaLocation="urn:magento:framework:Module/etc/module.xsd">

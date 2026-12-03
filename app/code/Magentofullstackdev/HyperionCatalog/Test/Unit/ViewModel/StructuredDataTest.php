@@ -27,6 +27,7 @@ use Magento\Review\Model\ReviewSummary;
 use Magento\Store\Model\Store;
 use Magento\Store\Model\StoreManagerInterface;
 use Magentofullstackdev\HyperionCatalog\ViewModel\ProductView;
+use Magentofullstackdev\HyperionCatalog\ViewModel\Stock;
 use Magentofullstackdev\HyperionCatalog\ViewModel\StructuredData;
 use Magentofullstackdev\HyperionCore\Model\Catalog\MapPriceGate;
 use Magentofullstackdev\HyperionCore\ViewModel\Catalog\ImageRenderer;
@@ -89,6 +90,28 @@ class StructuredDataTest extends TestCase
         $document = $this->viewModel()->buildProduct($this->product(['available' => false]));
 
         self::assertSame('https://schema.org/OutOfStock', $document['offers']['availability']);
+    }
+
+    /**
+     * @return array<string, array{string, bool, string}>
+     */
+    public static function availabilityStates(): array
+    {
+        return [
+            'backorder' => ['backorder', true, 'https://schema.org/BackOrder'],
+            'preorder' => ['preorder', true, 'https://schema.org/PreOrder'],
+            'low stock' => ['low', true, 'https://schema.org/InStock'],
+            'not available whatever the state' => ['preorder', false, 'https://schema.org/OutOfStock'],
+        ];
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('availabilityStates')]
+    public function testTheOfferAvailabilityFollowsTheStockState(string $state, bool $available, string $expected): void
+    {
+        $document = $this->viewModel(['states' => ['24-MB01' => $state]])
+            ->buildProduct($this->product(['available' => $available]));
+
+        self::assertSame($expected, $document['offers']['availability']);
     }
 
     public function testBrandAndGtinComeFromTheConfiguredAttributes(): void
@@ -205,6 +228,35 @@ class StructuredDataTest extends TestCase
         self::assertSame('52.00', $document['hasVariant'][0]['offers']['price']);
         self::assertSame('MH01-M-Red', $document['hasVariant'][1]['sku']);
         self::assertArrayNotHasKey('offers', $document['hasVariant'][1]);
+    }
+
+    public function testEachVariantOfferCarriesTheStateOfItsVariant(): void
+    {
+        $backorder = $this->product(['sku' => 'MH01-S-Red']);
+        $inStock = $this->product(['sku' => 'MH01-M-Red']);
+        $parent = $this->product([
+            'sku' => 'MH01',
+            'type' => $this->configurableType(['color'], [$backorder, $inStock]),
+            'typeId' => 'configurable',
+        ]);
+
+        $document = $this->viewModel(['states' => ['MH01-S-Red' => 'backorder']])->buildProduct($parent);
+
+        self::assertSame('https://schema.org/BackOrder', $document['hasVariant'][0]['offers']['availability']);
+        self::assertSame('https://schema.org/InStock', $document['hasVariant'][1]['offers']['availability']);
+    }
+
+    public function testTheAggregateOfferOfALargeGroupTakesTheStateOfTheParent(): void
+    {
+        $children = [];
+        for ($i = 0; $i <= StructuredData::VARIANT_LIMIT; $i++) {
+            $children[] = $this->product(['sku' => 'V' . $i, 'price' => 10.0 + $i]);
+        }
+        $parent = $this->product(['sku' => 'MH01', 'type' => $this->configurableType(['color'], $children), 'typeId' => 'configurable']);
+
+        $document = $this->viewModel(['states' => ['MH01' => 'preorder']])->buildProduct($parent);
+
+        self::assertSame('https://schema.org/PreOrder', $document['offers']['availability']);
     }
 
     public function testTheAggregateOfferOfALargeGroupLeavesHiddenPricesOut(): void
@@ -464,7 +516,8 @@ class StructuredDataTest extends TestCase
     }
 
     /**
-     * @param array<string, mixed> $o current, config, seoModule, reviews, logger, mapHidden (SKUs)
+     * @param array<string, mixed> $o current, config, seoModule, reviews, logger, mapHidden (SKUs),
+     *     states (availability state per SKU)
      */
     private function viewModel(array $o = []): StructuredData
     {
@@ -539,6 +592,17 @@ class StructuredDataTest extends TestCase
             static fn (Product $product): bool => in_array($product->getSku(), $mapHidden, true)
         );
 
+        $states = $o['states'] ?? [];
+        $stock = $this->createStub(Stock::class);
+        $stock->method('getAvailability')->willReturnCallback(
+            static fn (Product $product): array => [
+                'state' => $states[$product->getSku()] ?? 'in_stock',
+                'qty_left' => 0.0,
+                'date' => null,
+                'backorders' => 0,
+            ]
+        );
+
         return new StructuredData(
             $registry,
             $productView,
@@ -558,7 +622,8 @@ class StructuredDataTest extends TestCase
                 $this->createStub(LoggerInterface::class)
             ),
             $localeDate,
-            $mapPriceGate
+            $mapPriceGate,
+            $stock
         );
     }
 }

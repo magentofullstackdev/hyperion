@@ -12,11 +12,13 @@ use Magento\Quote\Api\Data\CartInterface;
 use Magento\Store\Model\Store;
 use Magento\Store\Model\StoreManagerInterface;
 use Magentofullstackdev\HyperionCheckout\Api\ExtensionOptionsProviderInterface;
+use Magentofullstackdev\HyperionCheckout\Api\MapAdapterOptionsInterface;
 use Magentofullstackdev\HyperionCheckout\Api\ShippingExtensionValueProviderInterface;
 use Magentofullstackdev\HyperionCheckout\Api\SkipExtensionException;
 use Magentofullstackdev\HyperionCheckout\Model\Extension\EntryRules;
 use Magentofullstackdev\HyperionCheckout\Model\Payment\LogOnce;
 use Magentofullstackdev\HyperionCheckout\Model\Shipping\ExtensionPool;
+use Magentofullstackdev\HyperionCheckout\Model\Shipping\MapAdapterPool;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
@@ -24,6 +26,7 @@ use Psr\Log\LoggerInterface;
 /**
  * @covers \Magentofullstackdev\HyperionCheckout\Model\Shipping\ExtensionPool
  * @covers \Magentofullstackdev\HyperionCheckout\Model\Extension\EntryRules
+ * @covers \Magentofullstackdev\HyperionCheckout\Model\Shipping\MapAdapterPool
  */
 class ExtensionPoolTest extends TestCase
 {
@@ -49,11 +52,42 @@ class ExtensionPoolTest extends TestCase
     }
 
     /**
+     * A kit entry as a carrier registers it.
+     *
+     * @return array<string, mixed>
+     */
+    private static function lockerKit(array $override = []): array
+    {
+        return array_replace([
+            'match' => ['carrier' => 'acme', 'method' => '/^locker_/'],
+            'slot' => 'below-method',
+            'kit' => 'pickup-points',
+            'required' => true,
+            'sort_order' => 10,
+            'options' => [
+                'endpoint' => 'acme/lockers/search',
+                'attribute' => 'acme_point_id',
+                'target' => 'address',
+                'override_address' => true,
+                'separate_billing' => true,
+                'search_by' => ['postcode', 'city'],
+                'point_types' => ['locker'],
+                'limit' => 20,
+            ],
+        ], $override);
+    }
+
+    /**
      * @param array<string, mixed> $extensions
      * @param array<string, object> $classes
+     * @param array<string, mixed> $adapters items of the map adapter pool
      */
-    private function pool(array $extensions, array $classes = [], string $moduleBase = self::BASE): ExtensionPool
-    {
+    private function pool(
+        array $extensions,
+        array $classes = [],
+        string $moduleBase = self::BASE,
+        array $adapters = []
+    ): ExtensionPool {
         $objectManager = $this->createStub(ObjectManagerInterface::class);
         $objectManager->method('get')->willReturnCallback(
             static fn (string $class) => $classes[$class] ?? throw new \RuntimeException('no class ' . $class)
@@ -81,11 +115,13 @@ class ExtensionPoolTest extends TestCase
         $cache->method('load')->willReturn(false);
 
         $logOnce = new LogOnce($logger, $cache);
+        $rules = new EntryRules($objectManager, $assets, $storeManager, $logOnce);
 
         return new ExtensionPool(
-            new EntryRules($objectManager, $assets, $storeManager, $logOnce),
+            $rules,
             $logOnce,
             $logger,
+            new MapAdapterPool($rules, $logOnce, $logger, $adapters),
             $extensions
         );
     }
@@ -253,14 +289,220 @@ class ExtensionPoolTest extends TestCase
         self::assertSame([], $this->logged);
     }
 
-    public function testAKitEntryIsDroppedBecauseKitsAreNotAvailable(): void
+    public function testAKnownKitIsEmittedWithoutATagOrAModuleUrl(): void
+    {
+        $config = $this->pool(['acme_lockers' => self::lockerKit()])->build($this->quote());
+
+        self::assertCount(1, $config);
+        self::assertSame('acme_lockers', $config[0]['id']);
+        self::assertSame('pickup-points', $config[0]['kit']);
+        self::assertNull($config[0]['tag']);
+        self::assertNull($config[0]['moduleUrl']);
+        self::assertSame(['carrier' => 'acme', 'method' => '/^locker_/'], $config[0]['match']);
+        self::assertTrue($config[0]['required']);
+        self::assertSame([], $this->logged);
+    }
+
+    public function testEveryKitOfTheBundleIsAccepted(): void
+    {
+        $extensions = [];
+        foreach (ExtensionPool::KITS as $index => $kit) {
+            $extensions['kit_' . $index] = ['kit' => $kit, 'slot' => 'after-methods', 'sort_order' => $index];
+        }
+
+        $config = $this->pool($extensions)->build($this->quote());
+
+        self::assertSame(['pickup-points', 'delivery-date', 'delivery-note', 'store-pickup'], array_column($config, 'kit'));
+        self::assertSame([], $this->logged);
+    }
+
+    public function testStaticKitOptionsAreEmittedInCamelCaseAndUnknownKeysPassThrough(): void
     {
         $config = $this->pool([
-            'vendor_kit' => ['kit' => 'pickup_points', 'slot' => 'replaces-address'],
+            'acme_lockers' => self::lockerKit(['options' => [
+                'endpoint' => 'acme/lockers/search',
+                'override_address' => true,
+                'separate_billing' => false,
+                'search_by' => ['postcode'],
+                'point_types' => ['locker', 'shop'],
+                'future_option' => 'kept',
+            ]]),
+            'courier_note' => [
+                'kit' => 'delivery-note',
+                'slot' => 'after-methods',
+                'options' => ['max_length' => 200, 'leave_safe' => true, 'label' => 'Note'],
+            ],
+        ])->build($this->quote());
+        $options = array_column($config, 'options', 'id');
+
+        self::assertEquals((object) [
+            'endpoint' => 'acme/lockers/search',
+            'overrideAddress' => true,
+            'separateBilling' => false,
+            'searchBy' => ['postcode'],
+            'pointTypes' => ['locker', 'shop'],
+            'future_option' => 'kept',
+        ], $options['acme_lockers']);
+        self::assertEquals((object) ['maxLength' => 200, 'leaveSafe' => true, 'label' => 'Note'], $options['courier_note']);
+    }
+
+    public function testOptionsOfAKitProviderAreEmittedAsReturned(): void
+    {
+        $provider = $this->createStub(ExtensionOptionsProviderInterface::class);
+        $provider->method('getOptions')->willReturn([
+            'available' => true,
+            'searchRadiusKm' => 50,
+            'rate' => ['carrier_code' => 'instore', 'method_code' => 'pickup'],
+        ]);
+
+        $config = $this->pool(
+            ['hyperion_store_pickup' => [
+                'kit' => 'store-pickup',
+                'slot' => 'replaces-address',
+                'options' => ['search_limit' => 10],
+                'options_provider' => 'Vendor\\Options',
+            ]],
+            ['Vendor\\Options' => $provider]
+        )->build($this->quote());
+
+        self::assertEquals((object) [
+            'searchLimit' => 10,
+            'available' => true,
+            'searchRadiusKm' => 50,
+            'rate' => ['carrier_code' => 'instore', 'method_code' => 'pickup'],
+        ], $config[0]['options']);
+    }
+
+    public function testAnUnknownKitIsDroppedWithOneNotice(): void
+    {
+        $config = $this->pool([
+            'acme_lockers' => self::lockerKit(['kit' => 'drone-drop']),
+            'fine' => self::locker(['tag' => 'vendor-fine']),
         ])->build($this->quote());
 
+        self::assertSame(['fine'], array_column($config, 'id'));
+        self::assertCount(1, $this->logged);
+        self::assertStringContainsString('"acme_lockers": the kit "drone-drop" is not known', $this->logged[0]);
+    }
+
+    /**
+     * @return array<string, array{0: array<string, mixed>, 1: string}>
+     */
+    public static function kitEntriesWithForeignKeys(): array
+    {
+        return [
+            'a tag' => [['tag' => 'acme-lockers'], 'either "kit" or "module" and "tag"'],
+            'internal' => [['internal' => true], 'may not carry "internal"'],
+            'builtin' => [['builtin' => 'offline'], 'may not carry "builtin"'],
+            'a kit that is not a string' => [['kit' => ['pickup-points']], '"kit" must be a kit id'],
+        ];
+    }
+
+    /**
+     * @param array<string, mixed> $override
+     */
+    #[DataProvider('kitEntriesWithForeignKeys')]
+    public function testAKitEntryWithAKeyOfAnotherKindIsDropped(array $override, string $reason): void
+    {
+        $config = $this->pool(['acme_lockers' => self::lockerKit($override)])->build($this->quote());
+
         self::assertSame([], $config);
-        self::assertStringContainsString('kits are not available in this version', $this->logged[0]);
+        self::assertCount(1, $this->logged);
+        self::assertStringContainsString('"acme_lockers" dropped', $this->logged[0]);
+        self::assertStringContainsString($reason, $this->logged[0]);
+    }
+
+    /**
+     * @return array<string, array{0: mixed}>
+     */
+    public static function absoluteEndpoints(): array
+    {
+        return [
+            'https URL' => ['https://api.acme.example/lockers'],
+            'protocol relative URL' => ['//api.acme.example/lockers'],
+            'backslashes' => ['\\\\api.acme.example/lockers'],
+            'another scheme' => ['javascript:alert(1)'],
+            'not a string' => [['acme/lockers']],
+        ];
+    }
+
+    #[DataProvider('absoluteEndpoints')]
+    public function testAPickupPointsKitWithAnAbsoluteEndpointIsDropped(mixed $endpoint): void
+    {
+        $config = $this->pool(['acme_lockers' => self::lockerKit(['options' => ['endpoint' => $endpoint]])])
+            ->build($this->quote());
+
+        self::assertSame([], $config);
+        self::assertStringContainsString('"endpoint" must be a storefront route path', $this->logged[0]);
+    }
+
+    public function testAnAbsoluteEndpointFromAProviderIsDroppedToo(): void
+    {
+        $provider = $this->createStub(ExtensionOptionsProviderInterface::class);
+        $provider->method('getOptions')->willReturn(['endpoint' => 'https://api.acme.example/lockers']);
+
+        $config = $this->pool(
+            ['acme_lockers' => self::lockerKit(['options_provider' => 'Vendor\\Options'])],
+            ['Vendor\\Options' => $provider]
+        )->build($this->quote());
+
+        self::assertSame([], $config);
+    }
+
+    public function testAMapAdapterCodeIsResolvedIntoTheMapOption(): void
+    {
+        $mapOptions = $this->createStub(MapAdapterOptionsInterface::class);
+        $mapOptions->method('getOptions')->willReturn(['tiles' => 'https://tiles.example/{z}/{x}/{y}.png']);
+        $origins = [];
+
+        $config = $this->pool(
+            ['acme_lockers' => self::lockerKit(['options' => ['endpoint' => 'acme/lockers', 'map_adapter' => 'acme_map']])],
+            [],
+            self::STATIC,
+            ['acme_map' => ['label' => 'Acme map', 'module' => 'Acme_Maps::js/adapter.js', 'options' => $mapOptions]]
+        )->build($this->quote(), $origins);
+
+        $options = $config[0]['options'];
+        self::assertSame('acme/lockers', $options->endpoint);
+        self::assertFalse(property_exists($options, 'map_adapter'));
+        self::assertSame('acme_map', $options->map['adapter']);
+        self::assertSame(self::STATIC . 'frontend/Magento/luma/en_US/Acme_Maps/js/adapter.js', $options->map['moduleUrl']);
+        self::assertEquals((object) ['tiles' => 'https://tiles.example/{z}/{x}/{y}.png'], $options->map['options']);
+        self::assertSame(['https://static.example'], $origins, 'the adapter module is imported from the static origin');
+    }
+
+    public function testAnUnknownMapAdapterCodeGivesNoMap(): void
+    {
+        $config = $this->pool([
+            'acme_lockers' => self::lockerKit(['options' => ['endpoint' => 'acme/lockers', 'map_adapter' => 'missing']]),
+        ])->build($this->quote());
+
+        self::assertEquals(
+            ['adapter' => 'none', 'moduleUrl' => null, 'options' => (object) []],
+            $config[0]['options']->map
+        );
+        self::assertStringContainsString('the map adapter "missing" is not registered', $this->logged[0]);
+    }
+
+    public function testAKitOptionsProviderMaySkipItsEntrySilently(): void
+    {
+        $provider = $this->createStub(ExtensionOptionsProviderInterface::class);
+        $provider->method('getOptions')->willThrowException(new SkipExtensionException('off'));
+
+        $config = $this->pool(
+            [
+                'hyperion_delivery_date' => [
+                    'kit' => 'delivery-date',
+                    'slot' => 'after-methods',
+                    'options_provider' => 'Vendor\\Options',
+                ],
+                'fine' => self::locker(['tag' => 'vendor-fine']),
+            ],
+            ['Vendor\\Options' => $provider]
+        )->build($this->quote());
+
+        self::assertSame(['fine'], array_column($config, 'id'));
+        self::assertSame([], $this->logged);
     }
 
     public function testAKitNextToAModuleIsRefused(): void

@@ -1,0 +1,40 @@
+<?php
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 Sergiu Ro -- magentofullstackdev
+declare(strict_types=1);
+
+/**
+ * The delivery estimate under Add to Cart (`<hyperion-delivery-estimate>`).
+ *
+ * Printed inside the cached product view of an edge cached page, so it holds
+ * only what is true for every visitor at any time: the calendar rules of the
+ * store (`data-estimate`, the dates are computed by the script in the store
+ * time zone), the phrases the script fills (`data-l10n`) and a static
+ * sentence that names no date. Nothing is printed while the estimate is off
+ * or for a product it does not apply to. The host keeps two lines of height
+ * from the first paint: the sentence with the dates is longer than the static
+ * one and wraps in the buy box, so a one line box would move the page when
+ * the script fills it. The JSON values are HTML escaped inside double quotes
+ * (quotes become `&quot;`), which keeps the attributes close to their decoded
+ * size.
+ *
+ * @var \Magentofullstackdev\HyperionDelivery\Block\Product\DeliveryEstimate $block
+ * @var \Magento\Framework\Escaper $escaper
+ * @var \Magentofullstackdev\HyperionCore\Model\ViewModelRegistry $viewModels
+ */
+
+use Magentofullstackdev\HyperionDelivery\ViewModel\DeliveryEstimate;
+
+$estimate = $viewModels->require(DeliveryEstimate::class);
+$product = $estimate->getCurrentProduct();
+$payload = $product === null ? null : $estimate->getConfig($product);
+if ($payload === null) {
+    return;
+}
+$payloadJson = json_encode($payload, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+$phrasesJson = json_encode($estimate->getPhrases(), JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+if ($payloadJson === false || $phrasesJson === false) {
+    return;
+}
+?>
+<hyperion-delivery-estimate class="block min-h-[2.5rem] text-sm leading-5 text-secondary" data-estimate="<?= $escaper->escapeHtml($payloadJson) ?>" data-l10n="<?= $escaper->escapeHtml($phrasesJson) ?>"><span data-hyperion-estimate-text><?= $escaper->escapeHtml($estimate->getStaticSentence($payload)) ?></span></hyperion-delivery-estimate>

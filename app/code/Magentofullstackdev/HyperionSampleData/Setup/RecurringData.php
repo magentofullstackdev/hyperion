@@ -5,7 +5,7 @@ declare(strict_types=1);
 
 namespace Magentofullstackdev\HyperionSampleData\Setup;
 
-use Magentofullstackdev\HyperionSampleData\Model\LumaStylesheetReplacer;
+use Magentofullstackdev\HyperionSampleData\Model\MediaStylesheetCleanup;
 use Magentofullstackdev\HyperionSampleData\Model\SampleProducts;
 use Magentofullstackdev\HyperionSampleData\Model\WidgetThemeRebinder;
 use Magento\Framework\Setup\InstallDataInterface;
@@ -26,9 +26,15 @@ use Psr\Log\LoggerInterface;
  */
 class RecurringData implements InstallDataInterface
 {
+    /**
+     * @param WidgetThemeRebinder $rebinder
+     * @param MediaStylesheetCleanup $stylesheetCleanup
+     * @param LoggerInterface $logger
+     * @param SampleProducts $sampleProducts
+     */
     public function __construct(
         private readonly WidgetThemeRebinder $rebinder,
-        private readonly LumaStylesheetReplacer $stylesheetReplacer,
+        private readonly MediaStylesheetCleanup $stylesheetCleanup,
         private readonly LoggerInterface $logger,
         private readonly SampleProducts $sampleProducts
     ) {
@@ -44,15 +50,8 @@ class RecurringData implements InstallDataInterface
         } catch (\Throwable $e) {
             $this->logger->error('HyperionSampleData: widgets not rebound -- ' . $e->getMessage());
         }
-        try {
-            // pub/media/styles.css carries the module's sample content sheet (Model\LumaStylesheetReplacer);
-            // a media directory problem must never abort setup:upgrade for it.
-            if ($this->stylesheetReplacer->replace()) {
-                $this->logger->info('HyperionSampleData: wrote the sample content stylesheet to pub/media/styles.css.');
-            }
-        } catch (\Throwable $e) {
-            $this->logger->error('HyperionSampleData: styles.css not replaced -- ' . $e->getMessage());
-        }
+        // Keeps the Luma sample data stylesheet link off the Hyperion store views; logs and never throws.
+        $this->stylesheetCleanup->run();
         // Completes the sample products when the sample catalog arrived after the data patches ran.
         $this->sampleProducts->create();
     }

@@ -1,0 +1,46 @@
+<?xml version="1.0"?>
+<!--
+  SPDX-License-Identifier: MIT
+  Copyright (c) 2026 Sergiu Ro - magentofullstackdev
+-->
+<!--
+    Delivery preferences of a quote and of the order placed from it. One row per
+    quote or order, deleted with it; no column is added to `quote` or `sales_order`.
+    `slot_label` keeps the label shown to the shopper, so a renamed slot does not
+    rewrite the history of an order.
+-->
+<schema xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="urn:magento:framework:Setup/Declaration/Schema/etc/schema.xsd">
+    <table name="hyperion_delivery_quote" resource="checkout" engine="innodb" comment="Hyperion Delivery Quote Preferences">
+        <column xsi:type="int" name="quote_id" unsigned="true" nullable="false" identity="false" comment="Quote ID"/>
+        <column xsi:type="date" name="delivery_date" nullable="true" comment="Requested Delivery Date"/>
+        <column xsi:type="varchar" name="slot_code" nullable="true" length="64" comment="Time Slot Code"/>
+        <column xsi:type="varchar" name="slot_label" nullable="true" length="255" comment="Time Slot Label As Shown"/>
+        <column xsi:type="varchar" name="courier_note" nullable="true" length="500" comment="Note for the Courier"/>
+        <column xsi:type="smallint" name="leave_safe" unsigned="true" nullable="false" default="0" comment="Leave in a Safe Place"/>
+        <column xsi:type="timestamp" name="updated_at" on_update="true" nullable="false" default="CURRENT_TIMESTAMP" comment="Updated At"/>
+        <constraint xsi:type="primary" referenceId="PRIMARY">
+            <column name="quote_id"/>
+        </constraint>
+        <constraint xsi:type="foreign" referenceId="HYPERION_DELIVERY_QUOTE_QUOTE_ID_QUOTE_ENTITY_ID"
+                    table="hyperion_delivery_quote" column="quote_id"
+                    referenceTable="quote" referenceColumn="entity_id" onDelete="CASCADE"/>
+    </table>
+    <table name="hyperion_delivery_order" resource="sales" engine="innodb" comment="Hyperion Delivery Order Preferences">
+        <column xsi:type="int" name="order_id" unsigned="true" nullable="false" identity="false" comment="Order ID"/>
+        <column xsi:type="date" name="delivery_date" nullable="true" comment="Requested Delivery Date"/>
+        <column xsi:type="varchar" name="slot_code" nullable="true" length="64" comment="Time Slot Code"/>
+        <column xsi:type="varchar" name="slot_label" nullable="true" length="255" comment="Time Slot Label As Shown"/>
+        <column xsi:type="varchar" name="courier_note" nullable="true" length="500" comment="Note for the Courier"/>
+        <column xsi:type="smallint" name="leave_safe" unsigned="true" nullable="false" default="0" comment="Leave in a Safe Place"/>
+        <constraint xsi:type="primary" referenceId="PRIMARY">
+            <column name="order_id"/>
+        </constraint>
+        <constraint xsi:type="foreign" referenceId="HYPERION_DELIVERY_ORDER_ORDER_ID_SALES_ORDER_ENTITY_ID"
+                    table="hyperion_delivery_order" column="order_id"
+                    referenceTable="sales_order" referenceColumn="entity_id" onDelete="CASCADE"/>
+        <index referenceId="HYPERION_DELIVERY_ORDER_DELIVERY_DATE" indexType="btree">
+            <column name="delivery_date"/>
+        </index>
+    </table>
+</schema>

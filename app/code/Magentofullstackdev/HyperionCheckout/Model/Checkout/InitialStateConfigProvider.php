@@ -201,6 +201,9 @@ class InitialStateConfigProvider implements ConfigProviderInterface
         ) {
             $billingData = null;
         }
+        if ($shippingData !== []) {
+            $shippingData = $this->withScalarExtensionAttributes($shipping, $shippingData);
+        }
         return [
             'shipping' => $shippingData,
             'billing' => $billingData,
@@ -221,6 +224,44 @@ class InitialStateConfigProvider implements ConfigProviderInterface
         $data['customer_address_id'] = $addressId > 0 ? $addressId : null;
         $data['same_as_billing'] = (bool)$address->getData('same_as_billing');
         return $data + $this->addressFieldsValues->export($address);
+    }
+
+    /**
+     * The exported shipping address with the scalar extension attributes of
+     * the quote address under `extension_attributes`, keyed by code, so a
+     * carrier's value provider and the hydrated address agree. Strings,
+     * numbers and booleans only, empty values skipped; a declared address
+     * field keeps its exported value.
+     *
+     * @param Address $address
+     * @param array<string, mixed> $data
+     * @return array<string, mixed>
+     */
+    private function withScalarExtensionAttributes(Address $address, array $data): array
+    {
+        try {
+            $attributes = $address->getExtensionAttributes();
+            $values = $attributes !== null && method_exists($attributes, '__toArray')
+                ? (array) $attributes->__toArray()
+                : [];
+        } catch (\Throwable $e) {
+            $this->logger->error('Hyperion checkout: quote address extension attributes unavailable', [
+                'exception' => $e,
+            ]);
+            return $data;
+        }
+        $scalars = [];
+        foreach ($values as $code => $value) {
+            if (is_string($code) && is_scalar($value) && $value !== '') {
+                $scalars[$code] = $value;
+            }
+        }
+        if ($scalars === []) {
+            return $data;
+        }
+        $declared = is_array($data['extension_attributes'] ?? null) ? $data['extension_attributes'] : [];
+        $data['extension_attributes'] = $declared + $scalars;
+        return $data;
     }
 
     /**

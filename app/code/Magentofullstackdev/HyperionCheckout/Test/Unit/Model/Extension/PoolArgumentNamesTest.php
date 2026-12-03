@@ -9,6 +9,7 @@ use Magentofullstackdev\HyperionCheckout\Model\Checkout\ExtensionPool as Checkou
 use Magentofullstackdev\HyperionCheckout\Model\Payment\ExpressButtonPool;
 use Magentofullstackdev\HyperionCheckout\Model\Payment\RendererPool;
 use Magentofullstackdev\HyperionCheckout\Model\Shipping\ExtensionPool as ShippingExtensionPool;
+use Magentofullstackdev\HyperionCheckout\Model\Shipping\MapAdapterPool;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
@@ -34,6 +35,7 @@ class PoolArgumentNamesTest extends TestCase
             'shipping extensions' => [ShippingExtensionPool::class, 'extensions'],
             'checkout extensions' => [CheckoutExtensionPool::class, 'extensions'],
             'address fields' => [CheckoutExtensionPool::class, 'address_fields'],
+            'map adapters' => [MapAdapterPool::class, 'adapters'],
         ];
     }
 

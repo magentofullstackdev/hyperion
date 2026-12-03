@@ -14,7 +14,9 @@ import { parseWeeeLines } from '../utils/weee.js';
 
 /**
  * <summary-item> -- one line of the order summary. The host is the list
- * item (`role="listitem"`) of the summary's list.
+ * item (`role="listitem"`) of the summary's list. The messages core attached
+ * to the item (`hyperion.itemMessages`, a backorder notice) are printed
+ * under the line as plain text.
  */
 export class SummaryItem extends LitElement {
     @property({ type: Object }) public item!: CartItem;
@@ -36,6 +38,8 @@ export class SummaryItem extends LitElement {
         const thumb = this._imageFromConfig(cfg, String(it.item_id)) ?? it.thumbnail ?? '';
         const options = this._parseOptions(it.options);
         const weee = cfg.isWeeeEnabled ? parseWeeeLines(it, cfg.reviewItemPriceDisplayMode === 'including') : [];
+        const listed = cfg.hyperion.itemMessages?.[String(it.item_id)];
+        const messages = Array.isArray(listed) ? listed.filter((m): m is string => typeof m === 'string' && m !== '') : [];
         return html`
             <div class="flex gap-3 py-2">
                 ${thumb
@@ -63,6 +67,9 @@ export class SummaryItem extends LitElement {
                             </ul>`
                         : null}
                     <p class="text-xs text-muted mt-1">${t('Hyperion_Checkout::qty_label')} ${String(it.qty)}</p>
+                    ${messages.map((message) => html`
+                        <p class="mt-1 text-xs font-medium text-muted" data-hyperion-item-message>${message}</p>
+                    `)}
                 </div>
                 <div class="text-sm font-semibold text-brand whitespace-nowrap">
                     ${formatMoney(this._rowTotal(it, cfg), getPriceFormat())}

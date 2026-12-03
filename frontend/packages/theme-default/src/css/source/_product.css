@@ -15,7 +15,8 @@
    padding clears the home indicator once the viewport covers the unsafe
    areas (`env()` is 0 until then). The phone checkout bar of the cart
    (cart/sticky-bar.phtml) shares the position and the reveal below; its
-   space is reserved in _components.css. */
+   space is reserved in _components.css, and the layout in which it wraps
+   sets its own height in the template. */
 :is([data-hyperion-sticky-atc], [data-hyperion-checkout-bar]) {
     position: fixed;
     inset-inline: 0;

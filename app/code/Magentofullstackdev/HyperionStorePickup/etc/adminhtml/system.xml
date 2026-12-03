@@ -1,0 +1,84 @@
+<?xml version="1.0"?>
+<!--
+  SPDX-License-Identifier: MIT
+  Copyright (c) 2026 Sergiu Ro - magentofullstackdev
+-->
+<!--
+    Admin configuration of Magentofullstackdev_HyperionStorePickup.
+
+    The group `store_pickup` joins the Checkout section of the Hyperion Theme
+    tab (`hyperion_checkout`, declared by Magentofullstackdev_HyperionCheckout
+    with its ACL resource). The carrier itself stays under Sales > Delivery
+    Methods > In-Store Pickup Delivery (`carriers/instore/*`).
+
+    One field joins the Anti-Abuse Shield group (`security`) of the Hyperion
+    Theme section: `hyperion/security/pickup_search_limit`, the request budget
+    of the pickup location search.
+-->
+<config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="urn:magento:module:Magento_Config:etc/system_file.xsd">
+    <system>
+        <section id="hyperion_checkout">
+            <group id="store_pickup" translate="label comment" type="text" sortOrder="60" showInDefault="1" showInWebsite="1" showInStore="1">
+                <label>In-Store Pickup</label>
+                <comment>Needs the In-Store Pickup Delivery carrier (Sales > Delivery Methods) and at least one source that is a pickup location.</comment>
+                <field id="enabled" translate="label comment" type="select" sortOrder="10" showInDefault="1" showInWebsite="1" showInStore="0">
+                    <label>Offer In-Store Pickup in the Checkout</label>
+                    <source_model>Magento\Config\Model\Config\Source\Yesno</source_model>
+                    <comment>Shows the choice between delivery and pickup when the In-Store Pickup Delivery carrier is active. With No the checkout shows no pickup at all.</comment>
+                </field>
+                <field id="search_limit" translate="label comment" type="text" sortOrder="20" showInDefault="1" showInWebsite="1" showInStore="0">
+                    <label>Stores per Search</label>
+                    <validate>validate-digits validate-digits-range digits-range-1-50</validate>
+                    <comment>How many pickup locations one search lists, from 1 to 50.</comment>
+                    <depends><field id="enabled">1</field></depends>
+                </field>
+                <field id="name_on_address" translate="label comment" type="select" sortOrder="30" showInDefault="1" showInWebsite="1" showInStore="0">
+                    <label>Name on the Pickup Address</label>
+                    <source_model>Magentofullstackdev\HyperionStorePickup\Model\Config\Source\NameOnAddress</source_model>
+                    <comment>The person who collects the order: the shopper's name and telephone are kept on the order's shipping address. The store: the address carries the store name, as the default Magento checkout does.</comment>
+                    <depends><field id="enabled">1</field></depends>
+                </field>
+                <field id="show_availability" translate="label comment" type="select" sortOrder="40" showInDefault="1" showInWebsite="1" showInStore="0">
+                    <label>Show Availability per Store</label>
+                    <source_model>Magento\Config\Model\Config\Source\Yesno</source_model>
+                    <comment>Tells for each store whether it has every item of the cart in the quantity ordered.</comment>
+                    <depends><field id="enabled">1</field></depends>
+                </field>
+                <field id="map_adapter" translate="label comment" type="select" sortOrder="50" showInDefault="1" showInWebsite="1" showInStore="0">
+                    <label>Map</label>
+                    <source_model>Magentofullstackdev\HyperionCheckout\Model\Config\Source\MapAdapter</source_model>
+                    <comment>A map adapter a module registered. None: the stores are listed without a map.</comment>
+                    <depends><field id="enabled">1</field></depends>
+                </field>
+                <field id="directions_url" translate="label comment" type="text" sortOrder="60" showInDefault="1" showInWebsite="1" showInStore="1">
+                    <label>Directions Link</label>
+                    <comment>Link of "Get directions" for a store with coordinates. {lat} and {lng} are replaced by the store's latitude and longitude. Empty hides the link.</comment>
+                    <depends><field id="enabled">1</field></depends>
+                </field>
+                <field id="distance_unit" translate="label comment" type="select" sortOrder="70" showInDefault="1" showInWebsite="1" showInStore="1">
+                    <label>Distance Unit</label>
+                    <source_model>Magentofullstackdev\HyperionStorePickup\Model\Config\Source\DistanceUnit</source_model>
+                    <comment>Automatic: miles for the English (United States) and English (United Kingdom) locales, kilometers otherwise.</comment>
+                    <depends><field id="enabled">1</field></depends>
+                </field>
+            </group>
+        </section>
+        <section id="hyperion">
+            <group id="security">
+                <field id="pickup_search_limit"
+                       translate="label comment"
+                       type="text"
+                       sortOrder="37"
+                       showInDefault="1"
+                       showInWebsite="1"
+                       showInStore="1">
+                    <label>Pickup Store Searches per 10 Seconds</label>
+                    <validate>validate-zero-or-greater validate-digits</validate>
+                    <comment>Budget of one client for the pickup location search of the checkout (/V1/inventory/in-store-pickup/pickup-locations). 0 disables the limit.</comment>
+                    <depends><field id="rate_limit_enabled">1</field></depends>
+                </field>
+            </group>
+        </section>
+    </system>
+</config>

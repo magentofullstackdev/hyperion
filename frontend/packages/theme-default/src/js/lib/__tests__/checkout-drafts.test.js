@@ -17,7 +17,7 @@ const LOGOUT_TEMPLATE = resolve(here, '../../../../../../../app/design/frontend/
 const CHECKOUT_KEYS = [
     'hyperion.checkout.draft.v1:en_us:465',
     'hyperion.checkout.draft.v1:handoff:en_us',
-    'hyperion.checkout.override.v1:en_us:465',
+    'hyperion.checkout.override.v2:en_us:465',
 ];
 
 describe('checkout drafts at a sign-out', () => {

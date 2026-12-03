@@ -212,5 +212,8 @@
     "Hyperion_Checkout::shipping_address_replaced": "Delivery address replaced by the selected pickup point",
     "Hyperion_Checkout::validation_field_format": "Please check the format of this field.",
     "Hyperion_Checkout::validation_field_length": "Use at most {max} characters.",
-    "Hyperion_Checkout::summary_updated": "Order summary updated. {total}"
+    "Hyperion_Checkout::summary_updated": "Order summary updated. {total}",
+    "Hyperion_Checkout::address_country_not_shipped": "We don't deliver to this country.",
+    "Hyperion_Checkout::address_country_not_billed": "This country can't be used for billing.",
+    "Hyperion_Checkout::order_comment_refused": "Your order comment could not be accepted. Remove any code from it and try again."
 }

@@ -1,0 +1,29 @@
+<?xml version="1.0"?>
+<!--
+  SPDX-License-Identifier: MIT
+  Copyright (c) 2026 Sergiu Ro - magentofullstackdev
+-->
+<!--
+    Pickup location search (/V1/inventory/in-store-pickup/pickup-locations):
+
+    - request `productsInfo[].extensionAttributes.hyperionQty`: the quantity of
+      the SKU the cart holds. Core's `productsInfo` filter keeps the sources
+      that have a source item for every SKU, whatever its quantity; the
+      quantity is what lets the answer say whether a store can fulfill it.
+    - answer `items[].extension_attributes`: `hyperion_distance_km` (when the
+      request has an area), `hyperion_availability` (`all`, `partial` or
+      `none`) and `hyperion_unavailable_skus` (when a quantity was sent and the
+      availability setting is on). Filled by the plugins of
+      etc/webapi_rest/di.xml.
+-->
+<config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="urn:magento:framework:Api/etc/extension_attributes.xsd">
+    <extension_attributes for="Magento\InventoryInStorePickupApi\Api\Data\PickupLocationInterface">
+        <attribute code="hyperion_distance_km" type="float"/>
+        <attribute code="hyperion_availability" type="string"/>
+        <attribute code="hyperion_unavailable_skus" type="string[]"/>
+    </extension_attributes>
+    <extension_attributes for="Magento\InventoryInStorePickupApi\Api\Data\SearchRequest\ProductInfoInterface">
+        <attribute code="hyperion_qty" type="float"/>
+    </extension_attributes>
+</config>

@@ -1,0 +1,30 @@
+<?xml version="1.0"?>
+<!--
+  SPDX-License-Identifier: MIT
+  Copyright (c) 2026 Sergiu Ro - magentofullstackdev
+-->
+<config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="urn:magento:framework:ObjectManager/etc/config.xsd">
+    <preference for="Magentofullstackdev\HyperionDelivery\Api\Data\DeliveryOptionsInterface"
+                type="Magentofullstackdev\HyperionDelivery\Model\DeliveryOptions"/>
+
+    <!-- Global: the checkout saves through REST, integrations read orders through REST and PHP. -->
+    <type name="Magento\Checkout\Model\ShippingInformationManagement">
+        <!-- After the in-store pickup plugin of the inventory modules (sortOrder 20). -->
+        <plugin name="hyperion_delivery_save_options"
+                type="Magentofullstackdev\HyperionDelivery\Plugin\Checkout\SaveDeliveryOptions"
+                sortOrder="30"/>
+    </type>
+    <type name="Magento\Checkout\Api\PaymentInformationManagementInterface">
+        <plugin name="hyperion_delivery_require_options"
+                type="Magentofullstackdev\HyperionDelivery\Plugin\Checkout\RequireDeliveryOptions"/>
+    </type>
+    <type name="Magento\Checkout\Api\GuestPaymentInformationManagementInterface">
+        <plugin name="hyperion_delivery_require_options"
+                type="Magentofullstackdev\HyperionDelivery\Plugin\Checkout\RequireDeliveryOptions"/>
+    </type>
+    <type name="Magento\Sales\Api\OrderRepositoryInterface">
+        <plugin name="hyperion_delivery_load_order_delivery"
+                type="Magentofullstackdev\HyperionDelivery\Plugin\Sales\LoadOrderDelivery"/>
+    </type>
+</config>

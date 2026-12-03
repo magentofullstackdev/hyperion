@@ -39,6 +39,8 @@ use Magento\Tax\Helper\Data as TaxHelper;
 use Magento\Tax\Model\Config as TaxConfig;
 use Magentofullstackdev\HyperionCheckout\Model\Cart\CheckoutBlocker;
 use Magentofullstackdev\HyperionCheckout\Model\Cart\EstimateDestination;
+use Magentofullstackdev\HyperionCheckout\Model\Cart\EstimateRequest;
+use Magentofullstackdev\HyperionCheckout\Model\Cart\ItemMessages;
 use Magentofullstackdev\HyperionCheckout\Model\Cart\TotalRow\Discount;
 use Magentofullstackdev\HyperionCheckout\Model\Cart\TotalRow\Fpt;
 use Magentofullstackdev\HyperionCheckout\Model\Cart\TotalRow\GrandTotal;
@@ -90,10 +92,12 @@ class CartDataTest extends TestCase
     private WeeeBridge $weee;
     /** @var ValidationMessage&Stub */
     private ValidationMessage $minimumAmountMessage;
+    private EstimateRequest $estimateRequest;
     private CartData $viewModel;
 
     protected function setUp(): void
     {
+        $this->estimateRequest = new EstimateRequest();
         $this->checkoutSession = $this->createStub(Session::class);
         $this->customerSession = $this->createStub(CustomerSession::class);
         $this->scopeConfig = $this->createStub(ScopeConfigInterface::class);
@@ -157,7 +161,9 @@ class CartDataTest extends TestCase
             new CheckoutBlocker($this->minimumAmountMessage),
             new EstimateDestination($this->customerSession, $this->checkoutSession),
             $this->itemResolver,
-            $this->productConfiguration
+            $this->productConfiguration,
+            new ItemMessages(),
+            $this->estimateRequest
         );
     }
 
@@ -536,7 +542,7 @@ class CartDataTest extends TestCase
 
         self::assertCount(1, $rates);
         self::assertSame('flatrate_flatrate', $rates[0]['code']);
-        self::assertSame('Flat Rate -- Fixed', $rates[0]['title']);
+        self::assertSame('Flat Rate - Fixed', $rates[0]['title']);
         self::assertSame(5.45, $rates[0]['price'], '5.00 in the base currency at 1.09');
         self::assertSame('5.45', $rates[0]['formatted_price']);
         self::assertNull($rates[0]['formatted_price_excl']);
@@ -587,8 +593,12 @@ class CartDataTest extends TestCase
         self::assertSame(
             [
                 'code' => 'freeshipping_error',
+                'carrier_title' => 'Free Shipping',
+                'method_title' => '',
                 'title' => 'Free Shipping',
                 'price' => 0.0,
+                'price_excl' => 0.0,
+                'price_incl' => 0.0,
                 'formatted_price' => '',
                 'formatted_price_excl' => null,
                 'available' => false,
@@ -1032,6 +1042,273 @@ class CartDataTest extends TestCase
             $this->viewModel->getTotalsRows()
         );
         self::assertTrue($this->viewModel->isVirtual());
+    }
+
+    /**
+     * A quote that ships, without a shipping method, whose shipping address
+     * stores `$rates` and collected subtotal, shipping (0), tax and grand
+     * total. `$showRow` is `hyperion/cart/show_shipping_estimate_row`.
+     *
+     * @param Rate[] $rates
+     */
+    private function cartWithoutMethod(array $rates, bool $showRow = true, bool $virtual = false): void
+    {
+        $collected = [];
+        foreach ([
+            ['subtotal', 'Subtotal', '59.0000'],
+            ['shipping', 'Shipping & Handling', '0.0000'],
+            ['tax', 'Tax', '0.0000'],
+            ['grand_total', 'Grand Total', '59.0000'],
+        ] as [$code, $title, $value]) {
+            $collected[$code] = new Total(['code' => $code, 'title' => $title, 'value' => $value], $this->createStub(Json::class));
+        }
+        $address = $this->createStub(QuoteAddress::class);
+        $address->method('getTotals')->willReturn($collected);
+        $address->method('getCountryId')->willReturn('US');
+        $address->method('getPostcode')->willReturn('90001');
+        $address->method('getShippingMethod')->willReturn(null);
+        $address->method('getGroupedAllShippingRates')->willReturn($rates === [] ? [] : ['carrier' => $rates]);
+        $address->method('__call')->willReturnCallback(
+            static fn (string $method) => ['getSubtotal' => 59.0, 'getTaxAmount' => 0.0][$method] ?? null
+        );
+        $quote = $this->createStub(Quote::class);
+        $quote->method('getId')->willReturn(5);
+        $quote->method('getStoreId')->willReturn(1);
+        $quote->method('isVirtual')->willReturn($virtual);
+        $quote->method('getShippingAddress')->willReturn($address);
+        $quote->method('getBillingAddress')->willReturn($address);
+        $quote->method('getStore')->willReturn($this->createStub(\Magento\Store\Model\Store::class));
+        $quote->method('__call')->willReturnCallback(
+            static fn (string $method) => ['getGrandTotal' => 59.0, 'getQuoteCurrencyCode' => 'EUR'][$method] ?? null
+        );
+        $this->checkoutSession->method('getQuote')->willReturn($quote);
+        $this->scopeConfig->method('getValue')->willReturn(
+            ['subtotal' => '10', 'shipping' => '30', 'tax' => '40', 'grand_total' => '100']
+        );
+        $this->scopeConfig->method('isSetFlag')->willReturnCallback(
+            static fn (string $path) => $path === CartData::CONFIG_SHOW_SHIPPING_ESTIMATE_ROW && $showRow
+        );
+        $this->shippingMethodConverter->method('modelToDataObject')->willReturnCallback(
+            function (Rate $rate): ShippingMethodInterface {
+                $error = (string) $rate->getErrorMessage();
+                $excl = (float) $rate->getPrice();
+                $method = $this->createStub(ShippingMethodInterface::class);
+                $method->method('getAvailable')->willReturn($error === '');
+                $method->method('getErrorMessage')->willReturn($error === '' ? false : $error);
+                $method->method('getPriceExclTax')->willReturn($excl);
+                $method->method('getPriceInclTax')->willReturn(round($excl * 1.2, 2));
+                return $method;
+            }
+        );
+    }
+
+    private function tableRate(): Rate&Stub
+    {
+        return $this->rate([
+            'code' => 'tablerate_bestway',
+            'carrier' => 'tablerate',
+            'carrier_title' => 'Best Way',
+            'method_title' => 'Table Rate',
+            'method' => 'bestway',
+            'price' => 3.0,
+        ]);
+    }
+
+    private function pickupRate(): Rate&Stub
+    {
+        return $this->rate([
+            'code' => 'instore_pickup',
+            'carrier' => 'instore',
+            'carrier_title' => 'In-Store Pickup Delivery',
+            'method_title' => 'Pick in Store',
+            'method' => 'pickup',
+            'price' => 0.0,
+        ]);
+    }
+
+    public function testWithoutAMethodTheCartTotalsShowTheCheapestEstimatedRateOutsideTheTotal(): void
+    {
+        $error = $this->rate(['code' => 'ups_error', 'carrier_title' => 'UPS', 'error_message' => 'No rates.']);
+        $this->cartWithoutMethod([$this->flatRate(), $this->tableRate(), $error, $this->pickupRate()]);
+
+        $rows = $this->viewModel->getCartTotalsRows();
+
+        self::assertSame(['subtotal', 'shipping_estimate', 'grand_total'], array_column($rows, 'code'));
+        self::assertSame(
+            [
+                'code' => 'shipping_estimate',
+                'label' => 'Shipping from 3.00 (Best Way - Table Rate)',
+                'note' => '',
+                'value' => '',
+                'kind' => 'detail',
+            ],
+            $rows[1]
+        );
+        self::assertSame('Order Total (shipping not included)', $rows[2]['label']);
+        self::assertSame('59.00', $rows[2]['value'], 'the estimate is not added to the total');
+        self::assertSame(['subtotal', 'grand_total'], array_column($this->viewModel->getTotalsRows(), 'code'));
+    }
+
+    public function testTheEstimatedRateFollowsTheCartShippingDisplaySetting(): void
+    {
+        $this->taxConfig->method('displayCartShippingInclTax')->willReturn(true);
+        $this->cartWithoutMethod([$this->flatRate(), $this->tableRate()]);
+
+        self::assertSame('Shipping from 3.60 (Best Way - Table Rate)', $this->viewModel->getCartTotalsRows()[1]['label']);
+    }
+
+    public function testWithoutAUsableRateTheCartTotalsSayShippingIsCalculatedAtCheckout(): void
+    {
+        $this->cartWithoutMethod([$this->pickupRate()]);
+
+        $rows = $this->viewModel->getCartTotalsRows();
+
+        self::assertSame(['subtotal', 'shipping_note', 'grand_total'], array_column($rows, 'code'));
+        self::assertSame(
+            [
+                'code' => 'shipping_note',
+                'label' => 'Shipping and taxes calculated at checkout',
+                'note' => '',
+                'value' => '',
+                'kind' => 'note',
+            ],
+            $rows[1]
+        );
+        self::assertSame('Order Total', $rows[2]['label']);
+    }
+
+    public function testWithTheEstimateRowSwitchedOffTheNoteIsShownInstead(): void
+    {
+        $this->cartWithoutMethod([$this->flatRate()], false);
+
+        self::assertSame(
+            ['subtotal', 'shipping_note', 'grand_total'],
+            array_column($this->viewModel->getCartTotalsRows(), 'code')
+        );
+    }
+
+    public function testAVirtualCartGetsNoShippingSummary(): void
+    {
+        $this->cartWithoutMethod([$this->flatRate()], true, true);
+
+        self::assertSame(
+            array_column($this->viewModel->getTotalsRows(), 'code'),
+            array_column($this->viewModel->getCartTotalsRows(), 'code')
+        );
+    }
+
+    public function testACartWithAnAppliedMethodKeepsItsShippingRowOnly(): void
+    {
+        $shipping = $this->totalsAddress(
+            ['getSubtotal' => 59.0, 'getShippingMethod' => 'flatrate_flatrate', 'getShippingAmount' => 5.0],
+            [['subtotal', 'Subtotal', '59.0000'], ['shipping', 'Shipping', '5.0000'], ['grand_total', 'Grand Total', '64.0000']]
+        );
+        $this->quoteWithTotals($shipping, $this->totalsAddress([], []), false, ['getGrandTotal' => 64.0]);
+
+        self::assertSame($this->viewModel->getTotalsRows(), $this->viewModel->getCartTotalsRows());
+    }
+
+    public function testTheInStorePickupRateIsNeverAnEstimatorRow(): void
+    {
+        $this->quoteWithRates([$this->flatRate(), $this->pickupRate()]);
+
+        self::assertSame(['flatrate_flatrate'], array_column($this->viewModel->getShippingRates(), 'code'));
+    }
+
+    public function testTheEstimateOutcomeIsNoneWithoutASubmittedDestination(): void
+    {
+        $this->quoteWithRates([$this->flatRate()]);
+
+        self::assertSame(CartData::ESTIMATE_OUTCOME_NONE, $this->viewModel->getEstimateOutcome());
+    }
+
+    public function testTheEstimateOutcomeIsRatesWhenASubmittedDestinationHasAUsableRate(): void
+    {
+        $this->quoteWithRates([$this->flatRate()]);
+        $this->estimateRequest->markSubmitted();
+        $this->estimateRequest->markPreview();
+
+        self::assertSame(CartData::ESTIMATE_OUTCOME_RATES, $this->viewModel->getEstimateOutcome());
+        self::assertTrue($this->viewModel->isEstimatePreview());
+    }
+
+    public function testTheEstimateOutcomeIsEmptyWithOnlyErrorAndPickupRates(): void
+    {
+        $this->quoteWithRates([
+            $this->rate(['code' => 'ups_error', 'carrier_title' => 'UPS', 'error_message' => 'No rates.']),
+            $this->pickupRate(),
+        ]);
+        $this->estimateRequest->markSubmitted();
+
+        self::assertSame(CartData::ESTIMATE_OUTCOME_EMPTY, $this->viewModel->getEstimateOutcome());
+        self::assertFalse($this->viewModel->isEstimatePreview());
+    }
+
+    public function testTheEstimateKeyIsTheStoreCode(): void
+    {
+        $store = $this->createStub(\Magento\Store\Model\Store::class);
+        $store->method('getCode')->willReturn('fr_store');
+        $quote = $this->createStub(Quote::class);
+        $quote->method('getStore')->willReturn($store);
+        $this->checkoutSession->method('getQuote')->willReturn($quote);
+
+        self::assertSame('fr_store', $this->viewModel->getEstimateKey());
+    }
+
+    /**
+     * @return array<string, array{bool, string|null, string|null}>
+     */
+    public static function shippingPolicies(): array
+    {
+        return [
+            'enabled with a text' => [true, "Ships in 2 days.\nFree returns.", "Ships in 2 days.\nFree returns."],
+            'enabled with a blank text' => [true, "  \n ", null],
+            'disabled' => [false, 'Ships in 2 days.', null],
+        ];
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('shippingPolicies')]
+    public function testTheShippingPolicyIsGivenOnlyWhenEnabledAndWritten(bool $enabled, ?string $text, ?string $expected): void
+    {
+        $this->scopeConfig->method('isSetFlag')->willReturnCallback(
+            static fn (string $path) => $path === 'shipping/shipping_policy/enable_shipping_policy' && $enabled
+        );
+        $this->scopeConfig->method('getValue')->willReturnCallback(
+            static fn (string $path) => $path === 'shipping/shipping_policy/shipping_policy_content' ? $text : null
+        );
+
+        self::assertSame($expected, $this->viewModel->getShippingPolicy());
+    }
+
+    public function testTheShippingTeaserNamesTheAppliedMethodAndItsAmount(): void
+    {
+        $quote = $this->cartWithDestination(null, false);
+        /** @var \Magento\Quote\Model\Quote\Address&\PHPUnit\Framework\MockObject\Stub $address */
+        $address = $quote->getShippingAddress();
+        $address->method('__call')->willReturnCallback(static fn (string $method) => [
+            'getShippingDescription' => 'Flat Rate - Fixed',
+            'getShippingAmount' => 5.0,
+            'getShippingInclTax' => 6.0,
+        ][$method] ?? null);
+
+        self::assertSame(
+            ['kind' => 'method', 'amount' => '5.00', 'description' => 'Flat Rate - Fixed'],
+            $this->viewModel->getShippingTeaser()
+        );
+    }
+
+    public function testTheShippingTeaserIsNoneWithoutAnAppliedMethod(): void
+    {
+        $this->cartWithoutMethod([$this->flatRate()]);
+
+        self::assertSame(['kind' => 'none', 'amount' => '', 'description' => ''], $this->viewModel->getShippingTeaser());
+    }
+
+    public function testTheShippingTeaserIsNoneForACustomersCartOfASessionNotSignedIn(): void
+    {
+        $this->cartWithDestination(1, false);
+
+        self::assertSame('none', $this->viewModel->getShippingTeaser()['kind']);
     }
 
     /**

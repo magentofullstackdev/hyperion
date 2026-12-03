@@ -1,0 +1,56 @@
+<?php
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 Sergiu Ro -- magentofullstackdev
+declare(strict_types=1);
+
+/**
+ * Free shipping progress of the cart summary (block hyperion.cart.free_shipping) and of the
+ * mini-cart footer (block hyperion.minicart.free_shipping, argument `compact`).
+ *
+ * State from Magentofullstackdev\HyperionCheckout\ViewModel\FreeShippingProgress: nothing for
+ * `off`. The sentence keeps two lines of room and the bar is always there (full when reached),
+ * so a change of state or of sentence length after a cart swap moves nothing below it. Every
+ * cart mutation swaps the block back with the cart or the mini-cart: no script, no live region.
+ * The mini-cart prints into a shadow root, so the icon is inline and each mount has its own id.
+ *
+ * @var \Magento\Framework\View\Element\Template $block
+ * @var \Magento\Framework\Escaper $escaper
+ * @var \Magentofullstackdev\HyperionCore\Model\ViewModelRegistry $viewModels
+ */
+/** @var \Magentofullstackdev\HyperionCheckout\ViewModel\FreeShippingProgress $progress */
+$progress = $viewModels->require(\Magentofullstackdev\HyperionCheckout\ViewModel\FreeShippingProgress::class);
+$state = $progress->getState();
+if ($state['state'] === 'off') {
+    return;
+}
+$compact = (bool) $block->getData('compact');
+$reached = $state['state'] === 'reached';
+$sentenceId = $compact ? 'hyperion-minicart-free-shipping' : 'hyperion-cart-free-shipping';
+$sentence = $reached
+    ? __('You get free shipping')
+    : __('Add %1 more for free shipping', $state['remaining']);
+?>
+<div class="<?= $compact ? 'flex flex-col gap-1.5' : 'mb-4 flex flex-col gap-2' ?>"
+     data-hyperion-free-shipping="<?= $escaper->escapeHtmlAttr($state['state']) ?>">
+    <p id="<?= $escaper->escapeHtmlAttr($sentenceId) ?>"
+       class="flex items-start gap-1.5 <?= $compact ? 'min-h-8 text-xs leading-4' : 'min-h-10 text-sm leading-5' ?>
+              <?= $reached ? 'font-medium text-success-strong' : 'text-secondary' ?>">
+        <?php if ($reached): ?>
+            <svg class="<?= $compact ? 'w-4 h-4' : 'w-5 h-5' ?> shrink-0" fill="none" stroke="currentColor"
+                 stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/>
+            </svg>
+        <?php endif; ?>
+        <span><?= $escaper->escapeHtml($sentence) ?></span>
+    </p>
+    <progress max="100"
+              value="<?= (int) $state['percent'] ?>"
+              aria-labelledby="<?= $escaper->escapeHtmlAttr($sentenceId) ?>"
+              class="block w-full h-2 overflow-hidden rounded-full appearance-none bg-surface-raised
+                     [&::-webkit-progress-bar]:bg-surface-raised [&::-webkit-progress-bar]:rounded-full
+                     [&::-webkit-progress-value]:rounded-full [&::-moz-progress-bar]:rounded-full
+                     <?= $reached
+                         ? '[&::-webkit-progress-value]:bg-success [&::-moz-progress-bar]:bg-success'
+                         : '[&::-webkit-progress-value]:bg-primary [&::-moz-progress-bar]:bg-primary' ?>
+                     forced-colors:appearance-auto"></progress>
+</div>

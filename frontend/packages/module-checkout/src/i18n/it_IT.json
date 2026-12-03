@@ -212,5 +212,8 @@
     "Hyperion_Checkout::shipping_address_replaced": "Indirizzo di consegna sostituito dal punto di ritiro selezionato",
     "Hyperion_Checkout::validation_field_format": "Controlla il formato di questo campo.",
     "Hyperion_Checkout::validation_field_length": "Usa al massimo {max} caratteri.",
-    "Hyperion_Checkout::summary_updated": "Riepilogo ordine aggiornato. {total}"
+    "Hyperion_Checkout::summary_updated": "Riepilogo ordine aggiornato. {total}",
+    "Hyperion_Checkout::address_country_not_shipped": "Non consegniamo in questo paese.",
+    "Hyperion_Checkout::address_country_not_billed": "Questo paese non può essere usato per la fatturazione.",
+    "Hyperion_Checkout::order_comment_refused": "Il commento all'ordine non può essere accettato. Rimuovi eventuale codice dal testo e riprova."
 }

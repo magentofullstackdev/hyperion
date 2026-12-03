@@ -8,7 +8,10 @@
  * A first-party entry names a `builtin` id: its module comes from the
  * resolver registered for that id (`registerBuiltinModule()`, a function
  * that returns a dynamic `import()`), so the build keeps it a chunk of its
- * own. Any other entry names a `moduleUrl` that the server resolved from an
+ * own. The chunk that uses the ids registers them: `components/extensions/builtins.ts`
+ * for the generic pool, `components/kits/builtins.ts` for the shipping kits
+ * (`kit-pickup-points`, `kit-delivery-date`, `kit-delivery-note`,
+ * `kit-store-pickup`). Any other entry names a `moduleUrl` that the server resolved from an
  * asset id; it is imported only when its origin is the page's own or one of
  * `hyperion.staticOrigins`.
  *

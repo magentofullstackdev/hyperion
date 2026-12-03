@@ -134,7 +134,8 @@ export class PlaceOrderButton extends SignalWatcher(LitElement) {
     /**
      * Pressed too early: show every pending error, name the first missing
      * piece and move the focus to the first invalid field (or to the hint
-     * when the missing piece is not a field: a method, the agreements).
+     * when the missing piece is not a field: a method, the agreements; or
+     * leave it where an extension element put it for its own missing piece).
      * Nothing is missing while the order is only being updated: the hint
      * is announced as a status and the focus stays where it is. A press
      * that found an attempt under way, or whose save failed (the failure
@@ -147,6 +148,7 @@ export class PlaceOrderButton extends SignalWatcher(LitElement) {
             const err = emailValidator(store.email.get());
             if (err) store.fieldErrors.set({ ...store.fieldErrors.get(), email: t(err) });
         }
+        const focused = document.activeElement;
         requestValidation();
         this._hint = placeOrderBlockerMessage(store, reason);
         if (reason === 'updating') return;
@@ -156,8 +158,13 @@ export class PlaceOrderButton extends SignalWatcher(LitElement) {
         const root: ParentNode = this.closest('checkout-app') ?? document;
         const fields = Array.from(root.querySelectorAll<HTMLElement>('[aria-invalid="true"]'));
         this._invalid = paymentHostNow()?.invalidFieldsOf(fields) ?? [];
-        const target = fields[0] ?? this.querySelector<HTMLElement>('[data-place-order-hint]');
-        target?.focus();
+        // An extension element the request asked moved the focus to what it
+        // misses (a list of days, a search field), which is no marked field:
+        // it counts as one, so the first of them in the document gets the focus.
+        const active = document.activeElement;
+        const moved = active !== null && active !== focused && active !== document.body;
+        const target = root.querySelector<HTMLElement>(moved ? '[aria-invalid="true"],:focus' : '[aria-invalid="true"]');
+        (target ?? this.querySelector<HTMLElement>('[data-place-order-hint]'))?.focus();
     }
 }
 

@@ -18,12 +18,13 @@ import paymentRenderers from '../../fixtures/payment-renderers.json' with { type
 import { resetFlowSelectorsForTests } from '../../store/flow-selectors.js';
 import { createStore, setStoreForTests, type Store } from '../../store/index.js';
 import { expectedAgreements } from '../../store/selectors.js';
-import { resetValidationRequestsForTests } from '../../store/validation-request.js';
+import { resetValidationRequestsForTests, validationRequests } from '../../store/validation-request.js';
 import type { Address } from '../../types/address.js';
 import type { CheckoutConfig } from '../../types/config.js';
 import { setActiveCatalogForTests, t } from '../../utils/i18n.js';
 import { navigateTo } from '../../utils/navigate.js';
 import { checkoutSnapshots } from '../../extension/context.js';
+import { shippingExtensionsValid } from '../../extension/gates.js';
 import { requestCheckoutValidation } from '../payment-host/pipeline.js';
 import '../payment-renderers/payment-offline.js';
 import '../address-form.js';
@@ -177,6 +178,61 @@ describe('<place-order-button> while the order cannot be placed', () => {
         expect(firstname.getAttribute('aria-invalid')).toBe('true');
         expect(firstname.nextElementSibling?.textContent?.trim()).toBe(t('Hyperion_Checkout::validation_required'));
         expect(document.activeElement).toBe(firstname);
+    });
+
+    describe('with an extension element that focuses what it misses when a validation is asked', () => {
+        const MISSING = 'Choose a delivery date.';
+        let stop: (() => void) | null = null;
+
+        /** A control without a marked state (a day of a list), focused the way an element's `validate()` does. */
+        function standIn(before: Element | null): HTMLInputElement {
+            const day = document.createElement('input');
+            day.type = 'radio';
+            wrapper.insertBefore(day, before);
+            const seen = validationRequests.get();
+            const timer = setInterval(() => {
+                if (validationRequests.get() === seen) return;
+                clearInterval(timer);
+                day.focus();
+            }, 0);
+            stop = () => clearInterval(timer);
+            return day;
+        }
+
+        afterEach(() => {
+            stop?.();
+            stop = null;
+            shippingExtensionsValid.set(null);
+        });
+
+        it('a press leaves the focus on that control, and the hint names the missing piece', async () => {
+            openGate(store);
+            shippingExtensionsValid.set(MISSING);
+            const el = await mountAll(ADDRESS);
+            const day = standIn(el);
+            const native = el.querySelector<HTMLButtonElement>('button')!;
+            native.focus();
+
+            native.click();
+            await vi.waitFor(() => expect(el.querySelector('[data-place-order-hint]')?.textContent?.trim()).toBe(MISSING));
+            await settle(wrapper);
+
+            expect(wrapper.querySelector('[aria-invalid="true"]')).toBeNull();
+            expect(document.activeElement).toBe(day);
+        });
+
+        it('a press focuses an invalid field that comes before that control', async () => {
+            shippingExtensionsValid.set(MISSING);
+            const el = await mountAll();
+            const day = standIn(el);
+
+            el.querySelector<HTMLButtonElement>('button')!.click();
+            await vi.waitFor(() => expect(el.querySelector('[data-place-order-hint]')).not.toBeNull());
+            await settle(wrapper);
+
+            expect(document.activeElement).toBe(wrapper.querySelector('input[name="firstname"]'));
+            expect(document.activeElement).not.toBe(day);
+        });
     });
 
     it('lists every invalid field under the hint as a link that focuses it', async () => {

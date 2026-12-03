@@ -52,6 +52,18 @@
                    as="crosssell"
                    template="Magento_Checkout::minicart/crosssell.phtml"
                    ifconfig="hyperion/cart/minicart_crosssell"/>
+            <!--
+                Free shipping progress above the subtotal of the footer (hyperion/cart/free_shipping_bar);
+                prints nothing while off. The same template as the cart summary, in its compact form.
+            -->
+            <block class="Magento\Framework\View\Element\Template"
+                   name="hyperion.minicart.free_shipping"
+                   as="free_shipping"
+                   template="Magento_Checkout::cart/free-shipping.phtml">
+                <arguments>
+                    <argument name="compact" xsi:type="boolean">true</argument>
+                </arguments>
+            </block>
             <container name="hyperion.express.minicart" as="express" label="Mini-cart: Express Checkout">
                 <block class="Magento\Framework\View\Element\Template"
                        name="hyperion.express.minicart.slot"

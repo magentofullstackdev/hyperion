@@ -1,0 +1,74 @@
+<?php
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 Sergiu Ro -- magentofullstackdev
+declare(strict_types=1);
+/**
+ * Pickup card of an in-store pickup order: the store the order is collected
+ * at, in place of the shipping address. Renders nothing unless the caller
+ * set `pickup` on the block (the array of
+ * \Magentofullstackdev\HyperionStorePickup\ViewModel\OrderPickup::getPickup()).
+ *
+ * Optional block data: `heading_tag` (h2, h3 or h4, default h3) and
+ * `heading_class` (classes of the heading, default the column heading of the
+ * order pages).
+ *
+ * @var \Magento\Framework\View\Element\Template $block
+ * @var \Magento\Framework\Escaper $escaper
+ */
+$pickup = $block->getData('pickup');
+if (!is_array($pickup)) {
+    return;
+}
+$headingTag = in_array($block->getData('heading_tag'), ['h2', 'h3', 'h4'], true)
+    ? (string) $block->getData('heading_tag')
+    : 'h3';
+$headingClass = (string) ($block->getData('heading_class') ?: 'text-sm font-semibold text-muted uppercase tracking-wide mb-2');
+$locality = trim((string) ($pickup['postcode'] ?? '') . ' ' . (string) ($pickup['city'] ?? ''));
+$lines = array_values(array_filter(
+    [(string) ($pickup['street'] ?? ''), $locality, (string) ($pickup['region'] ?? ''), (string) ($pickup['country'] ?? '')],
+    static fn (string $line): bool => $line !== ''
+));
+$name = (string) ($pickup['name'] ?? '');
+$phone = (string) ($pickup['phone'] ?? '');
+$phoneHref = preg_replace('/[^0-9+]/', '', $phone);
+$description = (string) ($pickup['description_html'] ?? '');
+$directionsUrl = $pickup['directions_url'] ?? null;
+$title = (string) ($pickup['title'] ?? __('Pick up at'));
+?>
+<div data-hyperion-store-pickup>
+    <?php if ($headingTag === 'h2'): ?>
+        <h2 class="<?= $escaper->escapeHtmlAttr($headingClass) ?>"><?= $escaper->escapeHtml($title) ?></h2>
+    <?php elseif ($headingTag === 'h4'): ?>
+        <h4 class="<?= $escaper->escapeHtmlAttr($headingClass) ?>"><?= $escaper->escapeHtml($title) ?></h4>
+    <?php else: ?>
+        <h3 class="<?= $escaper->escapeHtmlAttr($headingClass) ?>"><?= $escaper->escapeHtml($title) ?></h3>
+    <?php endif; ?>
+    <address class="not-italic text-sm text-secondary leading-relaxed">
+        <?php if ($name !== ''): ?>
+            <span class="block font-semibold"><?= $escaper->escapeHtml($name) ?></span>
+        <?php endif; ?>
+        <?php foreach ($lines as $line): ?>
+            <span class="block"><?= $escaper->escapeHtml($line) ?></span>
+        <?php endforeach; ?>
+        <?php if ($phone !== '' && $phoneHref !== ''): ?>
+            <span class="block">
+                <?= $escaper->escapeHtml(__('Phone:')) ?>
+                <a href="tel:<?= $escaper->escapeHtmlAttr($phoneHref) ?>" class="text-primary hover:underline"><?= $escaper->escapeHtml($phone) ?></a>
+            </span>
+        <?php endif; ?>
+    </address>
+    <?php if ($description !== ''): ?>
+        <div class="mt-2 text-sm text-secondary"><?= /* @noEscape -- sanitized by OrderPickup with the escaper's allowed tags */ $description ?></div>
+    <?php endif; ?>
+    <?php if (is_string($directionsUrl) && $directionsUrl !== ''): ?>
+        <p class="mt-2 text-sm">
+            <a href="<?= $escaper->escapeUrl($directionsUrl) ?>"
+               target="_blank"
+               rel="noopener noreferrer"
+               class="font-medium text-primary hover:underline">
+                <?= $escaper->escapeHtml(__('Get directions')) ?>
+                <span class="sr-only"><?= $escaper->escapeHtml(__('(opens in a new tab)')) ?></span>
+            </a>
+        </p>
+    <?php endif; ?>
+</div>

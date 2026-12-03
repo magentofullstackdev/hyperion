@@ -1,0 +1,12 @@
+<?xml version="1.0"?>
+<!--
+  SPDX-License-Identifier: MIT
+  Copyright (c) 2026 Sergiu Ro - magentofullstackdev
+-->
+<config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="urn:magento:framework:Event/etc/events.xsd">
+    <!-- The product page estimate prints these settings into cached pages: a save of the section purges them. -->
+    <event name="admin_system_config_changed_section_hyperion_delivery">
+        <observer name="hyperion_delivery_flush_estimate_cache" instance="Magentofullstackdev\HyperionDelivery\Observer\FlushEstimateCache"/>
+    </event>
+</config>

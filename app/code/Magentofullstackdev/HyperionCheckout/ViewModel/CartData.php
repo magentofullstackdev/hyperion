@@ -22,6 +22,7 @@ use Magento\Framework\View\Element\Block\ArgumentInterface;
 use Magento\Quote\Model\Cart\ShippingMethodConverter;
 use Magento\Quote\Model\Quote;
 use Magento\Quote\Model\Quote\Address;
+use Magento\Quote\Model\Quote\Address\Rate;
 use Magento\Quote\Model\Quote\Item as QuoteItem;
 use Magento\Quote\Model\Quote\Item\Option as QuoteItemOption;
 use Magento\Store\Model\ScopeInterface;
@@ -29,6 +30,10 @@ use Magento\Tax\Helper\Data as TaxHelper;
 use Magento\Tax\Model\Config as TaxConfig;
 use Magentofullstackdev\HyperionCheckout\Model\Cart\CheckoutBlocker;
 use Magentofullstackdev\HyperionCheckout\Model\Cart\EstimateDestination;
+use Magentofullstackdev\HyperionCheckout\Model\Cart\EstimateRequest;
+use Magentofullstackdev\HyperionCheckout\Model\Cart\ItemMessages;
+use Magentofullstackdev\HyperionCheckout\Model\Cart\ShippingRateRules;
+use Magentofullstackdev\HyperionCheckout\Model\Cart\TotalRow\RowBuilder;
 use Magentofullstackdev\HyperionCheckout\Model\Cart\TotalRowPool;
 use Magentofullstackdev\HyperionCheckout\Model\WeeeBridge;
 use Magentofullstackdev\HyperionCore\Model\Purchase\Availability;
@@ -40,6 +45,13 @@ class CartData implements ArgumentInterface
     private const WISHLIST_ACTIVE_PATH = 'wishlist/general/active';
     private const DEFAULT_COUNTRY_PATH = 'general/country/default';
     private const CART_LINK_USE_QTY_PATH = 'checkout/cart_link/use_qty';
+    public const CONFIG_SHOW_SHIPPING_ESTIMATE_ROW = 'hyperion/cart/show_shipping_estimate_row';
+    private const SHIPPING_POLICY_ENABLED_PATH = 'shipping/shipping_policy/enable_shipping_policy';
+    private const SHIPPING_POLICY_CONTENT_PATH = 'shipping/shipping_policy/shipping_policy_content';
+
+    public const ESTIMATE_OUTCOME_NONE = 'none';
+    public const ESTIMATE_OUTCOME_RATES = 'rates';
+    public const ESTIMATE_OUTCOME_EMPTY = 'empty';
     /** The smallest quantity a decimal product without a minimum or an increment accepts. */
     private const DECIMAL_QTY_MIN = 0.0001;
 
@@ -72,6 +84,8 @@ class CartData implements ArgumentInterface
      * @param EstimateDestination $estimateDestination
      * @param ItemResolverInterface $itemResolver
      * @param ProductConfiguration $productConfiguration
+     * @param ItemMessages $itemMessages
+     * @param EstimateRequest $estimateRequest
      * @SuppressWarnings(PHPMD.ExcessiveParameterList)
      */
     public function __construct(
@@ -94,7 +108,9 @@ class CartData implements ArgumentInterface
         private readonly CheckoutBlocker $checkoutBlocker,
         private readonly EstimateDestination $estimateDestination,
         private readonly ItemResolverInterface $itemResolver,
-        private readonly ProductConfiguration $productConfiguration
+        private readonly ProductConfiguration $productConfiguration,
+        private readonly ItemMessages $itemMessages,
+        private readonly EstimateRequest $estimateRequest
     ) {
     }
 
@@ -189,6 +205,79 @@ class CartData implements ArgumentInterface
     public function hasEstimate(): bool
     {
         return $this->getSelectedShippingMethod() !== '' || $this->getShippingRates() !== [];
+    }
+
+    /**
+     * What the estimate request this page answers did, for the estimator
+     * script (`data-hyperion-estimate-outcome`): `none` when no destination
+     * was submitted (a page render, a quantity change), `rates` when one was
+     * and at least one usable rate is listed (a preview included), `empty`
+     * when one was and no usable rate is listed.
+     *
+     * @return string
+     */
+    public function getEstimateOutcome(): string
+    {
+        if (!$this->estimateRequest->isSubmitted()) {
+            return self::ESTIMATE_OUTCOME_NONE;
+        }
+        foreach ($this->getShippingRates() as $rate) {
+            if ($rate['available']) {
+                return self::ESTIMATE_OUTCOME_RATES;
+            }
+        }
+        return self::ESTIMATE_OUTCOME_EMPTY;
+    }
+
+    /**
+     * Whether the estimator shows an unsaved estimate for a destination
+     * other than the address chosen at checkout.
+     *
+     * @return bool
+     */
+    public function isEstimatePreview(): bool
+    {
+        return $this->estimateRequest->isPreview();
+    }
+
+    /**
+     * The key the estimator script stores the last destination under: the
+     * store code of the quote.
+     *
+     * @return string
+     */
+    public function getEstimateKey(): string
+    {
+        try {
+            return (string) $this->checkoutSession->getQuote()->getStore()->getCode();
+        } catch (\Throwable $e) {
+            $this->logger->error('CartData::getEstimateKey -- ' . $e->getMessage());
+            return '';
+        }
+    }
+
+    /**
+     * The store's shipping policy text when Stores > Configuration > Sales >
+     * Shipping Settings > Shipping Policy Parameters enables it, null
+     * otherwise. Plain text: the template escapes it and keeps its line breaks.
+     *
+     * @return string|null
+     */
+    public function getShippingPolicy(): ?string
+    {
+        try {
+            if (!$this->scopeConfig->isSetFlag(self::SHIPPING_POLICY_ENABLED_PATH, ScopeInterface::SCOPE_STORE)) {
+                return null;
+            }
+            $content = trim((string) $this->scopeConfig->getValue(
+                self::SHIPPING_POLICY_CONTENT_PATH,
+                ScopeInterface::SCOPE_STORE
+            ));
+            return $content !== '' ? $content : null;
+        } catch (\Throwable $e) {
+            $this->logger->error('CartData::getShippingPolicy -- ' . $e->getMessage());
+            return null;
+        }
     }
 
     /**
@@ -443,6 +532,186 @@ class CartData implements ArgumentInterface
     }
 
     /**
+     * The rows of the cart summary card: `getTotalsRows()` plus, while the
+     * quote ships and no shipping row is shown (no method applied), what
+     * the shopper should know about shipping. With
+     * `hyperion/cart/show_shipping_estimate_row` on and a usable rate
+     * stored for the destination, a `shipping_estimate` row ("Shipping from
+     * <the cheapest rate>", priced per the cart shipping display setting,
+     * never added to the total) and the order total labeled "shipping not
+     * included"; otherwise a `shipping_note` row of kind `note` without a
+     * value. Placed before the tax and the order total rows.
+     *
+     * @return array<int, array{code: string, label: string, note: string, value: string, kind: string}>
+     */
+    public function getCartTotalsRows(): array
+    {
+        $rows = $this->getTotalsRows();
+        if ($rows === []) {
+            return [];
+        }
+        try {
+            return $this->withShippingSummary($rows);
+        } catch (\Throwable $e) {
+            $this->logger->error('CartData::getCartTotalsRows failed', ['exception' => $e]);
+            return $rows;
+        }
+    }
+
+    /**
+     * The one line of the mini-cart about shipping: the applied method with
+     * its amount (per the cart shipping display setting) and description,
+     * or `none` when no usable method is applied or the quote does not ship.
+     *
+     * @return array{kind: string, amount: string, description: string}
+     */
+    public function getShippingTeaser(): array
+    {
+        $none = ['kind' => 'none', 'amount' => '', 'description' => ''];
+        try {
+            $quote = $this->checkoutSession->getQuote();
+            if (!$quote->getId() || $quote->isVirtual() || !$this->estimateDestination->mayShow($quote)) {
+                return $none;
+            }
+            $address = $quote->getShippingAddress();
+            $method = (string) $address->getShippingMethod();
+            $rate = $method !== '' ? $this->storedRate($address, $method) : null;
+            if ($rate === null || (string) $rate->getErrorMessage() !== '') {
+                return $none;
+            }
+            $store = $quote->getStore();
+            $incl = $this->taxConfig->displayCartShippingInclTax($store) || $this->taxConfig->displayCartShippingBoth($store);
+            $amount = $incl ? (float) $address->getShippingInclTax() : (float) $address->getShippingAmount();
+            $description = trim((string) $address->getShippingDescription());
+
+            return [
+                'kind' => 'method',
+                'amount' => $this->formatCurrency($amount),
+                'description' => $description !== '' ? $description : $this->rateTitle($rate),
+            ];
+        } catch (\Throwable $e) {
+            $this->logger->error('CartData::getShippingTeaser failed', ['exception' => $e]);
+            return $none;
+        }
+    }
+
+    /**
+     * The totals rows with the shipping summary of `getCartTotalsRows()`.
+     *
+     * @param array<int, array{code: string, label: string, note: string, value: string, kind: string}> $rows
+     * @return array<int, array{code: string, label: string, note: string, value: string, kind: string}>
+     */
+    private function withShippingSummary(array $rows): array
+    {
+        $quote = $this->checkoutSession->getQuote();
+        if ($quote->isVirtual()) {
+            return $rows;
+        }
+        foreach ($rows as $row) {
+            if (str_starts_with($row['code'], 'shipping')) {
+                return $rows;
+            }
+        }
+        $cheapest = $this->scopeConfig->isSetFlag(
+            self::CONFIG_SHOW_SHIPPING_ESTIMATE_ROW,
+            ScopeInterface::SCOPE_STORE,
+            $quote->getStoreId() ?: null
+        ) ? $this->cheapestRate($quote) : null;
+
+        if ($cheapest !== null) {
+            $summary = [
+                'code' => 'shipping_estimate',
+                'label' => (string) __('Shipping from %1 (%2)', $cheapest['formatted'], $cheapest['title']),
+                'note' => '',
+                'value' => '',
+                'kind' => RowBuilder::KIND_DETAIL,
+            ];
+            foreach ($rows as $index => $row) {
+                if ($row['code'] === 'grand_total') {
+                    $rows[$index]['label'] = (string) __('Order Total (shipping not included)');
+                }
+            }
+        } else {
+            $summary = [
+                'code' => 'shipping_note',
+                'label' => (string) __('Shipping and taxes calculated at checkout'),
+                'note' => '',
+                'value' => '',
+                'kind' => RowBuilder::KIND_NOTE,
+            ];
+        }
+
+        $position = count($rows);
+        foreach ($rows as $index => $row) {
+            if (str_starts_with($row['code'], 'tax') || str_starts_with($row['code'], 'grand_total')) {
+                $position = $index;
+                break;
+            }
+        }
+        array_splice($rows, $position, 0, [$summary]);
+
+        return $rows;
+    }
+
+    /**
+     * The cheapest usable rate the estimator lists, priced per the cart
+     * shipping display setting; null when none.
+     *
+     * @param Quote $quote
+     * @return array{formatted: string, title: string}|null
+     */
+    private function cheapestRate(Quote $quote): ?array
+    {
+        $store = $quote->getStore();
+        $incl = $this->taxConfig->displayCartShippingInclTax($store) || $this->taxConfig->displayCartShippingBoth($store);
+        $cheapest = null;
+        foreach ($this->getShippingRates() as $rate) {
+            if (!$rate['available']) {
+                continue;
+            }
+            $price = $incl ? $rate['price_incl'] : $rate['price_excl'];
+            if ($cheapest === null || $price < $cheapest['price']) {
+                $cheapest = ['price' => $price, 'title' => $rate['title']];
+            }
+        }
+
+        return $cheapest === null
+            ? null
+            : ['formatted' => $this->formatCurrency($cheapest['price']), 'title' => $cheapest['title']];
+    }
+
+    /**
+     * The stored rate of a code, null when the address holds none.
+     *
+     * @param Address $address
+     * @param string $code
+     * @return Rate|null
+     */
+    private function storedRate(Address $address, string $code): ?Rate
+    {
+        foreach ((array) $address->getGroupedAllShippingRates() as $carrierRates) {
+            foreach ($carrierRates as $rate) {
+                if ((string) $rate->getCode() === $code) {
+                    return $rate;
+                }
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Carrier and method title of a rate, as the estimator lists it: joined
+     * the way core writes the shipping description of a quote.
+     *
+     * @param Rate $rate
+     * @return string
+     */
+    private function rateTitle(Rate $rate): string
+    {
+        return trim((string) $rate->getCarrierTitle() . ' - ' . (string) $rate->getMethodTitle(), ' -');
+    }
+
+    /**
      * The address that carries the totals: billing for a virtual quote,
      * shipping otherwise.
      *
@@ -585,7 +854,7 @@ class CartData implements ArgumentInterface
                         ...$this->itemPrices($item, $priceMode),
                         ...$this->quantityRules($item, $quote),
                         'options' => $options,
-                        'messages' => $this->itemMessages($item),
+                        'messages' => $this->itemMessages->forItem($item),
                         'remove_url' => (string) $this->urlBuilder->getUrl(
                             'checkout/cart/delete',
                             ['id' => $item->getId()]
@@ -725,29 +994,6 @@ class CartData implements ArgumentInterface
     private function plainNumber(float $value): float|int
     {
         return $value === floor($value) ? (int) $value : $value;
-    }
-
-    /**
-     * The messages core attached to the line, as Luma's item renderer prints them under it:
-     * the stock validator sets them on every load and on a quantity update ("The requested
-     * qty is not available", "This product is out of stock"), and core's UpdatePost saves a
-     * refused quantity without any page message. Type `error` while the
-     * item carries the error flag, `notice` otherwise.
-     *
-     * @return array<int, array{text: string, type: string}>
-     */
-    private function itemMessages(QuoteItem $item): array
-    {
-        $type = $item->getData('has_error') ? 'error' : 'notice';
-        $messages = [];
-        foreach ((array) $item->getMessage(false) as $message) {
-            $text = trim((string) $message);
-            if ($text !== '') {
-                $messages[] = ['text' => $text, 'type' => $type];
-            }
-        }
-
-        return $messages;
     }
 
     /**
@@ -907,11 +1153,19 @@ class CartData implements ArgumentInterface
      * with its `error_message` and no price: it is information, not a choice.
      * No rate is listed while the estimator does not show the quote's
      * destination (`EstimateDestination::mayShow()`): the rates belong to it.
+     * The in-store pickup rate is never listed (`ShippingRateRules`): it is
+     * chosen in the checkout, with its pickup location. `price_excl` and
+     * `price_incl` are the converted amounts of an available rate (0 for an
+     * error rate), whatever the display setting.
      *
      * @return array<int, array{
      *     code: string,
+     *     carrier_title: string,
+     *     method_title: string,
      *     title: string,
      *     price: float,
+     *     price_excl: float,
+     *     price_incl: float,
      *     formatted_price: string,
      *     formatted_price_excl: string|null,
      *     available: bool,
@@ -933,17 +1187,22 @@ class CartData implements ArgumentInterface
             $inclTax = $both || $this->taxHelper->displayShippingPriceIncludingTax();
             foreach ($grouped as $carrierRates) {
                 foreach ($carrierRates as $rate) {
+                    if (ShippingRateRules::isPickup($rate)) {
+                        continue;
+                    }
                     $method = $this->shippingMethodConverter->modelToDataObject($rate, $currencyCode);
                     $available = (bool) $method->getAvailable() && (string) $rate->getMethod() !== '';
                     $excl = (float) $method->getPriceExclTax();
-                    $price = $inclTax ? (float) $method->getPriceInclTax() : $excl;
+                    $incl = (float) $method->getPriceInclTax();
+                    $price = $inclTax ? $incl : $excl;
                     $rates[] = [
                         'code' => (string) $rate->getCode(),
-                        'title' => trim(
-                            (string) $rate->getCarrierTitle() . ' -- ' . (string) $rate->getMethodTitle(),
-                            ' --'
-                        ),
+                        'carrier_title' => trim((string) $rate->getCarrierTitle()),
+                        'method_title' => trim((string) $rate->getMethodTitle()),
+                        'title' => $this->rateTitle($rate),
                         'price' => $available ? $price : 0.0,
+                        'price_excl' => $available ? $excl : 0.0,
+                        'price_incl' => $available ? $incl : 0.0,
                         'formatted_price' => $available ? $this->formatCurrency($price) : '',
                         'formatted_price_excl' => $available && $both ? $this->formatCurrency($excl) : null,
                         'available' => $available,

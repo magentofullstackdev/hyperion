@@ -32,9 +32,12 @@ export interface ShippingMethod {
     price_excl_tax: number;
     price_incl_tax: number;
     /**
-     * Carriers that inject custom UI (ShipperHQ, pickup-point pickers)
-     * surface data here. The bundle ignores the payload and logs a
-     * console warning.
+     * What a carrier adds to its rate. The checkout does not read it: a
+     * shipping extension matched to the rate (`hyperion.shippingExtensions`)
+     * receives the selected method as its `method` property, a
+     * `ShippingMethodSnapshot` of `extension-api.d.ts` (codes, titles and
+     * amounts, without these attributes); data of its own reaches it through
+     * its `options` or its server side `value`.
      */
     extension_attributes?: ExtensionAttributes;
 }

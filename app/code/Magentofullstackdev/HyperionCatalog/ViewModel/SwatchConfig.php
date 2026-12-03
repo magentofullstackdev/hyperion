@@ -62,6 +62,9 @@ class SwatchConfig implements ArgumentInterface, ResetAfterRequestInterface
     /** Weee display types that print the FPT lines: "Including FPT and FPT description", "Excluding FPT, FPT description, final price". */
     private const WEEE_DISPLAY_WITH_DESCRIPTION = [1, 2];
 
+    /** Availability states a variant carries a `stockNotices` entry for. */
+    private const NOTICE_STATES = [Stock::STATE_LOW, Stock::STATE_BACKORDER, Stock::STATE_PREORDER];
+
     /**
      * The config array built per product and mode (the skeleton reads it after the attribute).
      *
@@ -148,29 +151,32 @@ class SwatchConfig implements ArgumentInterface, ResetAfterRequestInterface
     }
 
     /**
-     * "Only N left" per variant, `{childId: message}`, for the children whose
-     * stock is within `cataloginventory/options/stock_threshold_qty`: the same
-     * rule and the same stock source as the notice of a simple product
-     * (ViewModel\Stock). Empty when no threshold is configured, so the
-     * component shows nothing. Skipped for the compact tile config: a tile
-     * has no stock line and the variants of every tile would cost a stock
-     * read each.
+     * The availability notice of each variant, `{childId: {state, text}}`,
+     * for the children whose state (ViewModel\Stock::getAvailability(), the
+     * same rule and stock source as a simple product) is `low`, `backorder`
+     * or `preorder`; `text` is the sentence of
+     * ViewModel\Stock::getAvailabilityText(), '' when that notice is off (a
+     * backorder without the customer notice), so the state still reaches the
+     * component. Children that are plainly in stock have no entry. Skipped
+     * for the compact tile config: a tile has no stock line and the variants
+     * of every tile would cost a stock read each.
      *
      * @param \Magento\Swatches\Block\Product\Renderer\Configurable $swatchBlock
-     * @return array<int, string>
+     * @return array<int, array{state: string, text: string}>
      */
     private function getStockNotices($swatchBlock): array
     {
-        if ($this->stock->getThresholdQty() <= 0) {
-            return [];
-        }
         $notices = [];
         foreach ($swatchBlock->getAllowProducts() as $child) {
-            if (!$this->stock->isLowStockVisible($child)) {
+            $availability = $this->stock->getAvailability($child);
+            $state = $availability['state'];
+            if (!in_array($state, self::NOTICE_STATES, true)) {
                 continue;
             }
-            $left = rtrim(rtrim(number_format($this->stock->getStockQtyLeft($child), 2, '.', ''), '0'), '.');
-            $notices[(int) $child->getId()] = (string) __('Only %1 left', $left);
+            $notices[(int) $child->getId()] = [
+                'state' => $state,
+                'text' => $this->stock->getAvailabilityText($availability),
+            ];
         }
 
         return $notices;

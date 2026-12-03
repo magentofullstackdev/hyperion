@@ -276,6 +276,22 @@ describe('drafts', () => {
             expect(window.sessionStorage.getItem(handoffKey(STORE_CODE))).not.toBeNull();
         });
 
+        it('reading removes the override record of another quote, and drafts switched off remove every record', () => {
+            const own = `${OVERRIDE_KEY_PREFIX}:${STORE_CODE}:${QUOTE}`;
+            const other = `${OVERRIDE_KEY_PREFIX}:${STORE_CODE}:other-quote`;
+            const record = JSON.stringify({ fingerprint: 'x', savedAt: Date.now(), before: { address: { street: ['77 Private Lane'] }, addressId: null } });
+            window.sessionStorage.setItem(own, record);
+            window.sessionStorage.setItem(other, record);
+
+            readDraft(STORE_CODE, QUOTE);
+
+            expect(window.sessionStorage.getItem(own)).toBe(record);
+            expect(window.sessionStorage.getItem(other)).toBeNull();
+
+            restoreDraft(guestStore(), config({ persistDrafts: false }));
+            expect(window.sessionStorage.getItem(own)).toBeNull();
+        });
+
         it('the handoff entry is accepted once', () => {
             const store = guestStore();
             store.email.set('veronica@example.com');
@@ -629,6 +645,43 @@ describe('drafts', () => {
 
             expect(store.shippingAddress.get()).toBe(saved);
             expect(store.selectedShippingAddressId.get()).toBe('12');
+        });
+
+        it('a saved address in a country the store no longer sells to is not put back by its id', () => {
+            const abroad: Address = { ...saved, country_id: 'LU' };
+            const before = createStore();
+            before.isGuest.set(false);
+            before.quoteId.set('465');
+            before.shippingAddress.set(abroad);
+            before.selectedShippingAddressId.set('12');
+            before.shippingDirty.set(true);
+            before.billingSameAsShipping.set(false);
+            before.billingAddress.set(abroad);
+            before.selectedBillingAddressId.set('12');
+            before.billingDirty.set(true);
+            writeDraft(STORE_CODE, buildDraft(before, '465'));
+
+            const other: Address = { ...typed, id: '7', city: 'Default City' };
+            setCheckoutConfig({ storeCode: STORE_CODE, directoryData: { US: { name: 'United States' } } } as unknown as CheckoutConfig);
+            try {
+                const store = createStore();
+                store.isGuest.set(false);
+                store.quoteId.set('465');
+                store.savedAddresses.set([other, abroad]);
+                store.shippingAddress.set(other);
+                store.selectedShippingAddressId.set('7');
+                store.billingAddress.set(other);
+                store.selectedBillingAddressId.set('7');
+                restoreDraft(store, config());
+
+                expect(store.shippingAddress.get()).toBe(other);
+                expect(store.selectedShippingAddressId.get()).toBe('7');
+                expect(store.shippingDirty.get()).toBe(false);
+                expect(store.billingAddress.get()).toBe(other);
+                expect(store.selectedBillingAddressId.get()).toBe('7');
+            } finally {
+                setCheckoutConfig(null as unknown as CheckoutConfig);
+            }
         });
 
         it('a draft written with fields of the wrong type restores only what has the right one', () => {

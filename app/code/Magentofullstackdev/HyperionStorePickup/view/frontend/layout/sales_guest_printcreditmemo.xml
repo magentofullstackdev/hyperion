@@ -1,0 +1,23 @@
+<?xml version="1.0"?>
+<!--
+  SPDX-License-Identifier: MIT
+  Copyright (c) 2026 Sergiu Ro - magentofullstackdev
+-->
+<!--
+    The pickup card of an in-store pickup order, a child of `sales.order.print.creditmemo` (alias
+    `hyperion_store_pickup`). It renders nothing until the parent's template
+    sets `pickup` on it (the array of ViewModel\OrderPickup::getPickup()), so
+    a template that does not use it prints nothing. Order data: never cached.
+-->
+<page xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+      xsi:noNamespaceSchemaLocation="urn:magento:framework:View/Layout/etc/page_configuration.xsd">
+    <body>
+        <referenceBlock name="sales.order.print.creditmemo">
+            <block class="Magento\Framework\View\Element\Template"
+                   name="hyperion.store_pickup.card"
+                   as="hyperion_store_pickup"
+                   template="Magentofullstackdev_HyperionStorePickup::order/pickup.phtml"
+                   cacheable="false"/>
+        </referenceBlock>
+    </body>
+</page>

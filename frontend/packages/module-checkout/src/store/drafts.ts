@@ -22,7 +22,9 @@
  * new schema version. The values of the shipping extensions (a pickup
  * point, a delivery date: the shopper's own delivery choice, never payment
  * data) are one optional field of the same version; a draft without it
- * restores as before.
+ * restores as before. The override record (`OVERRIDE_KEY_PREFIX`) holds a
+ * fingerprint and one shipping slice of the same shape as a draft's, under
+ * its own version, and is removed with the draft of its quote.
  *
  * The lower half of the module is the plain storage (`readDraft()`,
  * `writeDraft()`, ...); the upper half binds it to the store of the running
@@ -37,6 +39,7 @@ import type { Address, Region } from '../types/address.js';
 import type { AddressId } from '../types/common.js';
 import type { CheckoutConfig } from '../types/config.js';
 import type { SelectedShippingMethod } from '../types/shipping.js';
+import { isCountryAllowed } from '../utils/address-validation.js';
 import { debounce, type Debounced } from '../utils/debounce.js';
 import { offeredPaymentMethods } from '../utils/payment-offer.js';
 import { watchValue } from '../extension/watch.js';
@@ -45,7 +48,7 @@ import type { Store } from './index.js';
 
 /**
  * The start of every key the checkout writes to the tab's session storage
- * (drafts, the handoff entry, the override fingerprints). The theme removes
+ * (drafts, the handoff entry, the override records). The theme removes
  * them at a sign-out with the same value (`CHECKOUT_STORAGE_PREFIX` of
  * `src/js/lib/checkout-drafts.js` in the theme package, which never imports
  * this one); a test on each side compares the two.
@@ -53,8 +56,16 @@ import type { Store } from './index.js';
 export const CHECKOUT_STORAGE_PREFIX = 'hyperion.checkout.';
 export const DRAFT_KEY_PREFIX = `${CHECKOUT_STORAGE_PREFIX}draft.v1`;
 export const DRAFT_TTL_MS = 60 * 60 * 1000;
-/** The address a shipping extension put in place of the typed one, recorded by the shipping extension host; it goes with the draft. */
-export const OVERRIDE_KEY_PREFIX = `${CHECKOUT_STORAGE_PREFIX}override.v1`;
+/**
+ * The record the shipping extension host keeps while an extension puts its
+ * own address in place of the shopper's (a pickup point): the fingerprint
+ * of that address and the shipping slice the shopper had before it. A page
+ * reloaded on the point rewrites the draft from the point, never this
+ * record. It goes with the draft of its quote.
+ */
+export const OVERRIDE_KEY_PREFIX = `${CHECKOUT_STORAGE_PREFIX}override.v2`;
+/** Every version of the override record. */
+const OVERRIDE_RECORD_PREFIX = `${CHECKOUT_STORAGE_PREFIX}override.`;
 export const HANDOFF_TTL_MS = 10 * 60 * 1000;
 /** How long the checkout state must stay unchanged before the draft is written. */
 export const DRAFT_WRITE_DELAY_MS = 300;
@@ -229,7 +240,8 @@ function hasTypedContent(address: DraftAddress): boolean {
     });
 }
 
-function sliceOf(address: Address | null, selectedId: AddressId | null, dirty: boolean): DraftAddressSlice {
+/** The draft slice of an address: the id of a saved one, else the typed fields. */
+export function sliceOf(address: Address | null, selectedId: AddressId | null, dirty: boolean): DraftAddressSlice {
     const savedId = address?.id ?? selectedId ?? null;
     if (savedId !== null && savedId !== '') {
         return { address: null, addressId: String(savedId), dirty };
@@ -409,10 +421,13 @@ export function restoreDraft(store: Store, config: CheckoutConfig): void {
     restoredShippingExtensions.set(draft.shippingExtensions ?? {});
 }
 
-/** The address a draft slice stands for: the saved address of its id, or the typed one. */
-function addressOfSlice(store: Store, slice: DraftAddressSlice): Address | null {
+/**
+ * The address a draft slice stands for: the saved address of its id, unless
+ * the store does not sell to its country, or the typed one.
+ */
+export function addressOfSlice(store: Store, slice: DraftAddressSlice): Address | null {
     if (slice.addressId !== null) {
-        return store.savedAddresses.get().find((a) => String(a.id) === slice.addressId) ?? null;
+        return store.savedAddresses.get().find((a) => String(a.id) === slice.addressId && isCountryAllowed(a.country_id)) ?? null;
     }
     // A form nobody typed in holds its defaults: nothing to put back.
     if (slice.address === null || !hasTypedContent(slice.address)) return null;
@@ -473,14 +488,14 @@ function getItem(key: string): CheckoutDraft | null {
     }
 }
 
-function draftKeys(): string[] {
+function draftKeys(prefix = `${DRAFT_KEY_PREFIX}:`): string[] {
     const keys: string[] = [];
     try {
         const store = storage();
         if (store === null) return keys;
         for (let i = 0; i < store.length; i += 1) {
             const key = store.key(i);
-            if (key !== null && key.startsWith(`${DRAFT_KEY_PREFIX}:`)) keys.push(key);
+            if (key !== null && key.startsWith(prefix)) keys.push(key);
         }
     } catch {
         return [];
@@ -488,8 +503,9 @@ function draftKeys(): string[] {
     return keys;
 }
 
+/** Every key of the checkout: drafts, the handoff entry, the override records. */
 function removeEveryEntry(): void {
-    for (const key of draftKeys()) removeItem(key);
+    for (const key of draftKeys(CHECKOUT_STORAGE_PREFIX)) removeItem(key);
 }
 
 function isExpired(draft: CheckoutDraft, ttlMs: number): boolean {
@@ -500,11 +516,15 @@ function isExpired(draft: CheckoutDraft, ttlMs: number): boolean {
 /**
  * The draft of this quote, null when there is none or it expired. Removes
  * on the way every entry that expired, cannot be read or belongs to another
- * quote; a handoff entry is only removed when it expired.
+ * quote, and the override record of another quote; a handoff entry is only
+ * removed when it expired.
  */
 export function readDraft(storeCode: string, quoteKey: string): CheckoutDraft | null {
     const ownKey = draftKey(storeCode, quoteKey);
     let own: CheckoutDraft | null = null;
+    for (const key of draftKeys(OVERRIDE_RECORD_PREFIX)) {
+        if (!key.endsWith(`:${quoteKey}`)) removeItem(key);
+    }
     for (const key of draftKeys()) {
         const draft = getItem(key);
         if (key.startsWith(HANDOFF_KEY_PREFIX)) {
@@ -598,7 +618,8 @@ function cleanAddress(value: unknown): DraftAddress | null {
     return out;
 }
 
-function cleanSlice(value: unknown): DraftAddressSlice {
+/** A draft slice as read back from the storage, each field checked for its type. */
+export function cleanSlice(value: unknown): DraftAddressSlice {
     if (!isRecord(value)) return { address: null, addressId: null, dirty: false };
     return {
         address: cleanAddress(value.address),

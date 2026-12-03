@@ -1,0 +1,23 @@
+<?xml version="1.0"?>
+<!--
+  SPDX-License-Identifier: MIT
+  Copyright (c) 2026 Sergiu Ro - magentofullstackdev
+-->
+<!--
+    Input: four scalars on the shipping information, one per field, because the
+    date kit and the note kit report their keys independently and a shared object
+    key would be overwritten by the later kit. Output: one object on the order,
+    loaded by Plugin\Sales\LoadOrderDelivery for the order repository.
+-->
+<config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="urn:magento:framework:Api/etc/extension_attributes.xsd">
+    <extension_attributes for="Magento\Checkout\Api\Data\ShippingInformationInterface">
+        <attribute code="hyperion_delivery_date" type="string"/>
+        <attribute code="hyperion_delivery_slot" type="string"/>
+        <attribute code="hyperion_courier_note" type="string"/>
+        <attribute code="hyperion_leave_safe" type="boolean"/>
+    </extension_attributes>
+    <extension_attributes for="Magento\Sales\Api\Data\OrderInterface">
+        <attribute code="hyperion_delivery" type="Magentofullstackdev\HyperionDelivery\Api\Data\DeliveryOptionsInterface"/>
+    </extension_attributes>
+</config>

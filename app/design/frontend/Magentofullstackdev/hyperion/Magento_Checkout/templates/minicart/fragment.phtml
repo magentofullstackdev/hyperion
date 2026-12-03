@@ -15,6 +15,8 @@ declare(strict_types=1);
 /** @var \Magentofullstackdev\HyperionCheckout\ViewModel\CartData $cartData */
 $cartData = $viewModels->require(\Magentofullstackdev\HyperionCheckout\ViewModel\CartData::class);
 $blocker = $cartData->getCheckoutBlocker();
+$freeShipping = $viewModels->require(\Magentofullstackdev\HyperionCheckout\ViewModel\FreeShippingProgress::class)
+    ->getState();
 $qtyBlock = $block->getLayout()->createBlock(\Magento\Framework\View\Element\Template::class);
 $qtyBlock->setTemplate('Magento_Checkout::cart/item/qty.phtml');
 /** @var \Magentofullstackdev\HyperionImage\ViewModel\ImageConfig|null $imageCfg */
@@ -209,6 +211,8 @@ $thumbnail = static function (string $url, string $alt) use ($escaper, $imageCfg
 
         <?php /* Pinned footer of the drawer (moved there by mini-cart.js). */ ?>
         <footer class="p-4 flex flex-col gap-3 bg-surface border-t border-subtle" data-hyperion-minicart-footer>
+            <?php /* Free shipping progress (block hyperion.minicart.free_shipping); nothing while off. */ ?>
+            <?= $block->getChildHtml('free_shipping') ?>
             <div class="flex items-center justify-between text-sm">
                 <span class="text-muted">
                     <?= $escaper->escapeHtml(__('Subtotal')) ?>
@@ -217,6 +221,18 @@ $thumbnail = static function (string $url, string $alt) use ($escaper, $imageCfg
                     <?= $escaper->escapeHtml($block->getSubtotalHtml()) ?>
                 </span>
             </div>
+            <?php /* One line about shipping, unless the free shipping progress already speaks of it:
+                     the applied method and its amount, else that it is calculated at checkout. */ ?>
+            <?php if (!$cartData->isVirtual() && $freeShipping['state'] === 'off'): ?>
+                <?php $teaser = $cartData->getShippingTeaser(); ?>
+                <p class="-mt-2 min-h-4 text-xs leading-4 text-muted" data-hyperion-minicart-shipping>
+                    <?php if ($teaser['kind'] === 'method'): ?>
+                        <?= $escaper->escapeHtml(__('Shipping: %1 (%2)', $teaser['amount'], $teaser['description'])) ?>
+                    <?php else: ?>
+                        <?= $escaper->escapeHtml(__('Shipping and taxes calculated at checkout')) ?>
+                    <?php endif; ?>
+                </p>
+            <?php endif; ?>
 
             <?php /* While the quote cannot go to the checkout (minimum order amount, an error on
                      the quote) the reasons are listed and the checkout link is a disabled one that

@@ -1,0 +1,39 @@
+<?xml version="1.0"?>
+<!--
+  SPDX-License-Identifier: MIT
+  Copyright (c) 2026 Sergiu Ro - magentofullstackdev
+-->
+<config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="urn:magento:framework:ObjectManager/etc/config.xsd">
+    <!--
+        In-store pickup is the `store-pickup` kit of the shipping extension pool:
+        it replaces the address form while the shopper picks up in store. The
+        options provider withdraws the entry (no pickup in the checkout at all)
+        when the module setting is off, the carrier is inactive or the quote is
+        virtual.
+    -->
+    <type name="Magentofullstackdev\HyperionCheckout\Model\Shipping\ExtensionPool">
+        <arguments>
+            <argument name="extensions" xsi:type="array">
+                <item name="hyperion_store_pickup" xsi:type="array">
+                    <item name="match" xsi:type="array">
+                        <item name="carrier" xsi:type="string">instore</item>
+                        <item name="method" xsi:type="string">pickup</item>
+                    </item>
+                    <item name="slot" xsi:type="string">replaces-address</item>
+                    <item name="kit" xsi:type="string">store-pickup</item>
+                    <item name="required" xsi:type="boolean">true</item>
+                    <item name="sort_order" xsi:type="number">10</item>
+                    <item name="options_provider" xsi:type="string">Magentofullstackdev\HyperionStorePickup\Model\Checkout\StorePickupOptions</item>
+                    <item name="value_provider" xsi:type="string">Magentofullstackdev\HyperionStorePickup\Model\Checkout\StorePickupValue</item>
+                </item>
+            </argument>
+        </arguments>
+    </type>
+    <!-- The success page reads the last order of the checkout session. -->
+    <type name="Magentofullstackdev\HyperionStorePickup\ViewModel\OrderPickup">
+        <arguments>
+            <argument name="checkoutSession" xsi:type="object">Magento\Checkout\Model\Session\Proxy</argument>
+        </arguments>
+    </type>
+</config>

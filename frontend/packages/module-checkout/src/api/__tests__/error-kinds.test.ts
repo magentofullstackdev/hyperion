@@ -1,17 +1,22 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Sergiu Ro -- magentofullstackdev
 
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import enUS from '../../i18n/en_US.json' with { type: 'json' };
+import { setActiveCatalogForTests } from '../../utils/i18n.js';
 import {
     CAPTCHA_PHRASES,
     CART_LOCKED_PHRASE,
     classifyError,
     COUPON_REFUSAL_PREFIX,
     describeError,
+    INVALID_FIELD_VALUE_PHRASE,
     isCaptchaMessage,
     isCartPath,
     isOrderPost,
     matchesPhrase,
+    ORDER_COMMENT_FIELD,
     parseRetryAfter,
     QUOTE_GONE_PHRASES,
     setPhraseTranslations,
@@ -219,6 +224,56 @@ describe('classifyError: one case per kind', () => {
         );
         expect(error.kind).toBe('validation');
         expect(error.message).toBe('"postcode" is required. Enter and try again.');
+    });
+
+    describe('the order comment refused by the web API', () => {
+        const SENTENCE = 'Your order comment could not be accepted. Remove any code from it and try again.';
+
+        beforeEach(() => {
+            setActiveCatalogForTests({ ...(enUS as Record<string, string>), 'Hyperion_Checkout::order_comment_refused': SENTENCE }, 'en_US');
+        });
+
+        afterEach(() => {
+            setActiveCatalogForTests(enUS as Record<string, string>, 'en_US');
+        });
+
+        it('shows a sentence of its own that does not name the attribute code, raw or rendered', () => {
+            const raw = classifyError(
+                normalizeMagentoError(400, { message: INVALID_FIELD_VALUE_PHRASE, parameters: { field_name: ORDER_COMMENT_FIELD } }),
+                GUEST_ORDER
+            );
+            const rendered = classifyError(
+                new MagentoApiError(400, '400', '"hyperion_order_comment" does not contains valid value.'),
+                CUSTOMER_ORDER
+            );
+            for (const error of [raw, rendered]) {
+                expect(error.kind).toBe('validation');
+                expect(error.message).toBe(SENTENCE);
+                expect(error.message).not.toContain(ORDER_COMMENT_FIELD);
+            }
+        });
+
+        it('is recognized by its field when the phrase arrives in the store\'s language', () => {
+            const translated = classifyError(
+                normalizeMagentoError(400, { message: '"%field_name" non contiene un valore valido.', parameters: { field_name: ORDER_COMMENT_FIELD } }),
+                GUEST_ORDER
+            );
+            expect(translated).toMatchObject({ kind: 'validation', message: SENTENCE });
+        });
+
+        it('keeps the server text for the same refusal of another field, and for other refusals', () => {
+            const other = classifyError(
+                normalizeMagentoError(400, { message: INVALID_FIELD_VALUE_PHRASE, parameters: { field_name: 'firstname' } }),
+                GUEST_ORDER
+            );
+            expect(other).toMatchObject({ kind: 'validation', message: '"firstname" does not contains valid value.' });
+
+            const required = classifyError(
+                normalizeMagentoError(400, { message: '"%fieldName" is required. Enter and try again.', parameters: { fieldName: ORDER_COMMENT_FIELD } }),
+                GUEST_ORDER
+            );
+            expect(required.message).toBe('"hyperion_order_comment" is required. Enter and try again.');
+        });
     });
 
     it('order-unknown: no usable answer to the order request', () => {

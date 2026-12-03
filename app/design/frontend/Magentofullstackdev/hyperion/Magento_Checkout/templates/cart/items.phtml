@@ -170,12 +170,12 @@ $thumbnail = static function (string $url, string $alt) use ($escaper, $imageCfg
                                 <?php if ($item['product_url'] !== ''): ?>
                                     <a href="<?= $escaper->escapeUrl($item['product_url']) ?>"
                                        class="text-sm font-medium text-secondary hover:text-primary
-                                              transition-colors line-clamp-2
+                                              transition-colors break-words
                                               focus:outline-none focus:ring-2 focus:ring-primary rounded">
                                         <?= $escaper->escapeHtml($item['name']) ?>
                                     </a>
                                 <?php else: ?>
-                                    <span class="text-sm font-medium text-secondary line-clamp-2">
+                                    <span class="text-sm font-medium text-secondary break-words">
                                         <?= $escaper->escapeHtml($item['name']) ?>
                                     </span>
                                 <?php endif; ?>
@@ -217,11 +217,15 @@ $thumbnail = static function (string $url, string $alt) use ($escaper, $imageCfg
 
                             </div>
 
-                            <div class="shrink-0 flex flex-col items-end gap-2">
+                            <?php /* Below `sm` the prices and the stepper take a row of their own under
+                                     the name, so the name keeps the width beside the thumbnail and wraps
+                                     between words; from `sm` they are a column at the end of the line. */ ?>
+                            <div class="basis-full sm:basis-auto shrink-0 flex flex-row sm:flex-col
+                                        items-center sm:items-end justify-between gap-2">
                                 <?php /* Unit price and row total as the cart tax display asks (including
                                          tax, excluding tax, or including with the excluding amount beside it). */ ?>
-                                <dl class="text-end" data-hyperion-cart-item-prices>
-                                    <div class="flex flex-wrap items-baseline justify-end gap-1 text-xs text-muted">
+                                <dl class="text-start sm:text-end" data-hyperion-cart-item-prices>
+                                    <div class="flex flex-wrap items-baseline justify-start sm:justify-end gap-1 text-xs text-muted">
                                         <dt><?= $escaper->escapeHtml(__('Price')) ?>:</dt>
                                         <dd data-hyperion-cart-item-price><?= $escaper->escapeHtml($item['price_display']) ?></dd>
                                         <?php if ($item['price_display_excl'] !== null): ?>
@@ -231,7 +235,7 @@ $thumbnail = static function (string $url, string $alt) use ($escaper, $imageCfg
                                             </dd>
                                         <?php endif; ?>
                                     </div>
-                                    <div class="flex flex-wrap items-baseline justify-end gap-1 text-xs text-muted">
+                                    <div class="flex flex-wrap items-baseline justify-start sm:justify-end gap-1 text-xs text-muted">
                                         <dt><?= $escaper->escapeHtml(__('Subtotal')) ?>:</dt>
                                         <dd class="text-base font-semibold text-secondary"
                                             data-hyperion-cart-item-row-total><?= $escaper->escapeHtml($item['row_total_display']) ?></dd>

@@ -5,6 +5,7 @@ declare(strict_types=1);
 
 namespace Magentofullstackdev\HyperionCheckout\Test\Unit\Model;
 
+use Magento\Checkout\Model\Session as CheckoutSession;
 use Magento\Directory\Helper\Data as DirectoryHelper;
 use Magento\Framework\App\Config\ScopeConfigInterface;
 use Magento\Framework\DataObject;
@@ -13,7 +14,10 @@ use Magento\Framework\Phrase;
 use Magento\Framework\Phrase\RendererInterface;
 use Magento\Framework\Url\EncoderInterface;
 use Magento\Framework\UrlInterface;
+use Magento\Quote\Model\Quote;
+use Magento\Quote\Model\Quote\Item as QuoteItem;
 use Magento\Quote\Model\Quote\Validator\MinimumOrderAmount\ValidationMessage;
+use Magentofullstackdev\HyperionCheckout\Model\Cart\ItemMessages;
 use Magentofullstackdev\HyperionCheckout\Model\Checkout\TranslationCatalog;
 use Magentofullstackdev\HyperionCheckout\Model\Config\Source\RateFields;
 use Magentofullstackdev\HyperionCheckout\Model\Config\Source\ShippingPreselect;
@@ -21,6 +25,7 @@ use Magentofullstackdev\HyperionCheckout\Model\ConfigProvider;
 use Magentofullstackdev\HyperionCheckout\Model\GiftMessageBridge;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use Psr\Log\LoggerInterface;
 
 /**
  * @covers \Magentofullstackdev\HyperionCheckout\Model\ConfigProvider
@@ -37,9 +42,12 @@ class ConfigProviderTest extends TestCase
         'SHIPPING_METHOD_REJECTED_PHRASES',
         'STOCK_PHRASES',
         'CAPTCHA_PHRASES',
+        'INVALID_FIELD_VALUE_PHRASE',
     ];
 
     private RendererInterface $originalRenderer;
+    private ?CheckoutSession $checkoutSession = null;
+    private ?LoggerInterface $logger = null;
 
     protected function setUp(): void
     {
@@ -114,7 +122,10 @@ class ConfigProviderTest extends TestCase
             $urlEncoder,
             $minimumOrderMessage,
             new RateFields(),
-            new ShippingPreselect()
+            new ShippingPreselect(),
+            $this->checkoutSession ?? $this->sessionWithItems([]),
+            new ItemMessages(),
+            $this->logger ?? $this->createStub(LoggerInterface::class)
         );
     }
 
@@ -337,7 +348,7 @@ class ConfigProviderTest extends TestCase
             array_values(array_unique(ConfigProvider::ERROR_PHRASES)),
             ConfigProvider::ERROR_PHRASES
         );
-        self::assertCount(23, ConfigProvider::ERROR_PHRASES);
+        self::assertCount(24, ConfigProvider::ERROR_PHRASES);
     }
 
     /**
@@ -360,9 +371,64 @@ class ConfigProviderTest extends TestCase
             }
         }
         if ($source !== '') {
-            self::assertCount(23, $clientPhrases, 'The phrase constants of error-kinds.ts were not all found.');
+            self::assertCount(24, $clientPhrases, 'The phrase constants of error-kinds.ts were not all found.');
         }
 
         self::assertSame([], array_values(array_diff($clientPhrases, ConfigProvider::ERROR_PHRASES)));
+    }
+
+    public function testTheCartLineMessagesAreEmittedByItemId(): void
+    {
+        $this->checkoutSession = $this->sessionWithItems([
+            [7, ['We don\'t have as many of this product as you requested.', 'Backordered.'], true],
+            [8, [], false],
+            [9, ['  '], false],
+        ]);
+
+        $json = (string) json_encode($this->provider()->getConfig()['hyperion']['itemMessages']);
+
+        self::assertSame(
+            '{"7":["We don\'t have as many of this product as you requested.","Backordered."]}',
+            $json
+        );
+    }
+
+    public function testNoCartLineMessageIsAnEmptyObject(): void
+    {
+        self::assertSame('{}', json_encode($this->provider()->getConfig()['hyperion']['itemMessages']));
+    }
+
+    public function testAQuoteThatCannotBeReadGivesNoMessageAndALogLine(): void
+    {
+        $session = $this->createStub(CheckoutSession::class);
+        $session->method('getQuote')->willThrowException(new \RuntimeException('no quote'));
+        $this->checkoutSession = $session;
+        $logger = $this->createMock(LoggerInterface::class);
+        $logger->expects(self::once())->method('error');
+        $this->logger = $logger;
+
+        self::assertSame('{}', json_encode($this->provider()->getConfig()['hyperion']['itemMessages']));
+    }
+
+    /**
+     * @param array<int, array{int, string[], bool}> $items id, message texts, error flag
+     */
+    private function sessionWithItems(array $items): CheckoutSession
+    {
+        $lines = [];
+        foreach ($items as [$id, $texts, $error]) {
+            $line = $this->createStub(QuoteItem::class);
+            $line->method('getId')->willReturn($id);
+            $line->method('getMessage')->willReturn($texts);
+            $line->method('getData')->willReturnCallback(
+                static fn ($key = '') => $key === 'has_error' ? $error : null
+            );
+            $lines[] = $line;
+        }
+        $quote = $this->createStub(Quote::class);
+        $quote->method('getAllVisibleItems')->willReturn($lines);
+        $session = $this->createStub(CheckoutSession::class);
+        $session->method('getQuote')->willReturn($quote);
+        return $session;
     }
 }

@@ -26,9 +26,11 @@
  * "Cancel" gives back the card that was selected when the form opened.
  * A saved address that lacks a field the store requires says which, with
  * an "Edit" (offered while the form is closed) that opens the form on a
- * copy of it without its id: the corrected address is saved as a new one. With saved addresses and no
- * selection (no default address) the first one of an allowed country is
- * selected at mount.
+ * copy of it without its id: the corrected address is saved as a new one. A
+ * saved address in a country the store does not sell to (not in
+ * `directoryData`) is a disabled card with a note. With saved addresses and
+ * no selection (no default address) the first one of an allowed country is
+ * selected at mount; with none of an allowed country the form opens.
  *
  * Emits `saved-address-select` when a saved address becomes the active
  * one and relays the form's `address-change`.
@@ -41,7 +43,7 @@ import type { Address } from '../types/address.js';
 import { getCheckoutConfig } from '../bootstrap-config.js';
 import { getStore } from '../store/index.js';
 import { t } from '../utils/i18n.js';
-import { missingAddressFields, readAddressFieldConfig } from '../utils/address-validation.js';
+import { isCountryAllowed, missingAddressFields, readAddressFieldConfig } from '../utils/address-validation.js';
 import './address-card.js';
 import './address-form.js';
 import './ui/button.js';
@@ -81,7 +83,7 @@ export class AddressSelector extends SignalWatcher(LitElement) {
     /**
      * The form was opened when the element connected (an address without an
      * id in the store), not by the shopper, who has not picked, opened or
-     * cancelled anything since.
+     * canceled anything since.
      */
     private _openedAtConnect = false;
 
@@ -96,14 +98,16 @@ export class AddressSelector extends SignalWatcher(LitElement) {
     /**
      * What the store holds when the step appears: an address without an id
      * next to saved addresses is a new address in progress (its form opens);
-     * no address at all selects the first saved one that can be used.
+     * no address at all, or a saved one that cannot be used, selects the
+     * first saved one that can be used, else opens the form.
      */
     private _adoptInitialState(): void {
         const store = getStore();
         const addresses = store.savedAddresses.get();
         if (addresses.length === 0) return;
         const current = this._currentAddress();
-        if (current !== null) {
+        const unusable = current !== null && hasId(current) && !isCountryAllowed(current.country_id);
+        if (current !== null && !unusable) {
             if (!hasId(current)) {
                 this._showNewForm = true;
                 this._openedAtConnect = true;
@@ -111,15 +115,18 @@ export class AddressSelector extends SignalWatcher(LitElement) {
             return;
         }
         const first = this._firstUsable();
-        if (first) this._selectSaved(first);
+        if (first) {
+            this._selectSaved(first);
+            return;
+        }
+        if (current !== null) this._clearSelection();
+        this._showNewForm = true;
+        this._openedAtConnect = true;
     }
 
     /** The first saved address whose country the store sells to (any, when the directory is unknown). */
     private _firstUsable(): Address | null {
-        const directory = readAddressFieldConfig().directoryData ?? {};
-        const known = Object.keys(directory).length > 0;
-        const addresses = getStore().savedAddresses.get();
-        return addresses.find((a) => !known || directory[a.country_id] !== undefined) ?? null;
+        return getStore().savedAddresses.get().find((a) => isCountryAllowed(a.country_id)) ?? null;
     }
 
     /**
@@ -164,7 +171,9 @@ export class AddressSelector extends SignalWatcher(LitElement) {
                      aria-label=${this.mode === 'shipping'
                          ? t('Hyperion_Checkout::shipping_address_heading')
                          : t('Hyperion_Checkout::billing_address_heading')}>
-                    ${addresses.map((a) => this._renderCard(a, selectedId, missingAddressFields(a, cfg)))}
+                    ${addresses.map((a) => isCountryAllowed(a.country_id, cfg.directoryData)
+                        ? this._renderCard(a, selectedId, missingAddressFields(a, cfg))
+                        : this._renderUnavailableCard(a))}
                 </div>
                 ${this._showNewForm
                     ? html`
@@ -232,6 +241,38 @@ export class AddressSelector extends SignalWatcher(LitElement) {
                           </div>
                       `
                     : nothing}
+            </div>
+        `;
+    }
+
+    /**
+     * A saved address in a country the store does not sell to: listed, never
+     * selectable. The radio is disabled (out of the tab order and of the
+     * arrow keys of the group) and described by the note that says why.
+     */
+    private _renderUnavailableCard(a: Address): unknown {
+        const id = a.id ?? '';
+        const noteId = `hc-${this.mode}-address-${id}-unavailable`;
+        return html`
+            <div data-hyperion-address-card=${id} data-hyperion-address-unavailable>
+                <label class="flex h-full items-start gap-3 rounded-lg border border-subtle bg-surface-raised p-3 cursor-default">
+                    <input
+                        type="radio"
+                        name="saved-${this.mode}-address"
+                        class="mt-0.5 h-4 w-4 text-accent"
+                        .checked=${false}
+                        disabled
+                        aria-describedby=${noteId}
+                    />
+                    <span class="flex-1">
+                        <address-card .address=${a}></address-card>
+                        <span id=${noteId} class="mt-2 block text-sm text-muted">
+                            ${t(this.mode === 'shipping'
+                                ? 'Hyperion_Checkout::address_country_not_shipped'
+                                : 'Hyperion_Checkout::address_country_not_billed')}
+                        </span>
+                    </span>
+                </label>
             </div>
         `;
     }

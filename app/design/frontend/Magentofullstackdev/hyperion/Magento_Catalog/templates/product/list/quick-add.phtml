@@ -96,7 +96,7 @@ $showForm = $canPurchase && $isSalable;
 $swatchConfig = '';
 $skeletonRows = [];
 $superAttributeIds = [];
-$qtyRules = ['min' => 1.0, 'max' => 0.0, 'step' => 0.0, 'value' => 1.0];
+$qtyRules = ['min' => 1.0, 'max' => 0.0, 'step' => 0.0, 'value' => 1.0, 'decimal' => false];
 if ($showForm) {
     /** @var \Magentofullstackdev\HyperionCatalog\ViewModel\SwatchConfig $swatchVm */
     $swatchVm = $viewModels->require(\Magentofullstackdev\HyperionCatalog\ViewModel\SwatchConfig::class);
@@ -118,8 +118,11 @@ if ($showForm) {
         ->getQtyInputAttributes($product);
     $showForm = $swatchConfig !== '' && $swatchConfig !== '{}' && $superAttributeIds !== [];
 }
-$qtyText = static fn (float $qty): string => rtrim(rtrim(number_format($qty, 2, '.', ''), '0'), '.');
-$qtyStepIsDecimal = $qtyRules['step'] > 0 && floor($qtyRules['step']) !== (float) $qtyRules['step'];
+$qtyText = static fn (float $qty): string => rtrim(rtrim(number_format($qty, 4, '.', ''), '0'), '.');
+$qtyStep = (float) $qtyRules['step'];
+$qtyDecimal = (bool) ($qtyRules['decimal'] ?? false);
+$qtyStepValue = $qtyStep > 0 ? $qtyText($qtyStep) : ($qtyDecimal ? 'any' : '');
+$qtyInputMode = $qtyDecimal || ($qtyStep > 0 && floor($qtyStep) !== $qtyStep) ? 'decimal' : 'numeric';
 $formId = 'hyperion-quick-add-form-' . $productId;
 $qtyId = 'hyperion-quick-add-qty-' . $productId;
 ?>
@@ -188,8 +191,8 @@ $qtyId = 'hyperion-quick-add-qty-' . $productId;
                            value="<?= $escaper->escapeHtmlAttr($qtyText($qtyRules['value'])) ?>"
                            min="<?= $escaper->escapeHtmlAttr($qtyText($qtyRules['min'])) ?>"
                            <?php if ($qtyRules['max'] > 0): ?>max="<?= $escaper->escapeHtmlAttr($qtyText($qtyRules['max'])) ?>"<?php endif; ?>
-                           <?php if ($qtyRules['step'] > 0): ?>step="<?= $escaper->escapeHtmlAttr($qtyText($qtyRules['step'])) ?>"<?php endif; ?>
-                           inputmode="<?= $qtyStepIsDecimal ? 'decimal' : 'numeric' ?>"
+                           <?php if ($qtyStepValue !== ''): ?>step="<?= $escaper->escapeHtmlAttr($qtyStepValue) ?>"<?php endif; ?>
+                           inputmode="<?= /* @noEscape */ $qtyInputMode ?>"
                            class="w-14 border-x border-subtle bg-surface text-center text-base text-secondary [appearance:textfield] focus:outline-none focus:ring-2 focus:ring-primary [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none">
                     <button type="button" data-hyperion-qty-step="1" aria-controls="<?= /* @noEscape */ $qtyId ?>"
                             aria-label="<?= $escaper->escapeHtmlAttr(__('Increase quantity')) ?>"
