@@ -334,7 +334,7 @@ export class PaymentPaypalExpress extends LitElement {
                               ${this.context.t('PayPal could not be loaded. Try again or choose another payment method.')}
                           </p>
                           <button type="button"
-                                  class="text-sm text-accent hover:underline"
+                                  class="text-sm text-primary-strong hover:underline"
                                   @click=${this._onRetry}>
                               ${this.context.t('Try again')}
                           </button>`
@@ -360,7 +360,7 @@ export class PaymentPaypalExpress extends LitElement {
                     ? html`<a href=${config.whatIsPaypalUrl}
                               target="_blank"
                               rel="noopener noreferrer"
-                              class="text-sm text-accent hover:underline">
+                              class="text-sm text-primary-strong hover:underline">
                               ${this.context.t('What is PayPal?')}
                           </a>`
                     : nothing}

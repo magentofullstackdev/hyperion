@@ -507,6 +507,9 @@ describe('flow actions', () => {
             expect(store.availableShippingMethods.get()).toEqual([]);
             expect(store.selectedShippingMethod.get()).toBeNull();
             expect(shippingMocks.saveGuestShippingInformation).not.toHaveBeenCalled();
+            // Nothing asks the rates of the new address yet: the list does not stay loading.
+            expect(store.estimateState.get()).toBe('idle');
+            expect(store.isLoadingShippingMethods.get()).toBe(false);
         });
 
         it('a served address followed by one without rates clears the selection and never saves it', async () => {
@@ -1249,7 +1252,7 @@ describe('flow actions', () => {
             paymentMocks.getGuestPaymentInformation.mockResolvedValue(details('57.00'));
 
             expect(await flow.applyCoupon('NOPE')).toBe(false);
-            expect(store.couponError.get()).toBe('This promo code is not valid.');
+            expect(store.couponError.get()).toBe('This discount code is not valid.');
             expect(store.appliedCoupon.get()).toBeNull();
         });
 
@@ -1619,6 +1622,176 @@ describe('flow actions', () => {
             expect(selectors.canPlaceOrder.get()).toBe(true);
             await vi.advanceTimersByTimeAsync(5000);
             expect(shippingMocks.saveGuestShippingInformation).toHaveBeenCalledTimes(1);
+        });
+
+        it('rates that arrive while a typed character waits for the pause, the character deleted before it ends, are asked again for the postcode on screen', async () => {
+            const first = deferred<readonly ShippingMethod[]>();
+            shippingMocks.estimateGuestShippingMethods.mockReturnValueOnce(first.promise);
+            shippingMocks.estimateGuestShippingMethods.mockResolvedValue([method('flatrate', 'flatrate')]);
+            shippingMocks.saveGuestShippingInformation.mockResolvedValue(details('57.00'));
+
+            // The typing paused on the first postcode: its rates are asked.
+            flow.scheduleShippingEstimate();
+            await vi.advanceTimersByTimeAsync(300);
+            expect(shippingMocks.estimateGuestShippingMethods).toHaveBeenCalledTimes(1);
+            expect(store.estimateState.get()).toBe('loading');
+
+            // One more character, and the answer arrives inside the pause.
+            store.shippingAddress.set({ ...address, postcode: '496289' });
+            flow.scheduleShippingEstimate();
+            await vi.advanceTimersByTimeAsync(100);
+            first.resolve([method('tablerate', 'bestway', 9)]);
+            await vi.advanceTimersByTimeAsync(100);
+            expect(store.availableShippingMethods.get()).toEqual([]);
+
+            // The character is deleted before the pause ends.
+            store.shippingAddress.set({ ...address });
+            flow.scheduleShippingEstimate();
+            await vi.advanceTimersByTimeAsync(299);
+            expect(shippingMocks.estimateGuestShippingMethods).toHaveBeenCalledTimes(1);
+            await vi.advanceTimersByTimeAsync(1);
+            await vi.advanceTimersByTimeAsync(0);
+
+            expect(shippingMocks.estimateGuestShippingMethods).toHaveBeenCalledTimes(2);
+            const [, asked] = shippingMocks.estimateGuestShippingMethods.mock.calls[1]!;
+            expect(asked.address.postcode).toBe('49628');
+            expect(store.estimateState.get()).toBe('ready');
+            expect(store.isLoadingShippingMethods.get()).toBe(false);
+            expect(store.availableShippingMethods.get().map((m) => m.method_code)).toEqual(['flatrate']);
+            expect(store.selectedShippingMethod.get()).toEqual(FLATRATE);
+            await vi.advanceTimersByTimeAsync(5000);
+            expect(shippingMocks.estimateGuestShippingMethods).toHaveBeenCalledTimes(2);
+            expect(store.appliedShippingMethod.get()).toEqual(FLATRATE);
+            expect(store.quoteWritesPending.get()).toBe(0);
+        });
+
+        it('rates dropped for an address that moved with no estimate scheduled stop loading, and the edit back to the asked address asks again', async () => {
+            const first = deferred<readonly ShippingMethod[]>();
+            shippingMocks.estimateGuestShippingMethods.mockReturnValueOnce(first.promise);
+            shippingMocks.estimateGuestShippingMethods.mockResolvedValue([method('flatrate', 'flatrate')]);
+            shippingMocks.saveGuestShippingInformation.mockResolvedValue(details('57.00'));
+
+            const running = flow.estimateShipping();
+            store.shippingAddress.set({ ...address, postcode: '78701' });
+            first.resolve([method('tablerate', 'bestway', 9)]);
+            await running;
+            expect(store.estimateState.get()).toBe('idle');
+            expect(store.isLoadingShippingMethods.get()).toBe(false);
+
+            store.shippingAddress.set({ ...address });
+            flow.scheduleShippingEstimate();
+            await vi.advanceTimersByTimeAsync(300);
+            await vi.advanceTimersByTimeAsync(0);
+
+            expect(shippingMocks.estimateGuestShippingMethods).toHaveBeenCalledTimes(2);
+            const [, asked] = shippingMocks.estimateGuestShippingMethods.mock.calls[1]!;
+            expect(asked.address.postcode).toBe('49628');
+            expect(store.estimateState.get()).toBe('ready');
+            expect(store.availableShippingMethods.get().map((m) => m.method_code)).toEqual(['flatrate']);
+        });
+
+        it('an edit back to the address whose rates are on screen asks nothing, even while the pause of another postcode runs', async () => {
+            await openGate();
+
+            store.shippingAddress.set({ ...address, postcode: '496289' });
+            flow.scheduleShippingEstimate();
+            await vi.advanceTimersByTimeAsync(100);
+            store.shippingAddress.set({ ...address });
+            flow.scheduleShippingEstimate();
+            await vi.advanceTimersByTimeAsync(5000);
+
+            expect(shippingMocks.estimateGuestShippingMethods).not.toHaveBeenCalled();
+            expect(store.estimateState.get()).toBe('ready');
+            expect(store.appliedShippingMethod.get()).toEqual(FLATRATE);
+        });
+
+        it.each([
+            ['inside the pause of the edit', 100],
+            ['after the pause of the edit', 400],
+        ])('an edit that keeps the rate key while a coupon\'s rates are on their way asks nothing (the answer arrives %s)', async (_when, answerAfterMs) => {
+            await openGate();
+            const couponRates = deferred<readonly ShippingMethod[]>();
+            couponMocks.applyGuestCoupon.mockResolvedValue(true);
+            shippingMocks.estimateGuestShippingMethods.mockReturnValueOnce(couponRates.promise);
+            shippingMocks.saveGuestShippingInformation.mockResolvedValue(details('47.00', 'FREESHIP'));
+
+            const applying = flow.applyCoupon('FREESHIP');
+            await vi.advanceTimersByTimeAsync(0);
+            expect(shippingMocks.estimateGuestShippingMethods).toHaveBeenCalledTimes(1);
+            expect(store.estimateState.get()).toBe('loading');
+
+            // A new phone number while the coupon's rates load: same rate key.
+            store.shippingAddress.set({ ...address, telephone: '5551' });
+            flow.scheduleShippingEstimate();
+            await vi.advanceTimersByTimeAsync(answerAfterMs);
+            couponRates.resolve([method('flatrate', 'flatrate'), method('freeshipping', 'freeshipping', 0)]);
+            await vi.advanceTimersByTimeAsync(5000);
+
+            expect(await applying).toBe(true);
+            expect(shippingMocks.estimateGuestShippingMethods).toHaveBeenCalledTimes(1);
+            expect(store.estimateState.get()).toBe('ready');
+            expect(store.isLoadingShippingMethods.get()).toBe(false);
+            expect(store.availableShippingMethods.get().map((m) => m.carrier_code)).toEqual(['flatrate', 'freeshipping']);
+            expect(store.appliedCoupon.get()).toBe('FREESHIP');
+            expect(store.appliedShippingMethod.get()).toEqual(FLATRATE);
+            expect(store.quoteWritesPending.get()).toBe(0);
+        });
+
+        it('a list sent back to waiting with its rate key unchanged asks the rates once on the next edit that keeps the key, and shows them', async () => {
+            await openGate();
+            // What the address book does when the form replaces the selected address.
+            store.estimateState.set('idle');
+
+            store.shippingAddress.set({ ...address, telephone: '5551' });
+            flow.scheduleShippingEstimate();
+            await vi.advanceTimersByTimeAsync(300);
+            await vi.advanceTimersByTimeAsync(0);
+
+            expect(shippingMocks.estimateGuestShippingMethods).toHaveBeenCalledTimes(1);
+            const [, asked] = shippingMocks.estimateGuestShippingMethods.mock.calls[0]!;
+            expect(asked.address.postcode).toBe('49628');
+            expect(store.estimateState.get()).toBe('ready');
+            expect(store.isLoadingShippingMethods.get()).toBe(false);
+            expect(store.availableShippingMethods.get().map((m) => m.method_code)).toEqual(['flatrate']);
+            await vi.advanceTimersByTimeAsync(5000);
+            expect(shippingMocks.estimateGuestShippingMethods).toHaveBeenCalledTimes(1);
+            expect(store.appliedShippingMethod.get()).toEqual(FLATRATE);
+        });
+
+        it('a latch taken inside the pause of a new postcode, after the rates of the old one were dropped, leaves the list idle instead of loading', async () => {
+            const first = deferred<readonly ShippingMethod[]>();
+            shippingMocks.estimateGuestShippingMethods.mockReturnValueOnce(first.promise);
+            shippingMocks.estimateGuestShippingMethods.mockResolvedValue([method('flatrate', 'flatrate')]);
+            shippingMocks.saveGuestShippingInformation.mockResolvedValue(details('57.00'));
+
+            const running = flow.estimateShipping();
+            store.shippingAddress.set({ ...address, postcode: '78701' });
+            flow.scheduleShippingEstimate();
+            await vi.advanceTimersByTimeAsync(100);
+            first.resolve([method('tablerate', 'bestway', 9)]);
+            await running;
+            // The old answer is dropped; the pause of the new postcode still runs.
+            expect(store.estimateState.get()).toBe('loading');
+            expect(store.isLoadingShippingMethods.get()).toBe(false);
+
+            // What a wallet does while it authorizes a payment.
+            store.isPlacingOrder.set(true);
+            await vi.advanceTimersByTimeAsync(5000);
+
+            expect(shippingMocks.estimateGuestShippingMethods).toHaveBeenCalledTimes(1);
+            expect(store.estimateState.get()).toBe('idle');
+            expect(store.isLoadingShippingMethods.get()).toBe(false);
+
+            // Released, the next edit asks the rates of the postcode on screen.
+            store.isPlacingOrder.set(false);
+            store.shippingAddress.set({ ...address, postcode: '78701', telephone: '5551' });
+            flow.scheduleShippingEstimate();
+            await vi.advanceTimersByTimeAsync(300);
+            await vi.advanceTimersByTimeAsync(0);
+            expect(shippingMocks.estimateGuestShippingMethods).toHaveBeenCalledTimes(2);
+            const [, asked] = shippingMocks.estimateGuestShippingMethods.mock.calls[1]!;
+            expect(asked.address.postcode).toBe('78701');
+            expect(store.estimateState.get()).toBe('ready');
         });
 
         it('a rate key change with a selected rate starts the rates and the save together; a rate the new list dropped is replaced by a second save and no error shows', async () => {

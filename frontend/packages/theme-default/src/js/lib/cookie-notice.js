@@ -12,6 +12,15 @@
 // `web/cookie/cookie_restriction_lifetime` seconds. The server side
 // (`Magento\Cookie\Helper\Cookie::isUserNotAllowSaveCookie()`) reads it back
 // unchanged, so the value shape must not drift.
+//
+// The notice is fixed at the bottom of the window. While it shows, the
+// page keeps a bottom scroll padding of the notice's height (measured, and
+// again whenever the notice or the window changes size), so a control that
+// takes the focus is scrolled above it instead of under it, plus the same
+// bottom padding on the root, so the last controls of the page can get
+// there too. Both go with the notice. After "Allow Cookies" the focus goes
+// back to the element that had it before the notice, else to the target of
+// the page's skip link (or the first control of the page).
 
 export const COOKIE_NOTICE_SELECTOR = '[data-hyperion-cookie-notice]';
 const ACCEPT_SELECTOR = '[data-hyperion-cookie-allow]';
@@ -72,12 +81,82 @@ export function writeConsentCookie(name, value, lifetimeSeconds) {
         expires + '; path=/' + secure + sameSite;
 }
 
+const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), '
+    + 'select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+// What `show()` set up, undone by `hide()`.
+const shown = new WeakMap();
+
+function reserveRoom(notice) {
+    const root = document.documentElement;
+    const before = { scroll: root.style.scrollPaddingBottom, padding: root.style.paddingBottom };
+    const measure = () => {
+        const height = Math.ceil(notice.getBoundingClientRect().height);
+        root.style.scrollPaddingBottom = height > 0 ? `${height}px` : before.scroll;
+        root.style.paddingBottom = height > 0 ? `${height}px` : before.padding;
+    };
+    measure();
+    const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(measure) : null;
+    observer?.observe(notice);
+    window.addEventListener('resize', measure);
+    return () => {
+        observer?.disconnect();
+        window.removeEventListener('resize', measure);
+        root.style.scrollPaddingBottom = before.scroll;
+        root.style.paddingBottom = before.padding;
+    };
+}
+
+// The last element focused outside the notice while it shows.
+function trackFocus(notice) {
+    const state = { outside: notice.contains(document.activeElement) || document.activeElement === document.body
+        ? null
+        : document.activeElement };
+    const onFocusIn = (event) => {
+        if (!notice.contains(event.target)) state.outside = event.target;
+    };
+    document.addEventListener('focusin', onFocusIn);
+    return { state, stop: () => document.removeEventListener('focusin', onFocusIn) };
+}
+
+function focusAfterNotice(notice, previous) {
+    if (previous?.isConnected && !notice.contains(previous)) {
+        previous.focus();
+        if (document.activeElement === previous) return;
+    }
+    const first = [...document.body.querySelectorAll(FOCUSABLE)]
+        .find((el) => !notice.contains(el) && !el.closest('[hidden], [inert]'));
+    if (!first) return;
+    const hash = first.matches('a[href^="#"]') ? first.getAttribute('href').slice(1) : '';
+    let target = null;
+    if (hash) {
+        try {
+            target = document.getElementById(decodeURIComponent(hash));
+        } catch {
+            target = null;
+        }
+    }
+    if (target) {
+        if (!target.matches(FOCUSABLE) && !target.hasAttribute('tabindex')) target.setAttribute('tabindex', '-1');
+        target.focus();
+        return;
+    }
+    first.focus();
+}
+
 function hide(notice) {
     notice.hidden = true;
+    const state = shown.get(notice);
+    if (!state) return;
+    shown.delete(notice);
+    state.release();
+    state.focus.stop();
 }
 
 function show(notice) {
     notice.hidden = false;
+    if (shown.has(notice)) return;
+    shown.set(notice, { release: reserveRoom(notice), focus: trackFocus(notice) });
 }
 
 // Decide the banner's visibility and wire its accept button. Returns
@@ -101,7 +180,11 @@ export function initCookieNotice(root) {
             const value = mergeConsentValue(readCookie(name), notice.getAttribute('data-cookie-value'));
             writeConsentCookie(name, value, notice.getAttribute('data-cookie-lifetime'));
             if (readCookie(name)) {
+                const hadFocus = notice.contains(document.activeElement);
+                const previous = shown.get(notice)?.focus.state.outside ?? null;
                 hide(notice);
+                // The focused button just disappeared: the focus would fall to the body.
+                if (hadFocus) focusAfterNotice(notice, previous);
                 document.dispatchEvent(new CustomEvent('hyperion:cookie-consent', { detail: value }));
                 return;
             }

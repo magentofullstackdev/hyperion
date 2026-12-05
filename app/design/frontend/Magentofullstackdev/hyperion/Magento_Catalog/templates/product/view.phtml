@@ -249,6 +249,7 @@ product-id="<?= (int) $productId ?>"
 alt="<?= /* @noEscape -- escaped above */ $productNameAttr ?>"
 zoom-scale="2.5"
 gallery-label="<?= $escaper->escapeHtmlAttr(__('Product image gallery')) ?>"
+roledescription-label="<?= $escaper->escapeHtmlAttr(__('carousel')) ?>"
 zoom-label="<?= $escaper->escapeHtmlAttr(__('Zoom')) ?>"
 previous-label="<?= $escaper->escapeHtmlAttr(__('Previous image')) ?>"
 next-label="<?= $escaper->escapeHtmlAttr(__('Next image')) ?>"
@@ -447,7 +448,7 @@ $qtyInputMode = $qtyDecimal || ($qtyStep > 0 && floor($qtyStep) !== $qtyStep) ? 
 <div class="flex items-center gap-3<?= $isGrouped ? ' hidden' : '' ?>">
 <label for="qty" class="text-sm font-medium text-secondary">
 <?= $escaper->escapeHtml(__('Qty')) ?> </label>
-<div class="inline-flex h-11 shrink-0 items-stretch rounded-lg border border-subtle bg-surface">
+<div class="inline-flex h-11 shrink-0 items-stretch rounded-lg border border-field bg-surface">
 <button type="button"
 data-hyperion-qty-step="-1"
 aria-controls="qty"
@@ -459,7 +460,7 @@ id="qty" name="qty"
 value="<?= $escaper->escapeHtmlAttr($qtyText(max((float) $block->getProductDefaultQty(), $qtyRules['value']))) ?>"
 min="<?= $escaper->escapeHtmlAttr($qtyText($qtyRules['min'])) ?>"
 <?php if ($qtyRules['max'] > 0): ?>max="<?= $escaper->escapeHtmlAttr($qtyText($qtyRules['max'])) ?>"<?php endif; ?> <?php if ($qtyStepValue !== ''): ?>step="<?= $escaper->escapeHtmlAttr($qtyStepValue) ?>"<?php endif; ?> inputmode="<?= /* @noEscape */ $qtyInputMode ?>"
-class="w-14 text-center text-base text-secondary bg-surface border-x border-subtle
+class="w-14 text-center text-base text-secondary bg-surface border-x border-field
 [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none
 [&::-webkit-outer-spin-button]:appearance-none
 focus:outline-none focus:ring-2 focus:ring-primary">

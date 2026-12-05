@@ -13,32 +13,44 @@ use Magentofullstackdev\HyperionCore\Model\Htmx\NotificationRendererInterface;
 use PHPUnit\Framework\TestCase;
 
 /**
- * The `#hyperion-notification` toast: tones, live region, timer, out of band
- * swap and the optional action link.
+ * The `#hyperion-notification` toast: tones, timer, out of band swap and the
+ * optional action link. The toast is never a live region itself: the page
+ * announces it through its persistent regions, `data-tone` tells how.
  */
 class NotificationRendererTest extends TestCase
 {
-    public function testASuccessToastIsAPoliteStatusThatClosesAfterThreeAndAHalfSeconds(): void
+    public function testASuccessToastCarriesItsToneAndClosesAfterThreeAndAHalfSeconds(): void
     {
         $html = $this->renderer()->render('Added.');
 
         self::assertStringContainsString('id="hyperion-notification"', $html);
         self::assertStringContainsString('data-hyperion-notification', $html);
-        self::assertStringContainsString('role="status" aria-live="polite"', $html);
         self::assertStringContainsString('data-tone="success"', $html);
         self::assertStringContainsString('auto-close="3500"', $html);
+        self::assertStringContainsString('close-label="Dismiss&#x20;notification"', $html);
         self::assertStringContainsString('<p class="font-medium">Added.</p>', $html);
         self::assertStringNotContainsString('hx-swap-oob', $html);
         self::assertStringNotContainsString('data-hyperion-notification-action', $html);
     }
 
-    public function testAnErrorToastIsAnAssertiveAlertThatStaysEightSeconds(): void
+    public function testAnErrorToastCarriesTheErrorToneAndStaysEightSeconds(): void
     {
         $html = $this->renderer()->render('Refused.', NotificationRendererInterface::TONE_ERROR);
 
-        self::assertStringContainsString('role="alert" aria-live="assertive"', $html);
         self::assertStringContainsString('data-tone="error"', $html);
         self::assertStringContainsString('auto-close="8000"', $html);
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('tones')]
+    public function testNoToneMakesTheToastALiveRegion(string $tone, string $expected): void
+    {
+        foreach ([false, true] as $oob) {
+            $html = $this->renderer()->render('Text', $tone, $oob, ['label' => 'View cart', 'url' => '/cart']);
+
+            self::assertStringContainsString('data-tone="' . $expected . '"', $html);
+            self::assertStringNotContainsString('role=', $html);
+            self::assertStringNotContainsString('aria-live', $html);
+        }
     }
 
     /**
@@ -75,8 +87,17 @@ class NotificationRendererTest extends TestCase
 
         self::assertSame(
             '<hyperion-notification id="hyperion-notification" data-hyperion-notification hx-swap-oob="outerHTML"'
-            . ' role="status" aria-live="polite" auto-close="0" hidden></hyperion-notification>',
+            . ' auto-close="0" hidden></hyperion-notification>',
             $html
+        );
+    }
+
+    public function testThePlaceholderInTheMainSwapIsNoLiveRegionEither(): void
+    {
+        self::assertSame(
+            '<hyperion-notification id="hyperion-notification" data-hyperion-notification'
+            . ' auto-close="0" hidden></hyperion-notification>',
+            $this->renderer()->renderPlaceholder()
         );
     }
 

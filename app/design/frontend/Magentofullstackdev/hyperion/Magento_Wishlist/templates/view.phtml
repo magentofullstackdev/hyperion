@@ -24,7 +24,8 @@ declare(strict_types=1);
 $updateUrl = $block->getUrl('wishlist/index/update', ['wishlist_id' => $block->getWishlistInstance()->getId()]);
 $hasItems = $block->hasWishlistItems();
 ?>
-<section class="group space-y-6" aria-labelledby="hyperion-account-heading">
+<?php /* No name of its own: the account shell around it is the region of the page heading. */ ?>
+<section class="group space-y-6">
 
     <form id="wishlist-view-form"
           action="<?= $escaper->escapeUrl($updateUrl) ?>"

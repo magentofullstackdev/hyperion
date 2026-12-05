@@ -570,6 +570,14 @@ else what the quote holds, else the tab's draft) before it is connected;
 | `hyperion-shipping:address-override` | `{ address, keepContact, separateBilling }` | puts `address` in place of the typed one (`keepContact` keeps the shopper's name and telephone, `separateBilling` asks for a billing address of its own); `null` gives the address back. The rates and the save follow at once. |
 | `hyperion-shipping:rates-refresh` | `{}` | asks the carriers again |
 
+The host owns one polite status line (`[data-shipping-extension-status]`).
+It speaks the `message` of an OPTIONAL entry's `:invalid` report once, when
+it is reported, and empties the line when that entry is no longer active
+(another rate, an order collected in store); a required entry's message is
+shown and announced by the Place Order hint. An element therefore does not
+announce its own message: it marks its field invalid and ties the visible
+text to it.
+
 **A new value resets validity: report validity after every data event.**
 A required entry is valid only once it reported `:valid` after its last new
 value. While a required entry active for the selected rate is not valid,
@@ -950,6 +958,13 @@ private, so an observer may read the session. An observer that throws is
 logged and the answer goes out without the added markup; the answer itself
 is never lost.
 
+In the browser, the product form receives the cancelable event
+`hyperion:product-form-check` before an express button opens its wallet
+(the same checks run on a normal Add to Cart at `htmx:configRequest`). A
+script that validates the form in its own way shows its message, moves the
+focus to the field and answers with `event.preventDefault()`: the wallet
+does not open.
+
 ### Custom customer and address attributes
 
 The registration, account edit and address forms print the visible,
@@ -998,7 +1013,10 @@ template). A theme that is not a child of Hyperion but reuses its
 templates is added in `etc/frontend/di.xml`, to the `themes` argument of
 `ThemeScope` and, to keep the PageBuilder template rewrite, to the
 `enabledThemes` argument of `HyperionCms\PageBuilder\Filter\TemplateFilterPlugin`,
-which keeps a list of its own:
+which keeps a list of its own. The email plugin (`lang` on `<html>`, layout
+tables marked as presentation) has a third list, and that one belongs in
+the global `etc/di.xml`: emails are also rendered from cron and the admin,
+where `etc/frontend/di.xml` is not loaded.
 
 ```xml
 <type name="Magentofullstackdev\HyperionCore\Model\Design\ThemeScope">
@@ -1009,6 +1027,17 @@ which keeps a list of its own:
     </arguments>
 </type>
 <type name="Magentofullstackdev\HyperionCms\PageBuilder\Filter\TemplateFilterPlugin">
+    <arguments>
+        <argument name="enabledThemes" xsi:type="array">
+            <item name="vendor_theme" xsi:type="string">Vendor/theme</item>
+        </argument>
+    </arguments>
+</type>
+```
+
+```xml
+<!-- etc/di.xml (global) -->
+<type name="Magentofullstackdev\HyperionCore\Plugin\Email\Model\AbstractTemplatePlugin">
     <arguments>
         <argument name="enabledThemes" xsi:type="array">
             <item name="vendor_theme" xsi:type="string">Vendor/theme</item>

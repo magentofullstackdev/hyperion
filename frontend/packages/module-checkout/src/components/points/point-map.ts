@@ -15,7 +15,13 @@
  *     moves when the tiles arrive.
  *   - A failed import, a factory that gives no adapter, a `mount()` that
  *     throws or does not settle within 10 s: "The map could not be loaded."
- *     in the box, the list works as before.
+ *     in the box, the list works as before. The sentence is announced by
+ *     a visually hidden status line that exists, empty, from the first
+ *     render next to the button and describes it (`aria-describedby`);
+ *     the copy in the box is hidden from assistive technology, so it is
+ *     not read twice. The line is emptied when the map is hidden, so a
+ *     failure after the next click is announced again. While the map
+ *     works the line stays empty: the search around it says the results.
  *   - The box is `aria-hidden` and its controls leave the tab order unless
  *     the adapter declares `accessible: true`: the list is the accessible
  *     control.
@@ -97,19 +103,22 @@ export class PointMap extends LitElement {
         const moduleUrl = this._moduleUrl();
         if (moduleUrl === null) return nothing;
         const boxId = `${this._id}-box`;
+        const messageId = `${this._id}-message`;
         return html`
             <div data-point-map>
+                <p id=${messageId} class="sr-only" role="status" data-point-map-announce>${this._open && this._failed ? this.errorText : ''}</p>
                 <button type="button"
                         class="inline-flex min-h-11 items-center justify-center rounded-control border border-subtle bg-surface px-4 text-sm font-semibold text-brand focus:outline-none focus:ring-2 focus:ring-accent"
                         aria-expanded=${this._open ? 'true' : 'false'}
                         aria-controls=${this._open ? boxId : nothing}
+                        aria-describedby=${this._open && this._failed ? messageId : nothing}
                         ?disabled=${this.disabled}
                         data-point-map-toggle
                         @click=${this._toggle}>${this._open ? this.hideLabel : this.showLabel}</button>
                 ${this._open
                     ? html`<div id=${boxId} class="relative mt-2 h-80 rounded-control border border-subtle bg-surface" data-point-map-box>
                         <div class="absolute inset-0" aria-hidden=${this._accessible ? nothing : 'true'} data-point-map-canvas></div>
-                        <p role="status" class="pointer-events-none absolute inset-0 flex items-center justify-center p-4 text-center text-sm text-muted" data-point-map-status>${this._failed ? this.errorText : ''}</p>
+                        <p aria-hidden="true" class="pointer-events-none absolute inset-0 flex items-center justify-center p-4 text-center text-sm text-muted" data-point-map-status>${this._failed ? this.errorText : ''}</p>
                     </div>`
                     : nothing}
             </div>

@@ -29,9 +29,24 @@ export class Button extends LitElement {
      * disabled).
      */
     @property({ type: Boolean }) public softDisabled = false;
+    /**
+     * Busy: a spinner, `aria-busy` and `aria-disabled`, never the native
+     * `disabled`, so a button that had the focus keeps it while its request
+     * runs (a natively disabled button drops the focus to the page). Every
+     * activation while busy is ignored: a click, Enter or Space on the
+     * button, and Enter in a field of its form, which the browser turns into
+     * a click on the form's default button. `disabled` stays the native
+     * state of a button that cannot be used for another reason.
+     */
     @property({ type: Boolean }) public loading = false;
     @property({ type: String }) public type: 'button' | 'submit' = 'button';
     @property({ type: String }) public label = '';
+    /**
+     * The id of an element that describes the button (`aria-describedby`
+     * of the inner button): the element must be in the same document,
+     * outside the button.
+     */
+    @property({ type: String, attribute: 'described-by' }) public describedBy = '';
 
     public override createRenderRoot(): HTMLElement { return this; }
 
@@ -48,11 +63,14 @@ export class Button extends LitElement {
         let state = '';
         if (this.loading) state = 'cursor-wait';
         else if (this.disabled) state = 'opacity-50 cursor-not-allowed';
+        const ariaDisabled = !this.disabled && (soft || this.loading);
         return html`
             <button
                 type=${this.type}
-                ?disabled=${this.disabled || this.loading}
-                aria-disabled=${soft ? 'true' : nothing}
+                ?disabled=${this.disabled}
+                aria-disabled=${ariaDisabled ? 'true' : nothing}
+                aria-busy=${this.loading ? 'true' : nothing}
+                aria-describedby=${this.describedBy !== '' ? this.describedBy : nothing}
                 class="${base} ${variants[this.variant]} ${state}"
                 @click=${this._onClick}
             >
@@ -64,6 +82,10 @@ export class Button extends LitElement {
         `;
     }
 
+    /**
+     * The click of a busy button goes no further: no default action (the
+     * submission of its form) and no listener of the host.
+     */
     private _onClick(e: Event): void {
         if (this.disabled || this.loading) {
             e.preventDefault();

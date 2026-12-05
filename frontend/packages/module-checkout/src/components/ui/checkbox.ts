@@ -37,7 +37,7 @@ export class Checkbox extends LitElement {
                     id=${id}
                     type="checkbox"
                     name=${this.name}
-                    class="h-4 w-4 rounded border-subtle text-accent focus:ring-2 focus:ring-accent"
+                    class="h-4 w-4 rounded border-field text-accent focus:ring-2 focus:ring-accent"
                     .checked=${this.checked}
                     @change=${this._onChange}
                 />

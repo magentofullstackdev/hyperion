@@ -15,6 +15,7 @@ use Magento\Framework\Data\Form\FormKey\Validator as FormKeyValidator;
 use Magento\Framework\Exception\LocalizedException;
 use Magento\Framework\Message\ManagerInterface as MessageManagerInterface;
 use Magento\Framework\Controller\Result\ForwardFactory;
+use Magentofullstackdev\HyperionCheckout\Model\Cart\StatusLine;
 use Magentofullstackdev\HyperionCheckout\Model\GiftMessageBridge;
 use Magentofullstackdev\HyperionCore\Model\CacheHeaders;
 use Magentofullstackdev\HyperionCore\Model\Htmx\FragmentRenderer;
@@ -34,8 +35,8 @@ use Psr\Log\LoggerInterface;
  * does.
  *
  * HTMX requests get the cart fragment (`hyperion_checkout_cart_fragment`)
- * plus the toast out of band, like every other cart mutation; a plain
- * POST redirects back to the cart.
+ * plus the toast out of band, like every other cart mutation, and the cart
+ * page's status line (`StatusLine`); a plain POST redirects back to the cart.
  */
 class GiftMessage implements HttpPostActionInterface
 {
@@ -57,7 +58,8 @@ class GiftMessage implements HttpPostActionInterface
         private readonly MessageCollector $messageCollector,
         private readonly NotificationRenderer $notificationRenderer,
         private readonly FragmentRenderer $fragmentRenderer,
-        private readonly LoggerInterface $logger
+        private readonly LoggerInterface $logger,
+        private readonly StatusLine $statusLine
     ) {
     }
 
@@ -124,6 +126,7 @@ class GiftMessage implements HttpPostActionInterface
             $this->fragmentRenderer->render(self::CART_HANDLE, self::CART_BLOCK)
             . "\n"
             . $this->notificationRenderer->render($messages['html'], $tone, true)
+            . $this->statusLine->render((bool) $messages['has_error'])
         );
 
         return $this->cacheHeaders->applyPrivate($response);

@@ -328,6 +328,12 @@ describe('<checkout-email> form', () => {
         }
     }
 
+    /** A busy button stays focusable: `aria-disabled`, never the native `disabled`. */
+    function busy(button: HTMLButtonElement): boolean {
+        expect(button.disabled).toBe(false);
+        return button.getAttribute('aria-disabled') === 'true';
+    }
+
     async function mount(): Promise<void> {
         el = document.createElement('checkout-email');
         document.body.appendChild(el);
@@ -433,7 +439,7 @@ describe('<checkout-email> form', () => {
         expect(requests.length).toBe(1);
         await settle();
         const submit = form.querySelector('hc-button[variant="primary"] button') as HTMLButtonElement;
-        expect(submit.disabled).toBe(true);
+        expect(busy(submit)).toBe(true);
         expect(form.getAttribute('aria-busy')).toBe('true');
 
         // A second submit while the login runs is ignored.
@@ -443,7 +449,7 @@ describe('<checkout-email> form', () => {
         store.loginError.set('Sign-in failed.');
         await settle();
         expect(store.password.get()).toBe('');
-        expect(submit.disabled).toBe(false);
+        expect(busy(submit)).toBe(false);
         expect(form.getAttribute('aria-busy')).toBe('false');
         expect((form.querySelector('hc-text-input[name="password"]') as HTMLElement & { error: string }).error).toBe('Sign-in failed.');
 
@@ -455,7 +461,32 @@ describe('<checkout-email> form', () => {
         store.loginError.set('Sign-in failed.');
         await settle();
         expect(store.password.get()).toBe('');
-        expect(submit.disabled).toBe(false);
+        expect(busy(submit)).toBe(false);
+    });
+
+    it('a refused sign-in is announced and stays tied to the password field', async () => {
+        const form = await openLogin();
+        const password = form.querySelector<HTMLInputElement>('input[name="password"]')!;
+        const message = form.querySelector(`#${password.id}-msg`)!;
+        // The alert line is there, empty, before the first attempt.
+        expect(message.getAttribute('role')).toBe('alert');
+        expect(message.textContent).toBe('');
+
+        password.focus();
+        store.password.set('wrong');
+        await settle();
+        form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+        await settle();
+        store.loginError.set('Invalid login or password.');
+        await settle();
+
+        expect(form.querySelector(`#${password.id}-msg`)).toBe(message);
+        expect(message.getAttribute('role')).toBe('alert');
+        expect(message.textContent).toBe('Invalid login or password.');
+        expect(password.getAttribute('aria-describedby')).toBe(message.id);
+        expect(password.getAttribute('aria-invalid')).toBe('true');
+        expect(password.value).toBe('');
+        expect(document.activeElement).toBe(password);
     });
 
     it('a refused CAPTCHA ends the busy state and leaves the password alone', async () => {
@@ -465,20 +496,20 @@ describe('<checkout-email> form', () => {
         form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
         await settle();
         const submit = form.querySelector('hc-button[variant="primary"] button') as HTMLButtonElement;
-        expect(submit.disabled).toBe(true);
+        expect(busy(submit)).toBe(true);
 
         setCaptchaError('user_login', 'Incorrect CAPTCHA');
         await settle();
-        expect(submit.disabled).toBe(false);
+        expect(busy(submit)).toBe(false);
         expect(store.password.get()).toBe('right');
 
         // The next attempt starts without the old CAPTCHA error, so the same refusal ends it again.
         form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
         await settle();
-        expect(submit.disabled).toBe(true);
+        expect(busy(submit)).toBe(true);
         setCaptchaError('user_login', 'Incorrect CAPTCHA');
         await settle();
-        expect(submit.disabled).toBe(false);
+        expect(busy(submit)).toBe(false);
     });
 
     it('links to the password reset page of the store, same origin only', async () => {

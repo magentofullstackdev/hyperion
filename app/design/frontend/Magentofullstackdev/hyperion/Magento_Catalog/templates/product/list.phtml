@@ -77,9 +77,11 @@ if ($gtag->isEnabled() && $products && !$loadFailed) {
 }
 // The appended page's record travels inside the out of band `load_more` block.
 $block->setData('hyperion_view_list_json', $viewListJson);
-// The count the status line announces after a swap.
+// The text the listing's status line announces after a swap: the product count, or the
+// failure message when the products could not be loaded (never "0 products" then).
 $total = !$loadFailed && $products !== null ? (int) $products->getSize() : 0;
-$countText = $total === 1 ? __('1 product') : __('%1 products', $total);
+$countText = $loadFailed ? __("We can't load the products right now. Please try again in a moment.")
+    : ($total === 1 ? __('1 product') : __('%1 products', $total));
 // Tile hooks of core's list block (theme layouts remove core's own children by name): the
 // `details.renderers` list (per product type, printed under the price) and the `addto` container
 // (printed at the end of the tile actions). The block is cached: children are session agnostic.
@@ -117,12 +119,15 @@ $addTo = $addToBlock instanceof \Magento\Catalog\Block\Product\ProductList\Item\
     ?>
     <?php if ($loadFailed): ?>
 
+        <?php /* No live region here: the box and the row arrive together with their text. The listing's
+                 status line outside the grid says the grid's count text after a swap, and the listing script
+                 says the text of a new error row of a failed Load more through the same line. */ ?>
         <?php if ($append): ?>
         <li class="col-span-full py-6 text-center text-muted" data-hyperion-listing-error>
-            <p role="alert"><?= $escaper->escapeHtml(__("We can't load the products right now. Please try again in a moment.")) ?></p>
+            <p><?= $escaper->escapeHtml(__("We can't load the products right now. Please try again in a moment.")) ?></p>
         </li>
         <?php else: ?>
-        <div class="py-16 text-center" role="alert" data-hyperion-listing-error>
+        <div class="py-16 text-center" data-hyperion-listing-error>
             <p class="text-muted text-lg">
                 <?= $escaper->escapeHtml(__("We can't load the products right now. Please try again in a moment.")) ?>
             </p>

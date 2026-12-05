@@ -36,6 +36,7 @@ pnpm -r build        # writes the assets into app/design/... and app/code/...
 pnpm -r test
 pnpm -r typecheck
 pnpm -r lint
+pnpm lint:a11y
 ```
 
 The end-to-end suite (`frontend/e2e/`, Playwright) runs against an

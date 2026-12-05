@@ -3,19 +3,29 @@
 import { describe, test, expect, beforeEach, afterEach, vi } from 'vitest';
 import { installCartQty, qtyRulesOf } from '../cart-qty.js';
 
-const line = ({ id, qty = 2, min = 1, max = '', step = 1 }) => `
-<li data-hyperion-cart-item data-item-id="${id}">
+const line = ({ id, qty = 2, min = 1, max = '', step = 1, gift = false, itemId = '' }) => `
+<li data-hyperion-cart-item="${itemId}"${id === undefined ? '' : ` data-item-id="${id}"`}>
   <div role="group" data-hyperion-qty-control>
     <button type="button" data-hyperion-qty-step="-1" ${qty <= min ? 'disabled' : ''}>-</button>
     <input type="number" data-hyperion-qty name="cart[${id}][qty]" value="${qty}" min="${min}" ${max === '' ? '' : `max="${max}"`} step="${step}">
     <button type="button" data-hyperion-qty-step="1">+</button>
   </div>
   <a href="#" data-hyperion-cart-edit>Edit</a>
+  <button type="button" data-hyperion-move-to-wishlist>Move to Wishlist</button>
+  <button type="button" data-hyperion-cart-remove>Remove</button>
+  ${gift ? `<details data-hyperion-gift-message="${id}"><summary>Gift message for this item</summary>
+    <input type="hidden" name="form_key" value="k" form="hyperion-gift-form-item-${id}">
+    <textarea name="gift[message]" form="hyperion-gift-form-item-${id}"></textarea>
+    <button type="submit" form="hyperion-gift-form-item-${id}" data-gift-save>Save Gift Message</button>
+  </details>` : ''}
 </li>`;
 
 const cart = (lines) => `
 <section id="hyperion-cart-items" data-hyperion-cart-root>
-  <form id="hyperion-cart-form"><ul id="hyperion-cart-lines">${lines.map(line).join('')}</ul></form>
+  <h1 id="hyperion-cart-title">Shopping Cart</h1>
+  ${lines.length ? `<form id="hyperion-cart-form"><ul id="hyperion-cart-lines">${lines.map(line).join('')}</ul></form>
+  ${lines.filter((item) => item.gift).map((item) => `<form id="hyperion-gift-form-item-${item.id}" hidden></form>`).join('')}
+  <form data-hyperion-cart-estimate-form><button type="submit" id="estimate-submit">Estimate</button></form>` : '<p>Your cart is empty.</p>'}
 </section>
 <a id="elsewhere" href="#">x</a>`;
 
@@ -28,11 +38,16 @@ const htmx = (type, elt, detail = {}) => (elt ?? document.body).dispatchEvent(ne
 // The end of a request of the cart form with the status it was answered
 // with (0: network error, timeout or abort).
 const answered = (status) => htmx('htmx:afterRequest', form(), { xhr: { status } });
-// What the answer of the cart update does: the whole section is replaced.
-const swap = (lines) => {
-    htmx('htmx:beforeSwap', document.querySelector('#hyperion-cart-items'));
-    document.querySelector('#hyperion-cart-items').outerHTML = cart(lines).split('<a id="elsewhere"')[0];
-    htmx('htmx:afterSwap', document.querySelector('#hyperion-cart-items'));
+// What htmx does with an answer that replaces the whole section:
+// beforeSwap on the section (the request's element in `requestConfig`), the
+// replacement, afterSwap, then the settle of the new section.
+const swap = (lines, { asker = form(), xhr } = {}) => {
+    const section = document.querySelector('#hyperion-cart-items');
+    htmx('htmx:beforeSwap', section, { target: section, requestConfig: { elt: asker }, xhr });
+    section.outerHTML = cart(lines).split('<a id="elsewhere"')[0];
+    const next = document.querySelector('#hyperion-cart-items');
+    htmx('htmx:afterSwap', next, { target: next, xhr });
+    htmx('htmx:afterSettle', next, { target: next, xhr });
 };
 
 describe('cart-qty', () => {
@@ -303,7 +318,7 @@ describe('cart-qty', () => {
 
     test('a swap elsewhere on the page waits for the cart to be replaced', () => {
         plus(7).click();
-        htmx('htmx:afterSwap', document.getElementById('elsewhere'));
+        htmx('htmx:afterSettle', document.getElementById('elsewhere'));
         expect(document.activeElement).toBe(document.body);
         swap([{ id: 7, qty: 3 }, { id: 9, qty: 1 }]);
         expect(document.activeElement).toBe(plus(7));
@@ -313,5 +328,116 @@ describe('cart-qty', () => {
         uninstall();
         plus(7).click();
         expect(input(7).value).toBe('2');
+    });
+});
+
+describe('cart-qty: the focus after the other requests of the cart', () => {
+    let uninstall;
+    const remove = (id) => item(id).querySelector('[data-hyperion-cart-remove]');
+    const move = (id) => item(id).querySelector('[data-hyperion-move-to-wishlist]');
+    const heading = () => document.getElementById('hyperion-cart-title');
+
+    beforeEach(() => {
+        document.body.innerHTML = cart([{ id: 5 }, { id: 7 }, { id: 9 }]);
+        uninstall = installCartQty(document);
+    });
+    afterEach(() => {
+        uninstall();
+        document.body.innerHTML = '';
+    });
+
+    test('a removed line hands the focus to the Remove button of the line now in its place', () => {
+        remove(7).focus();
+        swap([{ id: 5 }, { id: 9 }], { asker: remove(7) });
+        expect(document.activeElement).toBe(remove(9));
+    });
+
+    test('the last line removed hands the focus to the Remove button of the line before it', () => {
+        remove(9).focus();
+        swap([{ id: 5 }, { id: 7 }], { asker: remove(9) });
+        expect(document.activeElement).toBe(remove(7));
+    });
+
+    test('the cart emptied hands the focus to the cart heading', () => {
+        document.body.innerHTML = cart([{ id: 7 }]);
+        remove(7).focus();
+        swap([], { asker: remove(7) });
+        expect(heading().getAttribute('tabindex')).toBe('-1');
+        expect(document.activeElement).toBe(heading());
+    });
+
+    test('Move to Wishlist with the focus nowhere is found again by the control that sent it', () => {
+        const asker = move(5);
+        swap([{ id: 7 }, { id: 9 }], { asker });
+        expect(document.activeElement).toBe(move(7));
+    });
+
+    test('a request refused with a new cart keeps the focus on the same control of the same line', () => {
+        remove(7).focus();
+        swap([{ id: 5 }, { id: 7 }, { id: 9 }], { asker: remove(7) });
+        expect(document.activeElement).toBe(remove(7));
+    });
+
+    test('lines without an item id are found again by their place', () => {
+        document.body.innerHTML = cart([{}, {}, {}]);
+        const second = () => document.querySelectorAll('[data-hyperion-cart-remove]')[1];
+        second().focus();
+        swap([{}, {}], { asker: second() });
+        expect(document.activeElement).toBe(second());
+    });
+
+    test('the item id of data-hyperion-cart-item wins over the place of the line', () => {
+        document.body.innerHTML = cart([{ itemId: '11' }, { itemId: '12' }]);
+        const removeOf = (itemId) => document.querySelector(`[data-hyperion-cart-item="${itemId}"] [data-hyperion-cart-remove]`);
+        removeOf('12').focus();
+        // A line added before it: the same item is now the third one.
+        swap([{ itemId: '10' }, { itemId: '11' }, { itemId: '12' }], { asker: removeOf('12') });
+        expect(document.activeElement).toBe(removeOf('12'));
+    });
+
+    test('a saved gift message hands the focus to the summary of its editor', () => {
+        document.body.innerHTML = cart([{ id: 5 }, { id: 7, gift: true }]);
+        item(7).querySelector('[data-gift-save]').focus();
+        swap([{ id: 5 }, { id: 7, gift: true }], { asker: document.getElementById('hyperion-gift-form-item-7') });
+        expect(document.activeElement).toBe(document.querySelector('[data-hyperion-gift-message="7"] > summary'));
+    });
+
+    test('a gift message saved with the focus nowhere is found by its form', () => {
+        document.body.innerHTML = cart([{ id: 7, gift: true }]);
+        swap([{ id: 7, gift: true }], { asker: document.getElementById('hyperion-gift-form-item-7') });
+        expect(document.activeElement).toBe(document.querySelector('[data-hyperion-gift-message="7"] > summary'));
+    });
+
+    test('an estimate is left to the estimator, a focus outside the cart is left alone', () => {
+        document.getElementById('estimate-submit').focus();
+        swap([{ id: 5 }, { id: 7 }, { id: 9 }], { asker: document.querySelector('[data-hyperion-cart-estimate-form]') });
+        expect(document.activeElement).toBe(document.body);
+        document.getElementById('elsewhere').focus();
+        swap([{ id: 5 }, { id: 9 }], { asker: remove(7) });
+        expect(document.activeElement).toBe(document.getElementById('elsewhere'));
+    });
+
+    test('the settle of another answer does not spend the focus move', () => {
+        const xhr = {};
+        const section = document.querySelector('#hyperion-cart-items');
+        remove(7).focus();
+        htmx('htmx:beforeSwap', section, { target: section, requestConfig: { elt: remove(7) }, xhr });
+        section.outerHTML = cart([{ id: 5 }, { id: 9 }]).split('<a id="elsewhere"')[0];
+        const next = document.querySelector('#hyperion-cart-items');
+        htmx('htmx:afterSettle', next, { target: next, xhr: {} });
+        expect(document.activeElement).toBe(document.body);
+        htmx('htmx:afterSettle', next, { target: next, xhr });
+        expect(document.activeElement).toBe(remove(9));
+    });
+
+    test('a swap of another target captures nothing for the cart section', () => {
+        remove(7).focus();
+        const other = document.getElementById('elsewhere');
+        htmx('htmx:beforeSwap', other, { target: other, requestConfig: { elt: remove(7) } });
+        // The section replaced by an answer whose main target was elsewhere.
+        document.querySelector('#hyperion-cart-items').outerHTML = cart([{ id: 5 }, { id: 9 }]).split('<a id="elsewhere"')[0];
+        const next = document.querySelector('#hyperion-cart-items');
+        htmx('htmx:afterSettle', next, { target: next });
+        expect(document.activeElement).toBe(document.body);
     });
 });

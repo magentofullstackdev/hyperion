@@ -825,7 +825,7 @@ try {
             types: [...new Set(chips.map((a) => a.getAttribute('data-hyperion-swatch-type')))],
             painted: chips.filter((a) => /^(#|rgb)/.test(a.querySelector('span[aria-hidden="true"]')?.style.backgroundColor || '')).length,
             round: chips.filter((a) => getComputedStyle(a.querySelector('span[aria-hidden="true"]') || a).borderRadius !== '0px').length,
-            light: chips.filter((a) => (a.querySelector('span')?.className || '').includes('ring-inset')).length,
+            edged: chips.filter((a) => (a.querySelector('span')?.className || '').split(/\s+/).includes('border-field')).length,
             silent: chips.every((a) => a.getAttribute('data-hyperion-swatch-type') !== 'color' || a.textContent.trim() === ''),
             texts: chips.map((a) => a.textContent.trim()).filter(Boolean),
         };
@@ -833,7 +833,7 @@ try {
     const colorFilter = await page.evaluate(`(${readSwatchFilter.toString()})('color')`);
     const sizeFilter = await page.evaluate(`(${readSwatchFilter.toString()})('size')`);
     check('swatch filters: the Color filter renders color chips with a background color and no visible text', !!colorFilter && colorFilter.kind === 'visual' && colorFilter.chips > 0 && colorFilter.types.includes('color') && colorFilter.painted === colorFilter.chips && colorFilter.round === colorFilter.chips && colorFilter.silent, JSON.stringify(colorFilter).slice(0, 220));
-    check('swatch filters: white colors carry the inner ring', !!colorFilter && colorFilter.light >= 1 && colorFilter.light < colorFilter.chips, JSON.stringify({ light: colorFilter?.light, chips: colorFilter?.chips }));
+    check('swatch filters: every color chip draws its edge in the field color, so a white chip stays visible', !!colorFilter && colorFilter.chips > 0 && colorFilter.edged === colorFilter.chips, JSON.stringify({ edged: colorFilter?.edged, chips: colorFilter?.chips }));
     check('swatch filters: the Size filter renders text pills with the swatch text', !!sizeFilter && sizeFilter.kind === 'text' && sizeFilter.chips > 0 && sizeFilter.types.join() === 'text' && sizeFilter.texts.length === sizeFilter.chips && sizeFilter.painted === 0, JSON.stringify(sizeFilter).slice(0, 220));
     check('swatch filters: every chip is a link with the HTMX contract of a text item and a "Label (count)" accessible name', !!colorFilter && !!sizeFilter && colorFilter.htmx && sizeFilter.htmx && colorFilter.labels && sizeFilter.labels);
     const tilesBefore = await page.evaluate(() => document.querySelectorAll('[data-hyperion-tile]').length);

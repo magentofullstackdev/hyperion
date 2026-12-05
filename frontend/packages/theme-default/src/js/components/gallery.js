@@ -33,7 +33,9 @@
  * no slot renders: it disappears at upgrade.
  *
  * Labels (translated by the template, English defaults here):
- * `gallery-label` (stage and thumbnail group), `expand-label`, `play-label`,
+ * `gallery-label` (stage and thumbnail group, lightbox dialog),
+ * `roledescription-label` (the role description of the track: none without
+ * it), `expand-label`, `play-label`,
  * `close-label`, `zoom-label`, `previous-label`, `next-label` (lightbox
  * buttons), `image-label` / `video-label` (thumbnail names, `%1` is the
  * position) and the optional `position-label` (`%1` position, `%2` count) of
@@ -258,6 +260,7 @@ export class HyperionGallery extends LitElement {
         productId: { type: String, attribute: 'product-id' },
         zoomScale: { type: Number, attribute: 'zoom-scale', reflect: true },
         galleryLabel: { type: String, attribute: 'gallery-label' },
+        roledescriptionLabel: { type: String, attribute: 'roledescription-label' },
         expandLabel: { type: String, attribute: 'expand-label' },
         playLabel: { type: String, attribute: 'play-label' },
         closeLabel: { type: String, attribute: 'close-label' },
@@ -698,6 +701,9 @@ export class HyperionGallery extends LitElement {
         this.productId = '';
         this.zoomScale = DEFAULT_ZOOM_SCALE;
         this.galleryLabel = 'Product image gallery';
+        // No English fallback: without the translated word the track is a
+        // plain named group.
+        this.roledescriptionLabel = '';
         this.expandLabel = 'Open fullscreen';
         this.playLabel = 'Play video';
         this.closeLabel = 'Close';
@@ -1147,6 +1153,7 @@ export class HyperionGallery extends LitElement {
 
             lightbox.on('loadComplete', ({ content, slide }) => this._fitLoadedSlide(dataSource, content, slide));
             lightbox.on('beforeOpen', () => this._pushLightboxState());
+            lightbox.on('afterInit', () => this._describeLightbox(lightbox.pswp));
             lightbox.on('close', () => this._onLightboxClose());
             // PhotoSwipe destroys itself at the end of its close animation.
             lightbox.on('destroy', () => {
@@ -1167,6 +1174,23 @@ export class HyperionGallery extends LitElement {
         } finally {
             this._lightboxBusy = false;
         }
+    }
+
+    /**
+     * PhotoSwipe's root is a `role="dialog"` without a name, and it marks its
+     * slides with the English role descriptions "carousel" and "slide". The
+     * dialog covers the page and keeps the focus: it is modal, named by the
+     * gallery label; the carousel takes the translated word (none without
+     * it) and the slides lose theirs.
+     */
+    _describeLightbox(pswp) {
+        const root = pswp?.element;
+        if (!root) return;
+        root.setAttribute('aria-modal', 'true');
+        if (this.galleryLabel) root.setAttribute('aria-label', this.galleryLabel);
+        if (this.roledescriptionLabel) pswp.scrollWrap?.setAttribute('aria-roledescription', this.roledescriptionLabel);
+        else pswp.scrollWrap?.removeAttribute('aria-roledescription');
+        for (const holder of pswp.mainScroll?.itemHolders ?? []) holder.el?.removeAttribute('aria-roledescription');
     }
 
     /**
@@ -1435,7 +1459,7 @@ export class HyperionGallery extends LitElement {
                  @pointerleave=${this._onPointerLeave}>
                 <div part="track"
                      role="group"
-                     aria-roledescription="${many ? 'carousel' : nothing}"
+                     aria-roledescription="${many && this.roledescriptionLabel ? this.roledescriptionLabel : nothing}"
                      aria-label="${this.galleryLabel}"
                      tabindex="${many ? '0' : nothing}"
                      @keydown=${many ? this._onTrackKeydown : null}

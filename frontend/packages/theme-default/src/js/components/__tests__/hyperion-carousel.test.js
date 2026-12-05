@@ -263,6 +263,49 @@ describe('hyperion-carousel -- semantics and ends', () => {
         expect(el.shadowRoot.activeElement).toBe(prev);
     });
 
+    test('a slide cut by the edge of the track is inert, updated after every move', async () => {
+        // A 300 px track over 200 px items: the second one is cut in half.
+        const { el, track } = await carouselWithTrack({ scrollLeft: 0, clientWidth: 300 });
+        const items = [...el.children];
+        el._onScroll();
+        expect(items.map((item) => item.hasAttribute('inert'))).toEqual([false, true, false]);
+        track.scrollLeft = 200;
+        el._onScroll();
+        expect(items.map((item) => item.hasAttribute('inert'))).toEqual([false, false, true]);
+    });
+
+    test('a slide entirely out of view keeps its controls reachable', async () => {
+        // With a coarse pointer the arrows are hidden and the dots are off:
+        // the Tab key and a screen reader reach the next slides through their controls.
+        const { el, track } = await carouselWithTrack({ scrollLeft: 0, clientWidth: 200 });
+        const items = [...el.children];
+        items[2].innerHTML = '<a href="/product-c.html">C</a>';
+        el._onScroll();
+        expect(items.map((item) => item.hasAttribute('inert'))).toEqual([false, false, false]);
+        track.scrollLeft = 400;
+        el._onScroll();
+        expect(items.map((item) => item.hasAttribute('inert'))).toEqual([false, false, false]);
+        track.scrollLeft = 300;
+        el._onScroll();
+        expect(items.map((item) => item.hasAttribute('inert'))).toEqual([false, true, true]);
+    });
+
+    test('the slide holding the focus is never made inert under it', async () => {
+        const { el, track } = await carouselWithTrack({ scrollLeft: 0, clientWidth: 300 });
+        const items = [...el.children];
+        items[0].innerHTML = '<button type="button">Add to Wish List</button>';
+        el._onScroll();
+        items[0].querySelector('button').focus();
+        track.scrollLeft = 100;
+        el._onScroll();
+        expect(items[0].hasAttribute('inert')).toBe(false);
+        expect(document.activeElement).toBe(items[0].querySelector('button'));
+        // Once the focus leaves, the cut slide becomes inert.
+        items[0].querySelector('button').blur();
+        el.dispatchEvent(new FocusEvent('focusout', { relatedTarget: null }));
+        expect(items[0].hasAttribute('inert')).toBe(true);
+    });
+
     test('the shadow sheet hides the arrows for a coarse pointer and snaps without stopping', () => {
         const cssText = [].concat(HyperionCarousel.styles).map((style) => style.cssText).join('\n');
         expect(cssText).toMatch(/@media \(pointer: coarse\)\s*\{[^}]*\[part="prev-button"\]/);

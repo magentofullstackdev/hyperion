@@ -239,6 +239,56 @@ describe('express context', () => {
             expect(changed).not.toHaveBeenCalled();
         });
 
+        test('an express add htmx does not send settles as a refusal and leaves no listener on the form', async () => {
+            const form = productForm();
+            const listening = new Set();
+            const add = form.addEventListener.bind(form);
+            const remove = form.removeEventListener.bind(form);
+            vi.spyOn(form, 'addEventListener').mockImplementation((type, listener, options) => {
+                if (type === 'htmx:afterRequest') listening.add(listener);
+                add(type, listener, options);
+            });
+            vi.spyOn(form, 'removeEventListener').mockImplementation((type, listener, options) => {
+                if (type === 'htmx:afterRequest') listening.delete(listener);
+                remove(type, listener, options);
+            });
+            // A check canceled the request at configRequest: htmx resolves the
+            // promise of ajax() and fires no afterRequest.
+            window.htmx = { ajax: vi.fn(() => Promise.resolve()) };
+            const changed = vi.fn();
+            document.addEventListener('hyperion:cart-changed', changed);
+            const context = createExpressContext(slot({ placement: 'product' }), ENTRY);
+
+            let result = null;
+            context.addCurrentProductToCart().then((value) => { result = value; });
+            await vi.waitFor(() => expect(result).toEqual({ ok: false }));
+            expect(listening.size).toBe(0);
+
+            // The next add of the page's own button does not resume the abandoned flow.
+            form.dispatchEvent(new CustomEvent('htmx:afterRequest', {
+                bubbles: true,
+                detail: { elt: form, xhr: { status: 200 } },
+            }));
+            await Promise.resolve();
+            document.removeEventListener('hyperion:cart-changed', changed);
+            expect(changed).not.toHaveBeenCalled();
+        });
+
+        test('a check of the page that refuses the form stops the express add before anything is posted', async () => {
+            const form = productForm();
+            form.addEventListener('hyperion:product-form-check', (event) => event.preventDefault());
+            window.htmx = { ajax: vi.fn(() => Promise.resolve()) };
+            const fetchSpy = vi.spyOn(globalThis, 'fetch');
+            const context = createExpressContext(
+                slot({ placement: 'product', 'options-message': 'Scegli le opzioni' }),
+                ENTRY
+            );
+
+            await expect(context.addCurrentProductToCart()).resolves.toEqual({ ok: false, message: 'Scegli le opzioni' });
+            expect(window.htmx.ajax).not.toHaveBeenCalled();
+            expect(fetchSpy).not.toHaveBeenCalled();
+        });
+
         test('an option not chosen posts nothing and says why', async () => {
             productForm({ superValue: '' });
             const fetchSpy = vi.spyOn(globalThis, 'fetch');

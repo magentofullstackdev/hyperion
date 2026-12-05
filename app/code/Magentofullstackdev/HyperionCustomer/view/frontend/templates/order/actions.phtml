@@ -29,7 +29,7 @@ $buttonClass = 'inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-sm fo
      class="flex items-center gap-3 flex-wrap"
      <?= $block->getData('oob') ? 'hx-swap-oob="outerHTML"' : '' ?>>
     <span class="inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold
-                 bg-primary/10 text-primary border border-primary/30">
+                 bg-primary/10 text-primary-strong border border-primary/30">
         <?= $escaper->escapeHtml($order->getStatusLabel()) ?>
     </span>
 

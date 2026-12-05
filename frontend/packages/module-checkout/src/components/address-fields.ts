@@ -185,7 +185,7 @@ function renderCheckbox(host: DeclaredFieldsHost, field: DeclaredField, error: s
                 <input id=${id}
                        type="checkbox"
                        name=${field.code}
-                       class="h-4 w-4 rounded border-subtle text-accent focus:ring-2 focus:ring-accent"
+                       class="h-4 w-4 rounded border-field text-accent focus:ring-2 focus:ring-accent"
                        .checked=${isChecked(declaredValue(host.address, field))}
                        aria-required=${field.required ? 'true' : 'false'}
                        aria-invalid=${error ? 'true' : 'false'}

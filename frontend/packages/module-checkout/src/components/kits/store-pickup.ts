@@ -544,7 +544,7 @@ export class StorePickupKit extends LitElement {
                 ${settings.skus.length > 0
                     ? html`<label class="flex min-h-6 cursor-pointer items-center gap-2 text-sm text-brand">
                         <input type="checkbox"
-                               class="h-4 w-4 shrink-0 rounded border-subtle text-accent focus:ring-2 focus:ring-accent"
+                               class="h-4 w-4 shrink-0 rounded border-field text-accent focus:ring-2 focus:ring-accent"
                                .checked=${!this._filtered}
                                ?disabled=${this._locked}
                                data-store-pickup-unfiltered
@@ -595,6 +595,8 @@ export class StorePickupKit extends LitElement {
         const labelledBy = [`${id}-name`, distance ? `${id}-distance` : '', location.street ? `${id}-street` : '', place ? `${id}-city` : '']
             .filter((part) => part !== '')
             .join(' ');
+        // The checked row is tinted, where the muted gray falls under 4.5:1.
+        const minor = checked ? 'text-brand' : 'text-muted';
         return html`
             <div class="min-h-24 rounded-control border-2 p-3 ${checked
                     ? 'border-accent bg-accent/5 forced-colors:border-[Highlight]'
@@ -603,7 +605,7 @@ export class StorePickupKit extends LitElement {
                 <label class="flex min-h-6 items-start gap-3 ${selectable ? 'cursor-pointer' : 'cursor-not-allowed'}">
                     <input type="radio"
                            name="${this._id}-location"
-                           class="mt-0.5 h-5 w-5 shrink-0 border-subtle text-accent focus:ring-2 focus:ring-accent"
+                           class="mt-0.5 h-5 w-5 shrink-0 border-field text-accent focus:ring-2 focus:ring-accent"
                            .value=${code}
                            .checked=${checked}
                            ?disabled=${!selectable || this._locked}
@@ -613,14 +615,14 @@ export class StorePickupKit extends LitElement {
                            @change=${() => this._onCandidate(code)} />
                     <span class="min-w-0 flex-1">
                         <span id="${id}-name" class="block text-sm font-medium text-brand break-words">${location.name}</span>
-                        ${distance ? html`<span id="${id}-distance" class="block text-sm text-muted">${distance}</span>` : nothing}
+                        ${distance ? html`<span id="${id}-distance" class="block text-sm ${minor}">${distance}</span>` : nothing}
                         ${location.street
-                            ? html`<span id="${id}-street" class="block text-sm text-muted break-words">${location.street}</span>`
+                            ? html`<span id="${id}-street" class="block text-sm ${minor} break-words">${location.street}</span>`
                             : nothing}
-                        ${place ? html`<span id="${id}-city" class="block text-sm text-muted">${place}</span>` : nothing}
+                        ${place ? html`<span id="${id}-city" class="block text-sm ${minor}">${place}</span>` : nothing}
                         ${note !== null
                             ? html`<span id="${id}-availability"
-                                         class="mt-1 block text-sm ${note.unavailable ? 'text-danger' : 'text-muted'}"
+                                         class="mt-1 block text-sm ${note.unavailable ? 'text-danger' : minor}"
                                          data-store-pickup-availability>${note.text}</span>`
                             : nothing}
                     </span>

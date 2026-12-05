@@ -258,6 +258,49 @@ export function builtChunkPatterns(sources) {
     }));
 }
 
+// Lazy chunks a store with no extension must never request, resolved from the committed build manifests.
+export const EXTENSION_SOURCES = {
+    runtime: ['checkout', 'src/extension/runtime.ts'],
+    slotBinding: ['checkout', 'src/extension/slot-binding.ts'],
+    shippingHost: ['checkout', 'src/components/shipping-extension-host.ts'],
+    addressFields: ['checkout', 'src/components/address-fields.ts'],
+    orderComment: ['checkout', 'src/components/extensions/order-comment.ts'],
+    newsletterOptin: ['checkout', 'src/components/extensions/newsletter-optin.ts'],
+};
+// First-party shipping kits (`kit` of a `shippingExtensions` entry, with no tag and no module URL): an optional
+// module of the suite may register one with every sample switch off. Each kit is a chunk of its own, loaded by the
+// shipping extension host, so the host chunk and the chunk of a LISTED kit are the only extension chunks allowed then.
+export const KIT_SOURCES = Object.fromEntries(['pickup-points', 'delivery-date', 'delivery-note', 'store-pickup']
+    .map((kit) => [kit, ['checkout', `src/components/kits/${kit}.ts`]]));
+
+/**
+ * The extension chunks among the requested `urls` that a checkout without a third-party extension must not
+ * load, judged against the page's `hyperion` config: a first-party kit entry names a known kit and carries
+ * neither a tag nor a module URL; any other shipping entry is a third-party extension. `forbidden` holds the
+ * pattern of every extension chunk (null when the build manifest does not name it), `ok` is true when no
+ * unexpected chunk was requested, no third-party entry is registered and every listed kit is in the manifest.
+ */
+export function extensionChunkReport(urls, config) {
+    const forbidden = builtChunkPatterns(EXTENSION_SOURCES);
+    const kitPatterns = builtChunkPatterns(KIT_SOURCES);
+    const shippingEntries = Array.isArray(config?.shippingExtensions) ? config.shippingExtensions : [];
+    const isKitEntry = (e) => typeof e?.kit === 'string' && Object.hasOwn(KIT_SOURCES, e.kit) && !e.tag && !e.moduleUrl;
+    const listedKits = [...new Set(shippingEntries.filter(isKitEntry).map((e) => e.kit))];
+    const otherEntries = shippingEntries.filter((e) => !isKitEntry(e)).map((e) => String(e?.id ?? '?'));
+    const allowed = listedKits.length
+        ? [forbidden.shippingHost, ...listedKits.map((kit) => kitPatterns[kit])].filter(Boolean)
+        : [];
+    const patterns = [...Object.values(forbidden), ...Object.values(kitPatterns)].filter(Boolean);
+    const chunks = urls.filter((url) => patterns.some((re) => re.test(url)) && !allowed.some((re) => re.test(url)));
+    const unbuiltKits = listedKits.filter((kit) => !kitPatterns[kit]);
+    return {
+        forbidden, listedKits, otherEntries, chunks,
+        ok: chunks.length === 0 && otherEntries.length === 0 && unbuiltKits.length === 0,
+        detail: `first-party kits [${listedKits.join(', ')}]; other shipping entries [${otherEntries.join(', ')}]; unexpected chunks [${chunks.join(', ')}]`
+            + unbuiltKits.map((kit) => `; kit ${kit} not in the build manifest`).join(''),
+    };
+}
+
 /** The first element of `document.activeElement`, followed through open shadow roots. */
 export function deepActiveElementDescription() {
     let el = document.activeElement;

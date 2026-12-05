@@ -59,6 +59,12 @@ describe('checkout text contrast', () => {
         expect(contrast(token('muted'), over)).toBeGreaterThanOrEqual(4.5);
     });
 
+    it('secondary text (text-brand) reaches 4.5:1 on the selected row tint, where the muted gray does not', () => {
+        const selected = tint(token('primary'), 0.05, token('surface'));
+        expect(contrast(token('secondary'), selected)).toBeGreaterThanOrEqual(4.5);
+        expect(contrast(token('secondary'), tint(token('primary'), 0.1, token('surface')))).toBeGreaterThanOrEqual(4.5);
+    });
+
     it('Place Order reads at 4.5:1 ready, busy and soft disabled', () => {
         expect(contrast(token('on-primary'), token('primary'))).toBeGreaterThanOrEqual(4.5);
         expect(contrast(token('on-primary'), token('muted'))).toBeGreaterThanOrEqual(4.5);
@@ -86,17 +92,93 @@ describe('<hc-button>', () => {
         expect(button.className).not.toMatch(/opacity/);
     });
 
-    it('busy: disabled while the order is on its way, but not dimmed', async () => {
+    it('busy: aria-disabled and aria-busy while the order is on its way, never natively disabled, not dimmed', async () => {
         const button = await mount({ softDisabled: true, loading: true });
-        expect(button.disabled).toBe(true);
-        expect(button.hasAttribute('aria-disabled')).toBe(false);
+        expect(button.disabled).toBe(false);
+        expect(button.getAttribute('aria-disabled')).toBe('true');
+        expect(button.getAttribute('aria-busy')).toBe('true');
         expect(button.classList.contains('bg-accent')).toBe(true);
         expect(button.className).not.toMatch(/opacity/);
     });
 
-    it('truly disabled: dimmed (an inactive control is exempt from the contrast minimum)', async () => {
+    it('a busy button keeps the focus and ignores a second activation', async () => {
+        const el = document.createElement('hc-button') as Button;
+        el.label = 'Apply';
+        const presses: Event[] = [];
+        el.addEventListener('click', (e) => presses.push(e));
+        document.body.appendChild(el);
+        await el.updateComplete;
+        const button = el.querySelector('button')!;
+        button.focus();
+        button.click();
+        expect(presses).toHaveLength(1);
+
+        el.loading = true;
+        await el.updateComplete;
+        expect(document.activeElement).toBe(button);
+        expect(button.disabled).toBe(false);
+        expect(button.getAttribute('aria-disabled')).toBe('true');
+        // Enter and Space on a focused button reach it as a click.
+        button.click();
+        button.click();
+        expect(presses).toHaveLength(1);
+
+        el.loading = false;
+        await el.updateComplete;
+        expect(document.activeElement).toBe(button);
+        expect(button.hasAttribute('aria-disabled')).toBe(false);
+        expect(button.hasAttribute('aria-busy')).toBe(false);
+        button.click();
+        expect(presses).toHaveLength(2);
+    });
+
+    it('a busy submit button does not submit its form, Enter in a field of the form included', async () => {
+        const form = document.createElement('form');
+        const submits: Event[] = [];
+        form.addEventListener('submit', (e) => { e.preventDefault(); submits.push(e); });
+        const field = document.createElement('input');
+        const el = document.createElement('hc-button') as Button;
+        el.type = 'submit';
+        el.label = 'Sign In';
+        el.loading = true;
+        form.append(field, el);
+        document.body.appendChild(form);
+        await el.updateComplete;
+        const button = el.querySelector('button')!;
+        expect(button.form).toBe(form);
+
+        // Enter in a field is a click on the form's default button (implicit submission).
+        button.click();
+        expect(submits).toHaveLength(0);
+
+        el.loading = false;
+        await el.updateComplete;
+        button.click();
+        expect(submits).toHaveLength(1);
+    });
+
+    it('truly disabled: natively disabled and dimmed (an inactive control is exempt from the contrast minimum)', async () => {
         const button = await mount({ disabled: true });
         expect(button.disabled).toBe(true);
+        expect(button.hasAttribute('aria-disabled')).toBe(false);
         expect(button.classList.contains('opacity-50')).toBe(true);
+    });
+
+    it('a description id lands on the inner button as aria-describedby, and nothing without one', async () => {
+        const plain = await mount({});
+        expect(plain.hasAttribute('aria-describedby')).toBe(false);
+
+        const el = document.createElement('hc-button') as Button;
+        el.label = 'Remove';
+        el.setAttribute('described-by', 'applied-code');
+        document.body.appendChild(el);
+        await el.updateComplete;
+        expect(el.querySelector('button')!.getAttribute('aria-describedby')).toBe('applied-code');
+    });
+
+    it('disabled and busy at once stays natively disabled', async () => {
+        const button = await mount({ disabled: true, loading: true });
+        expect(button.disabled).toBe(true);
+        expect(button.getAttribute('aria-busy')).toBe('true');
     });
 });

@@ -1,12 +1,15 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Sergiu Ro -- magentofullstackdev
-import { describe, test, expect, beforeEach, afterEach } from 'vitest';
+import { describe, test, expect, beforeEach, afterEach, vi } from 'vitest';
 import { installListingFilters, installListingFocus } from '../listing-filters.js';
 
+// The chips wrapper carries the classes of layer/state.phtml: `hidden` while
+// no filter is applied.
+const CHIPS_FILLED = ['flex', 'flex-wrap', 'items-center', 'gap-2', 'mb-4'].join(' ');
 const nav = ({ chips = [], cards = [] } = {}) => `
 <div id="hyperion-layered-nav" data-hyperion-layered-nav>
   <section>
-    <div id="hyperion-active-filters">
+    <div id="hyperion-active-filters" class="${chips.length ? CHIPS_FILLED : 'hidden'}">
       ${chips.map((c) => `<a href="#" data-hyperion-filter="${c}" id="chip-${c}">Remove ${c}</a>`).join('')}
     </div>
     <hyperion-filter-accordion>
@@ -22,14 +25,16 @@ const parse = (html) => {
 };
 
 // What htmx does for an out of band outerHTML swap: oobBeforeSwap on the
-// target with the incoming element as `fragment`, the replacement, then
-// oobAfterSwap on the new element.
+// target with the incoming element as `fragment`, the replacement,
+// oobAfterSwap on the new element, then its settle. (The settle's class
+// carry-over is in listing-filters-htmx.test.js, with real htmx.)
 const oobSwap = (html) => {
     const target = document.getElementById('hyperion-layered-nav');
     const fragment = parse(html);
     target.dispatchEvent(new CustomEvent('htmx:oobBeforeSwap', { bubbles: true, detail: { shouldSwap: true, target, fragment } }));
     target.replaceWith(fragment);
     fragment.dispatchEvent(new CustomEvent('htmx:oobAfterSwap', { bubbles: true, detail: { shouldSwap: true, target, fragment } }));
+    fragment.dispatchEvent(new CustomEvent('htmx:afterSettle', { bubbles: true, detail: { target: fragment } }));
     return fragment;
 };
 
@@ -138,7 +143,64 @@ describe('listing-filters', () => {
         target.dispatchEvent(new CustomEvent('htmx:oobBeforeSwap', { bubbles: true, detail: { shouldSwap: true, target, fragment } }));
         target.replaceWith(fragment);
         fragment.dispatchEvent(new CustomEvent('htmx:oobAfterSwap', { bubbles: true, detail: { shouldSwap: true, target, fragment } }));
+        fragment.dispatchEvent(new CustomEvent('htmx:afterSettle', { bubbles: true, detail: { target: fragment } }));
         expect(document.activeElement).toBe(document.getElementById('option-color'));
+    });
+
+    test('the settle of another swap does not spend the focus move of the navigation', () => {
+        document.getElementById('option-color').focus();
+        const target = document.getElementById('hyperion-layered-nav');
+        const fragment = parse(nav({ chips: ['color'], cards: [['price', false]] }));
+        target.dispatchEvent(new CustomEvent('htmx:oobBeforeSwap', { bubbles: true, detail: { shouldSwap: true, target, fragment } }));
+        target.replaceWith(fragment);
+        document.getElementById('elsewhere').dispatchEvent(new CustomEvent('htmx:afterSettle', { bubbles: true, detail: {} }));
+        expect(document.activeElement).toBe(document.body);
+        fragment.dispatchEvent(new CustomEvent('htmx:afterSettle', { bubbles: true, detail: { target: fragment } }));
+        expect(document.activeElement).toBe(fragment.querySelector('#chip-color'));
+    });
+
+    test('a focus moved on before the settle is left where it is', () => {
+        document.getElementById('option-color').focus();
+        const target = document.getElementById('hyperion-layered-nav');
+        const fragment = parse(nav({ chips: ['color'], cards: [['price', false]] }));
+        target.dispatchEvent(new CustomEvent('htmx:oobBeforeSwap', { bubbles: true, detail: { shouldSwap: true, target, fragment } }));
+        target.replaceWith(fragment);
+        document.getElementById('elsewhere').focus();
+        fragment.dispatchEvent(new CustomEvent('htmx:afterSettle', { bubbles: true, detail: { target: fragment } }));
+        expect(document.activeElement).toBe(document.getElementById('elsewhere'));
+    });
+
+    test('a pointer choice keeps the page still, a keyboard choice scrolls the chip into view', () => {
+        const chooseColor = (keyboard) => {
+            document.body.innerHTML = `<a id="elsewhere" href="#">x</a>${nav({ cards: [['price', false], ['color', true]] })}`;
+            const option = document.getElementById('option-color');
+            const matches = option.matches.bind(option);
+            option.matches = (selector) => (selector === ':focus-visible' ? keyboard : matches(selector));
+            option.focus();
+            const target = document.getElementById('hyperion-layered-nav');
+            const fragment = parse(nav({ chips: ['color'], cards: [['price', false]] }));
+            const focus = vi.spyOn(fragment.querySelector('#chip-color'), 'focus');
+            target.dispatchEvent(new CustomEvent('htmx:oobBeforeSwap', { bubbles: true, detail: { shouldSwap: true, target, fragment } }));
+            target.replaceWith(fragment);
+            fragment.dispatchEvent(new CustomEvent('htmx:afterSettle', { bubbles: true, detail: { target: fragment } }));
+            expect(document.activeElement).toBe(fragment.querySelector('#chip-color'));
+            return focus.mock.calls[0][0];
+        };
+        expect(chooseColor(false)).toEqual({ preventScroll: true });
+        expect(chooseColor(true)).toEqual({ preventScroll: false });
+    });
+
+    test('a navigation without chips or cards hands the focus to its first control, else to the grid', () => {
+        document.body.innerHTML = `<div id="hyperion-product-grid" data-hyperion-product-grid>grid</div>${nav({ cards: [['color', true]] })}`;
+        document.getElementById('option-color').focus();
+        const bare = (inner) => `<div id="hyperion-layered-nav"><section>${inner}</section></div>`;
+        const next = oobSwap(bare('<a href="#" id="clear">Clear all</a>'));
+        expect(document.activeElement).toBe(next.querySelector('#clear'));
+        next.querySelector('#clear').focus();
+        oobSwap(bare('<p>No filters</p>'));
+        const grid = document.getElementById('hyperion-product-grid');
+        expect(grid.getAttribute('tabindex')).toBe('-1');
+        expect(document.activeElement).toBe(grid);
     });
 });
 

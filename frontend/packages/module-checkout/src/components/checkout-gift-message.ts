@@ -278,7 +278,7 @@ export class CheckoutGiftMessage extends SignalWatcher(LitElement) {
                         name=${`gift_${key}_message`}
                         rows="3"
                         maxlength=${String(MAX_MESSAGE_LENGTH)}
-                        class="mt-1.5 block w-full rounded-lg border border-subtle bg-surface px-3 py-2 text-sm text-brand focus:outline-none focus:ring-2 focus:ring-accent"
+                        class="mt-1.5 block w-full rounded-lg border border-field bg-surface px-3 py-2 text-sm text-brand focus:outline-none focus:ring-2 focus:ring-accent"
                         .value=${form.message}
                         @input=${(e: Event) => this._update(key, initial, 'message', (e.target as HTMLTextAreaElement).value)}
                     ></textarea>

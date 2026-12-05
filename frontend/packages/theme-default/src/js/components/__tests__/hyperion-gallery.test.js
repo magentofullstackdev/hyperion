@@ -377,10 +377,11 @@ describe('<hyperion-gallery> selection made before it connects', () => {
 describe('<hyperion-gallery> navigation', () => {
     test('the scroll track is the one named tab stop of the slides', async () => {
         const { el } = gallery();
+        el.setAttribute('roledescription-label', 'carosello');
         await mount(el);
         expect(track(el).getAttribute('tabindex')).toBe('0');
         expect(track(el).getAttribute('role')).toBe('group');
-        expect(track(el).getAttribute('aria-roledescription')).toBe('carousel');
+        expect(track(el).getAttribute('aria-roledescription')).toBe('carosello');
         expect(track(el).getAttribute('aria-label')).toBe('Product image gallery');
         // The stage around it is no second stop and no second group.
         expect(stage(el).hasAttribute('tabindex')).toBe(false);
@@ -496,6 +497,13 @@ describe('<hyperion-gallery> navigation', () => {
         seen(1);
         await el.updateComplete;
         expect(selected(el)).toBe(0);
+    });
+
+    test('without the translated role description the track carries none', async () => {
+        const { el } = gallery();
+        await mount(el);
+        expect(track(el).hasAttribute('aria-roledescription')).toBe(false);
+        expect(track(el).getAttribute('role')).toBe('group');
     });
 
     test('one image shows no strip, no dots and no carousel semantics', async () => {
@@ -707,6 +715,28 @@ describe('<hyperion-gallery> lightbox', () => {
             arrowNextTitle: 'Immagine successiva',
         });
         expect(lightboxes[0].listeners.uiRegister).toBeUndefined();
+    });
+
+    test('the lightbox dialog is modal, named by the gallery label and has no English role descriptions', async () => {
+        const { el } = gallery(stills);
+        el.setAttribute('gallery-label', 'Galleria immagini');
+        el.setAttribute('roledescription-label', 'carosello');
+        await mount(el);
+        slides(el)[0].click();
+        await flush();
+        const lightbox = lightboxes[0];
+        const element = document.createElement('div');
+        element.setAttribute('role', 'dialog');
+        const scrollWrap = document.createElement('section');
+        scrollWrap.setAttribute('aria-roledescription', 'carousel');
+        const holder = document.createElement('div');
+        holder.setAttribute('aria-roledescription', 'slide');
+        Object.assign(lightbox.pswp, { element, scrollWrap, mainScroll: { itemHolders: [{ el: holder }] } });
+        lightbox.emit('afterInit');
+        expect(element.getAttribute('aria-modal')).toBe('true');
+        expect(element.getAttribute('aria-label')).toBe('Galleria immagini');
+        expect(scrollWrap.getAttribute('aria-roledescription')).toBe('carosello');
+        expect(holder.hasAttribute('aria-roledescription')).toBe(false);
     });
 
     test('the open and close durations are the slow motion token, 0 under reduced motion', () => {

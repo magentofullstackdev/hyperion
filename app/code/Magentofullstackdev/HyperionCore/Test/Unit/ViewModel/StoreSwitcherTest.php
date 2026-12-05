@@ -5,6 +5,7 @@ declare(strict_types=1);
 
 namespace Magentofullstackdev\HyperionCore\Test\Unit\ViewModel;
 
+use Magento\Framework\App\Config\ScopeConfigInterface;
 use Magento\Store\Block\Switcher;
 use Magento\Store\Model\Group;
 use Magento\Store\Model\Store;
@@ -22,7 +23,7 @@ use Psr\Log\LoggerInterface;
  *
  * Catalog: website "Main" (id 1) with group "Main Store" (en, fr, an inactive de) and
  * group "Outlet" (outlet); website "Europe" (id 2) with group "Europe Store" (it).
- * The shopper is on "en".
+ * The shopper is on "en". Locales: en and outlet en_US, fr fr_FR, de de_DE, it it_IT.
  *
  * @covers \Magentofullstackdev\HyperionCore\ViewModel\StoreSwitcher
  */
@@ -36,6 +37,9 @@ class StoreSwitcherTest extends TestCase
 
     /** @var array<string, Website> */
     private array $websites = [];
+
+    /** @var array<int, string> store id => general/locale/code */
+    private array $locales = [1 => 'en_US', 2 => 'fr_FR', 3 => 'de_DE', 4 => 'en_US', 5 => 'it_IT'];
 
     protected function setUp(): void
     {
@@ -64,10 +68,12 @@ class StoreSwitcherTest extends TestCase
         $block->method('getCurrentGroupId')->willReturn('1');
         $block->method('getGroups')->willReturn([$this->groups['main'], $this->groups['outlet']]);
 
+        // A group name is not written in the language of the group's default
+        // store view, so a group entry carries no language tag.
         self::assertSame(
             [['label' => '', 'entries' => [
-                ['name' => 'Main Store', 'url' => '', 'current' => true],
-                ['name' => 'Outlet', 'url' => 'https://shop.test/stores/store/redirect/to/4', 'current' => false],
+                ['name' => 'Main Store', 'url' => '', 'current' => true, 'lang' => ''],
+                ['name' => 'Outlet', 'url' => 'https://shop.test/stores/store/redirect/to/4', 'current' => false, 'lang' => ''],
             ]]],
             $this->viewModel()->getSections($block, 'group')
         );
@@ -78,11 +84,11 @@ class StoreSwitcherTest extends TestCase
         self::assertSame(
             [
                 ['label' => 'Main Store', 'entries' => [
-                    ['name' => 'French', 'url' => 'https://shop.test/stores/store/redirect/to/2', 'current' => false],
-                    ['name' => 'English', 'url' => '', 'current' => true],
+                    ['name' => 'French', 'url' => 'https://shop.test/stores/store/redirect/to/2', 'current' => false, 'lang' => 'fr-FR'],
+                    ['name' => 'English', 'url' => '', 'current' => true, 'lang' => 'en-US'],
                 ]],
                 ['label' => 'Outlet', 'entries' => [
-                    ['name' => 'Outlet English', 'url' => 'https://shop.test/stores/store/redirect/to/4', 'current' => false],
+                    ['name' => 'Outlet English', 'url' => 'https://shop.test/stores/store/redirect/to/4', 'current' => false, 'lang' => 'en-US'],
                 ]],
             ],
             $this->viewModel()->getSections($this->createStub(Switcher::class), 'website')
@@ -96,6 +102,7 @@ class StoreSwitcherTest extends TestCase
         self::assertSame(['Main', 'Europe'], array_column($sections, 'label'));
         self::assertSame(['Outlet English', 'French', 'English'], array_column($sections[0]['entries'], 'name'));
         self::assertSame(['Italiano'], array_column($sections[1]['entries'], 'name'));
+        self::assertSame(['it-IT'], array_column($sections[1]['entries'], 'lang'), 'the name is read in Italian');
         self::assertSame(4, $this->viewModel()->countEntries($sections), 'every active view once, the inactive one never');
     }
 
@@ -109,9 +116,66 @@ class StoreSwitcherTest extends TestCase
         $logger = $this->createMock(LoggerInterface::class);
         $logger->expects(self::once())->method('error');
 
-        $viewModel = new StoreSwitcher($manager, $this->createStub(SwitcherUrlProvider::class), $logger);
+        $viewModel = new StoreSwitcher(
+            $manager,
+            $this->createStub(SwitcherUrlProvider::class),
+            $logger,
+            $this->createStub(ScopeConfigInterface::class)
+        );
 
         self::assertSame([], $viewModel->getSections($this->createStub(Switcher::class), 'all'));
+    }
+
+    /**
+     * @return array<string, array{0: mixed, 1: string}>
+     */
+    public static function localeProvider(): array
+    {
+        return [
+            'language and region' => ['it_IT', 'it-IT'],
+            'script subtag' => ['zh_Hans_CN', 'zh-Hans-CN'],
+            'three letter language' => ['fil_PH', 'fil-PH'],
+            'surrounding spaces' => [' de_DE ', 'de-DE'],
+            'no locale stored' => [null, ''],
+            'not a locale code' => ['it IT"><b>', ''],
+        ];
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('localeProvider')]
+    public function testTheLanguageTagIsTheLocaleOfTheStoreViewInBcp47Form(mixed $locale, string $expected): void
+    {
+        $config = $this->createStub(ScopeConfigInterface::class);
+        $config->method('getValue')->willReturn($locale);
+        $viewModel = new StoreSwitcher(
+            $this->createStub(StoreManagerInterface::class),
+            $this->createStub(SwitcherUrlProvider::class),
+            $this->createStub(LoggerInterface::class),
+            $config
+        );
+
+        self::assertSame($expected, $viewModel->getLanguageTag($this->stores['it']));
+    }
+
+    public function testTheLanguageTagIsReadInTheScopeOfTheGivenStoreView(): void
+    {
+        self::assertSame('de-DE', $this->viewModel()->getLanguageTag($this->stores['de']));
+        self::assertSame('it-IT', $this->viewModel()->getLanguageTag($this->stores['it']));
+    }
+
+    public function testAnUnreadableLocaleGivesNoLanguageTagAndIsLogged(): void
+    {
+        $config = $this->createStub(ScopeConfigInterface::class);
+        $config->method('getValue')->willThrowException(new \RuntimeException('config unavailable'));
+        $logger = $this->createMock(LoggerInterface::class);
+        $logger->expects(self::once())->method('error');
+        $viewModel = new StoreSwitcher(
+            $this->createStub(StoreManagerInterface::class),
+            $this->createStub(SwitcherUrlProvider::class),
+            $logger,
+            $config
+        );
+
+        self::assertSame('', $viewModel->getLanguageTag($this->stores['it']));
     }
 
     private function viewModel(): StoreSwitcher
@@ -126,7 +190,14 @@ class StoreSwitcherTest extends TestCase
             static fn (Store $store): string => 'https://shop.test/stores/store/redirect/to/' . $store->getId()
         );
 
-        return new StoreSwitcher($manager, $urls, $this->createStub(LoggerInterface::class));
+        $locales = $this->locales;
+        $config = $this->createStub(ScopeConfigInterface::class);
+        $config->method('getValue')->willReturnCallback(
+            static fn (string $path, string $scope, int $storeId): ?string => $path === 'general/locale/code'
+                && $scope === 'store' ? ($locales[$storeId] ?? null) : null
+        );
+
+        return new StoreSwitcher($manager, $urls, $this->createStub(LoggerInterface::class), $config);
     }
 
     private function store(int $id, string $name, bool $active, int $sortOrder): Store

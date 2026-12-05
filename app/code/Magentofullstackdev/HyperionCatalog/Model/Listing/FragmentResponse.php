@@ -148,17 +148,25 @@ class FragmentResponse
      * rendered: the "try again" message in place of the grid (or as one more
      * tile row when the request adds a page to the tiles), private, never
      * stored, no history URL. HTTP 200 so htmx swaps it where the shopper is looking.
+     * The grid that replaces the old one is no live region: it carries the
+     * message as `data-hyperion-listing-count-text`, which the listing's
+     * status line outside the grid reads out after the swap, as it does
+     * with the product count of a grid that loaded. The appended row is no
+     * live region either (it arrives together with its text): the listing
+     * script says the text of a new `data-hyperion-listing-error` row
+     * through the same status line.
      */
     public function buildDegraded(string $fragmentName): Raw
     {
         $this->degradedResponse->mark();
         $message = $this->escaper->escapeHtml((string) __("We can't load the products right now. Please try again in a moment."));
         if ($this->isAppend()) {
-            $html = '<li class="col-span-full py-6 text-center text-muted" role="alert" data-hyperion-listing-error>'
+            $html = '<li class="col-span-full py-6 text-center text-muted" data-hyperion-listing-error>'
                 . $message . '</li>';
         } else {
-            $html = '<div id="' . Listing::GRID_ID . '" data-hyperion-product-grid aria-live="polite">'
-                . '<div class="py-16 text-center" role="alert" data-hyperion-listing-error>'
+            $html = '<div id="' . Listing::GRID_ID . '" data-hyperion-product-grid'
+                . ' data-hyperion-listing-count-text="' . $message . '">'
+                . '<div class="py-16 text-center" data-hyperion-listing-error>'
                 . '<p class="text-muted text-lg">' . $message . '</p></div></div>';
         }
 

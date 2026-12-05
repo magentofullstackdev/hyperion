@@ -103,8 +103,49 @@ describe('<payment-method-list>', () => {
 
             const waiting = el.querySelector('[data-payment-methods-waiting]');
             expect(waiting?.textContent?.trim()).toBe('Select a shipping method to continue.');
-            expect(waiting?.getAttribute('role')).toBe('status');
             expect(el.querySelector('[role="alert"]')).toBeNull();
+        });
+
+        it('no live region ever holds the request to select a shipping method', async () => {
+            const spoken = (el: Element): string[] => Array.from(el.querySelectorAll('[role="status"],[role="alert"],[aria-live]'))
+                .map((node) => node.textContent?.trim() ?? '')
+                .filter((text) => text !== '');
+            const el = await mount();
+            expect(spoken(el)).toEqual([]);
+
+            // The rates are asked, then the loading flag ends a turn before
+            // the answer is applied: still nothing to select.
+            store.isLoadingShippingMethods.set(true);
+            store.estimateState.set('loading');
+            await settle(el);
+            expect(spoken(el)).toEqual([]);
+            store.isLoadingShippingMethods.set(false);
+            await settle(el);
+            expect(el.querySelector('[data-payment-methods-waiting]')).toBeNull();
+            expect(el.querySelector('[data-payment-methods-loading]')).not.toBeNull();
+            expect(spoken(el)).toEqual([]);
+
+            store.availableShippingMethods.set([]);
+            store.estimateState.set('empty');
+            await settle(el);
+            expect(el.querySelector('[data-payment-methods-waiting]')?.textContent?.trim())
+                .toBe(t('Hyperion_Checkout::shipping_none_available'));
+            expect(spoken(el)).toEqual([]);
+        });
+
+        it('with an empty rates answer the waiting text names it and leaves the announcement to the shipping status', async () => {
+            store.estimateState.set('empty');
+            const el = await mount();
+
+            const waiting = el.querySelector('[data-payment-methods-waiting]');
+            expect(waiting?.textContent?.trim()).toBe(t('Hyperion_Checkout::shipping_none_available'));
+            expect(waiting?.hasAttribute('role')).toBe(false);
+            expect(waiting?.hasAttribute('aria-live')).toBe(false);
+
+            store.estimateState.set('ready');
+            store.availableShippingMethods.set([{ ...FLATRATE, carrier_title: 'Flat Rate', method_title: 'Fixed', amount: 5, base_amount: 5, available: true, error_message: '', price_excl_tax: 5, price_incl_tax: 5 }]);
+            await settle(el);
+            expect(el.querySelector('[data-payment-methods-waiting]')?.textContent?.trim()).toBe('Select a shipping method to continue.');
         });
 
         it('a list on its way shows two placeholder rows and no text', async () => {

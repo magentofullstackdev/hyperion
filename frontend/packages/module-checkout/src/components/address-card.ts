@@ -7,6 +7,8 @@
  * printed by its name from the directory data; a country the directory
  * does not list (one the store does not sell to) is named by the browser
  * in the store's language, by its code when the browser does not know it.
+ * Every line is in the secondary color: the selected card is tinted, where
+ * the muted gray falls under 4.5:1.
  */
 import { LitElement, html } from 'lit';
 import { property } from 'lit/decorators.js';
@@ -41,13 +43,13 @@ export class AddressCard extends LitElement {
         return html`
             <div class="text-sm text-brand space-y-0.5">
                 <p class="font-semibold">${formatFullName(a)}</p>
-                ${a.company ? html`<p class="text-muted">${a.company}</p>` : null}
+                ${a.company ? html`<p>${a.company}</p>` : null}
                 <p>${street}</p>
                 <p>
                     ${[a.city, region, a.postcode].filter(Boolean).join(', ')}
                 </p>
                 <p>${countryName(a.country_id)}</p>
-                ${a.telephone ? html`<p class="text-muted">${a.telephone}</p>` : null}
+                ${a.telephone ? html`<p>${a.telephone}</p>` : null}
             </div>
         `;
     }

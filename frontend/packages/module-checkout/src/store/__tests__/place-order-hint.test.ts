@@ -25,7 +25,7 @@ import {
 import { flowActions } from '../flow-actions.js';
 import { initFlowSelectors } from '../flow-selectors.js';
 import { createStore, setStoreForTests, type Store } from '../index.js';
-import { placeOrderBlocker, placeOrderHint } from '../place-order-hint.js';
+import { noShippingMethodAvailable, placeOrderBlocker, placeOrderHint } from '../place-order-hint.js';
 import type { createSelectors } from '../selectors.js';
 
 type Selectors = ReturnType<typeof createSelectors>;
@@ -160,5 +160,47 @@ describe('the place order hint while the order is collected in store', () => {
         shippingExtensionsValid.set(CHOOSE_STORE);
 
         expect(placeOrderBlocker(store, selectorsWith({ shippingAddressValid: false }))).toBe('shipping-address');
+    });
+});
+
+describe('the place order hint when no shipping method serves the address', () => {
+    beforeEach(() => {
+        resetCaptchaStateForTests();
+        resetGatesForTests();
+        configure();
+        store = createStore();
+        setStoreForTests(store);
+    });
+
+    it('names the empty rates answer instead of asking to select a method', () => {
+        store.availableShippingMethods.set([]);
+        store.estimateState.set('empty');
+
+        expect(placeOrderBlocker(store, selectorsWith({ shippingMethodSelected: false }))).toBe('shipping-method');
+        expect(placeOrderHint(store, selectorsWith({ shippingMethodSelected: false })))
+            .toBe(t('Hyperion_Checkout::shipping_none_available'));
+        expect(noShippingMethodAvailable(store)).toBe(true);
+    });
+
+    it('still asks to select a method while the answer has rates', () => {
+        store.availableShippingMethods.set([{
+            carrier_code: 'flatrate', method_code: 'flatrate', carrier_title: 'Flat Rate', method_title: 'Fixed',
+            amount: 5, base_amount: 5, available: true, error_message: '', price_excl_tax: 5, price_incl_tax: 5,
+        }]);
+        store.estimateState.set('ready');
+
+        expect(placeOrderHint(store, selectorsWith({ shippingMethodSelected: false })))
+            .toBe(t('Hyperion_Checkout::checkout_incomplete_shipping_method'));
+        expect(noShippingMethodAvailable(store)).toBe(false);
+    });
+
+    it('does not name the empty rates answer once the order is collected in store', () => {
+        store.availableShippingMethods.set([]);
+        store.estimateState.set('empty');
+        store.deliveryMode.set('pickup');
+
+        expect(noShippingMethodAvailable(store)).toBe(false);
+        expect(placeOrderHint(store, selectorsWith({ shippingMethodSelected: false })))
+            .not.toBe(t('Hyperion_Checkout::shipping_none_available'));
     });
 });

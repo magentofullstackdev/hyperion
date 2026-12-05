@@ -46,4 +46,44 @@
                 sortOrder="1000"/>
     </type>
 
+    <!-- Emails rendered for a store on the Hyperion theme (or a child of it) declare their language
+         on <html> and mark their layout tables role="presentation". Global: emails are sent from
+         the storefront, the admin, cron and the web API; the theme is the one the email was
+         rendered with, not the area of the request. -->
+    <type name="Magento\Email\Model\AbstractTemplate">
+        <plugin name="hyperion_core_email_document_semantics"
+                type="Magentofullstackdev\HyperionCore\Plugin\Email\Model\AbstractTemplatePlugin"/>
+    </type>
+    <!-- Themes whose emails the plugin changes; child themes of a listed theme qualify too. -->
+    <type name="Magentofullstackdev\HyperionCore\Plugin\Email\Model\AbstractTemplatePlugin">
+        <arguments>
+            <argument name="enabledThemes" xsi:type="array">
+                <item name="hyperion" xsi:type="string">Magentofullstackdev/hyperion</item>
+            </argument>
+        </arguments>
+    </type>
+    <!--
+        Layout tables of the core email templates, by class (a table carrying one of these classes
+        gets role="presentation"), and the row classes that mark a table without a class attribute
+        as a layout table when that row is its first one. Data tables (email-items, shipment-track,
+        the payment information table, the contact form details) are never listed. A module or a
+        merchant adds the classes of its own email templates with more items.
+    -->
+    <type name="Magentofullstackdev\HyperionCore\Model\Email\DocumentSemantics">
+        <arguments>
+            <argument name="layoutTableClasses" xsi:type="array">
+                <item name="wrapper" xsi:type="string">wrapper</item>
+                <item name="main" xsi:type="string">main</item>
+                <item name="button" xsi:type="string">button</item>
+                <item name="inner-wrapper" xsi:type="string">inner-wrapper</item>
+                <item name="message-info" xsi:type="string">message-info</item>
+                <item name="order-details" xsi:type="string">order-details</item>
+                <item name="message-gift" xsi:type="string">message-gift</item>
+            </argument>
+            <argument name="layoutRowClasses" xsi:type="array">
+                <item name="email-intro" xsi:type="string">email-intro</item>
+            </argument>
+        </arguments>
+    </type>
+
 </config>

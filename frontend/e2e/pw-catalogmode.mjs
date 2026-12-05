@@ -66,6 +66,7 @@ const newPage = async () => {
     return { ctx, page };
 };
 const count = (page, sel) => page.locator(sel).count();
+const cartLineIds = (page) => page.evaluate(() => [...document.querySelectorAll('[data-hyperion-cart-item]')].map((li) => li.getAttribute('data-item-id') || '').filter(Boolean));
 const go = (page, path) => page.goto(base + path, { waitUntil: 'networkidle' });
 const messageShown = async (page, text) => {
     try {
@@ -119,6 +120,11 @@ try {
         check('A customer home: mini-cart present', (await count(cpage, 'hyperion-mini-cart')) === 1);
         await go(cpage, CATEGORY);
         check('A customer category: Add to Cart on the tiles', (await count(cpage, 'form[hx-post*="checkout/cart/add"]')) > 0);
+        // The lines the customer's cart holds before the run: the line added below is removed again, because other
+        // scripts place their customer order only on an empty cart. (A line that already held this product keeps
+        // the added unit: it has no new line to remove.)
+        await go(cpage, '/checkout/cart/');
+        const linesBefore = await cartLineIds(cpage);
         await go(cpage, PDP);
         check('A customer PDP: add-to-cart form present', (await count(cpage, '#product_addtocart_form')) === 1);
         await cpage.click('#product_addtocart_form button[type="submit"]');
@@ -128,6 +134,18 @@ try {
         check('A customer cart: reachable', cpage.url().includes('/checkout/cart') && (await count(cpage, 'form[action*="checkout/cart/updatePost"], [data-hyperion-cart-items], .cart-item, hyperion-cart-item')) >= 0, cpage.url().replace(base, ''));
         await go(cpage, '/checkout/');
         check('A customer checkout: reachable', cpage.url().replace(base, '').startsWith('/checkout') && !cpage.url().includes('/cart'), cpage.url().replace(base, ''));
+        const addedLines = async () => {
+            await go(cpage, '/checkout/cart/');
+            return (await cartLineIds(cpage)).filter((id) => !linesBefore.includes(id));
+        };
+        for (const id of await addedLines()) {
+            await cpage.locator(`[data-hyperion-cart-item][data-item-id="${id}"] [data-hyperion-cart-remove]`).first().click();
+            const ok = cpage.locator('hyperion-confirm [data-hyperion-confirm-ok]');
+            await ok.waitFor({ state: 'visible', timeout: 10000 }).catch(() => {});
+            await Promise.all([cpage.waitForResponse((r) => r.request().method() === 'POST' && /\/checkout\/cart\/delete/.test(r.url()), { timeout: 20000 }).catch(() => null), ok.click().catch(() => {})]);
+        }
+        const leftLines = await addedLines();
+        check('A customer cart: the line the run added is removed again', leftLines.length === 0, leftLines.join(', '));
     }
 
     // ---------------------------------------------------------------- phase B: nobody allowed

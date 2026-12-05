@@ -904,7 +904,16 @@ export function createFlowActions(): FlowActions {
                 store.isLoadingShippingMethods.set(false);
             }
         }
-        if (generation !== estimateGeneration || currentRateKey() !== key) return null;
+        if (generation !== estimateGeneration) return null;
+        if (currentRateKey() !== key) {
+            // The address moved to another rate key while the rates were on
+            // their way: they are not applied. The edit that moved it
+            // scheduled the estimate of the new key, which ends the loading
+            // state when it runs or when `startEstimate()` declines it;
+            // without one, nothing is loading any more.
+            if (!estimateTimer.pending()) store.estimateState.set('idle');
+            return null;
+        }
         return methods;
     }
 
@@ -949,7 +958,14 @@ export function createFlowActions(): FlowActions {
 
     function startEstimate(): Promise<void> {
         // In pickup mode the rate is the store's own: nothing to estimate.
-        if (isOrdering() || isPickupMode(store)) return Promise.resolve();
+        if (isOrdering() || isPickupMode(store)) {
+            // A list left loading for this estimate, with no request on its
+            // way, would stay loading: nothing comes to end that state.
+            if (store.estimateState.get() === 'loading' && !store.isLoadingShippingMethods.get()) {
+                store.estimateState.set('idle');
+            }
+            return Promise.resolve();
+        }
         const run = (async (): Promise<void> => {
             // The address is complete and the selected rate was offered for
             // the previous one: save at the same moment the rates are
@@ -979,6 +995,21 @@ export function createFlowActions(): FlowActions {
 
     const shippingIdleTimer = debounce(flushShippingForm, DIRTY_FORM_FLUSH_DELAY_MS);
 
+    /**
+     * The rates of `estimatedKey` are on screen (their list was applied) or
+     * on their way: an estimate runs, or a coupon write asked them itself
+     * (`fetchRates()` marks the list as loading). An answer dropped because
+     * the address moved to another rate key put nothing on screen: an edit
+     * back to that key asks again.
+     */
+    function ratesShownOrComing(): boolean {
+        const state = store.estimateState.get();
+        return estimateInFlight !== null
+            || store.isLoadingShippingMethods.get()
+            || state === 'ready'
+            || state === 'empty';
+    }
+
     /** The shipping address in the store was replaced by an edit of the shopper. */
     function shippingAddressEdited(immediate: boolean): void {
         // Marked in any case: an edit made while an order is being prepared
@@ -993,7 +1024,7 @@ export function createFlowActions(): FlowActions {
             return;
         }
         const key = currentRateKey();
-        if (key === estimatedKey) {
+        if (key === estimatedKey && ratesShownOrComing()) {
             // Back on the address the list on screen belongs to.
             estimateTimer.cancel();
         } else if (isEstimable(effectiveShippingAddress(store))) {

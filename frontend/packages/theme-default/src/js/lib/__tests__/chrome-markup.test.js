@@ -49,9 +49,9 @@ describe('header and footer output', () => {
         const expected = {
             'hyperion-compare-count': ['id', 'href', 'data-hyperion-compare-count', 'data-hyperion-compare-ids', 'class', 'aria-label'],
             'hyperion-wishlist-count': ['id', 'href', 'data-hyperion-wishlist-count', 'data-hyperion-wishlist-items', 'class', 'aria-label'],
-            'hyperion-account-menu': ['id', 'class', 'aria-live'],
+            'hyperion-account-menu': ['id', 'class'],
             'hyperion-welcome': ['class', 'id', 'data-hyperion-welcome'],
-            'hyperion-mini-cart-count': ['id', 'aria-live', 'class'],
+            'hyperion-mini-cart-count': ['id', 'class'],
         };
         for (const [id, attributes] of Object.entries(expected)) {
             expect(html.match(new RegExp(`\\sid="${id}"`, 'g'))).toHaveLength(1);
@@ -68,7 +68,7 @@ describe('header and footer output', () => {
         expect(attributeNames(tag)).toEqual([
             'trigger-label', 'trigger-count-label', 'close-label', 'empty-message', 'trigger-url', 'remove-confirm',
             'title-label', 'error-label', 'retry-label', 'remove-label', 'empty-label', 'continue-label',
-            'crosssell-label', 'fragment-url',
+            'crosssell-label', 'line-updated-label', 'line-removed-label', 'fragment-url',
         ]);
     });
 });

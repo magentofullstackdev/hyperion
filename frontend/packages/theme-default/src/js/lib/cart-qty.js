@@ -13,10 +13,20 @@
 //   * the busy state: while the form's request runs, the stepper buttons of
 //     the edited lines are disabled (the field stays usable: a newer change
 //     replaces the request in flight);
-//   * the keyboard focus: the swap replaces the edited line, and a disabled
-//     button drops the focus, so after the swap the focus goes back to the
-//     control of that line the shopper was on, found by the line's item id.
-//     A shopper who moved to another part of the page keeps the focus there;
+//   * the keyboard focus after a quantity change: the swap replaces the
+//     edited line, and a disabled button drops the focus, so after the swap
+//     the focus goes back to the control of that line the shopper was on,
+//     found by the line's item id. A shopper who moved to another part of
+//     the page keeps the focus there;
+//   * the keyboard focus after every other request that replaces the cart
+//     section (Remove, Move to Wishlist, a gift message saved or removed):
+//     the control that had the focus (or, with the focus nowhere, the one
+//     that sent the request) is remembered by its line (item id and place)
+//     and its `data-hyperion-*` hook. After the swap the same control of the
+//     same line takes the focus; when the line is gone, the same control of
+//     the line now at that place, else of the line before it, else the cart
+//     heading. A gift message hands it to the summary of its editor. The
+//     estimator's controls are left to lib/estimate-memory.js;
 //   * the refused change: a request that ends without a new cart (an error
 //     status such as the 422 of an expired form key or of a quantity the
 //     store refuses, a network error, a timeout, an abort) changed nothing,
@@ -29,6 +39,9 @@
 //
 // Delegated on the document: the cart section is swapped on every change.
 // The mini-cart drawer has its own stepper logic inside its shadow root.
+// Every focus move waits for the settle of the new section (htmx keeps the
+// old element's `class` on a new one with the same id until then) and
+// happens only while the focus is lost.
 //
 // The same install tells the rest of the page that the cart changed
 // (`installCartChangeSignal`): every answer of the cart page that brings a
@@ -38,6 +51,8 @@
 // fetched earlier as stale. The header badge alone misses the answers that
 // keep the item count.
 
+import { FOCUSABLE_SELECTOR, restoreLostFocus } from './focus-trap.js';
+
 const FORM = '#hyperion-cart-form';
 const ROOT = '[data-hyperion-cart-root]';
 const TOTALS = '[data-hyperion-cart-totals]';
@@ -45,6 +60,11 @@ const LINE = '[data-hyperion-cart-item]';
 const INPUT = '[data-hyperion-qty]';
 const STEP = '[data-hyperion-qty-step]';
 const EDITING = 'data-hyperion-qty-editing';
+const HEADING = '#hyperion-cart-title';
+const GIFT = 'data-hyperion-gift-message';
+const ESTIMATE_FORM = '[data-hyperion-cart-estimate-form]';
+// The controls of a line, found again by these hooks in the new section.
+const LINE_HOOKS = ['[data-hyperion-cart-remove]', '[data-hyperion-move-to-wishlist]', '[data-hyperion-cart-edit]', INPUT, '[data-hyperion-qty-step="-1"]', '[data-hyperion-qty-step="1"]'];
 export const CART_CHANGED_EVENT = 'hyperion:cart-changed';
 
 const signaled = new WeakSet();
@@ -139,6 +159,33 @@ function findControl(line, control) {
     return line.querySelector(`[data-hyperion-qty-step="${control}"]`);
 }
 
+// A value inside a double-quoted attribute selector.
+const escapeValue = (value) => String(value).replace(/["\\]/g, '\\$&');
+const linesOf = (section) => Array.from(section.querySelectorAll(LINE));
+
+// The item id of a line (`data-hyperion-cart-item`, else `data-item-id`),
+// else its place in the list.
+function identityOf(line, index) {
+    return line.getAttribute('data-hyperion-cart-item') || line.getAttribute('data-item-id') || `#${index}`;
+}
+
+// The hook a control is found again by: a known one, else its first
+// `data-hyperion-*` attribute.
+function hookOf(control) {
+    const known = LINE_HOOKS.find((selector) => control.matches(selector));
+    if (known) return known;
+    const attribute = Array.from(control.attributes).find((item) => item.name.startsWith('data-hyperion-'));
+    return attribute ? `[${attribute.name}]` : null;
+}
+
+// The control of a line with that hook; a stepper button the new quantity
+// disables stands for the line's field.
+function controlIn(line, hook) {
+    const control = line?.querySelector(hook) ?? null;
+    if (control?.disabled && control.matches(STEP)) return line.querySelector(INPUT);
+    return control;
+}
+
 export function installCartQty(root = document) {
     // The last edited line: its item id, the control the shopper used and the
     // field element (once it leaves the document the cart was swapped).
@@ -149,9 +196,15 @@ export function installCartQty(root = document) {
     let changes = 0;
     let sentAt = 0;
 
+    // The focus move the next swap of the cart section owes: its answer
+    // (`xhr`), the section it replaces and what to look for in the new one.
+    let pending = null;
+
+    const identityIn = (line) => identityOf(line, linesOf(line.closest(ROOT) ?? root).indexOf(line));
+
     const remember = (line, input, control) => {
         line.setAttribute(EDITING, '');
-        edit = { itemId: line.getAttribute('data-item-id'), control, input };
+        edit = { itemId: identityIn(line), control, input };
     };
 
     const onClick = (event) => {
@@ -230,35 +283,91 @@ export function installCartQty(root = document) {
         (target && !target.disabled ? target : last.line.querySelector(INPUT))?.focus({ preventScroll: true });
     };
 
-    // The focus at the time of the swap decides where it goes afterwards:
-    // on the stepper it stays on that control, lost (a disabled button) it
-    // returns to the control last used, elsewhere in the cart it goes to the
-    // line's field, outside the cart it is left alone.
-    const onBeforeSwap = () => {
-        if (!edit) return;
+    // A quantity change (a request of the cart form after an edit): the
+    // focus at the time of the swap decides where it goes afterwards. On the
+    // stepper it stays on that control, lost (a disabled button) it returns
+    // to the control last used, elsewhere in the cart it goes to the line's
+    // field, outside the cart it is left alone.
+    const captureEdit = () => {
         const active = root.activeElement;
         const lost = !active || active === root.body || !active.isConnected;
-        if (lost) return;
-        const line = active.closest?.(LINE);
-        if (line && line.getAttribute('data-item-id') === edit.itemId && controlOf(active)) {
-            edit.control = controlOf(active);
-        } else if (active.closest?.(ROOT)) {
-            edit.control = 'input';
-        } else {
-            edit = null;
+        if (!lost) {
+            const line = active.closest?.(LINE);
+            if (line && identityIn(line) === edit.itemId && controlOf(active)) {
+                edit.control = controlOf(active);
+            } else if (active.closest?.(ROOT)) {
+                edit.control = 'input';
+            } else {
+                edit = null;
+                return null;
+            }
         }
+        return { itemId: edit.itemId, control: edit.control };
     };
 
-    const onAfterSwap = () => {
-        if (!edit || edit.input.isConnected) return;
-        const { itemId, control } = edit;
-        edit = null;
+    // Any other request: the focused control of the section or, with the
+    // focus nowhere (a click that focuses nothing, a confirmation dialog
+    // that gave it back to nobody), the control that sent the request.
+    const captureControl = (section, asker) => {
         const active = root.activeElement;
-        if (active && active !== root.body && active.isConnected) return;
-        const line = Array.from(root.querySelectorAll(LINE)).find((item) => item.getAttribute('data-item-id') === itemId);
-        if (!line) return;
-        const target = findControl(line, control);
-        (target && !target.disabled ? target : line.querySelector(INPUT))?.focus({ preventScroll: true });
+        const lost = !active || active === root.body || !active.isConnected;
+        let control = lost ? asker : active;
+        if (!(control instanceof Element) || !section.contains(control)) return null;
+        // A gift message form is empty and sits apart: its fields name it.
+        if (control.localName === 'form' && control.id) {
+            control = section.querySelector(`[form="${escapeValue(control.id)}"]`) ?? control;
+        }
+        if (control.closest(ESTIMATE_FORM)) return null;
+        const gift = control.closest(`[${GIFT}]`);
+        if (gift) return { gift: gift.getAttribute(GIFT) };
+        if (!control.matches(FOCUSABLE_SELECTOR)) return null;
+        const hook = hookOf(control);
+        if (!hook) return null;
+        const line = control.closest(LINE);
+        if (!line) return { hook };
+        const index = linesOf(section).indexOf(line);
+        return { itemId: identityOf(line, index), index, hook };
+    };
+
+    const onBeforeSwap = (event) => {
+        const detail = event.detail ?? {};
+        const section = detail.target;
+        if (!(section instanceof Element) || !section.matches(ROOT)) return;
+        const asker = detail.requestConfig?.elt ?? null;
+        const capture = edit && asker?.matches?.(FORM) ? captureEdit() : captureControl(section, asker);
+        pending = capture ? { ...capture, xhr: detail.xhr, section } : null;
+    };
+
+    const targetsOf = (capture, section) => {
+        const heading = () => section.querySelector(HEADING) ?? root.querySelector(HEADING);
+        if (capture.control) {
+            const line = linesOf(section).find((item, index) => identityOf(item, index) === capture.itemId);
+            const target = line ? findControl(line, capture.control) : null;
+            return [target && !target.disabled ? target : line?.querySelector(INPUT)];
+        }
+        if (capture.gift !== undefined) {
+            return [() => section.querySelector(`[${GIFT}="${escapeValue(capture.gift)}"] > summary`), heading];
+        }
+        if (capture.index === undefined) return [() => section.querySelector(capture.hook), heading];
+        const lines = linesOf(section);
+        return [
+            () => controlIn(lines.find((item, index) => identityOf(item, index) === capture.itemId), capture.hook),
+            () => controlIn(lines[capture.index], capture.hook),
+            () => (capture.index > 0 ? controlIn(lines[capture.index - 1], capture.hook) : null),
+            heading,
+        ];
+    };
+
+    // The settle of a new section: an edit whose line it replaced is done,
+    // and the focus move of the same answer is made.
+    const onAfterSettle = (event) => {
+        const section = event.target;
+        if (!section?.matches?.(ROOT)) return;
+        if (edit && !edit.input.isConnected) edit = null;
+        if (!pending || section === pending.section || (event.detail?.xhr ?? null) !== (pending.xhr ?? null)) return;
+        const capture = pending;
+        pending = null;
+        restoreLostFocus(targetsOf(capture, section));
     };
 
     root.addEventListener('click', onClick);
@@ -266,7 +375,7 @@ export function installCartQty(root = document) {
     root.addEventListener('htmx:beforeRequest', onBeforeRequest);
     root.addEventListener('htmx:afterRequest', onAfterRequest);
     root.addEventListener('htmx:beforeSwap', onBeforeSwap);
-    root.addEventListener('htmx:afterSwap', onAfterSwap);
+    root.addEventListener('htmx:afterSettle', onAfterSettle);
     const removeSignal = installCartChangeSignal(root);
 
     return () => {
@@ -276,6 +385,6 @@ export function installCartQty(root = document) {
         root.removeEventListener('htmx:beforeRequest', onBeforeRequest);
         root.removeEventListener('htmx:afterRequest', onAfterRequest);
         root.removeEventListener('htmx:beforeSwap', onBeforeSwap);
-        root.removeEventListener('htmx:afterSwap', onAfterSwap);
+        root.removeEventListener('htmx:afterSettle', onAfterSettle);
     };
 }

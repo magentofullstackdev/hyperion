@@ -217,6 +217,65 @@ describe('<hc-delivery-date>', () => {
         expect(optional.element.querySelector('[data-delivery-date-error]')).toBeNull();
     });
 
+    it('says a required day taken away by a change of method in its status line, which was there before the sentence', async () => {
+        const mounted = mountDate({ options: options({ required: true }) });
+        await mounted.element.updateComplete;
+        const status = mounted.element.querySelector<HTMLElement>('[role="status"]')!;
+        expect(status).not.toBeNull();
+        expect(status.textContent).toBe('');
+        pick(dayRadios(mounted.element)[2]!);
+        await mounted.element.updateComplete;
+        expect(status.textContent).toBe('');
+
+        mounted.element.method = TABLE;
+        await mounted.element.updateComplete;
+        expect(mounted.element.querySelector('[role="status"]')).toBe(status);
+        expect(status.textContent).toBe('Choose a delivery date.');
+
+        // The next choice empties it.
+        pick(dayRadios(mounted.element)[0]!);
+        await mounted.element.updateComplete;
+        expect(status.textContent).toBe('');
+    });
+
+    it('keeps the same status line across a rate without days and back, and leaves no sentence of a missing day standing', async () => {
+        // Days only for the flat rate: the table rate offers none.
+        const mounted = mountDate({ options: options({ required: true, days: [{ date: '2027-03-03', methods: ['flatrate_flatrate'] }, { date: '2027-03-04', methods: ['flatrate_flatrate'] }] }) });
+        await mounted.element.updateComplete;
+        const status = mounted.element.querySelector<HTMLElement>('[role="status"]')!;
+        pick(dayRadios(mounted.element)[0]!);
+        await mounted.element.updateComplete;
+
+        // A rate of the same carrier family without that day: the day goes, the sentence is said.
+        mounted.element.options = { ...options({ required: true, days: [{ date: '2027-03-04', methods: ['flatrate_flatrate'] }] }) };
+        await mounted.element.updateComplete;
+        expect(status.textContent).toBe('Choose a delivery date.');
+
+        mounted.element.method = TABLE;
+        await mounted.element.updateComplete;
+        expect(mounted.element.querySelector('input')).toBeNull();
+        expect(mounted.element.querySelector('[role="status"]')).toBe(status);
+        expect(status.isConnected).toBe(true);
+        expect(status.textContent).toBe('');
+
+        mounted.element.method = FLAT;
+        await mounted.element.updateComplete;
+        expect(dayRadios(mounted.element).length).toBeGreaterThan(0);
+        expect(mounted.element.querySelector('[role="status"]')).toBe(status);
+        expect(status.textContent).toBe('');
+    });
+
+    it('says nothing for a restored day that is no longer offered: the sentence is only shown', async () => {
+        const mounted = mountDate({
+            method: TABLE,
+            options: options({ required: true }),
+            value: { information: { hyperion_delivery_date: '2027-03-03', hyperion_delivery_slot: null } },
+        });
+        await mounted.element.updateComplete;
+        expect(mounted.element.querySelector('[role="status"]')?.textContent).toBe('');
+        expect(mounted.element.querySelector('[data-delivery-date-error]')?.textContent?.trim()).toBe('Choose a delivery date.');
+    });
+
     it('keeps a chosen day the new method still offers and drops only a slot it does not', async () => {
         const mounted = mountDate();
         await mounted.element.updateComplete;
@@ -239,7 +298,7 @@ describe('<hc-delivery-date>', () => {
         expect(mounted.events.last('hyperion-shipping:data')?.detail).toEqual({ information: {} });
     });
 
-    it('renders nothing and reports valid when the method has no selectable day, even when a date is required', async () => {
+    it('renders no control, only its empty status line, and reports valid when the method has no selectable day, even when a date is required', async () => {
         const mounted = mountDate({
             method: TABLE,
             options: options({ required: true, days: [{ date: '2027-03-03', methods: ['flatrate_flatrate'] }] }),

@@ -28,9 +28,10 @@ $classes = $count > 0 ? $baseClasses : $baseClasses . ' hidden';
     The span carries no request attributes: it is only a swap target. The
     header state response fills it, and the cart actions (add, delete,
     update) render this same template with the `oob` block flag
-    (hx-swap-oob) to keep the count in sync.
+    (hx-swap-oob) to keep the count in sync. It is no live region: a number
+    replaced by a swap says nothing useful, the toast announces the change
+    and the cart trigger's name carries the count.
 */ ?>
 <span id="hyperion-mini-cart-count"
-      aria-live="polite"
       <?php if ($block->getData('oob')): ?>hx-swap-oob="outerHTML"<?php endif; ?>
       class="<?= $escaper->escapeHtmlAttr($classes) ?>"><?= $count > 0 ? $escaper->escapeHtml((string) $count) : '' ?></span>

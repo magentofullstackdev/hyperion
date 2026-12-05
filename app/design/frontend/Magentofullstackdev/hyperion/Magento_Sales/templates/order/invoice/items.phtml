@@ -22,17 +22,19 @@ $linkClass = 'text-sm font-medium text-primary hover:text-primary-hover underlin
 <?php foreach ($order->getInvoiceCollection() as $invoice): ?>
     <section class="space-y-3 border-t border-subtle pt-4">
         <div class="flex flex-wrap items-center justify-between gap-3">
-            <h4 class="text-sm font-semibold text-secondary">
+            <h3 id="hyperion-invoice-<?= (int) $invoice->getId() ?>-heading" class="text-sm font-semibold text-secondary">
                 <?= $escaper->escapeHtml(__('Invoice #')) ?><?= $escaper->escapeHtml($invoice->getIncrementId()) ?>
-            </h4>
+            </h3>
             <a href="<?= $escaper->escapeUrl($block->getPrintInvoiceUrl($invoice)) ?>" target="_blank" rel="noopener"
                class="<?= $escaper->escapeHtmlAttr($linkClass) ?>">
                 <?= $escaper->escapeHtml(__('Print Invoice')) ?>
             </a>
         </div>
 
-        <div class="overflow-x-auto">
-            <table class="hyperion-order-table" aria-label="<?= $escaper->escapeHtmlAttr(__('Items Invoiced')) ?>">
+        <div class="overflow-x-auto rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+             role="region" tabindex="0"
+             aria-labelledby="hyperion-invoice-<?= (int) $invoice->getId() ?>-items hyperion-invoice-<?= (int) $invoice->getId() ?>-heading">
+            <table id="hyperion-invoice-<?= (int) $invoice->getId() ?>-items" class="hyperion-order-table" aria-label="<?= $escaper->escapeHtmlAttr(__('Items Invoiced')) ?>">
                 <thead>
                     <tr>
                         <th scope="col" class="col name"><?= $escaper->escapeHtml(__('Product Name')) ?></th>

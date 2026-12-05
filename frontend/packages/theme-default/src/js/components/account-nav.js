@@ -106,9 +106,13 @@ class HyperionAccountNav extends HTMLElement {
         this._syncActiveFromUrl();
     };
 
+    // The menu is printed twice (the card of the wide layout and the
+    // disclosure of a phone): every copy of the entry is marked, because the
+    // look of the current entry follows `aria-current`.
     _markActive(activeLink) {
+        const target = activeLink.href;
         for (const a of this.querySelectorAll('a[href]')) {
-            const isActive = a === activeLink;
+            const isActive = a.href === target;
             a.classList.toggle('is-active', isActive);
             if (isActive) {
                 a.setAttribute('aria-current', 'page');

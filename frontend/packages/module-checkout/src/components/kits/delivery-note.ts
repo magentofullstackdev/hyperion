@@ -267,7 +267,7 @@ export class DeliveryNoteKit extends LitElement implements ShippingExtensionElem
                     ? html`
                         <label class="mt-2 inline-flex min-h-6 cursor-pointer items-center gap-2 text-sm text-brand">
                             <input type="checkbox" name="hyperion_leave_safe"
-                                   class="h-4 w-4 rounded border-subtle text-accent focus:ring-2 focus:ring-accent"
+                                   class="h-4 w-4 rounded border-field text-accent focus:ring-2 focus:ring-accent"
                                    .checked=${this._leaveSafe}
                                    ?disabled=${this._placing}
                                    @change=${(event: Event) => this._onLeaveSafe(event)} />

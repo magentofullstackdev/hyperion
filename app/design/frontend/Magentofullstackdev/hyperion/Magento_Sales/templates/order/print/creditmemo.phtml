@@ -21,11 +21,13 @@ $details = (string) $block->getTemplateFile('Magento_Sales::order/print/details.
     <?php foreach ($creditmemos as $creditmemo): ?>
         <section class="space-y-4" aria-label="<?= $escaper->escapeHtmlAttr(__('Refund #%1', $creditmemo->getIncrementId())) ?>">
             <article class="bg-surface border border-subtle rounded-xl p-5 space-y-4">
-                <h2 class="text-base font-semibold text-secondary">
+                <h2 id="hyperion-print-creditmemo-<?= (int) $creditmemo->getId() ?>-heading" class="text-base font-semibold text-secondary">
                     <?= $escaper->escapeHtml(__('Refund #%1', $creditmemo->getIncrementId())) ?>
                 </h2>
-                <div class="overflow-x-auto">
-                    <table class="hyperion-order-table" aria-label="<?= $escaper->escapeHtmlAttr(__('Items Refunded')) ?>">
+                <div class="overflow-x-auto rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                     role="region" tabindex="0"
+                     aria-labelledby="hyperion-print-creditmemo-<?= (int) $creditmemo->getId() ?>-items hyperion-print-creditmemo-<?= (int) $creditmemo->getId() ?>-heading">
+                    <table id="hyperion-print-creditmemo-<?= (int) $creditmemo->getId() ?>-items" class="hyperion-order-table" aria-label="<?= $escaper->escapeHtmlAttr(__('Items Refunded')) ?>">
                         <thead>
                             <tr>
                                 <th scope="col" class="col name"><?= $escaper->escapeHtml(__('Product Name')) ?></th>

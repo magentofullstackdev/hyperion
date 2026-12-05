@@ -43,6 +43,7 @@ jobs:
       - run: pnpm -r lint
       - run: pnpm lint:e2e
       - run: pnpm lint:examples
+      - run: pnpm lint:a11y
       - run: pnpm -r test
       - name: Tests of the release and check scripts
         run: pnpm test:build

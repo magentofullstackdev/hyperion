@@ -31,8 +31,8 @@ $trackingHtml = $order->getTracksCollection()->count() ? $block->getChildHtml('t
 $comments = $block->getData('show_comments') ? $order->getVisibleStatusHistory() : [];
 $showOrderDate = $block->getData('show_order_date') !== false;
 // Extension point: the CHILDREN of core's `sales.order.info.buttons` (links other modules add
-// next to the order actions), never the block itself, whose template prints core's reorder and
-// print links as `data-post` widgets. The customer order pages move the block under this one
+// next to the order actions), never the block itself, whose template prints the reorder form and
+// the print link of the guest order pages. The customer order pages move the block under this one
 // (alias `order_buttons`); the guest pages keep core's title area, which prints them itself.
 // The page is private: children may read the session.
 $orderButtons = $block->getChildBlock('order_buttons');
@@ -40,7 +40,7 @@ $extraActionsHtml = $orderButtons instanceof \Magento\Framework\View\Element\Abs
     ? trim((string) $orderButtons->getChildHtml())
     : '';
 ?>
-<section class="space-y-6" aria-labelledby="hyperion-account-heading">
+<section class="space-y-6" data-hyperion-order-view>
 
     <div class="flex flex-wrap items-center justify-between gap-3">
         <?php if ($showOrderDate): ?>
@@ -58,7 +58,7 @@ $extraActionsHtml = $orderButtons instanceof \Magento\Framework\View\Element\Abs
                 <?= /* @noEscape */ $actionsHtml ?>
             <?php else: ?>
                 <span class="inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold
-                             bg-primary/10 text-primary border border-primary/30">
+                             bg-primary/10 text-primary-strong border border-primary/30">
                     <?= $escaper->escapeHtml($order->getStatusLabel()) ?>
                 </span>
             <?php endif; ?>
@@ -79,9 +79,9 @@ $extraActionsHtml = $orderButtons instanceof \Magento\Framework\View\Element\Abs
 
     <?php if ($comments !== []): ?>
         <article class="bg-surface border border-subtle rounded-xl p-5 space-y-4" data-hyperion-order-comments>
-            <h3 class="text-base font-semibold text-secondary">
+            <h2 class="text-base font-semibold text-secondary">
                 <?= $escaper->escapeHtml(__('About Your Order')) ?>
-            </h3>
+            </h2>
             <dl class="space-y-3">
                 <?php foreach ($comments as $comment): ?>
                     <div class="text-sm">
@@ -98,9 +98,9 @@ $extraActionsHtml = $orderButtons instanceof \Magento\Framework\View\Element\Abs
     <?php endif; ?>
 
     <article class="bg-surface border border-subtle rounded-xl p-5 space-y-4">
-        <h3 class="text-base font-semibold text-secondary">
+        <h2 class="text-base font-semibold text-secondary">
             <?= $escaper->escapeHtml($itemsTitle) ?>
-        </h3>
+        </h2>
         <?= $block->getChildHtml($block->getData('items_alias') ?: 'order_items') ?>
     </article>
 

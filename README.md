@@ -2,6 +2,21 @@
   <img src="docs/assets/hyperion-banner.png" alt="Hyperion: Magento storefront theme built with Tailwind CSS, Lit and htmx" width="900">
 </p>
 
+<p align="center">
+  <a href="https://github.com/magentofullstackdev/hyperion/releases"><img src="https://img.shields.io/github/v/release/magentofullstackdev/hyperion?include_prereleases&style=flat-square&label=Release" alt="Latest release"></a>
+  <a href="https://www.npmjs.com/package/@magentofullstackdev/hyperion-theme"><img src="https://img.shields.io/npm/v/%40magentofullstackdev%2Fhyperion-theme?style=flat-square&label=npm" alt="npm version"></a>
+  <a href="https://github.com/magentofullstackdev/hyperion/actions/workflows/frontend.yml"><img src="https://img.shields.io/github/actions/workflow/status/magentofullstackdev/hyperion/frontend.yml?branch=main&style=flat-square&label=Frontend%20CI" alt="Frontend CI"></a>
+  <a href="https://github.com/magentofullstackdev/hyperion/actions/workflows/php.yml"><img src="https://img.shields.io/github/actions/workflow/status/magentofullstackdev/hyperion/php.yml?branch=main&style=flat-square&label=PHP%20CI" alt="PHP CI"></a>
+  <a href="https://github.com/magentofullstackdev/hyperion/actions/workflows/e2e.yml"><img src="https://img.shields.io/github/actions/workflow/status/magentofullstackdev/hyperion/e2e.yml?branch=main&style=flat-square&label=E2E%20Nightly" alt="E2E Nightly"></a>
+  <a href="./LICENSE"><img src="https://img.shields.io/github/license/magentofullstackdev/hyperion?style=flat-square&color=eab308" alt="MIT License"></a>
+</p>
+<p align="center">
+  <img src="https://img.shields.io/badge/PHP-8.3%20%7C%208.4%20%7C%208.5-777BB4?style=flat-square" alt="PHP 8.3, 8.4, 8.5">
+  <img src="https://img.shields.io/badge/Magento-2.4.8%20%7C%202.4.9-F46F25?style=flat-square" alt="Magento 2.4.8 and 2.4.9">
+  <img src="https://img.shields.io/badge/Mage--OS-3.6%20%7C%204.0-EA580C?style=flat-square" alt="Mage-OS 3.6 and 4.0">
+  <a href="https://demo.hyperionfront.dev"><img src="https://img.shields.io/badge/Live%20Demo-demo.hyperionfront.dev-16a34a?style=flat-square" alt="Live demo"></a>
+</p>
+
 # Hyperion
 
 Hyperion is a Magento 2 storefront theme with no parent theme. It is built

@@ -21,10 +21,11 @@
 
     <?= $block->getBlockHtml('formkey') ?>
 
+    <?php /* A visible label: the placeholder disappears as soon as the shopper types. */ ?>
+    <label for="newsletter-subscribe" class="block mb-1.5 text-xs font-medium">
+        <?= $escaper->escapeHtml(__('Email address')) ?>
+    </label>
     <div class="flex flex-col sm:flex-row gap-2">
-        <label for="newsletter-subscribe" class="sr-only">
-            <?= $escaper->escapeHtml(__('Email address')) ?>
-        </label>
         <input type="email"
                name="email"
                id="newsletter-subscribe"
@@ -32,7 +33,7 @@
                autocomplete="email"
                placeholder="<?= $escaper->escapeHtmlAttr(__('Enter your email')) ?>"
                class="flex-1 min-w-0 px-4 py-2.5 text-sm rounded-lg
-                      bg-surface/10 border border-subtle-inverted text-on-inverted
+                      bg-surface/10 border border-on-inverted-muted text-on-inverted
                       placeholder:text-on-inverted-muted
                       focus:outline-none focus:ring-2 focus:ring-primary focus:border-primary"/>
         <button type="submit"

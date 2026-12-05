@@ -181,7 +181,7 @@ const fptLine = (page, name) => page.evaluate((needle) => {
     return { row: !!row, lines: lines.length, text: lines.map((el) => el.textContent.replace(/\s+/g, ' ').trim()).join(' | ').slice(0, 120), deadInit: row?.querySelectorAll('[data-mage-init]').length ?? -1 };
 }, name);
 const invoiceCommentShown = (page, text) => page.evaluate((needle) => {
-    const shell = document.querySelector('section[aria-labelledby="hyperion-account-heading"]') ?? document.querySelector('#maincontent');
+    const shell = document.querySelector('[data-hyperion-order-view]') ?? document.querySelector('#maincontent');
     return !!shell && shell.innerText.includes(needle);
 }, text);
 let orderId;
@@ -472,7 +472,7 @@ try {
         }
 
         for (const [name, url, marker] of [
-            ['order', `/sales/order/print/order_id/${docs.order_id}/`, 'section[aria-labelledby="hyperion-account-heading"]'],
+            ['order', `/sales/order/print/order_id/${docs.order_id}/`, '[data-hyperion-order-view]'],
             ['invoice', `/sales/order/printInvoice/order_id/${docs.order_id}/invoice_id/${docs.invoice_id}/`, '[data-hyperion-print="invoice"]'],
             ['shipment', `/sales/order/printShipment/order_id/${docs.order_id}/shipment_id/${docs.shipment_id}/`, '[data-hyperion-print="shipment"]'],
             ['creditmemo', `/sales/order/printCreditmemo/order_id/${docs.order_id}/creditmemo_id/${docs.creditmemo_id}/`, '[data-hyperion-print="creditmemo"]'],
@@ -520,10 +520,10 @@ try {
             await page.goto(base + url, { waitUntil: 'networkidle' });
             const f = await pageFacts(page);
             const tab = await page.evaluate((action) => {
-                const shell = document.querySelector('section[aria-labelledby="hyperion-account-heading"]');
+                const shell = document.querySelector('[data-hyperion-order-view]');
                 const prints = [...document.querySelectorAll('a[href*="/print"]')].map((a) => new URL(a.href).pathname);
                 return {
-                    shell: document.querySelectorAll('section[aria-labelledby="hyperion-account-heading"]').length,
+                    shell: document.querySelectorAll('[data-hyperion-order-view]').length,
                     info: shell ? shell.querySelectorAll('article').length : 0,
                     rows: shell ? shell.querySelectorAll('.hyperion-order-table tbody tr').length : 0,
                     grandTotal: shell ? /grand total/i.test(shell.textContent) : false,
@@ -543,7 +543,7 @@ try {
             check(`guest ${name} tab: the page is never cached`, verdict === 'UNCACHEABLE', verdict || 'no verdict header');
         }
         for (const [name, url, marker] of [
-            ['order', `/sales/guest/print/order_id/${docs.order_id}/`, 'section[aria-labelledby="hyperion-account-heading"]'],
+            ['order', `/sales/guest/print/order_id/${docs.order_id}/`, '[data-hyperion-order-view]'],
             ['invoice', `/sales/guest/printInvoice/order_id/${docs.order_id}/invoice_id/${docs.invoice_id}/`, '[data-hyperion-print="invoice"]'],
             ['shipment', `/sales/guest/printShipment/order_id/${docs.order_id}/shipment_id/${docs.shipment_id}/`, '[data-hyperion-print="shipment"]'],
             ['creditmemo', `/sales/guest/printCreditmemo/order_id/${docs.order_id}/creditmemo_id/${docs.creditmemo_id}/`, '[data-hyperion-print="creditmemo"]'],

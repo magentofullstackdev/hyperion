@@ -70,8 +70,26 @@ class CheckoutGuardPluginTest extends TestCase
             $messageManager,
             $this->rawFactory,
             $this->createStub(LoggerInterface::class),
-            ['checkout', 'paypal_express', 'hyperion_minicart', 'wishlist_index_cart', 'wishlist_index_allcart', 'sales_order_reorder']
+            self::shippedRoutes()
         );
+    }
+
+    /**
+     * The guarded routes of the module's own frontend di.xml, so the route
+     * cases below prove the list the store runs with.
+     *
+     * @return string[]
+     */
+    private static function shippedRoutes(): array
+    {
+        $config = simplexml_load_file(dirname(__DIR__, 3) . '/etc/frontend/di.xml');
+        self::assertNotFalse($config);
+        $items = $config->xpath(
+            '/config/type[@name="' . CheckoutGuardPlugin::class . '"]/arguments/argument[@name="guardedRoutes"]/item'
+        );
+        self::assertNotEmpty($items);
+
+        return array_map(static fn (\SimpleXMLElement $item): string => trim((string) $item), $items);
     }
 
     /**
@@ -88,8 +106,10 @@ class CheckoutGuardPluginTest extends TestCase
             'wishlist item to cart' => ['wishlist_index_cart', true],
             'whole wishlist to cart' => ['wishlist_index_allcart', true],
             'reorder' => ['sales_order_reorder', true],
+            'guest reorder' => ['sales_guest_reorder', true],
             'wishlist page itself is not guarded' => ['wishlist_index_index', false],
             'order view is not guarded' => ['sales_order_view', false],
+            'guest order view is not guarded' => ['sales_guest_view', false],
             'paypal ipn is not a checkout route' => ['paypal_ipn_index', false],
             'product page' => ['catalog_product_view', false],
             'header state' => ['hyperion_header_state', false],

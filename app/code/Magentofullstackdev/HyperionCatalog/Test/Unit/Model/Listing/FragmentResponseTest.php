@@ -251,6 +251,13 @@ class FragmentResponseTest extends TestCase
         self::assertStringStartsWith('<div id="hyperion-product-grid" data-hyperion-product-grid', $this->contents);
         self::assertStringContainsString('data-hyperion-listing-error', $this->contents);
         self::assertStringContainsString('We can&#039;t load the products right now.', $this->contents);
+        // The listing status line outside the grid reads the message out; the swapped grid is no live region.
+        self::assertStringContainsString(
+            'data-hyperion-listing-count-text="We can&#039;t load the products right now. Please try again in a moment."',
+            $this->contents
+        );
+        self::assertStringNotContainsString('aria-live', $this->contents);
+        self::assertStringNotContainsString('role=', $this->contents);
         self::assertTrue($this->degradedResponse->isDegraded());
         self::assertArrayNotHasKey('HX-Push-Url', $this->headers);
         self::assertArrayNotHasKey('X-Magento-Tags', $this->headers);
@@ -264,7 +271,11 @@ class FragmentResponseTest extends TestCase
 
         self::assertStringStartsWith('<li ', $this->contents);
         self::assertStringContainsString('data-hyperion-listing-error', $this->contents);
+        self::assertStringContainsString('We can&#039;t load the products right now.', $this->contents);
         self::assertStringNotContainsString('hyperion-product-grid', $this->contents);
+        // The row is added together with its text: the listing's status line says it, the row is no live region.
+        self::assertStringNotContainsString('role=', $this->contents);
+        self::assertStringNotContainsString('aria-live', $this->contents);
     }
 
     public function testAnAppendedPageReplacesTheHistoryEntryWithItsPublicUrl(): void

@@ -13,7 +13,10 @@
  * action to handle; the form is busy until that action reports a failure
  * (a success reloads the page): `loginError` for a refused login, which
  * also empties the password, or the error of the login form's CAPTCHA,
- * which leaves the password alone.
+ * which leaves the password alone. The refusal is spoken by the password
+ * field's alert line (its announce mode), because the focus usually stays
+ * in the field the shopper pressed Enter in, so moving it there again
+ * would announce nothing.
  *
  * The email is validated when the field loses the focus; while typing an
  * error that no longer applies is only taken away.
@@ -211,6 +214,7 @@ export class CheckoutEmail extends SignalWatcher(LitElement) {
                     id-prefix="hc-login"
                     autocomplete="current-password"
                     enter-hint="go"
+                    .announce=${true}
                     .value=${store.password.get()}
                     .required=${true}
                     .error=${loginError ?? ''}

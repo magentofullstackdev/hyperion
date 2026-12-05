@@ -171,7 +171,10 @@ checkout-app order-summary summary {
  * they are in the stylesheet whether or not a template of the checkout uses
  * them, scoped to the application like the rest of the build, and built on
  * the shared color tokens. A shadow DOM element styles itself; the token
- * custom properties reach it through inheritance.
+ * custom properties reach it through inheritance. Controls draw their edge
+ * with the field color (3:1 against the surface); the button and the focus
+ * outlines use the checkout accent, which is the primary color (the suite's
+ * own `--color-accent` is an amber highlight, no fill for white text).
  *
  *   hc-field   one field block: label, control, message line
  *   hc-label   the label line
@@ -202,7 +205,7 @@ checkout-app .hc-select {
     height: 2.625rem;
     margin: 0.375rem 0 0;
     padding: 0.5rem 0.75rem;
-    border: 1px solid rgb(var(--color-subtle));
+    border: 1px solid rgb(var(--checkout-color-field));
     border-radius: var(--radius-control, 0.5rem);
     background-color: rgb(var(--color-surface));
     color: rgb(var(--checkout-color-brand));
@@ -222,7 +225,7 @@ checkout-app .hc-input::placeholder {
 
 checkout-app .hc-input:focus,
 checkout-app .hc-select:focus {
-    outline: 2px solid rgb(var(--color-accent));
+    outline: 2px solid rgb(var(--checkout-color-accent));
     outline-offset: 0;
 }
 
@@ -264,7 +267,7 @@ checkout-app .hc-button {
     padding: 0.5rem 1rem;
     border: 1px solid transparent;
     border-radius: var(--radius-control, 0.5rem);
-    background-color: rgb(var(--color-accent));
+    background-color: rgb(var(--checkout-color-accent));
     color: rgb(var(--checkout-color-on-accent));
     font: inherit;
     font-size: 0.875rem;
@@ -280,7 +283,7 @@ checkout-app .hc-button--secondary {
 }
 
 checkout-app .hc-button:focus-visible {
-    outline: 2px solid rgb(var(--color-accent));
+    outline: 2px solid rgb(var(--checkout-color-accent));
     outline-offset: 2px;
 }
 

@@ -52,7 +52,9 @@ $imageCfg = $viewModels->optional(\Magentofullstackdev\HyperionImage\ViewModel\I
 // Guarded price box: a pricing failure prints the fallback and marks the response degraded.
 $pricing = $viewModels->require(\Magentofullstackdev\HyperionCatalog\ViewModel\Pricing::class);
 ?>
-<section class="mt-12 space-y-4" aria-labelledby="<?= $escaper->escapeHtmlAttr($headingId) ?>">
+<?php /* The carousel below is the region named by the heading text; the section stays unnamed, so the
+         page holds no second landmark of the same name. */ ?>
+<section class="mt-12 space-y-4">
 <h2 id="<?= $escaper->escapeHtmlAttr($headingId) ?>"
 class="text-xl font-bold text-heading">
 <?= $escaper->escapeHtml($heading) ?> </h2>

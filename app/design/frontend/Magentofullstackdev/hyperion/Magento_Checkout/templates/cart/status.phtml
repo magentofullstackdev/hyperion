@@ -1,0 +1,21 @@
+<?php
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 Sergiu Ro -- magentofullstackdev
+declare(strict_types=1);
+
+/**
+ * The status line of the cart page, printed once and empty, outside the
+ * swapped cart section (`#hyperion-cart-items`).
+ *
+ * Every htmx answer of a cart action (quantity, removal, estimate, rate,
+ * discount code, gift message, move to wish list) carries an out of band
+ * copy built by Magentofullstackdev\HyperionCheckout\Model\Cart\StatusLine
+ * (`hx-swap-oob="innerHTML"`): this element stays in the page and only its
+ * text changes, so screen readers announce the result. It holds no session
+ * data itself: the sentence is built only in the private answer.
+ *
+ * @var \Magento\Framework\View\Element\Template $block
+ * @var \Magento\Framework\Escaper $escaper
+ */
+?>
+<p id="hyperion-cart-status" role="status" class="sr-only"></p>

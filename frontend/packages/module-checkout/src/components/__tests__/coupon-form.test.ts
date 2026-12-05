@@ -13,9 +13,9 @@ import guestFixture from '../../fixtures/checkoutConfig.guest.json' with { type:
 import enUS from '../../i18n/en_US.json' with { type: 'json' };
 import { setCheckoutConfig } from '../../bootstrap-config.js';
 import { couponDraft } from '../../store/drafts.js';
-import { createStore, setStoreForTests } from '../../store/index.js';
+import { createStore, getStore, setStoreForTests } from '../../store/index.js';
 import type { CheckoutConfig } from '../../types/config.js';
-import { setActiveCatalogForTests } from '../../utils/i18n.js';
+import { setActiveCatalogForTests, t } from '../../utils/i18n.js';
 import type { CouponForm } from '../coupon-form.js';
 import '../coupon-form.js';
 
@@ -48,6 +48,17 @@ function button(el: CouponForm, label: string): HTMLButtonElement {
     return found;
 }
 
+/**
+ * Enter in a text field of a form: the browser clicks the form's default
+ * button (implicit submission, nothing when that button is disabled or the
+ * field is in no form). The DOM library of the tests does not do it itself.
+ */
+function pressEnterIn(input: HTMLInputElement): void {
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+    const defaultButton = input.form?.querySelector<HTMLButtonElement>('button[type="submit"]') ?? null;
+    if (defaultButton !== null && !defaultButton.disabled) defaultButton.click();
+}
+
 describe('<coupon-form> draft', () => {
     beforeEach(() => {
         applyCoupon.mockReset();
@@ -75,7 +86,7 @@ describe('<coupon-form> draft', () => {
 
     it('keeps what is typed in the coupon draft, and a second instance shows it', async () => {
         const el = await mount();
-        button(el, 'Have a promo code?').click();
+        button(el, t('Hyperion_Checkout::coupon_have_code')).click();
         await settle(el);
         type(el, 'FREESHIP');
         await settle(el);
@@ -90,20 +101,130 @@ describe('<coupon-form> draft', () => {
         couponDraft.set(' SAVE10 ');
         const el = await mount();
         applyCoupon.mockResolvedValueOnce(false);
-        button(el, 'Apply').click();
+        button(el, t('Hyperion_Checkout::coupon_apply')).click();
         await vi.waitFor(() => expect(applyCoupon).toHaveBeenCalledWith('SAVE10'));
         await settle(el);
         expect(couponDraft.get()).toBe(' SAVE10 ');
 
         applyCoupon.mockResolvedValueOnce(true);
-        button(el, 'Apply').click();
+        button(el, t('Hyperion_Checkout::coupon_apply')).click();
         await vi.waitFor(() => expect(couponDraft.get()).toBe(''));
+    });
+
+    it('a refused code lands in an alert tied to the field and the focus is still on the Apply button', async () => {
+        couponDraft.set('NOSUCHCODE');
+        const el = await mount();
+        const input = el.querySelector<HTMLInputElement>('input[name="coupon_code"]')!;
+        const message = el.querySelector(`#${input.id}-msg`)!;
+        // The alert is there before anything goes wrong, empty.
+        expect(message.getAttribute('role')).toBe('alert');
+        expect(message.textContent).toBe('');
+
+        let answer: (ok: boolean) => void = () => undefined;
+        applyCoupon.mockImplementationOnce(() => new Promise<boolean>((resolve) => { answer = resolve; }));
+        const apply = button(el, t('Hyperion_Checkout::coupon_apply'));
+        apply.focus();
+        apply.click();
+        await settle(el);
+        expect(applyCoupon).toHaveBeenCalledTimes(1);
+        expect(document.activeElement).toBe(apply);
+        expect(apply.disabled).toBe(false);
+        expect(apply.getAttribute('aria-disabled')).toBe('true');
+
+        getStore().couponError.set('The coupon code isn\'t valid. Verify the code and try again.');
+        answer(false);
+        await vi.waitFor(() => expect(apply.hasAttribute('aria-disabled')).toBe(false));
+        await settle(el);
+
+        expect(el.querySelector(`#${input.id}-msg`)).toBe(message);
+        expect(message.getAttribute('role')).toBe('alert');
+        expect(message.textContent).toBe('The coupon code isn\'t valid. Verify the code and try again.');
+        expect(input.getAttribute('aria-describedby')).toBe(message.id);
+        expect(input.getAttribute('aria-invalid')).toBe('true');
+        expect(document.activeElement).toBe(apply);
+    });
+
+    it('a second press while the code is checked sends nothing', async () => {
+        couponDraft.set('SAVE10');
+        const el = await mount();
+        let answer: (ok: boolean) => void = () => undefined;
+        applyCoupon.mockImplementationOnce(() => new Promise<boolean>((resolve) => { answer = resolve; }));
+        const apply = button(el, t('Hyperion_Checkout::coupon_apply'));
+        apply.click();
+        await settle(el);
+        apply.click();
+        pressEnterIn(el.querySelector<HTMLInputElement>('input[name="coupon_code"]')!);
+        await settle(el);
+        expect(applyCoupon).toHaveBeenCalledTimes(1);
+        answer(false);
+        await vi.waitFor(() => expect(apply.hasAttribute('aria-disabled')).toBe(false));
+    });
+
+    it('Enter in the code field applies the code', async () => {
+        couponDraft.set(' SAVE10 ');
+        const el = await mount();
+        applyCoupon.mockResolvedValueOnce(true);
+        pressEnterIn(el.querySelector<HTMLInputElement>('input[name="coupon_code"]')!);
+        await vi.waitFor(() => expect(applyCoupon).toHaveBeenCalledWith('SAVE10'));
+        expect(applyCoupon).toHaveBeenCalledTimes(1);
+    });
+
+    it('Enter in an empty code field sends nothing', async () => {
+        const el = await mount();
+        button(el, t('Hyperion_Checkout::coupon_have_code')).click();
+        await settle(el);
+        pressEnterIn(el.querySelector<HTMLInputElement>('input[name="coupon_code"]')!);
+        await settle(el);
+        expect(applyCoupon).not.toHaveBeenCalled();
+    });
+
+    it('typing another code after a refusal empties the message and the field is valid again', async () => {
+        couponDraft.set('NOSUCHCODE');
+        getStore().couponError.set('The coupon code isn\'t valid. Verify the code and try again.');
+        const el = await mount();
+        const input = el.querySelector<HTMLInputElement>('input[name="coupon_code"]')!;
+        const message = el.querySelector(`#${input.id}-msg`)!;
+        expect(input.getAttribute('aria-invalid')).toBe('true');
+
+        type(el, 'SAVE10');
+        await settle(el);
+
+        expect(getStore().couponError.get()).toBeNull();
+        expect(input.getAttribute('aria-invalid')).toBe('false');
+        expect(el.querySelector(`#${input.id}-msg`)).toBe(message);
+        expect(message.textContent).toBe('');
+    });
+
+    it('the form opened again after Cancel shows no earlier refusal and its alert line is empty', async () => {
+        couponDraft.set('NOSUCHCODE');
+        getStore().couponError.set('The coupon code isn\'t valid. Verify the code and try again.');
+        const el = await mount();
+        button(el, t('Hyperion_Checkout::cancel')).click();
+        await settle(el);
+        expect(getStore().couponError.get()).toBeNull();
+
+        button(el, t('Hyperion_Checkout::coupon_have_code')).click();
+        await settle(el);
+        const input = el.querySelector<HTMLInputElement>('input[name="coupon_code"]')!;
+        const message = el.querySelector(`#${input.id}-msg`)!;
+        expect(message.getAttribute('role')).toBe('alert');
+        expect(message.textContent).toBe('');
+        expect(input.getAttribute('aria-invalid')).toBe('false');
+    });
+
+    it('the applied code is printed in the secondary color, never the muted one, on its tinted box', async () => {
+        getStore().appliedCoupon.set('SAVE10');
+        const el = await mount();
+        const code = el.querySelector('code')!;
+        expect(code.textContent).toBe('SAVE10');
+        expect(code.closest('.text-muted')).toBeNull();
+        expect(code.closest('.text-brand')).not.toBeNull();
     });
 
     it('drops the draft on Cancel', async () => {
         couponDraft.set('SAVE10');
         const el = await mount();
-        button(el, 'Cancel').click();
+        button(el, t('Hyperion_Checkout::cancel')).click();
         await settle(el);
         expect(couponDraft.get()).toBe('');
         expect(el.querySelector('input[name="coupon_code"]')).toBeNull();

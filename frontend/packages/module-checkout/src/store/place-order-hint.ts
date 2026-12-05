@@ -46,6 +46,19 @@ export type PlaceOrderBlocker =
     /** An extension of the checkout holds the order back (its gate names why). */
     | 'extension';
 
+/**
+ * The rates answer for the address is in and no carrier serves it (only
+ * carrier errors, or nothing at all): there is no method to select. The
+ * shipping list, the payment section and the Place Order hint name this
+ * state instead of asking for a selection that cannot be made. Never true
+ * in pickup mode: the pickup rate does not come from that answer.
+ */
+export function noShippingMethodAvailable(store: Store): boolean {
+    if (isPickupMode(store)) return false;
+    const state = store.estimateState.get();
+    return state === 'empty' || (state === 'ready' && store.availableShippingMethods.get().length === 0);
+}
+
 /** The message shown while the quote is catching up with the form. */
 export function checkoutUpdatingMessage(): string {
     return t('Hyperion_Checkout::checkout_updating');
@@ -112,7 +125,9 @@ export function placeOrderBlockerMessage(store: Store, blocker: PlaceOrderBlocke
         case 'shipping-address':
             return t('Hyperion_Checkout::checkout_incomplete_shipping_address');
         case 'shipping-method':
-            return t('Hyperion_Checkout::checkout_incomplete_shipping_method');
+            return noShippingMethodAvailable(store)
+                ? t('Hyperion_Checkout::shipping_none_available')
+                : t('Hyperion_Checkout::checkout_incomplete_shipping_method');
         case 'billing-address':
             return t('Hyperion_Checkout::checkout_incomplete_billing_address');
         case 'updating':

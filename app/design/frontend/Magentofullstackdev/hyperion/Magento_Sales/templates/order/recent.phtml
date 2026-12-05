@@ -33,7 +33,7 @@ $postHelper = $this->helper(\Magento\Framework\Data\Helper\PostHelper::class);
         <?php if (count($orders) > 0): ?>
             <a href="<?= $escaper->escapeUrl($block->getUrl('sales/order/history')) ?>"
                class="text-sm font-medium text-primary hover:text-primary-hover underline-offset-2 hover:underline">
-                <?= $escaper->escapeHtml(__('View All')) ?>
+                <?= $escaper->escapeHtml(__('View All')) ?><span class="sr-only">, <?= $escaper->escapeHtml(__('My Orders')) ?></span>
             </a>
         <?php endif; ?>
     </div>
@@ -43,17 +43,20 @@ $postHelper = $this->helper(\Magento\Framework\Data\Helper\PostHelper::class);
     <?= $block->getChildHtml() ?>
 
     <?php if (count($orders) > 0): ?>
-        <div class="bg-surface border border-subtle rounded-xl overflow-hidden">
+        <?php /* A grid with the ARIA table roles: from xl it is laid out as a table under its
+                 header row; below xl each order is a card whose cells print their column label. */ ?>
+        <div class="bg-surface border border-subtle rounded-xl overflow-hidden"
+             role="table" aria-labelledby="hyperion-dashboard-recent-orders-heading">
 
-            <div class="hidden md:grid md:grid-cols-[minmax(8rem,1fr)_7rem_minmax(8rem,1.2fr)_7rem_7rem_4rem]
+            <div role="row" class="hidden xl:grid xl:grid-cols-[minmax(7rem,1fr)_7rem_minmax(6rem,1.2fr)_7rem_minmax(7rem,1fr)_8rem]
                         gap-4 px-5 py-3 border-b border-subtle
                         text-xs font-bold uppercase tracking-wider text-secondary bg-surface-raised">
-                <div><?= $escaper->escapeHtml(__('Order #')) ?></div>
-                <div><?= $escaper->escapeHtml(__('Date')) ?></div>
-                <div><?= $escaper->escapeHtml(__('Ship To')) ?></div>
-                <div><?= $escaper->escapeHtml(__('Order Total')) ?></div>
-                <div><?= $escaper->escapeHtml(__('Status')) ?></div>
-                <div class="text-end"><?= $escaper->escapeHtml(__('View / Reorder')) ?></div>
+                <div role="columnheader"><?= $escaper->escapeHtml(__('Order #')) ?></div>
+                <div role="columnheader"><?= $escaper->escapeHtml(__('Date')) ?></div>
+                <div role="columnheader"><?= $escaper->escapeHtml(__('Ship To')) ?></div>
+                <div role="columnheader"><?= $escaper->escapeHtml(__('Order Total')) ?></div>
+                <div role="columnheader"><?= $escaper->escapeHtml(__('Status')) ?></div>
+                <div role="columnheader" class="text-end"><?= $escaper->escapeHtml(__('View / Reorder')) ?></div>
             </div>
 
             <?php foreach ($orders as $order): ?>
@@ -66,38 +69,66 @@ $postHelper = $this->helper(\Magento\Framework\Data\Helper\PostHelper::class);
                     $canReorder = $canPurchase && $reorderHelper->canReorder($order->getEntityId());
                     $reorderUrl = $canReorder ? $block->getReorderUrl($order) : null;
                 ?>
-                <div class="md:grid md:grid-cols-[minmax(8rem,1fr)_7rem_minmax(8rem,1.2fr)_7rem_7rem_4rem]
-                            md:gap-4 md:items-center
+                <div role="row"
+                     class="xl:grid xl:grid-cols-[minmax(7rem,1fr)_7rem_minmax(6rem,1.2fr)_7rem_minmax(7rem,1fr)_8rem]
+                            xl:gap-4 xl:items-center
                             px-5 py-4 border-b border-subtle last:border-b-0
                             flex flex-col gap-2">
-                    <span class="text-sm text-secondary font-medium">
-                        <?= $escaper->escapeHtml($order->getRealOrderId()) ?>
-                    </span>
-                    <span class="text-sm text-secondary">
-                        <?= /* @noEscape */ $block->formatDate($order->getCreatedAt()) ?>
-                    </span>
-                    <span class="text-sm text-secondary truncate">
-                        <?= $escaper->escapeHtml($shipTo) ?>
-                    </span>
-                    <span class="text-sm text-secondary font-semibold">
-                        <?= /* @noEscape */ $order->formatPrice($order->getGrandTotal()) ?>
-                    </span>
-                    <span class="text-sm text-secondary">
-                        <?= $escaper->escapeHtml($order->getStatusLabel()) ?>
-                    </span>
-                    <div class="flex items-center justify-end gap-2">
+                    <div role="cell" class="flex justify-between gap-3 xl:block">
+                        <span class="xl:hidden text-xs uppercase tracking-wider text-muted font-semibold">
+                            <?= $escaper->escapeHtml(__('Order #')) ?>
+                        </span>
+                        <span class="text-sm text-secondary font-medium">
+                            <?= $escaper->escapeHtml($order->getRealOrderId()) ?>
+                        </span>
+                    </div>
+                    <div role="cell" class="flex justify-between gap-3 xl:block">
+                        <span class="xl:hidden text-xs uppercase tracking-wider text-muted font-semibold">
+                            <?= $escaper->escapeHtml(__('Date')) ?>
+                        </span>
+                        <span class="text-sm text-secondary">
+                            <?= /* @noEscape */ $block->formatDate($order->getCreatedAt()) ?>
+                        </span>
+                    </div>
+                    <div role="cell" class="flex justify-between gap-3 xl:block">
+                        <span class="xl:hidden text-xs uppercase tracking-wider text-muted font-semibold">
+                            <?= $escaper->escapeHtml(__('Ship To')) ?>
+                        </span>
+                        <span class="min-w-0 text-sm text-secondary truncate xl:block">
+                            <?= $escaper->escapeHtml($shipTo) ?>
+                        </span>
+                    </div>
+                    <div role="cell" class="flex justify-between gap-3 xl:block">
+                        <span class="xl:hidden text-xs uppercase tracking-wider text-muted font-semibold">
+                            <?= $escaper->escapeHtml(__('Order Total')) ?>
+                        </span>
+                        <span class="text-sm text-secondary font-semibold">
+                            <?= /* @noEscape */ $order->formatPrice($order->getGrandTotal()) ?>
+                        </span>
+                    </div>
+                    <div role="cell" class="flex justify-between gap-3 xl:block">
+                        <span class="xl:hidden text-xs uppercase tracking-wider text-muted font-semibold">
+                            <?= $escaper->escapeHtml(__('Status')) ?>
+                        </span>
+                        <span class="text-sm text-secondary">
+                            <?= $escaper->escapeHtml($order->getStatusLabel()) ?>
+                        </span>
+                    </div>
+                    <div role="cell" class="flex items-center justify-end gap-2">
                         <a href="<?= $escaper->escapeUrl($viewUrl) ?>"
-                           class="p-1.5 text-muted hover:text-primary transition-colors rounded"
+                           class="inline-flex shrink-0 p-1.5 text-muted hover:text-primary transition-colors rounded
+                                  focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                            aria-label="<?= $escaper->escapeHtmlAttr(__('View order %1', $order->getRealOrderId())) ?>">
                             <?= /* @noEscape */ $icons->render('eye', 'w-5 h-5') ?>
                         </a>
                         <?php if ($canReorder && $reorderUrl): ?>
-                            <a href="#"
+                            <button type="button"
                                data-post="<?= $escaper->escapeHtmlAttr($postHelper->getPostData($reorderUrl)) ?>"
-                               class="p-1.5 text-muted hover:text-primary transition-colors rounded"
+                               class="inline-flex shrink-0 p-1.5 text-muted hover:text-primary transition-colors rounded
+                                      focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                                aria-label="<?= $escaper->escapeHtmlAttr(__('Reorder %1', $order->getRealOrderId())) ?>">
                                 <?= /* @noEscape */ $icons->render('refresh', 'w-5 h-5') ?>
-                            </a>
+                            </button>
                         <?php endif; ?>
                     </div>
                 </div>

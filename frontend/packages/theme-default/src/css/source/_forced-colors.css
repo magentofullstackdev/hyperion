@@ -75,4 +75,26 @@
     hyperion-quick-add > dialog {
         outline: 1px solid CanvasText;
     }
+
+    /* The switch (_components.css) is two fills, a track and a knob, which
+       the forced palette would both turn into the page background: the track
+       gets an outline edge, the knob keeps a fill of its own, the Highlight
+       color once checked (its position tells the state as well). */
+    .hyperion-switch {
+        outline: 1px solid ButtonText;
+    }
+
+    .hyperion-switch__knob {
+        forced-color-adjust: none;
+        background-color: ButtonText;
+    }
+
+    .peer:checked + .hyperion-switch .hyperion-switch__knob {
+        background-color: Highlight;
+    }
+
+    .peer:focus-visible + .hyperion-switch {
+        outline: 2px solid Highlight;
+        outline-offset: 2px;
+    }
 }

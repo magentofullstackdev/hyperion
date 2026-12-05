@@ -70,7 +70,7 @@ class="mt-4 text-sm leading-relaxed text-on-inverted-muted">
 <?php foreach ($shopLinks as $link): ?>
 <li>
 <a href="<?= $escaper->escapeUrl($link['url']) ?>"
-class="text-on-inverted-muted hover:text-primary transition-colors
+class="text-on-inverted-muted hover:text-on-inverted transition-colors
 focus:outline-none focus:ring-2 focus:ring-primary rounded">
 <?= $escaper->escapeHtml($link['name']) ?>
 </a>
@@ -89,7 +89,7 @@ focus:outline-none focus:ring-2 focus:ring-primary rounded">
 <?php if ($contactUrl !== ''): ?>
 <li>
 <a href="<?= $escaper->escapeUrl($contactUrl) ?>"
-class="text-on-inverted-muted hover:text-primary transition-colors
+class="text-on-inverted-muted hover:text-on-inverted transition-colors
 focus:outline-none focus:ring-2 focus:ring-primary rounded">
 <?= $escaper->escapeHtml(__('Contact us')) ?>
 </a>
@@ -97,7 +97,7 @@ focus:outline-none focus:ring-2 focus:ring-primary rounded">
 <?php endif; ?>
 <li>
 <a href="<?= $escaper->escapeUrl($block->getOrderStatusUrl()) ?>"
-class="text-on-inverted-muted hover:text-primary transition-colors
+class="text-on-inverted-muted hover:text-on-inverted transition-colors
 focus:outline-none focus:ring-2 focus:ring-primary rounded">
 <?= $escaper->escapeHtml(__('Order status')) ?>
 </a>
@@ -105,7 +105,7 @@ focus:outline-none focus:ring-2 focus:ring-primary rounded">
 <?php if ($privacyUrl !== ''): ?>
 <li>
 <a href="<?= $escaper->escapeUrl($privacyUrl) ?>"
-class="text-on-inverted-muted hover:text-primary transition-colors
+class="text-on-inverted-muted hover:text-on-inverted transition-colors
 focus:outline-none focus:ring-2 focus:ring-primary rounded">
 <?= $escaper->escapeHtml(__('Privacy policy')) ?>
 </a>
@@ -114,7 +114,7 @@ focus:outline-none focus:ring-2 focus:ring-primary rounded">
 <?php if ($termsUrl !== ''): ?>
 <li>
 <a href="<?= $escaper->escapeUrl($termsUrl) ?>"
-class="text-on-inverted-muted hover:text-primary transition-colors
+class="text-on-inverted-muted hover:text-on-inverted transition-colors
 focus:outline-none focus:ring-2 focus:ring-primary rounded">
 <?= $escaper->escapeHtml(__('Terms &amp; conditions')) ?>
 </a>
@@ -123,7 +123,7 @@ focus:outline-none focus:ring-2 focus:ring-primary rounded">
 <?php foreach ($serviceLinks as $link): ?>
 <li>
 <a href="<?= $escaper->escapeUrl($link['url']) ?>"
-class="text-on-inverted-muted hover:text-primary transition-colors
+class="text-on-inverted-muted hover:text-on-inverted transition-colors
 focus:outline-none focus:ring-2 focus:ring-primary rounded">
 <?= $escaper->escapeHtml($link['label']) ?>
 </a>

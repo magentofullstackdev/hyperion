@@ -22,7 +22,7 @@ $deleteUrl = rtrim((string) $block->getDeleteUrl(), '/');
 $formKey = $block->getFormKey();
 $backUrl = $block->getUrl('customer/account');
 ?>
-<section class="space-y-4" aria-labelledby="hyperion-addressbook-grid-heading">
+<section class="space-y-4">
 
     <div class="flex items-center justify-between gap-4 flex-wrap">
         <h2 id="hyperion-addressbook-grid-heading"
@@ -52,6 +52,9 @@ $backUrl = $block->getUrl('customer/account');
                         $address->getSuffix(),
                     ]));
                     $regionName = (string) $address->getRegion()?->getRegion();
+                    $streetLine = (string) $block->getStreetAddress($address);
+                    // The Edit and Delete controls of every card name the address they act on.
+                    $addressLabel = implode(', ', array_filter([$streetLine, (string) $address->getCity()]));
                 ?>
                 <hyperion-address-card
                     class="bg-surface border border-subtle rounded-xl p-5 flex flex-col gap-3"
@@ -62,7 +65,7 @@ $backUrl = $block->getUrl('customer/account');
                             <?= $escaper->escapeHtml($fullName) ?>
                         </p>
                         <address class="text-sm text-secondary not-italic leading-relaxed">
-                            <?= $escaper->escapeHtml($block->getStreetAddress($address)) ?><br>
+                            <?= $escaper->escapeHtml($streetLine) ?><br>
                             <?= $escaper->escapeHtml(trim(
                                 ($address->getCity() ?? '')
                                 . ($regionName !== '' ? ', ' . $regionName : '')
@@ -82,6 +85,7 @@ $backUrl = $block->getUrl('customer/account');
                            class="inline-flex items-center gap-1 text-sm font-medium
                                   text-primary hover:text-primary-hover">
                             <?= $escaper->escapeHtml(__('Edit')) ?>
+                            <span class="sr-only"><?= $escaper->escapeHtml($addressLabel) ?></span>
                             <span aria-hidden="true">-></span>
                         </a>
 
@@ -95,6 +99,7 @@ $backUrl = $block->getUrl('customer/account');
                                            text-muted hover:text-error transition-colors
                                            focus:outline-none focus:ring-2 focus:ring-error rounded">
                                 <?= $escaper->escapeHtml(__('Delete')) ?>
+                                <span class="sr-only"><?= $escaper->escapeHtml($addressLabel) ?></span>
                             </button>
                         </form>
                     </div>

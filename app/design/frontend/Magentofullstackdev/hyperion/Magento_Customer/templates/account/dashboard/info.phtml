@@ -6,7 +6,9 @@ declare(strict_types=1);
  * Hyperion customer dashboard "Contact Information" + "Newsletter" cards.
  *
  * Layout: two
- * equal-height cards side by side on md+, stacking on mobile. The core
+ * equal-height cards side by side on md+, stacking on mobile. Each "Edit"
+ * link carries its card's heading as visually hidden text, so the two links
+ * have distinct names that start with the visible word. The core
  * Dashboard\Info block exposes the current customer object plus the
  * newsletter-subscription status; we keep Magento's accessors so the
  * rest of the ecosystem (two-factor auth plugins, B2B company modules)
@@ -26,15 +28,15 @@ $editNewsletterUrl = $block->getUrl('newsletter/manage');
 ?>
 <article class="bg-surface border border-subtle rounded-xl p-5 space-y-4">
     <div class="flex items-start gap-4">
-        <span class="shrink-0 w-10 h-10 rounded-full bg-primary/10 text-primary
+        <span class="shrink-0 w-10 h-10 rounded-full bg-primary/10 text-primary-strong
                      inline-flex items-center justify-center" aria-hidden="true">
             <?= /* @noEscape */ $icons->render('user', 'w-5 h-5') ?>
         </span>
 
         <div class="flex-1 space-y-1">
-            <h3 class="text-base font-semibold text-secondary">
+            <h2 class="text-base font-semibold text-secondary">
                 <?= $escaper->escapeHtml(__('Contact Information')) ?>
-            </h3>
+            </h2>
             <p class="text-sm text-secondary">
                 <?= $escaper->escapeHtml($block->getName()) ?><br>
                 <?php if ($customer && $customer->getEmail()): ?>
@@ -51,6 +53,7 @@ $editNewsletterUrl = $block->getUrl('newsletter/manage');
         <a href="<?= $escaper->escapeUrl($editCustomerInfoUrl) ?>"
            class="inline-flex items-center gap-1 text-primary hover:text-primary-hover font-medium">
             <?= $escaper->escapeHtml(__('Edit')) ?>
+            <span class="sr-only"><?= $escaper->escapeHtml(__('Contact Information')) ?></span>
             <span aria-hidden="true">-></span>
         </a>
         <a href="<?= $escaper->escapeUrl($changePasswordUrl) ?>"
@@ -66,7 +69,7 @@ $editNewsletterUrl = $block->getUrl('newsletter/manage');
 <?php if ($isNewsletterEnabled): ?>
     <article class="bg-surface border border-subtle rounded-xl p-5 space-y-4">
         <div class="flex items-start gap-4">
-            <span class="shrink-0 w-10 h-10 rounded-full bg-primary/10 text-primary
+            <span class="shrink-0 w-10 h-10 rounded-full bg-primary/10 text-primary-strong
                          inline-flex items-center justify-center" aria-hidden="true">
                 <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2"
                      viewBox="0 0 24 24">
@@ -76,9 +79,9 @@ $editNewsletterUrl = $block->getUrl('newsletter/manage');
             </span>
 
             <div class="flex-1 space-y-1">
-                <h3 class="text-base font-semibold text-secondary">
+                <h2 class="text-base font-semibold text-secondary">
                     <?= $escaper->escapeHtml(__('Newsletters')) ?>
-                </h3>
+                </h2>
                 <p class="text-sm text-secondary">
                     <?= $isSubscribed
                         ? $escaper->escapeHtml(__('You are subscribed to our newsletter.'))
@@ -91,6 +94,7 @@ $editNewsletterUrl = $block->getUrl('newsletter/manage');
             <a href="<?= $escaper->escapeUrl($editNewsletterUrl) ?>"
                class="inline-flex items-center gap-1 text-primary hover:text-primary-hover font-medium">
                 <?= $escaper->escapeHtml(__('Edit')) ?>
+                <span class="sr-only"><?= $escaper->escapeHtml(__('Newsletters')) ?></span>
                 <span aria-hidden="true">-></span>
             </a>
         </div>

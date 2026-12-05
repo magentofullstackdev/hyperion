@@ -127,7 +127,7 @@ export class CheckoutAgreements extends SignalWatcher(LitElement) {
                         <input
                             id=${id}
                             type="checkbox"
-                            class="mt-0.5 h-4 w-4 rounded ${invalid ? 'border-danger' : 'border-subtle'} text-accent focus:ring-2 focus:ring-accent"
+                            class="mt-0.5 h-4 w-4 rounded ${invalid ? 'border-danger' : 'border-field'} text-accent focus:ring-2 focus:ring-accent"
                             .checked=${isAccepted}
                             required
                             aria-required="true"

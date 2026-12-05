@@ -3,7 +3,7 @@
 "Accept the terms and conditions before paying.","Accept the terms and conditions before paying."
 "Add New Address","Add New Address"
 "Add gift options","Add gift options"
-Apply,Apply
+"Apply Discount","Apply Discount"
 "Authorize the payment with PayPal, then place your order.","Authorize the payment with PayPal, then place your order."
 "Authorize the payment with the PayPal button before placing your order.","Authorize the payment with the PayPal button before placing your order."
 "Billing Address","Billing Address"
@@ -20,8 +20,8 @@ Company,Company
 Contact,Contact
 "Continue as guest","Continue as guest"
 Country,Country
-"Coupon Code","Coupon Code"
-"Coupon code applied","Coupon code applied"
+"Discount code","Discount code"
+"Discount code applied","Discount code applied"
 Dismiss,Dismiss
 "Each address line must be shorter than 50 characters for card verification. Please update the address and try again.","Each address line must be shorter than 50 characters for card verification. Please update the address and try again."
 "Email Address","Email Address"
@@ -38,7 +38,7 @@ From,From
 General,General
 "Gift message for the whole order","Gift message for the whole order"
 "Gift message for {name}","Gift message for {name}"
-"Have a promo code?","Have a promo code?"
+"Apply Discount Code","Apply Discount Code"
 "Hide gift options","Hide gift options"
 Hyperion,Hyperion
 "Hyperion Checkout","Hyperion Checkout"
@@ -81,7 +81,7 @@ Payment,Payment
 "Provided Zip/Postal Code seems to be invalid. Example: {example}.","Provided Zip/Postal Code seems to be invalid. Example: {example}."
 "Purchase Order Number","Purchase Order Number"
 Qty,Qty
-Remove,Remove
+"Cancel Coupon","Cancel Coupon"
 "Save gift message","Save gift message"
 "Save in address book","Save in address book"
 "Save this PayPal account for future purchases","Save this PayPal account for future purchases"
@@ -121,7 +121,7 @@ State/Province,State/Province
 "The selected shipping method is not available for this address.","The selected shipping method is not available for this address."
 "This card is already stored in your account. Pick it from your stored cards or use another one.","This card is already stored in your account. Pick it from your stored cards or use another one."
 "This is a required field.","This is a required field."
-"This promo code is not valid.","This promo code is not valid."
+"This discount code is not valid.","This discount code is not valid."
 To,To
 "Try again","Try again"
 "Updating rates…","Updating rates…"
@@ -353,3 +353,11 @@ Closed,Closed
 "Ship it","Ship it"
 "Pick up in store selected. Search for a store.","Pick up in store selected. Search for a store."
 "A billing address is required when you collect in store.","A billing address is required when you collect in store."
+"Cart updated: %1, subtotal %2.","Cart updated: %1, subtotal %2."
+"Shipping rates available: %1.","Shipping rates available: %1."
+"Order total: %1.","Order total: %1."
+"Your cart is empty.","Your cart is empty."
+"%1 item","%1 item"
+"%1 items","%1 items"
+"%1 items (few)","%1 items (few)"
+"%1 items (many)","%1 items (many)"

@@ -22,9 +22,9 @@ $linkClass = 'text-sm font-medium text-primary hover:text-primary-hover underlin
 <?php foreach ($order->getCreditmemosCollection() as $creditmemo): ?>
     <section class="space-y-3 border-t border-subtle pt-4">
         <div class="flex flex-wrap items-center justify-between gap-3">
-            <h4 class="text-sm font-semibold text-secondary">
+            <h3 id="hyperion-creditmemo-<?= (int) $creditmemo->getId() ?>-heading" class="text-sm font-semibold text-secondary">
                 <?= $escaper->escapeHtml(__('Refund #')) ?><?= $escaper->escapeHtml($creditmemo->getIncrementId()) ?>
-            </h4>
+            </h3>
             <a href="<?= $escaper->escapeUrl($block->getPrintCreditmemoUrl($creditmemo)) ?>"
                target="_blank" rel="noopener"
                class="<?= $escaper->escapeHtmlAttr($linkClass) ?>">
@@ -32,8 +32,10 @@ $linkClass = 'text-sm font-medium text-primary hover:text-primary-hover underlin
             </a>
         </div>
 
-        <div class="overflow-x-auto">
-            <table class="hyperion-order-table" aria-label="<?= $escaper->escapeHtmlAttr(__('Items Refunded')) ?>">
+        <div class="overflow-x-auto rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+             role="region" tabindex="0"
+             aria-labelledby="hyperion-creditmemo-<?= (int) $creditmemo->getId() ?>-items hyperion-creditmemo-<?= (int) $creditmemo->getId() ?>-heading">
+            <table id="hyperion-creditmemo-<?= (int) $creditmemo->getId() ?>-items" class="hyperion-order-table" aria-label="<?= $escaper->escapeHtmlAttr(__('Items Refunded')) ?>">
                 <thead>
                     <tr>
                         <th scope="col" class="col name"><?= $escaper->escapeHtml(__('Product Name')) ?></th>

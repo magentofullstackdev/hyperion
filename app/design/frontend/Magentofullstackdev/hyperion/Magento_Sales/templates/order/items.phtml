@@ -30,7 +30,10 @@ $orderGift = $giftBlock ? $giftVm->getOrderMessage($order) : null;
     <?= $block->getPagerHtml() ?>
 <?php endif; ?>
 
-<div class="overflow-x-auto">
+<?php /* A table wider than the screen scrolls inside this box: it is a tab stop of its own so
+         the keyboard can scroll the hidden columns into view. */ ?>
+<div class="overflow-x-auto rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+     role="region" tabindex="0" aria-label="<?= $escaper->escapeHtmlAttr(__('Items Ordered')) ?>">
     <table class="hyperion-order-table" aria-label="<?= $escaper->escapeHtmlAttr(__('Items Ordered')) ?>">
         <thead>
             <tr>

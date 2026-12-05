@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { CheckoutContext, CheckoutExtensionApi, RequestFilters } from '../../../../extension-api.js';
 import register, {
+    commentIsRefused,
     hyperionApi,
     maxLengthOf,
     ORDER_COMMENT_TAG,
@@ -105,6 +106,53 @@ describe('order comment extension', () => {
             agreement_ids: ['1'],
             hyperion_order_comment: 'Ring twice',
         });
+    });
+
+    it('a comment the web API would refuse is the error of its field, announced, and holds the order until it is corrected', () => {
+        const { api } = mockApi();
+        register(api);
+        const el = mount({ maxLength: 200 });
+        const area = el.querySelector('textarea')!;
+        // The alert line is there before any refusal, empty, so writing it is announced.
+        const alert = el.querySelector<HTMLElement>('[role="alert"]')!;
+        expect(alert).not.toBeNull();
+        expect(alert.textContent).toBe('');
+        expect(area.getAttribute('aria-invalid')).toBe('false');
+
+        area.value = 'Ring twice <script>alert(1)</script>';
+        area.dispatchEvent(new Event('input'));
+        // Typing raises nothing: the check runs before the order.
+        expect(alert.textContent).toBe('');
+
+        expect(el.validate()).toBe(false);
+        expect(el.querySelector('[role="alert"]')).toBe(alert);
+        expect(alert.textContent).toBe('Your order comment could not be accepted. Remove any code from it and try again.');
+        expect(area.getAttribute('aria-invalid')).toBe('true');
+        expect(area.getAttribute('aria-describedby')?.split(' ')).toEqual([alert.id, `${area.id}-count`]);
+        expect(document.activeElement).toBe(area);
+
+        area.value = 'Ring twice';
+        area.dispatchEvent(new Event('input'));
+        expect(alert.textContent).toBe('');
+        expect(area.getAttribute('aria-invalid')).toBe('false');
+        expect(area.getAttribute('aria-describedby')).toBe(`${area.id}-count`);
+        expect(el.validate()).toBe(true);
+    });
+
+    it('refuses only what the web API refuses: a script element, not a lone angle bracket', () => {
+        expect(commentIsRefused('<script>x</script>')).toBe(true);
+        expect(commentIsRefused('a <SCRIPT type="text/javascript">\nx\n</script> b')).toBe(true);
+        expect(commentIsRefused('<b>bold</b> and 3 < 4')).toBe(false);
+        expect(commentIsRefused('<script>no end')).toBe(false);
+        expect(commentIsRefused('<scripts>x</script>')).toBe(false);
+    });
+
+    it('draws the boundary of the text area with the field color', () => {
+        const { api } = mockApi();
+        register(api);
+        const area = mount({}).querySelector('textarea')!;
+        expect(area.classList.contains('border-field')).toBe(true);
+        expect(area.classList.contains('border-subtle')).toBe(false);
     });
 
     it('falls back to 500 characters when the option is missing or not a positive integer', () => {

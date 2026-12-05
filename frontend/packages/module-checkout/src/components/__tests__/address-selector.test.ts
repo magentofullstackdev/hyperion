@@ -198,6 +198,18 @@ describe('<address-selector> saved address step', () => {
         expect(group.querySelector('address-card')?.textContent).not.toMatch(/\bUS\b/);
     });
 
+    it('prints every line of the selected card, the telephone included, in the secondary color of its tint', async () => {
+        store.selectedShippingAddressId.set('1');
+        store.shippingAddress.set(SAVED);
+        const { el } = await mountBare();
+        const card = el.querySelector('[data-hyperion-address-card="1"]')!;
+        expect(card.querySelector('label')!.className).toContain('bg-accent/5');
+        const lines = card.querySelector('address-card')!;
+        expect(lines.textContent).toContain('(555) 229-3326');
+        expect(lines.querySelectorAll('.text-muted')).toHaveLength(0);
+        expect(lines.firstElementChild!.classList.contains('text-brand')).toBe(true);
+    });
+
     it('"Cancel" gives back the card that was selected and tells the step', async () => {
         store.selectedShippingAddressId.set('2');
         store.shippingAddress.set(SECOND);

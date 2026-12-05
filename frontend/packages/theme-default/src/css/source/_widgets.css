@@ -26,22 +26,45 @@
     margin-block-end: 2.5rem;
 }
 
-/* --- 2. CMS tables on a phone -----------------------------------
-   A CMS page prints its own HTML straight into `.column.main` (core's
-   Magento\Cms\Block\Page renders the filtered content and uses no
-   template, so there is no theme wrapper around it). A table wider than a
-   phone (a shipping table, the cookie `table.data-table` of the privacy
-   policy page) widened the page. Below md the table is a block that
-   scrolls inside its own box; from md on nothing changes, the desktop
-   tables keep their table layout. `.cms-content` is the wrapper class of
-   the privacy policy page core creates, also used by static blocks
-   rendered outside a CMS page. */
+/* --- 2. Tables of content ---------------------------------------
+   The storefront prints each table of CMS and PageBuilder content inside
+   `<div class="hyperion-table-scroll" role="region" tabindex="0"
+   aria-label="...">` (Magentofullstackdev\HyperionCms\Model\Content\
+   TableScrollWrapper), a table marked `role="presentation"` or
+   `role="none"` excepted. A product or category description gets it only
+   when it holds a directive or PageBuilder markup (only then does it pass
+   the CMS filter); a plain HTML description keeps its tables unwrapped.
+   The wrapper is the scroll box and a keyboard tab
+   stop, so the clipped columns of a table wider than a phone can be
+   scrolled with the arrow keys, and the table keeps its table layout and
+   its semantics. From md on the wrapper is a plain block: the table keeps
+   its width, and its margins pass through the wrapper to the content
+   around it as before. Below md the wrapper scrolls sideways; a scroll box
+   holds the margins of its children, so the table drops its vertical
+   margins there and the gap is the one of the neighboring content. */
+
+.hyperion-table-scroll:focus-visible {
+    outline: 2px solid rgb(var(--color-focus-ring));
+    outline-offset: 2px;
+}
+
+/* A first or last wrapper of the content keeps the typography rule that
+   drops the outer margin of a first or last table. */
+.hyperion-table-scroll:first-child > table {
+    margin-block-start: 0;
+}
+
+.hyperion-table-scroll:last-child > table {
+    margin-block-end: 0;
+}
 
 @media (max-width: 767px) {
-    body.cms-page-view .column.main table,
-    .cms-content table {
-        display: block;
+    .hyperion-table-scroll {
         max-width: 100%;
         overflow-x: auto;
+    }
+
+    .hyperion-table-scroll > table {
+        margin-block: 0;
     }
 }

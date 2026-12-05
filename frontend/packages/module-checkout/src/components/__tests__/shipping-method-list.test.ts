@@ -14,7 +14,7 @@ import { setCheckoutConfig } from '../../bootstrap-config.js';
 import { createStore, setStoreForTests, type Store } from '../../store/index.js';
 import type { CheckoutConfig } from '../../types/config.js';
 import type { ShippingMethod } from '../../types/shipping.js';
-import { setActiveCatalogForTests } from '../../utils/i18n.js';
+import { setActiveCatalogForTests, t } from '../../utils/i18n.js';
 import '../shipping-method-list.js';
 import type { ShippingMethodList } from '../shipping-method-list.js';
 
@@ -148,6 +148,34 @@ describe('<shipping-method-list> by the state of the estimate', () => {
         expect(rows()).toHaveLength(1);
         expect(text(rows()[0]!)).toContain('Not available for this address.');
         expect(radios().every((radio) => radio.disabled && !radio.checked)).toBe(true);
+    });
+
+    it('an empty rates answer writes the phrase into the status region that was already there', async () => {
+        store.estimateState.set('loading');
+        await settle();
+        const status = progress();
+        expect(status.getAttribute('role')).toBe('status');
+        expect(text(status)).toBe('Calculating shipping…');
+
+        store.availableShippingMethods.set([]);
+        store.estimateState.set('empty');
+        await settle();
+        expect(progress()).toBe(status);
+        expect(text(status)).toBe(t('Hyperion_Checkout::shipping_none_available'));
+
+        // The same answer for an address with only carrier errors.
+        store.estimateState.set('loading');
+        await settle();
+        store.availableShippingMethods.set([UPS_ERROR]);
+        store.estimateState.set('empty');
+        await settle();
+        expect(progress()).toBe(status);
+        expect(text(status)).toBe(t('Hyperion_Checkout::shipping_none_available'));
+
+        store.availableShippingMethods.set([FLATRATE]);
+        store.estimateState.set('ready');
+        await settle();
+        expect(text(progress())).toBe('');
     });
 
     it('error: the list of the other address is not shown, the section status has the place', async () => {

@@ -7,9 +7,9 @@
  * @var \Magento\Customer\Block\Form\Login $block
  * @var \Magento\Framework\Escaper $escaper
  */
-// "Enable Autocomplete on login/forgot password forms" (Customer Configuration > Password Options):
-// while it is off, the browser is asked not to fill the fields, like core's form.
-$autocompleteOff = $block->isAutocompleteDisabled();
+// The fields always state their purpose (`username`, `current-password`), whatever
+// "Enable Autocomplete on login/forgot password forms" says: assistive technology and
+// password managers rely on the tokens, and browsers ignore `off` on a password anyway.
 ?>
 <div class="max-w-md mx-auto py-8">
     <div class="bg-surface rounded-2xl border border-subtle shadow-sm p-8">
@@ -37,8 +37,8 @@ $autocompleteOff = $block->isAutocompleteDisabled();
                        id="email"
                        value="<?= $escaper->escapeHtmlAttr($block->getUsername()) ?>"
                        required
-                       autocomplete="<?= $autocompleteOff ? 'off' : 'username' ?>"
-                       class="w-full px-4 py-2.5 border border-subtle rounded-lg focus:ring-2 focus:ring-primary focus:border-primary outline-none"/>
+                       autocomplete="username"
+                       class="w-full px-4 py-2.5 border border-field rounded-lg focus:ring-2 focus:ring-primary focus:border-primary outline-none"/>
             </div>
 
             <div>
@@ -57,7 +57,7 @@ $autocompleteOff = $block->isAutocompleteDisabled();
                     ->setData([
                         'field_id' => 'pass',
                         'field_name' => 'login[password]',
-                        'autocomplete' => $autocompleteOff ? 'off' : 'current-password',
+                        'autocomplete' => 'current-password',
                         'required' => true,
                     ])
                     ->toHtml() ?>

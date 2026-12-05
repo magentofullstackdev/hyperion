@@ -26,6 +26,7 @@ use Magento\Store\Model\Store;
 use Magentofullstackdev\HyperionCheckout\Controller\Cart\Estimate;
 use Magentofullstackdev\HyperionCheckout\Model\Cart\EstimateDestination;
 use Magentofullstackdev\HyperionCheckout\Model\Cart\EstimateRequest;
+use Magentofullstackdev\HyperionCheckout\Model\Cart\StatusLine;
 use Magentofullstackdev\HyperionCore\Model\CacheHeaders;
 use Magentofullstackdev\HyperionCore\Model\Htmx\FragmentRenderer;
 use Magentofullstackdev\HyperionCore\Model\Htmx\MessageCollector;
@@ -58,6 +59,8 @@ class EstimateTest extends TestCase
     private bool $htmx = false;
     private EstimateRequest $estimateRequest;
     private ?AddressRepositoryInterface $addressBook = null;
+    private ?Raw $raw = null;
+    private ?StatusLine $statusLine = null;
 
     protected function setUp(): void
     {
@@ -314,6 +317,31 @@ class EstimateTest extends TestCase
         self::assertTrue($this->estimateRequest->isPreview());
     }
 
+    /**
+     * The answer of an estimate ends with the cart page's status line, which
+     * states the number of rates and the order total.
+     */
+    public function testTheCartFragmentAnswerEndsWithTheStatusLineOfTheRatesAndTheTotal(): void
+    {
+        $this->htmx = true;
+        $this->messageManager->expects(self::never())->method('addErrorMessage');
+        $this->quoteRepository->expects(self::once())->method('save');
+        $this->statusLine = $this->createMock(StatusLine::class);
+        $this->statusLine->expects(self::once())
+            ->method('render')
+            ->with(false, true, true)
+            ->willReturn('<p id="hyperion-cart-status" hx-swap-oob="innerHTML">status</p>');
+        $this->raw = $this->createMock(Raw::class);
+        $this->raw->expects(self::once())
+            ->method('setContents')
+            ->with(self::stringEndsWith('<p id="hyperion-cart-status" hx-swap-oob="innerHTML">status</p>'))
+            ->willReturnSelf();
+        $destination = $this->createStub(EstimateDestination::class);
+        $destination->method('takeEntered')->willReturn([]);
+
+        $this->controller([], $destination)->execute();
+    }
+
     public function testTheQuotesOwnMethodPostedAgainForADestinationWithoutItIsDroppedSilently(): void
     {
         $this->autoselectCheapest = true;
@@ -424,7 +452,7 @@ class EstimateTest extends TestCase
         $redirect->method('setPath')->willReturnSelf();
         $redirectFactory = $this->createStub(RedirectFactory::class);
         $redirectFactory->method('create')->willReturn($redirect);
-        $raw = $this->createStub(Raw::class);
+        $raw = $this->raw ?? $this->createStub(Raw::class);
         $rawFactory = $this->createStub(RawFactory::class);
         $rawFactory->method('create')->willReturn($raw);
         $cacheHeaders = $this->createStub(CacheHeaders::class);
@@ -449,7 +477,8 @@ class EstimateTest extends TestCase
             $allowedCountries,
             $scopeConfig,
             $this->estimateRequest,
-            $this->addressBook ?? $this->createStub(AddressRepositoryInterface::class)
+            $this->addressBook ?? $this->createStub(AddressRepositoryInterface::class),
+            $this->statusLine ?? $this->createStub(StatusLine::class)
         );
     }
 
@@ -581,7 +610,8 @@ class EstimateTest extends TestCase
             $this->createStub(AllowedCountries::class),
             $this->createStub(ScopeConfigInterface::class),
             new EstimateRequest(),
-            $this->createStub(AddressRepositoryInterface::class)
+            $this->createStub(AddressRepositoryInterface::class),
+            $this->createStub(StatusLine::class)
         );
     }
 

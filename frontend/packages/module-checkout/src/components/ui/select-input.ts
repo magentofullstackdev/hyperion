@@ -63,7 +63,7 @@ export class SelectInput extends LitElement {
             <select
                 id=${id}
                 name=${this.name}
-                class="hc-field-control ${this.error ? 'border-danger' : 'border-subtle'} bg-surface text-brand focus:outline-none focus:ring-2 focus:ring-accent"
+                class="hc-field-control ${this.error ? 'border-danger' : 'border-field'} bg-surface text-brand focus:outline-none focus:ring-2 focus:ring-accent"
                 autocomplete=${ifDefined(this.autocomplete === '' ? undefined : this.autocomplete)}
                 ?required=${this.required}
                 aria-required=${this.required ? 'true' : 'false'}

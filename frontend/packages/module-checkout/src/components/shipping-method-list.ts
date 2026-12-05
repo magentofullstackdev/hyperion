@@ -12,7 +12,7 @@
  *            their radios disabled;
  *   ready    the rows;
  *   empty    no carrier serves the address: a line says so, followed by the
- *            carriers' own messages;
+ *            carriers' own messages, and the status region says it too;
  *   error    the request failed: the list on screen belonged to another
  *            address and is not shown, the section status carries the
  *            message and the retry.
@@ -31,6 +31,7 @@ import { SignalWatcher } from '@lit-labs/signals';
 import type { ShippingMethod } from '../types/shipping.js';
 import { getStore } from '../store/index.js';
 import { flowActions } from '../store/flow-actions.js';
+import { noShippingMethodAvailable } from '../store/place-order-hint.js';
 import { t } from '../utils/i18n.js';
 import { isUsableShippingRate } from './shipping-method-row.js';
 import './shipping-method-row.js';
@@ -66,10 +67,15 @@ export class ShippingMethodList extends SignalWatcher(LitElement) {
         const state = store.estimateState.get();
         const shown = state === 'idle' || state === 'error' ? [] : store.availableShippingMethods.get();
         const loading = state === 'loading';
-        const empty = state === 'empty' || (state === 'ready' && shown.length === 0);
+        const empty = noShippingMethodAvailable(store);
+        // The status region exists from the first render; only its text
+        // changes, so the end of a calculation that found nothing is
+        // spoken like its start.
         let progress = '';
         if (loading) {
             progress = t(shown.length > 0 ? 'Hyperion_Checkout::shipping_updating' : 'Hyperion_Checkout::shipping_calculating');
+        } else if (empty) {
+            progress = t('Hyperion_Checkout::shipping_none_available');
         }
 
         return html`

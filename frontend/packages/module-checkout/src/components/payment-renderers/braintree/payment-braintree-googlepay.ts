@@ -199,7 +199,7 @@ export class PaymentBraintreeGooglepay extends LitElement {
                     : nothing}
                 ${this._status === 'error'
                     ? html`<button type="button"
-                                   class="text-sm text-accent hover:underline"
+                                   class="text-sm text-primary-strong hover:underline"
                                    @click=${this._onRetry}>
                               ${this.context.t('Try again')}
                           </button>`

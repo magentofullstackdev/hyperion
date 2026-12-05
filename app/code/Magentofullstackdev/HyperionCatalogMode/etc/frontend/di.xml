@@ -42,6 +42,7 @@
                 <item name="wishlist_index_cart" xsi:type="string">wishlist_index_cart</item>
                 <item name="wishlist_index_allcart" xsi:type="string">wishlist_index_allcart</item>
                 <item name="sales_order_reorder" xsi:type="string">sales_order_reorder</item>
+                <item name="sales_guest_reorder" xsi:type="string">sales_guest_reorder</item>
             </argument>
         </arguments>
     </type>

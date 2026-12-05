@@ -141,6 +141,14 @@
                        template="Magentofullstackdev_HyperionCheckout::cart/gift-message.phtml"/>
             </block>
 
+            <!-- The cart page's status line (role="status", empty at load), outside the
+                 section every cart action swaps: the answers of those actions fill it in
+                 place through an out of band copy (HyperionCheckout Model\Cart\StatusLine). -->
+            <block class="Magento\Framework\View\Element\Template"
+                   name="hyperion.cart.status"
+                   template="Magento_Checkout::cart/status.phtml"
+                   after="hyperion.cart.items"/>
+
             <!--
                 Cross-sell carousel. Stock Magento parks this block deep
                 inside `checkout.cart.container`, which the theme

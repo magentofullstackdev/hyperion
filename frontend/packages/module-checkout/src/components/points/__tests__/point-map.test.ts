@@ -187,12 +187,43 @@ describe('<hc-point-map>', () => {
         const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
         importer.mockImplementation(answer);
         const el = await mount();
+        // The status line is there, empty, before anything is asked.
+        const announcer = el.querySelector('[role="status"]')!;
+        expect(announcer).not.toBeNull();
+        expect(text(announcer)).toBe('');
         toggle(el).click();
         await flush(el);
         const status = el.querySelector('[data-point-map-status]')!;
-        expect(status.getAttribute('role')).toBe('status');
         expect(text(status)).toBe('The map could not be loaded.');
+        // The failure is announced by the same line, which also describes the button.
+        expect(el.querySelector('[role="status"]')).toBe(announcer);
+        expect(text(announcer)).toBe('The map could not be loaded.');
+        expect(el.querySelectorAll('[role="status"], [role="alert"], [aria-live]')).toHaveLength(1);
+        expect(toggle(el).getAttribute('aria-describedby')).toBe(announcer.id);
+        // The visible copy in the box is not read a second time.
+        expect(status.getAttribute('aria-hidden')).toBe('true');
         expect(errors).toHaveBeenCalled();
+
+        // Hidden and shown again: the line is emptied, and a new failure is news.
+        toggle(el).click();
+        await flush(el);
+        expect(text(announcer)).toBe('');
+        toggle(el).click();
+        await flush(el);
+        expect(el.querySelector('[role="status"]')).toBe(announcer);
+        expect(text(announcer)).toBe('The map could not be loaded.');
+    });
+
+    it('keeps its status line empty while the map loads fine: the search around it says the results', async () => {
+        vi.spyOn(console, 'error').mockImplementation(() => undefined);
+        importer.mockResolvedValue({ default: () => fakeAdapter() });
+        const el = await mount();
+        toggle(el).click();
+        await flush(el);
+        expect(el.querySelector('[data-point-map-box]')).not.toBeNull();
+        expect(el.querySelectorAll('[role="status"], [role="alert"], [aria-live]')).toHaveLength(1);
+        expect(text(el.querySelector('[role="status"]'))).toBe('');
+        expect(toggle(el).hasAttribute('aria-describedby')).toBe(false);
     });
 
     it('gives up on a mount that does not settle in time', async () => {

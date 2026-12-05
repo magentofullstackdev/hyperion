@@ -148,7 +148,10 @@ export class HyperionSwatches extends LitElement {
     //     skeleton. The message line is always there, so a message moves nothing.
     //   - Color and image swatches drop the button border so only the round
     //     chip shows (the rule comes after the selected one and wins over it); their selected state is a ring on the chip, so the row
-    //     stays on one line. Text swatches keep the bordered box. An
+    //     stays on one line. The chip's own boundary is the field color
+    //     (3:1 on the surface), so a white chip still shows its edge.
+    //   - The chosen option's name beside the label is lighter in weight
+    //     only: its color stays the full text color. Text swatches keep the bordered box. An
     //     unavailable chip has no text to strike: a diagonal bar crosses it.
     //   - `.sr-only` is local: Tailwind's utility does not reach a shadow root.
     //   - Prices follow `_pricing.css`: final and old inherit the size, weight
@@ -164,6 +167,7 @@ export class HyperionSwatches extends LitElement {
             --swatch-border-radius: 0.25rem;
             --swatch-selected-border-color: rgb(var(--color-primary));
             --swatch-border-color: rgb(var(--color-subtle));
+            --swatch-chip-border-color: rgb(var(--color-field));
             --swatch-text-color: rgb(var(--color-secondary));
             --swatch-focus-ring-color: rgb(var(--color-primary));
             --swatch-message-color: rgb(var(--color-error-strong));
@@ -197,7 +201,7 @@ export class HyperionSwatches extends LitElement {
 
         [part="attribute-label"] .selected-option {
             font-weight: 400;
-            opacity: 0.7;
+            color: var(--swatch-text-color);
         }
 
         :host([compact]) [part="attribute-label"],
@@ -282,7 +286,7 @@ export class HyperionSwatches extends LitElement {
             width: calc(var(--swatch-size) - 0.625rem);
             height: calc(var(--swatch-size) - 0.625rem);
             border-radius: 9999px;
-            border: 1px solid var(--swatch-border-color);
+            border: 1px solid var(--swatch-chip-border-color);
             background-size: cover;
             background-position: center;
         }
@@ -953,6 +957,15 @@ export class HyperionSwatches extends LitElement {
         return this._serverState.get(target);
     }
 
+    // The price box of the product page is a live region: the markup is
+    // written only when it differs from the last write (or the server's), so
+    // a pick that keeps the price announces nothing.
+    _writePriceHtml(target, state, markup) {
+        if (state.written === markup) return;
+        target.innerHTML = markup;
+        state.written = markup;
+    }
+
     _syncLightDomPrice() {
         if (!this.priceTarget) return;
         const productId = this._currentProductId;
@@ -961,16 +974,17 @@ export class HyperionSwatches extends LitElement {
             const state = this._rememberServerHtml(target);
             if (amount == null) {
                 if (target.innerHTML !== state.html) target.innerHTML = state.html;
+                state.written = null;
                 continue;
             }
             const msrp = this._getMsrp(productId);
             if (msrp) {
-                this._syncMapPrice(target, msrp, amount);
+                this._syncMapPrice(target, msrp, amount, state);
                 continue;
             }
             // innerHTML, so a discounted variant shows its original price struck
             // through; _buildPriceHtml escapes every text fragment.
-            target.innerHTML = this._buildPriceHtml(productId, { exclTaxLabel: state.exclTaxLabel });
+            this._writePriceHtml(target, state, this._buildPriceHtml(productId, { exclTaxLabel: state.exclTaxLabel }));
         }
     }
 
@@ -978,16 +992,17 @@ export class HyperionSwatches extends LitElement {
     // and the popup's "Actual Price" (Magento_Msrp::product/price/msrp.phtml)
     // are updated in place when the server rendered that block, otherwise a
     // struck MSRP with the configured message is rendered.
-    _syncMapPrice(target, msrp, finalAmount) {
+    _syncMapPrice(target, msrp, finalAmount, state = {}) {
         const msrpText = msrp.amount == null ? '' : this._formatPrice(msrp.amount);
         const finalText = this._formatPrice(finalAmount);
         const block = target.querySelector('[data-hyperion-msrp]');
         if (block) {
+            state.written = null;
             // The inner price span first: a selector list answers in document
             // order, so `.map-old-price .price, .map-old-price` would hand back
             // the outer wrapper and its textContent write would drop the span.
             const struck = block.querySelector('.map-old-price .price') ?? block.querySelector('.map-old-price');
-            if (struck && msrpText) struck.textContent = msrpText;
+            if (struck && msrpText && struck.textContent !== msrpText) struck.textContent = msrpText;
             block.querySelectorAll('hyperion-msrp-popup').forEach((popup) => {
                 if (typeof popup.setActualPriceHtml === 'function') {
                     popup.setActualPriceHtml(`<span class="price">${this._escape(finalText)}</span>`);
@@ -999,7 +1014,7 @@ export class HyperionSwatches extends LitElement {
             ? `<span class="old-price map-old-price line-through font-bold text-muted">${this._escape(msrpText)}</span> `
             : '';
         const message = this._escape(msrp.message || (msrp.gesture ? this._label('clickForPrice', 'Click for price') : ''));
-        target.innerHTML = `<div data-hyperion-msrp="${msrp.gesture ? 'gesture' : 'message'}">${struckHtml}<span class="msrp-message text-sm text-secondary">${message}</span></div>`;
+        this._writePriceHtml(target, state, `<div data-hyperion-msrp="${msrp.gesture ? 'gesture' : 'message'}">${struckHtml}<span class="msrp-message text-sm text-secondary">${message}</span></div>`);
     }
 
     /**

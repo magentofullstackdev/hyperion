@@ -52,7 +52,7 @@ $regionRequired = in_array($countryId, $requiredCountries, true);
 $regionFieldHidden = $regionsForCountry !== [] && !$regionRequired && !$optionalRegionAllowed;
 $postcodeRequired = !in_array($countryId, $optionalZipCountries, true);
 
-$inputClass = 'w-full px-4 py-2.5 border border-subtle rounded-lg bg-surface text-sm '
+$inputClass = 'w-full px-4 py-2.5 border border-field rounded-lg bg-surface text-sm '
             . 'text-secondary placeholder:text-muted '
             . 'focus:outline-none focus:ring-2 focus:ring-primary focus:border-primary';
 $labelClass = 'block text-sm font-medium text-secondary mb-1';
@@ -254,7 +254,7 @@ $required = '<span class="text-error" aria-hidden="true">*</span>';
         <?php /* -- Defaults ---------------------------------------- */ ?>
         <section class="space-y-3 pt-2 border-t border-subtle">
             <?php if ($block->isDefaultBilling()): ?>
-                <p class="text-sm text-primary-hover bg-primary/10 rounded-lg px-4 py-2">
+                <p class="text-sm text-primary-strong bg-primary/10 rounded-lg px-4 py-2">
                     <?= $escaper->escapeHtml(__("It's a default billing address.")) ?>
                 </p>
             <?php elseif ($block->canSetAsDefaultBilling()): ?>
@@ -269,7 +269,7 @@ $required = '<span class="text-error" aria-hidden="true">*</span>';
             <?php endif; ?>
 
             <?php if ($block->isDefaultShipping()): ?>
-                <p class="text-sm text-primary-hover bg-primary/10 rounded-lg px-4 py-2">
+                <p class="text-sm text-primary-strong bg-primary/10 rounded-lg px-4 py-2">
                     <?= $escaper->escapeHtml(__("It's a default shipping address.")) ?>
                 </p>
             <?php elseif ($block->canSetAsDefaultShipping()): ?>

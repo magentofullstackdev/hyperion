@@ -18,8 +18,9 @@
  * at the end of the list, once the payment host is there.
  *
  * Without rows it says why: a physical quote whose shipping information
- * the server has not confirmed yet waits for the shipping step, a list on
- * its way shows two placeholder rows of the height of a real one, and a
+ * the server has not confirmed yet waits for the shipping step (or, when
+ * no shipping method serves the address, says that) in plain text, a
+ * list on its way shows two placeholder rows of the height of a real one, and a
  * quote the server offers nothing for says so as an alert. A virtual quote
  * has no shipping step and never shows the shipping text.
  *
@@ -37,6 +38,7 @@ import { SignalWatcher } from '@lit-labs/signals';
 
 import { getStore } from '../store/index.js';
 import { flowActions } from '../store/flow-actions.js';
+import { noShippingMethodAvailable } from '../store/place-order-hint.js';
 import { t } from '../utils/i18n.js';
 import { offeredPaymentMethods } from '../utils/payment-offer.js';
 import { ensureEntriesFor, paymentHostNow } from './payment-host/host.js';
@@ -84,9 +86,13 @@ export class PaymentMethodList extends SignalWatcher(LitElement) {
         const selected = store.selectedPaymentMethod.get();
         const diagnostics = host !== null && host.showsUnsupportedPayments() ? host.unsupportedRows(store.availablePaymentMethods.get()) : [];
         if (rows.length === 0 && diagnostics.length === 0) {
+            // The estimate state stays `loading` until its answer is
+            // applied, a turn after the loading flag ends: both count, so
+            // the waiting text never flashes between the two.
             const loading = store.quoteWritesPending.get() > 0
                 || store.isSettlingTotals.get()
-                || store.isLoadingShippingMethods.get();
+                || store.isLoadingShippingMethods.get()
+                || store.estimateState.get() === 'loading';
             if (loading) {
                 return html`
                     <div class="space-y-2"
@@ -99,8 +105,15 @@ export class PaymentMethodList extends SignalWatcher(LitElement) {
                 `;
             }
             if (methods.length === 0 && !store.isVirtual.get() && store.appliedShippingMethod.get() === null) {
-                return html`<p class="text-sm text-muted" role="status" aria-live="polite" data-payment-methods-waiting>
-                    ${t('Hyperion_Checkout::payment_waiting_for_shipping')}
+                // Plain text, never a live region: the line is created with
+                // its text, and the status line of the shipping list already
+                // speaks the state of the rates. With no method for the
+                // address there is nothing to select, so the line names that
+                // state (in the muted color: the shipping list shows the one
+                // red sentence) instead of asking for a selection.
+                const noRate = noShippingMethodAvailable(store);
+                return html`<p class="text-sm text-muted" data-payment-methods-waiting>
+                    ${noRate ? t('Hyperion_Checkout::shipping_none_available') : t('Hyperion_Checkout::payment_waiting_for_shipping')}
                 </p>`;
             }
             host?.reportHidden(methods.filter((method) => unsupportedReason(method.code) !== null).map((method) => method.code));

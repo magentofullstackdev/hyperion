@@ -45,7 +45,7 @@ export class HyperionCaptcha extends CaptchaElement {
         row: 'flex flex-wrap items-center gap-3',
         image: 'rounded border border-subtle bg-surface-raised',
         reload: 'text-sm font-medium text-primary hover:text-primary-hover underline-offset-2 hover:underline focus:outline-none focus:ring-2 focus:ring-primary rounded aria-disabled:opacity-60 aria-disabled:cursor-wait',
-        input: 'w-full px-4 py-2.5 border border-subtle rounded-lg focus:ring-2 focus:ring-primary focus:border-primary outline-none text-sm',
+        input: 'w-full px-4 py-2.5 border border-field rounded-lg focus:ring-2 focus:ring-primary focus:border-primary outline-none text-sm',
         caseNote: 'text-xs text-muted',
         error: 'text-sm text-error',
     };

@@ -9,4 +9,8 @@
         <observer name="hyperion_checkout_add_checkout_handle"
                   instance="Magentofullstackdev\HyperionCheckout\Observer\AddCheckoutHandle"/>
     </event>
+    <event name="hyperion_htmx_action_response">
+        <observer name="hyperion_checkout_append_cart_status"
+                  instance="Magentofullstackdev\HyperionCheckout\Observer\AppendCartStatus"/>
+    </event>
 </config>

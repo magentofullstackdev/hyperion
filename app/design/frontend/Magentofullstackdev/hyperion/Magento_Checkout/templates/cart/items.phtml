@@ -146,7 +146,7 @@ $thumbnail = static function (string $url, string $alt) use ($escaper, $imageCfg
                     <?php foreach ($block->getItems() as $item): ?>
                         <li class="flex flex-wrap gap-4 p-4 rounded-xl bg-surface border border-subtle
                                    hover:border-primary/30 transition-colors"
-                            data-hyperion-cart-item
+                            data-hyperion-cart-item="<?= (int) $item['id'] ?>"
                             data-item-id="<?= (int) $item['id'] ?>">
 
                             <?php /* A line without a page of its own (a product not visible in the
@@ -251,7 +251,9 @@ $thumbnail = static function (string $url, string $alt) use ($escaper, $imageCfg
                                 <?= $qtyBlock->setData(['item' => $item, 'variant' => 'cart'])->toHtml() ?>
                             </div>
 
-                            <?php /* Row actions on a line of their own: each one is a 44 px target. */ ?>
+                            <?php /* Row actions on a line of their own: each one is a 44 px target. The name of
+                                     each action is its visible word followed by the product name (visually
+                                     hidden), so it starts with the text the shopper sees in every language. */ ?>
                             <div class="basis-full flex flex-wrap items-center justify-end gap-x-2 -my-2"
                                  data-hyperion-cart-item-actions>
                                 <?php if (!empty($item['options'])): ?>
@@ -263,9 +265,8 @@ $thumbnail = static function (string $url, string $alt) use ($escaper, $imageCfg
                                         'product_id' => (int) $item['product_id'],
                                     ])) ?>"
                                        data-hyperion-cart-edit
-                                       aria-label="<?= $escaper->escapeHtmlAttr(__('Edit %1', $item['name'])) ?>"
                                        class="<?= $escaper->escapeHtmlAttr($rowAction) ?> hover:text-primary focus:ring-primary">
-                                        <?= $escaper->escapeHtml(__('Edit')) ?>
+                                        <?= $escaper->escapeHtml(__('Edit')) ?> <span class="sr-only"><?= $escaper->escapeHtml($item['name']) ?></span>
                                     </a>
                                 <?php endif; ?>
 
@@ -277,9 +278,8 @@ $thumbnail = static function (string $url, string $alt) use ($escaper, $imageCfg
                                             hx-swap="outerHTML"
                                             hx-include="[name=form_key]"
                                             data-hyperion-move-to-wishlist
-                                            aria-label="<?= $escaper->escapeHtmlAttr(__('Move %1 to wishlist', $item['name'])) ?>"
                                             class="<?= $escaper->escapeHtmlAttr($rowAction) ?> hover:text-primary focus:ring-primary">
-                                        <?= $escaper->escapeHtml(__('Move to Wishlist')) ?>
+                                        <?= $escaper->escapeHtml(__('Move to Wishlist')) ?> <span class="sr-only"><?= $escaper->escapeHtml($item['name']) ?></span>
                                     </button>
                                 <?php endif; ?>
 
@@ -289,10 +289,9 @@ $thumbnail = static function (string $url, string $alt) use ($escaper, $imageCfg
                                         hx-swap="outerHTML"
                                         hx-include="[name=form_key]"
                                         hx-confirm="<?= $escaper->escapeHtmlAttr(__('Remove this item from your cart?')) ?>"
-                                        aria-label="<?= $escaper->escapeHtmlAttr(__('Remove %1 from cart', $item['name'])) ?>"
                                         data-hyperion-cart-remove
                                         class="<?= $escaper->escapeHtmlAttr($rowAction) ?> hover:text-error focus:ring-error">
-                                    <?= $escaper->escapeHtml(__('Remove')) ?>
+                                    <?= $escaper->escapeHtml(__('Remove')) ?> <span class="sr-only"><?= $escaper->escapeHtml($item['name']) ?></span>
                                 </button>
                             </div>
 

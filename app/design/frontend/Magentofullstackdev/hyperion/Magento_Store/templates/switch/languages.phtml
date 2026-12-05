@@ -9,6 +9,10 @@
  * position on the wrapper by replacing the `bottom-full mb-1` classes
  * with `top-full mt-1`.
  *
+ * The summary is drawn for the dark footer band: muted inverted text,
+ * the light inverted text on hover and while open (the primary blue
+ * measures 3.4:1 on that band).
+ *
  * @var \Magento\Store\Block\Switcher $block
  * @var \Magento\Framework\Escaper $escaper
  * @var \Magentofullstackdev\HyperionCore\Model\ViewModelRegistry $viewModels
@@ -23,15 +27,18 @@ if (count($stores) < 2) {
 $id = $block->getIdModifier() ? '-' . $block->getIdModifier() : '';
 $currentName = (string) $block->getStoreName();
 $viewModel = $block->getViewModel();
+$switcher = $viewModels->require(\Magentofullstackdev\HyperionCore\ViewModel\StoreSwitcher::class);
 ?>
 <details class="relative group"
          name="hyperion-switcher<?= $escaper->escapeHtmlAttr($id) ?>"
          id="hyperion-lang-switcher<?= $escaper->escapeHtmlAttr($id) ?>">
     <summary class="flex cursor-pointer items-center gap-1.5 px-2 py-1.5 text-xs font-medium
-                    text-on-inverted-muted hover:text-primary rounded-md transition-colors select-none
+                    text-on-inverted-muted hover:text-on-inverted group-open:text-on-inverted rounded-md transition-colors select-none
                     focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
         <?= /* @noEscape */ $icons->render('globe', 'w-4 h-4') ?>
         <span><?= $escaper->escapeHtml($currentName) ?></span>
+        <?php /* The name starts with the visible value and then says what the control switches. */ ?>
+        <span class="sr-only">, <?= $escaper->escapeHtml(__('Select store view')) ?></span>
         <?= /* @noEscape */ $icons->render('chevron-down', 'w-3.5 h-3.5 transition-transform group-open:rotate-180') ?>
     </summary>
     <ul class="absolute end-0 bottom-full mb-1 z-50 min-w-[180px] bg-surface border border-subtle
@@ -39,12 +46,14 @@ $viewModel = $block->getViewModel();
         aria-label="<?= $escaper->escapeHtmlAttr(__('Select store view')) ?>">
         <?php foreach ($stores as $store): ?>
             <?php $isCurrent = (int) $store->getId() === (int) $block->getCurrentStoreId(); ?>
+            <?php /* The language of the store (BCP 47), so its name is read in that language. */ ?>
+            <?php $lang = $switcher->getLanguageTag($store); ?>
             <li>
                 <a href="<?= $escaper->escapeUrl($viewModel->getTargetStoreRedirectUrl($store)) ?>"
-                   class="block px-4 py-2 text-sm transition-colors
+                   <?php if ($lang !== ''): ?>lang="<?= $escaper->escapeHtmlAttr($lang) ?>"<?php endif; ?> class="block px-4 py-2 text-sm transition-colors
                           <?= $isCurrent
-                              ? 'text-primary bg-primary/10 font-semibold'
-                              : 'text-secondary hover:bg-primary/10 hover:text-primary' ?>"
+                              ? 'text-primary-strong bg-primary/10 font-semibold'
+                              : 'text-secondary hover:bg-primary/10 hover:text-primary-strong' ?>"
                    <?= $isCurrent ? 'aria-current="true"' : '' ?>>
                     <?= $escaper->escapeHtml((string) $store->getName()) ?>
                 </a>

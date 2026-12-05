@@ -2,6 +2,22 @@
 // Copyright (c) 2026 Sergiu Ro -- magentofullstackdev
 
 import { LitElement, html, css, nothing } from 'lit';
+import { announce } from '../lib/announce.js';
+import { deepActiveElement, restoreLostFocus } from '../lib/focus-trap.js';
+
+// The coupon control that held the focus when an htmx swap began to replace
+// this element (alone or with the cart section around it), waiting for the
+// element the answer brings: `{ control, scroll, xhr }`.
+let handoff = null;
+
+// A focus the keyboard gave (an engine without the selector counts as no).
+const isKeyboardFocus = (element) => {
+    try {
+        return element.matches(':focus-visible');
+    } catch {
+        return false;
+    }
+};
 
 /**
  * hyperion-coupon-form -- reusable discount-code UI.
@@ -10,8 +26,10 @@ import { LitElement, html, css, nothing } from 'lit';
  *
  *   - the expand/collapse state of the "Apply Discount Code" section;
  *   - the state of a refused code (see below);
- *   - the pending/loading toggle on the submit button (htmx:beforeRequest
- *     -> disabled, htmx:afterRequest -> re-enabled);
+ *   - the busy state of the submit button (htmx:beforeRequest -> busy,
+ *     htmx:afterRequest -> idle): `aria-busy` and `aria-disabled`, never the
+ *     native `disabled`, so the button keeps the keyboard focus while its
+ *     request runs; a submit while busy is swallowed;
  *   - the Apply <-> Cancel toggle of the button copy depending on whether
  *     a coupon is currently applied.
  *
@@ -37,13 +55,14 @@ import { LitElement, html, css, nothing } from 'lit';
  *
  * An empty code is not sent: the submit is stopped before HTMX sees it,
  * the field is marked invalid and keeps the focus, and `required-label`
- * shows in the message line until the next edit.
+ * shows in the message line until the next edit; the same sentence is
+ * announced through the page's assertive region (`lib/announce.js`).
  *
  * The message line under the field is always rendered, empty without a
- * message, and is a polite live region (a message written into it while the
- * form stays in place, the required-field one, is announced; the refusal of
- * an answer arrives with a fresh form and is announced by its toast): the
- * open form reserves its height (two text-sm lines on a
+ * message. It is not a live region: the refusal of an answer arrives with a
+ * fresh form and is announced once by the answer's toast, and the line is
+ * tied to the field through `aria-describedby`. The open form reserves its
+ * height (two text-sm lines on a
  * phone, where core's refusal with a typical code wraps, one line from
  * `sm`), so a message that arrives with an answer, or goes at the first
  * edit, moves nothing around the form. Hidden with the closed disclosure,
@@ -57,6 +76,21 @@ import { LitElement, html, css, nothing } from 'lit';
  * the element takes over what the shopper did in it meanwhile (the
  * disclosure opened, a code typed, the focus in the field) and removes it
  * before its first render.
+ *
+ * The focus across a swap. The answer to the form's own request replaces
+ * the element, and a cart answer replaces the section around it: the control
+ * that had the focus leaves with the old element. At `htmx:beforeSwap` the
+ * old element notes which kind of control had it (the disclosure toggle or
+ * a control of the form; with the focus already lost, the form that sent the
+ * request) and whether the keyboard gave it; the new element takes the note
+ * with what it carries over from its skeleton and, at the settle of that
+ * answer, gives the focus to the matching control of its new state: Cancel
+ * Coupon after an accepted code; after a cancel, the field of the open form
+ * when the keyboard gave the focus, else Apply Discount (a scripted focus on
+ * a text field opens a phone's on-screen keyboard); else the disclosure
+ * toggle. Only while the focus is lost (a shopper who moved on keeps it), and
+ * the page scrolls to it only after a keyboard focus. The move runs in the
+ * capture phase of the settle, before the cart section's own focus logic.
  *
  * Server rendered children. The skeleton's `[data-coupon-extra-slot]` holds
  * the HTML of the block's children: the image CAPTCHA of the coupon form
@@ -138,8 +172,11 @@ export class HyperionCouponForm extends LitElement {
         this._open = false;
         this._extraChildren = null;
         this._carried = null;
+        this._doc = null;
         this._onBefore = this._onBefore.bind(this);
         this._onAfter  = this._onAfter.bind(this);
+        this._onBeforeSwap = this._onBeforeSwap.bind(this);
+        this._onSettle = this._onSettle.bind(this);
         // Capture: at the form itself it runs before the submit listener HTMX
         // adds when it processes the form.
         this._onSubmit = { handleEvent: (event) => this._checkCode(event), capture: true };
@@ -152,6 +189,15 @@ export class HyperionCouponForm extends LitElement {
         this.addEventListener('htmx:afterRequest',  this._onAfter);
         this.addEventListener('htmx:responseError', this._onAfter);
         this.addEventListener('htmx:sendError',     this._onAfter);
+        // A cart answer is swapped around this element: its events do not
+        // pass through it.
+        this._doc = this.ownerDocument;
+        this._doc.addEventListener('htmx:beforeSwap', this._onBeforeSwap);
+        // Capture phase: the carried focus moves before the settle listeners
+        // of the document's bubble phase (the cart quantity focus of
+        // lib/cart-qty.js gives a focus lost elsewhere in the cart section to
+        // the edited line's field), which then find it in place.
+        if (this._carried?.swap) this._doc.addEventListener('htmx:afterSettle', this._onSettle, true);
     }
 
     disconnectedCallback() {
@@ -160,6 +206,9 @@ export class HyperionCouponForm extends LitElement {
         this.removeEventListener('htmx:afterRequest',  this._onAfter);
         this.removeEventListener('htmx:responseError', this._onAfter);
         this.removeEventListener('htmx:sendError',     this._onAfter);
+        this._doc?.removeEventListener('htmx:beforeSwap', this._onBeforeSwap);
+        this._doc?.removeEventListener('htmx:afterSettle', this._onSettle, true);
+        this._doc = null;
     }
 
     firstUpdated() {
@@ -176,7 +225,8 @@ export class HyperionCouponForm extends LitElement {
         // the cart lines, the page must not jump to it.
         const field = form?.querySelector('input[name="coupon_code"]');
         const carried = this._carried;
-        this._carried = null;
+        // The focus of the element this one replaced waits for the settle.
+        this._carried = carried?.swap ? { swap: carried.swap } : null;
         if (field && carried && carried.typed !== null && !field.readOnly) {
             field.value = carried.typed;
         }
@@ -220,14 +270,82 @@ export class HyperionCouponForm extends LitElement {
         this._required = false;
     }
 
-    /** An apply request without a code is stopped here (cancel sends the applied one). */
+    /**
+     * A submit while the request runs is swallowed (the busy button stays
+     * focusable), and an apply request without a code is stopped here
+     * (cancel sends the applied one).
+     */
     _checkCode(event) {
+        if (this._loading) {
+            event.preventDefault();
+            event.stopImmediatePropagation();
+            return;
+        }
         const field = event.currentTarget?.querySelector('input[name="coupon_code"]');
         if (!field || field.readOnly || field.value.trim() !== '') return;
         event.preventDefault();
         event.stopImmediatePropagation();
         this._required = true;
         field.focus({ preventScroll: true });
+        announce(this.requiredLabel, { assertive: true });
+    }
+
+    /**
+     * Before a swap that replaces this element (the target is the element or
+     * the section around it): note the kind of control that has the focus,
+     * for the element of the answer. A focus outside the element leaves
+     * nothing to hand over.
+     */
+    _onBeforeSwap(event) {
+        const detail = event.detail ?? {};
+        const target = detail.target;
+        if (!target || typeof target.contains !== 'function' || !target.contains(this)) return;
+        const doc = this.ownerDocument;
+        const active = deepActiveElement(doc);
+        const lost = !active || active === doc.body || !active.isConnected;
+        const asker = detail.requestConfig?.elt;
+        let control = null;
+        let scroll = false;
+        if (!lost && this.contains(active)) {
+            control = active.closest('summary') ? 'toggle' : 'form';
+            scroll = isKeyboardFocus(active);
+        } else if (lost && asker && this.contains(asker)) {
+            control = 'form';
+        }
+        handoff = control ? { control, scroll, xhr: detail.xhr ?? null } : null;
+    }
+
+    /** The settle of the answer that brought this element: the focus it carries moves now. */
+    _onSettle(event) {
+        const swap = this._carried?.swap;
+        if (!swap) {
+            this._doc?.removeEventListener('htmx:afterSettle', this._onSettle, true);
+            return;
+        }
+        const settledElement = event.target;
+        if ((event.detail?.xhr ?? null) !== swap.xhr) return;
+        if (!settledElement || typeof settledElement.contains !== 'function' || !settledElement.contains(this)) return;
+        this._carried = null;
+        this._doc?.removeEventListener('htmx:afterSettle', this._onSettle, true);
+        const move = () => restoreLostFocus(this._focusTargets(swap.control, swap.scroll), { scroll: swap.scroll });
+        if (this.hasUpdated) move();
+        else this.updateComplete.then(move);
+    }
+
+    /**
+     * Where a carried focus goes in the state this element renders. The code
+     * field of an open form takes only a keyboard focus: a scripted focus on
+     * a text field opens the on-screen keyboard of a phone, so any other
+     * focus goes to Apply Discount.
+     */
+    _focusTargets(control, keyboard = false) {
+        const summary = () => this.querySelector('details > summary');
+        const inForm = (selector) => () => this.querySelector(`form[data-hyperion-coupon-form] ${selector}`);
+        const submit = inForm('button[type="submit"]');
+        if (control === 'toggle') return [summary];
+        if ((this.appliedCoupon || '').trim() !== '') return [submit, summary];
+        if (this._open) return keyboard ? [inForm('input[name="coupon_code"]'), submit, summary] : [submit, summary];
+        return [summary];
     }
 
     updated() {
@@ -258,10 +376,14 @@ export class HyperionCouponForm extends LitElement {
         const typed = field && !field.readOnly && field.value !== field.defaultValue ? field.value : null;
         if (typed !== null) this._edited = true;
         if (skeleton.querySelector('details')?.open) this._open = true;
+        // The element a swap is replacing noted its focus at htmx:beforeSwap,
+        // just before this one was inserted.
         this._carried = {
             typed,
             focused: !!field && field === document.activeElement,
+            swap: handoff,
         };
+        handoff = null;
         skeleton.remove();
     }
 
@@ -307,7 +429,7 @@ export class HyperionCouponForm extends LitElement {
             <section class="border-t border-subtle pt-2"
                      aria-label=${this.headingLabel}>
                 <details class="group" .open=${this._open} @toggle=${this._onToggle}>
-                    <summary class="flex min-h-11 cursor-pointer items-center justify-between select-none">
+                    <summary id="hyperion-coupon-toggle" class="flex min-h-11 cursor-pointer items-center justify-between select-none">
                         <span class="text-sm font-semibold text-primary hover:text-primary-hover transition-colors">
                             ${this.headingLabel}
                         </span>
@@ -333,7 +455,7 @@ export class HyperionCouponForm extends LitElement {
                                    name="coupon_code"
                                    .value=${isCancel ? applied : failedCode}
                                    placeholder=${this.placeholderLabel}
-                                   class="flex-1 min-w-0 px-3 py-2 text-sm rounded-lg bg-surface border border-subtle text-secondary
+                                   class="flex-1 min-w-0 px-3 py-2 text-sm rounded-lg bg-surface border border-field text-secondary
                                           focus:outline-none focus:ring-2 focus:ring-primary focus:border-primary
                                           aria-[invalid=true]:border-error"
                                    ?readonly=${isCancel}
@@ -344,14 +466,13 @@ export class HyperionCouponForm extends LitElement {
                             <button type="submit"
                                     class=${btnClass}
                                     aria-busy=${this._loading ? 'true' : nothing}
-                                    ?disabled=${this._loading}>
+                                    aria-disabled=${this._loading ? 'true' : nothing}>
                                 <span class=${this._loading ? 'opacity-0' : ''}>${submitLabel}</span>
                                 ${this._loading ? html`<span class="absolute inset-0 m-auto w-4 h-4 border-2 border-current border-t-transparent rounded-full animate-spin" aria-hidden="true"></span>` : nothing}
                             </button>
                         </div>
                         <p id=${error !== '' ? 'hyperion-coupon-error' : nothing}
                            class="min-h-10 text-sm text-error sm:min-h-5"
-                           aria-live="polite"
                            data-hyperion-coupon-message
                            ?data-hyperion-coupon-error=${error !== ''}>${error}</p>
                         <div data-coupon-extra-slot class="empty:hidden"></div>

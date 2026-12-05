@@ -41,6 +41,17 @@ describe('<hc-select-input>', () => {
         expect(select.getAttribute('aria-invalid')).toBe('true');
     });
 
+    it('draws the boundary with the field color and keeps the error color when invalid', async () => {
+        const { el, select } = await mount({ value: 'DE' });
+        expect(select.classList.contains('border-field')).toBe(true);
+        expect(select.classList.contains('border-subtle')).toBe(false);
+
+        el.error = 'Required';
+        await el.updateComplete;
+        expect(select.classList.contains('border-danger')).toBe(true);
+        expect(select.classList.contains('border-field')).toBe(false);
+    });
+
     it('uses the id prefix, and prints autocomplete only when it is set', async () => {
         const bare = await mount();
         expect(bare.select.hasAttribute('autocomplete')).toBe(false);

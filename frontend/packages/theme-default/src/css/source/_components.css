@@ -70,10 +70,12 @@
             disabled:cursor-not-allowed disabled:opacity-50;
     }
 
-    /* 16px on phones: a smaller font in a focused field makes iOS zoom the page. */
+    /* 16px on phones: a smaller font in a focused field makes iOS zoom the page.
+       The edge is the field color, 3:1 against the surface; cards keep the
+       lighter divider color. */
     .field-input,
     .field-select {
-        @apply block w-full rounded-control border border-subtle bg-surface px-4 py-2.5 text-base text-text-default
+        @apply block w-full rounded-control border border-field bg-surface px-4 py-2.5 text-base text-text-default
             placeholder:text-muted md:text-sm
             focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary
             disabled:cursor-not-allowed disabled:bg-surface-raised disabled:text-muted
@@ -175,8 +177,10 @@ hyperion-list-toggle {
     display: contents;
 }
 
+/* The label sits on the primary tint: the strong primary step keeps it at
+   4.5:1 there (the primary blue itself is 4.49:1). */
 hyperion-list-toggle[active] button {
-    color: rgb(var(--color-primary));
+    color: rgb(var(--color-primary-strong));
     border-color: rgb(var(--color-primary) / 0.4);
     background-color: rgb(var(--color-primary) / 0.1);
 }
@@ -347,7 +351,10 @@ hyperion-list-toggle[active] button svg {
  * translation via a descendant selector on the CHECKED peer state --
  * keyed to the `checked` class we toggle below, since Tailwind cannot
  * express "checkbox checked -> descendant transform" from a child
- * utility alone. */
+ * utility alone.
+ *
+ * The off track is the field color, so the control and the white knob
+ * both reach 3:1 against the surface; forced colors: _forced-colors.css. */
 .hyperion-switch {
     position: relative;
     display: inline-flex;
@@ -356,7 +363,7 @@ hyperion-list-toggle[active] button svg {
     height: 1.25rem;
     padding: 0 0.125rem;
     border-radius: 9999px;
-    background-color: rgb(var(--color-subtle));
+    background-color: rgb(var(--color-field));
     transition: background-color var(--hyperion-motion-fast) var(--hyperion-ease-standard);
     flex-shrink: 0;
 }
@@ -539,6 +546,12 @@ hyperion-paypal-message {
 
 .bg-inverted [data-hyperion-recaptcha-legal] {
     color: rgb(var(--color-on-inverted-muted));
+}
+
+/* In the footer newsletter form the attribution follows the field row with
+   no element between them: 10px keep the two apart. */
+#newsletter-validate-detail [data-hyperion-recaptcha-legal] {
+    margin-top: 0.625rem;
 }
 
 /* --- reCAPTCHA v2 checkbox box (CLS) -------------------------------- */

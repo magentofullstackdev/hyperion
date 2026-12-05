@@ -177,6 +177,24 @@ See [Delivery and in-store pickup](./delivery.md).
 - **The pickup search of SOAP and GraphQL is not rate limited** by
   Hyperion; only its REST route used by the checkout is
   ([Varnish](./varnish.md#how-caching-works)).
+- **A shipped product can drop out of the search on a pickup stock (a
+  defect of the platform's stock index, not of the theme).** In-store pickup
+  needs a custom stock, and on a stock other than the Default Stock the
+  partial stock reindex that follows a shipment reads every product link as
+  a grouped product link. Seen with the admin action "Notify Order is Ready
+  for Pickup" (every shipment takes the same code path): when the order
+  holds two products and one of them lists the other as related, up-sell or
+  cross-sell, the listing product loses its row in the stock index and, in
+  the same request, its price index rows and its search documents. It
+  disappears from the search, the suggestions and the listings, also with
+  the indexers on schedule. Seen on Magento 2.4.9 (Inventory Management
+  1.2.9, `magento/module-inventory-grouped-product-indexer` 1.2.7); the
+  other supported platforms were not checked. The product comes back with
+  `bin/magento indexer:reindex inventory catalog_product_price
+  catalogsearch_fulltext`; a nightly run of that command is a workable
+  guard until the platform fixes its sibling query
+  (`Indexer/SiblingProductsProvider.php` of that module has no link type
+  filter).
 - **The delivery estimate is not a quote.** It is a store-wide promise from
   the dispatch calendar and two transit values: it knows nothing about the
   shopper's address or the carrier's rates, and its "today" and countdown
@@ -240,6 +258,13 @@ See [Delivery and in-store pickup](./delivery.md).
 - **Typed checkout data is kept in the browser tab** (`sessionStorage`)
   while `hyperion_checkout/general/persist_drafts` is on, see
   [Checkout](./checkout.md#drafts-typed-data-kept-in-the-browser).
+- **The Orders and Returns form keeps a refused lookup in the browser tab.**
+  So that a refused lookup can show the typed values again, the form copies
+  them (order number, last name, email or ZIP code) to `sessionStorage`
+  under `hyperion-oar-lookup` when it is sent. The copy is read once, within
+  ten minutes, by the form that follows a refusal, and removed by that form
+  or by the order page a successful lookup opens. Nothing is stored without
+  JavaScript, and nothing reaches the server but the lookup itself.
 - **The typed address after a pickup point and a reload.** A shipping
   extension that puts a pickup point in place of the address writes the
   point's address to the cart. When the shopper reloads and then chooses a
@@ -291,12 +316,13 @@ See [Delivery and in-store pickup](./delivery.md).
   open it keeps room for two lines of message on a phone and one line from
   the `sm` breakpoint; a longer message grows the form and moves the
   content below it.
-- **A checkout order comment that core's validation refuses** (for example
-  one that contains a `<script>` tag) is answered with "Your order comment
-  could not be accepted. Remove any code from it and try again." The order
-  is not placed and the shopper can correct the comment. Other text fields
-  the web API refuses for the same reason keep core's sentence, which names
-  the field.
+- **A checkout order comment that core's validation refuses** (one that
+  contains a `<script>` element) is caught before the order is sent: the
+  comment field is marked invalid, takes the focus and shows "Your order
+  comment could not be accepted. Remove any code from it and try again."
+  Other text fields the web API refuses for the same reason are refused by
+  the server; they keep core's sentence, which names the field, and the
+  order is not placed.
 - **A remembered visitor who selects a payment method.** With Persistent
   Shopping Cart on, a visitor who is only remembered (not signed in) and
   selects a payment method in the checkout makes Magento mark the
@@ -305,6 +331,20 @@ See [Delivery and in-store pickup](./delivery.md).
   the shipping step ("Invalid customer address id"); an address typed in
   the form works. This is Magento behavior: the core checkout on a Luma
   store view answers the same.
+- **No warning before a signed-in session ends in the checkout.** A
+  customer whose session expires while the checkout is open gets a dialog
+  that says so, keeps what was typed in that tab and offers "Sign in
+  again"; nothing warns beforehand and nothing extends the session from
+  the page. The limit is the store's cookie lifetime (Stores >
+  Configuration > General > Web > Default Cookie Settings > Cookie
+  Lifetime, `web/cookie/cookie_lifetime`, 3600 seconds by default), counted
+  from the last request. A store that must meet WCAG 2.2 success criterion
+  2.2.1 (Timing Adjustable) sets it above 72000 seconds (the criterion
+  exempts a limit longer than 20 hours) and makes sure the server keeps the
+  session at least as long: a Redis session store takes its expiry from the
+  same setting; with file sessions `session.gc_maxlifetime` of PHP (or
+  `session/gc_maxlifetime` in `app/etc/env.php`) must not be shorter than
+  the cookie lifetime.
 
 ## Other notes
 
@@ -334,15 +374,29 @@ See [Delivery and in-store pickup](./delivery.md).
   block: it renders nothing with an empty history and appears at the end
   of the dashboard content once the history is read, which can move the
   footer on a short dashboard.
-- **PageBuilder Tabs and Video elements in automated accessibility
-  checks.** The Tabs element keeps the link of the stored markup inside
-  each tab (the tab itself takes the focus and the arrow keys), which
-  axe-core reports as a nested interactive control, and the `<iframe>` of a
-  Video element has no `title`, because the stored markup has none. Text
-  colors and link texts of PageBuilder content are the editor's: the body
-  text color of the theme on a tinted row background can fall under the
-  4.5 : 1 contrast ratio, so give the text of such a row a darker color in
-  the editor.
+- **Colors and link texts of PageBuilder content are the editor's.** The
+  body text color of the theme on a tinted row background can fall under
+  the 4.5 : 1 contrast ratio, so give the text of such a row a darker color
+  in the editor; a link text such as "Read more" stays as it was written.
+- **Content tables are a tab stop at every width.** The scroll region
+  around a table of CMS or PageBuilder content is printed by the server,
+  which does not know the window: the keyboard stops on it on a wide screen
+  too, where nothing scrolls. A table marked `role="presentation"` is not
+  wrapped.
+- **Emails: tables without a class, and the admin preview.** The email
+  plugin marks the layout tables it knows by their class (the lists are
+  `di.xml` arguments of `HyperionCore\Model\Email\DocumentSemantics`). A
+  layout table without a class is left as it is: some of core's own emails
+  have such tables (wish list sharing, product alerts), and so may a custom
+  template, where `role="presentation"` goes into the template itself. The
+  language on `<html>` is the one of the store view the email is rendered
+  for; the preview of the admin (Marketing > Email Templates) is rendered
+  for the default store view, so it shows that view's language and the
+  attributes only when that view uses the theme.
+- **Required checkbox groups of product options** are checked by the
+  server: Add to Cart with none of the boxes chosen is answered with the
+  message of the toast, and the focus stays on the button. Required text,
+  select and radio options and grouped quantities are checked in the page.
 - **Checkout testing harness.** The harness page of the testing kit mounts
   payment, shipping and express elements, and slot elements whose module
   defines the tag when it is imported. An element whose tag is defined only

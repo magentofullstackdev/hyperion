@@ -29,5 +29,6 @@
     --checkout-color-on-accent: 255 255 255;
     --checkout-color-on-danger: 255 255 255;
     --checkout-color-subtle: 229 231 235;
+    --checkout-color-field: 127 135 148;
     --checkout-font-sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
 }

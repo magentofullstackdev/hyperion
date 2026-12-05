@@ -194,16 +194,18 @@ type="button"
 class="p-2 rounded-md text-muted hover:text-primary hover:bg-surface-raised
 focus:outline-none focus:ring-2 focus:ring-primary transition-colors"
 aria-label="<?= $escaper->escapeHtmlAttr(__('Account')) ?>"
-aria-haspopup="menu">
+aria-expanded="false"
+aria-controls="hyperion-account-menu">
 <?= /* @noEscape */ $icons->render('user', 'w-5 h-5') ?>
 </button>
 <?php /* The guest menu, the same markup as the guest view of the welcome
         fragment (HyperionCustomer::welcome/fragment.phtml): a session replaces it
         with the customer's menu (name, My Account, Sign Out) through the header
-        state request. */ ?>
+        state request. A disclosure of plain links, not a menu: the trigger says
+        expanded or collapsed and which panel it controls, and the panel is no
+        live region (a swapped menu would be read out whole). */ ?>
 <div id="hyperion-account-menu"
-class="min-w-[220px] bg-surface border border-subtle rounded-lg shadow-lg py-1"
-aria-live="polite">
+class="min-w-[220px] bg-surface border border-subtle rounded-lg shadow-lg py-1">
 <div class="py-2 min-w-[15rem]" id="hyperion-welcome" data-hyperion-welcome>
 <div class="px-4 py-3 space-y-2">
 <a href="<?= $escaper->escapeUrl($guestLoginUrl) ?>"
@@ -216,7 +218,7 @@ focus:outline-none focus-visible:ring-2 focus-visible:ring-primary">
 <a href="<?= $escaper->escapeUrl($guestRegisterUrl) ?>"
 class="flex items-center justify-center gap-2 px-4 py-2.5 rounded-md
 border border-subtle text-secondary text-sm font-semibold
-hover:bg-primary/5 hover:text-primary transition-colors
+hover:bg-primary/5 hover:text-primary-strong transition-colors
 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary">
 <?= $escaper->escapeHtml(__('Create an Account')) ?>
 </a>
@@ -247,22 +249,26 @@ remove-label="<?= $escaper->escapeHtmlAttr(__('Remove')) ?>"
 empty-label="<?= $escaper->escapeHtmlAttr(__('Your cart is empty.')) ?>"
 continue-label="<?= $escaper->escapeHtmlAttr(__('Continue shopping')) ?>"
 crosssell-label="<?= $escaper->escapeHtmlAttr(__('You might also like')) ?>"
+<?php /* Status line of the drawer after a quantity change or a removal made in it: the
+        component puts the product name in %1 and the quantity in %2. */ ?>
+line-updated-label="<?= $escaper->escapeHtmlAttr(__('Quantity updated: %1, %2')) ?>"
+line-removed-label="<?= $escaper->escapeHtmlAttr(__('%1 was removed from your cart.')) ?>"
 <?php /* Store setting: the drawer opens itself after a product is added. */ ?>
 <?= $openCartAfterAdd ? 'data-open-after-add' : '' ?> fragment-url="<?= $escaper->escapeUrl($block->getMinicartFragmentUrl()) ?>">
 <?php /* Light-DOM trigger fallback (visible when JS fails / before upgrade). */ ?>
 <a slot="trigger"
 href="<?= /* @noEscape -- escaped above */ $cartUrl ?>"
 class="inline-flex items-center gap-1 p-2 rounded-md relative
-bg-primary/10 text-primary hover:bg-primary/20
+bg-primary/10 text-primary-strong hover:bg-primary/20
 focus:outline-none focus:ring-2 focus:ring-primary transition-colors">
 <?php /* Named by its content, so the badge count is part of the name. */ ?>
 <?= /* @noEscape */ $icons->render('cart', 'w-5 h-5') ?>
 <span class="sr-only"><?= $escaper->escapeHtml(__('Shopping cart')) ?></span>
 <?php /* Count badge: empty on the cached page, filled by the header state
         request, then kept in sync by the out-of-band span that every cart
-        mutation response carries. */ ?>
+        mutation response carries. No live region: the toast announces the
+        change and the trigger's name carries the count. */ ?>
 <span id="hyperion-mini-cart-count"
-aria-live="polite"
 class="hidden absolute -top-1 -end-1 min-w-[1.125rem] px-1 py-0.5 text-[10px] leading-none
 font-bold text-center rounded-full bg-primary text-on-primary"></span>
 </a>
@@ -299,7 +305,7 @@ type="search"
 name="q"
 placeholder="<?= $escaper->escapeHtmlAttr(__('Search')) ?>"
 autocomplete="off"
-<?= /* @noEscape -- integers and fixed words */ $searchLengthAttributes . $searchTypingAttributes ?> class="w-full ps-9 pe-3 py-2 text-sm border border-subtle rounded-lg bg-surface
+<?= /* @noEscape -- integers and fixed words */ $searchLengthAttributes . $searchTypingAttributes ?> class="w-full ps-9 pe-3 py-2 text-sm border border-field rounded-lg bg-surface
 focus:outline-none focus:ring-2 focus:ring-primary focus:border-primary
 placeholder:text-muted">
 </form>
@@ -310,19 +316,19 @@ placeholder:text-muted">
 <div class="flex flex-col gap-1">
 <a href="<?= $escaper->escapeUrl($block->getUrl('customer/account')) ?>"
 class="block py-2 px-3 rounded-lg text-secondary font-medium
-hover:bg-primary/10 hover:text-primary transition-colors">
+hover:bg-primary/10 hover:text-primary-strong transition-colors">
 <?= $escaper->escapeHtml(__('My account')) ?>
 </a>
 <?php if ($wishlistEnabled): ?>
 <a href="<?= $escaper->escapeUrl($block->getUrl('wishlist')) ?>"
 class="block py-2 px-3 rounded-lg text-secondary font-medium
-hover:bg-primary/10 hover:text-primary transition-colors">
+hover:bg-primary/10 hover:text-primary-strong transition-colors">
 <?= $escaper->escapeHtml(__('My Wish List')) ?>
 </a>
 <?php endif; ?>
 <a href="<?= $escaper->escapeUrl($block->getUrl('catalog/product_compare')) ?>"
 class="block py-2 px-3 rounded-lg text-secondary font-medium
-hover:bg-primary/10 hover:text-primary transition-colors">
+hover:bg-primary/10 hover:text-primary-strong transition-colors">
 <?= $escaper->escapeHtml(__('Compare')) ?>
 </a>
 <?= /* @noEscape -- rendered block */ $headerLinksHtml ?>
@@ -347,7 +353,7 @@ class="flex items-stretch gap-2">
 type="search"
 name="q"
 placeholder="<?= $escaper->escapeHtmlAttr(__('Search products...')) ?>"
-<?= /* @noEscape -- integers and fixed words */ $searchLengthAttributes . $searchTypingAttributes ?> class="w-full min-w-0 px-3 py-2 text-sm border border-subtle rounded-lg bg-surface text-secondary">
+<?= /* @noEscape -- integers and fixed words */ $searchLengthAttributes . $searchTypingAttributes ?> class="w-full min-w-0 px-3 py-2 text-sm border border-field rounded-lg bg-surface text-secondary">
 <button type="submit"
 class="shrink-0 whitespace-nowrap px-4 py-2 text-sm font-semibold rounded-lg bg-primary text-on-primary">
 <?= $escaper->escapeHtml(__('Search')) ?>
@@ -409,7 +415,7 @@ aria-autocomplete="list"
 aria-expanded="false"
 placeholder="<?= $escaper->escapeHtmlAttr(__('Search products...')) ?>"
 autocomplete="off"
-<?= /* @noEscape -- integers and fixed words */ $searchLengthAttributes . $searchTypingAttributes ?> class="w-full ps-12 pe-11 py-3 text-base border border-subtle rounded-lg bg-surface
+<?= /* @noEscape -- integers and fixed words */ $searchLengthAttributes . $searchTypingAttributes ?> class="w-full ps-12 pe-11 py-3 text-base border border-field rounded-lg bg-surface
 focus:outline-none focus:ring-2 focus:ring-primary focus:border-primary
 placeholder:text-muted"
 hx-get="<?= $escaper->escapeUrl($block->getUrl('hyperion/search/suggest')) ?>"

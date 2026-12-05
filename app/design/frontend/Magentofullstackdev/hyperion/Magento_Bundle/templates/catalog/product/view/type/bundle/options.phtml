@@ -24,7 +24,7 @@ if (!$product || !$options || $vm === null) {
     return;
 }
 $basePrice = $vm->getBasePrice($product);
-$inputClass = 'w-full px-4 py-2.5 text-sm border border-subtle rounded-lg bg-surface text-secondary'
+$inputClass = 'w-full px-4 py-2.5 text-sm border border-field rounded-lg bg-surface text-secondary'
     . ' focus:outline-none focus:ring-2 focus:ring-primary focus:border-primary';
 // "Your Customization" lines of the initial selection, rendered here with the
 // geometry <hyperion-bundle-options> uses (one `li` per chosen selection,
@@ -41,6 +41,10 @@ $plainName = static fn ($selection): string => html_entity_decode(
     ENT_QUOTES | ENT_HTML5,
     'UTF-8'
 );
+$hasRequired = false;
+foreach ($options as $option) {
+    $hasRequired = $hasRequired || ((bool) $option->getRequired() && ($option->getSelections() ?: []) !== []);
+}
 ?>
 <hyperion-bundle-options class="block space-y-5"
                          data-base-price="<?= $escaper->escapeHtmlAttr((string) $basePrice) ?>"
@@ -49,6 +53,10 @@ $plainName = static fn ($selection): string => html_entity_decode(
     <?php /* Core's `product.info.bundle.options.top` container (catalog_product_view_type_bundle.xml):
              blocks other modules print above the options; nothing without one. */ ?>
     <?= $block->getChildHtml('product_info_bundle_options_top') ?>
+    <?php /* The star the option legends print, explained once for the whole set. */ ?>
+    <?php if ($hasRequired): ?>
+        <p class="text-xs text-muted"><?= $escaper->escapeHtml(__('* Required Fields')) ?></p>
+    <?php endif; ?>
     <?php foreach ($options as $option): ?>
         <?php
         /** @var \Magento\Bundle\Model\Option $option */
@@ -97,6 +105,10 @@ $plainName = static fn ($selection): string => html_entity_decode(
                 <?= $escaper->escapeHtml((string) $option->getTitle()) ?>
                 <?php if ($required): ?>
                     <span class="text-error" aria-hidden="true">*</span>
+                    <?php /* A checkbox group has no control that can carry `required` for the group. */ ?>
+                    <?php if ($type === 'checkbox'): ?>
+                        <span class="sr-only"><?= $escaper->escapeHtml(__('(required)')) ?></span>
+                    <?php endif; ?>
                 <?php endif; ?>
             </legend>
 
@@ -165,7 +177,7 @@ $plainName = static fn ($selection): string => html_entity_decode(
                            min="1"
                            inputmode="numeric"
                            data-hyperion-bundle-qty="<?= (int) $optionId ?>"
-                           class="w-20 px-2 py-1 text-sm rounded-lg bg-surface border border-subtle text-secondary
+                           class="w-20 px-2 py-1 text-sm rounded-lg bg-surface border border-field text-secondary
                                   focus:outline-none focus:ring-2 focus:ring-primary">
                 </label>
             <?php endif; ?>

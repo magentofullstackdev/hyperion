@@ -25,9 +25,11 @@ if ($block->getObjectData($order, 'is_virtual')) {
         <?php $shipmentId = (string) $block->getObjectData($shipment, 'increment_id'); ?>
         <section class="space-y-4" aria-label="<?= $escaper->escapeHtmlAttr(__('Shipment #%1', $shipmentId)) ?>">
             <article class="bg-surface border border-subtle rounded-xl p-5 space-y-4">
-                <h2 class="text-base font-semibold text-secondary"><?= $escaper->escapeHtml(__('Shipment #%1', $shipmentId)) ?></h2>
-                <div class="overflow-x-auto">
-                    <table class="hyperion-order-table" aria-label="<?= $escaper->escapeHtmlAttr(__('Items Shipped')) ?>">
+                <h2 id="hyperion-print-shipment-<?= (int) $shipment->getId() ?>-heading" class="text-base font-semibold text-secondary"><?= $escaper->escapeHtml(__('Shipment #%1', $shipmentId)) ?></h2>
+                <div class="overflow-x-auto rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                     role="region" tabindex="0"
+                     aria-labelledby="hyperion-print-shipment-<?= (int) $shipment->getId() ?>-items hyperion-print-shipment-<?= (int) $shipment->getId() ?>-heading">
+                    <table id="hyperion-print-shipment-<?= (int) $shipment->getId() ?>-items" class="hyperion-order-table" aria-label="<?= $escaper->escapeHtmlAttr(__('Items Shipped')) ?>">
                         <thead>
                             <tr>
                                 <th scope="col" class="col name"><?= $escaper->escapeHtml(__('Product Name')) ?></th>

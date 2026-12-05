@@ -8,7 +8,9 @@
 
     <!--
         Post-process PageBuilder's filtered HTML and swap the content types the
-        pool knows (slider, map) for Hyperion elements. Frontend area
+        pool knows (slider, map, video) for Hyperion elements; it also names
+        the pause / play button of video backgrounds and wraps content tables
+        in a keyboard scroll region. Frontend area
         only: adminhtml previews, cron and web API never render the theme.
         sortOrder 1000 keeps it after Magento_PageBuilder's own plugins.
         The plugin also checks the active theme at runtime (see enabledThemes):

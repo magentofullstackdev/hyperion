@@ -203,7 +203,7 @@ describe('hyperion-quick-add', () => {
             $('hyperion-notification').dispatchEvent(event);
             return event;
         };
-        const REFUSAL = '<div id="hyperion-notification" data-hyperion-notification data-tone="error" role="alert">'
+        const REFUSAL = '<div id="hyperion-notification" data-hyperion-notification data-tone="error">'
             + '<p class="font-medium">The requested qty\n  is not available</p></div>';
         let pageListener;
         let pageErrors;

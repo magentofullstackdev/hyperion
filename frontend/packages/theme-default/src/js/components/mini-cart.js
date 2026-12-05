@@ -22,6 +22,11 @@ const CONTINUE_SELECTOR = '[data-hyperion-minicart-continue]';
 const CROSSSELL_SELECTOR = '[data-hyperion-minicart-crosssell]';
 const NOTIFICATION_SELECTOR = '[data-hyperion-notification]';
 const TOAST_SELECTOR = '#hyperion-notification, [data-hyperion-notification]';
+const STATUS_SELECTOR = '[data-hyperion-minicart-status]';
+// The name of a line: the element a template marks with
+// `data-hyperion-minicart-item-name`, else the first link or text of the
+// column after the thumbnail (the shape of the fragment template).
+const ITEM_NAME_SELECTORS = ['[data-hyperion-minicart-item-name]', ':scope > div:not([role]) > :is(a, span):first-child'];
 const CART_ITEMS_TARGET = '#hyperion-cart-items';
 const CHANNEL_NAME = 'hyperion-cart';
 // Quiet time after the last step or typed value of a line before its
@@ -121,6 +126,20 @@ function notificationTextOf(markup) {
     return (toast?.textContent || '').replace(/\s+/g, ' ').trim();
 }
 
+// Whether an answer carries an error toast: core saves a quantity the stock
+// refuses and the answer says why in a red toast, so the change did not
+// simply succeed.
+function hasErrorNotification(markup) {
+    if (typeof markup !== 'string' || !markup.includes('data-hyperion-notification')) return false;
+    const toast = parseInert(markup).content.querySelector(NOTIFICATION_SELECTOR);
+    return toast?.getAttribute('data-tone') === 'error' && (toast.textContent || '').trim() !== '';
+}
+
+// A phrase with `%1`, `%2` replaced by the values in that order.
+function fillPhrase(phrase, ...values) {
+    return phrase.replace(/%(\d)/g, (match, index) => (values[Number(index) - 1] === undefined ? match : String(values[Number(index) - 1])));
+}
+
 // The same answer without its toast: the out of band parts (the header
 // badge, the cart page section) still apply.
 function withoutNotification(markup) {
@@ -214,8 +233,17 @@ function _loadSharedThemeSheets() {
 // Labels (attributes the header fills with translated phrases; English
 // fallbacks): title-label "Cart (%1)", error-label, retry-label,
 // remove-label, empty-label (or the older empty-message), continue-label,
-// crosssell-label. `data-open-after-add` opens the drawer after a product
-// was added (event `hyperion:cart-added`).
+// crosssell-label, line-updated-label "Quantity updated: %1, %2" (name and
+// new quantity) and line-removed-label "%1 was removed from your cart."
+// (name). `data-open-after-add` opens the drawer after a product was added
+// (event `hyperion:cart-added`).
+//
+// Status line: the open drawer makes the page inert, so the page's live
+// regions cannot speak for it. A visually hidden `role="status"` line of the
+// panel, outside the list the fragment replaces, says what a quantity change
+// or a removal made in the drawer did once the server accepted it. A refused
+// change is told by the notice of the panel (role="alert") and leaves the
+// status line alone.
 export class HyperionMiniCart extends LitElement {
     static properties = {
         count: { type: Number, reflect: true },
@@ -233,6 +261,8 @@ export class HyperionMiniCart extends LitElement {
         emptyLabel: { type: String, attribute: 'empty-label' },
         continueLabel: { type: String, attribute: 'continue-label' },
         crosssellLabel: { type: String, attribute: 'crosssell-label' },
+        lineUpdatedLabel: { type: String, attribute: 'line-updated-label' },
+        lineRemovedLabel: { type: String, attribute: 'line-removed-label' },
         _countText: { state: true },
         _open: { state: true },
         _loading: { state: true },
@@ -403,6 +433,19 @@ export class HyperionMiniCart extends LitElement {
             padding: 0;
         }
 
+        /* Visually hidden, still read by assistive technology. */
+        [part="status"] {
+            position: absolute;
+            inline-size: 1px;
+            block-size: 1px;
+            margin: -1px;
+            padding: 0;
+            overflow: hidden;
+            clip: rect(0, 0, 0, 0);
+            white-space: nowrap;
+            border: 0;
+        }
+
         footer[part="footer"] {
             flex-shrink: 0;
             padding-block-end: env(safe-area-inset-bottom, 0px);
@@ -453,6 +496,10 @@ export class HyperionMiniCart extends LitElement {
         this.emptyLabel   = '';
         this.continueLabel = 'Continue shopping';
         this.crosssellLabel = 'You might also like';
+        this.lineUpdatedLabel = 'Quantity updated: %1, %2';
+        this.lineRemovedLabel = '%1 was removed from your cart.';
+        // The animation frame that writes the next text of the status line.
+        this._statusFrame = 0;
         this._open        = false;
         this._loading     = false;
         // The fetched fragment cut into its regions: { list, footer, count }.
@@ -849,11 +896,23 @@ export class HyperionMiniCart extends LitElement {
             return;
         }
         if (!line) {
-            line = { url, pending: qty, sent: null, confirmed: rules.parse(input.getAttribute('value')), timer: null };
+            line = {
+                url,
+                pending: qty,
+                sent: null,
+                confirmed: rules.parse(input.getAttribute('value')),
+                timer: null,
+                name: this._itemNameOf(item),
+                // The last answer of the line was accepted without an error.
+                saved: false,
+            };
             this._qtyLines.set(itemId, line);
         }
         line.pending = qty;
         this._notice = '';
+        // A new change starts: the sentence of the previous one goes, so a
+        // change refused or saved with a warning leaves none standing.
+        this._writeStatus('');
         this._pendingFocus = { itemId, selector: focusSelector };
         this._paintQty(item, qty);
         clearTimeout(line.timer);
@@ -888,6 +947,7 @@ export class HyperionMiniCart extends LitElement {
         const line = this._qtyLines.get(itemId);
         if (!line || line.sent !== null || line.timer !== null) return;
         if (line.pending === line.confirmed) {
+            if (line.saved) this._writeStatus(fillPhrase(this.lineUpdatedLabel, line.name, line.confirmed));
             this._settleQty(itemId);
             return;
         }
@@ -902,7 +962,7 @@ export class HyperionMiniCart extends LitElement {
         // Removing the line while its quantity is being saved would race the save.
         const remove = this._itemOf(itemId)?.querySelector(REMOVE_SELECTOR);
         if (remove) remove.disabled = true;
-        this._ajax(line.url, values).then((ok) => {
+        this._ajax(line.url, values).then(({ ok, warned }) => {
             if (this._qtyLines.get(itemId) !== line) return;
             if (!ok) {
                 this._refuseQty(itemId, line);
@@ -910,6 +970,7 @@ export class HyperionMiniCart extends LitElement {
             }
             line.confirmed = line.sent;
             line.sent = null;
+            line.saved = !warned;
             this._broadcast();
             // Steps still arriving: the quiet timer sends the follow-up.
             this._flushQty(itemId);
@@ -954,12 +1015,49 @@ export class HyperionMiniCart extends LitElement {
         const removes = Array.from(this.shadowRoot?.querySelectorAll(REMOVE_SELECTOR) ?? []);
         this._pendingFocus = { removeIndex: Math.max(0, removes.indexOf(button)) };
         this._notice = '';
-        this._post(url, {}, [button]);
+        this._writeStatus('');
+        const name = this._itemNameOf(button.closest(ITEM_SELECTOR));
+        this._post(url, {}, [button], fillPhrase(this.lineRemovedLabel, name));
     }
 
-    // One cart action through htmx.ajax, resolved with whether the server
-    // accepted it. htmx resolves its promise for every answer (a 422
-    // included) and rejects only when nothing came back; the status is read
+    _itemNameOf(item) {
+        if (!item) return '';
+        for (const selector of ITEM_NAME_SELECTORS) {
+            let node = null;
+            try {
+                node = item.querySelector(selector);
+            } catch (_e) {
+                // A browser without :scope or :is() keeps the marked name only.
+            }
+            const name = (node?.textContent || '').replace(/\s+/g, ' ').trim();
+            if (name) return name;
+        }
+        return '';
+    }
+
+    // The status line of the panel: emptied, then the text on the next frame,
+    // so the same sentence twice is announced twice. An empty text only
+    // empties it, and a closed drawer gets no text (it would be read out of
+    // date when the panel shows again). The element is rendered once and
+    // never re-rendered (no binding inside), so the text written here stays.
+    _writeStatus(text) {
+        const status = this.shadowRoot?.querySelector(STATUS_SELECTOR);
+        if (!status) return;
+        if (this._statusFrame) cancelAnimationFrame(this._statusFrame);
+        this._statusFrame = 0;
+        status.textContent = '';
+        if (!text) return;
+        this._statusFrame = requestAnimationFrame(() => {
+            this._statusFrame = 0;
+            if (this._open) status.textContent = text;
+        });
+    }
+
+    // One cart action through htmx.ajax, resolved with `{ ok, warned }`:
+    // whether the server accepted it, and whether its answer still carried an
+    // error toast (a quantity saved beyond the stock). htmx resolves its
+    // promise for every answer (a 422 included) and rejects only when nothing
+    // came back; the status is read
     // from the request it sends for this element (`htmx:beforeSend` fires
     // while `htmx.ajax` runs). A request htmx queued behind another one has
     // no request yet and counts as accepted: its own answer is reconciled by
@@ -992,10 +1090,10 @@ export class HyperionMiniCart extends LitElement {
             const status = xhr ? Number(xhr.status) : 200;
             const ok = status >= 200 && status < 300;
             if (!ok) this._notice = notificationTextOf(xhr?.responseText) || (this._open ? requestErrorText({ xhr }) : '') || this._notice;
-            return ok;
+            return { ok, warned: ok && hasErrorNotification(xhr?.responseText) };
         }, () => {
             if (this._open) this._notice = errorPhrase('errorNetwork') || this._notice;
-            return false;
+            return { ok: false, warned: false };
         });
     }
 
@@ -1005,8 +1103,9 @@ export class HyperionMiniCart extends LitElement {
     // cart body; when the cart page is open its `#hyperion-cart-items` section
     // is swapped too, otherwise that part is dropped. The badge change
     // re-fetches the drawer through the observer; the refetch once the answer
-    // is in covers an unchanged badge (an error toast came back).
-    _post(url, values, controls) {
+    // is in covers an unchanged badge (an error toast came back). `done` is
+    // the sentence of the status line once the server accepted the change.
+    _post(url, values, controls, done = '') {
         const htmx = window.htmx;
         if (!htmx || typeof htmx.ajax !== 'function') {
             // No HTMX (should not happen on a Hyperion page): fall back to a
@@ -1027,10 +1126,11 @@ export class HyperionMiniCart extends LitElement {
         }
         controls.forEach((control) => { control.disabled = true; });
         this._updating = true;
-        this._ajax(url, values).then((ok) => {
+        this._ajax(url, values).then(({ ok, warned }) => {
             controls.forEach((control) => { control.disabled = false; });
             this._updating = false;
             if (ok) this._broadcast();
+            if (ok && !warned && done) this._writeStatus(done);
             this._markStale();
         });
     }
@@ -1182,6 +1282,7 @@ export class HyperionMiniCart extends LitElement {
     close() {
         this._open = false;
         this._notice = '';
+        this._writeStatus('');
         this._returningFocus = true;
         try {
             this.shadowRoot?.querySelector('[part="trigger"]')?.focus({ preventScroll: true });
@@ -1291,6 +1392,8 @@ export class HyperionMiniCart extends LitElement {
         this.shadowRoot?.removeEventListener('change', this._onShadowChange);
         for (const line of this._qtyLines.values()) clearTimeout(line.timer);
         this._qtyLines.clear();
+        if (this._statusFrame) cancelAnimationFrame(this._statusFrame);
+        this._statusFrame = 0;
         if (this._badgeObserver) {
             this._badgeObserver.disconnect();
             this._badgeObserver = null;
@@ -1403,6 +1506,7 @@ export class HyperionMiniCart extends LitElement {
                         </svg>
                     </button>
                 </header>
+                <p part="status" role="status" data-hyperion-minicart-status></p>
                 <div part="item-list" data-hyperion-minicart-list>
                     ${this._renderBody()}
                 </div>

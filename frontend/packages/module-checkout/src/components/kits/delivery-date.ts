@@ -21,6 +21,14 @@
  * it, the choice is cleared and reported. Restoring from `value` reports
  * nothing but validity.
  *
+ * When a change of method takes away the day the shopper had chosen and a
+ * date is required, the sentence that names the missing date is shown under
+ * the days and also written into the kit's status line: a visually hidden
+ * `role="status"` element rendered with the kit, whose text is the only
+ * thing that changes, so the sentence is announced without moving the focus.
+ * The line is emptied by the next choice and as soon as nothing is missing
+ * any more (a rate without days included).
+ *
  * Dates are formatted with `Intl.DateTimeFormat` in UTC on the civil date,
  * so the shown day never moves with the browser's time zone. The controls
  * are disabled while the order is placed.
@@ -152,6 +160,8 @@ export class DeliveryDateKit extends LitElement implements ShippingExtensionElem
     @state() private _typed: string | null = null;
     @state() private _showErrors = false;
     @state() private _placing = false;
+    /** What the status line says: a day the method took away, until the next choice. */
+    @state() private _status = '';
 
     private readonly _id = `hc-delivery-date-${++instances}`;
     private _restored = false;
@@ -202,6 +212,9 @@ export class DeliveryDateKit extends LitElement implements ShippingExtensionElem
             this._fitToMethod();
             this._reportValidity();
         }
+        // Nothing is missing any more (a rate without days, a day chosen):
+        // the sentence of a missing day would be stale in browse mode.
+        if (this._status !== '' && this._problem() === null) this._status = '';
     }
 
     /** Shows what is missing and moves focus to it; true when nothing is. */
@@ -270,12 +283,29 @@ export class DeliveryDateKit extends LitElement implements ShippingExtensionElem
             this._slot = null;
             this._showErrors = true;
             changed = true;
+            // Said once the kit is on screen; a day a restored value names is only shown.
+            if (this.hasUpdated) this._announce(this._problem());
         }
         if (this._slot !== null && !this._slotsFor(this._date).some((slot) => slot.code === this._slot)) {
             this._slot = null;
             changed = true;
         }
         if (changed) this._report();
+    }
+
+    /**
+     * Writes `message` into the status line; null empties it. The same
+     * sentence twice in a row is emptied first, so it is announced again.
+     */
+    private _announce(message: string | null): void {
+        if (message === null || message !== this._status) {
+            this._status = message ?? '';
+            return;
+        }
+        this._status = '';
+        void this.updateComplete.then(() => {
+            this._status = message;
+        });
     }
 
     /** The message of what blocks, null when the choice is complete. */
@@ -319,6 +349,7 @@ export class DeliveryDateKit extends LitElement implements ShippingExtensionElem
     }
 
     private _choose(date: string | null, typed: string | null = null): void {
+        this._status = '';
         this._date = date;
         this._typed = typed;
         if (!this._slotsFor(date).some((slot) => slot.code === this._slot)) this._slot = null;
@@ -347,12 +378,15 @@ export class DeliveryDateKit extends LitElement implements ShippingExtensionElem
     }
 
     private _radio(name: string, value: string, label: string, checked: boolean, onChange: (event: Event) => void,
-        describedBy: string | null = null): unknown {
+        describedBy: string | null = null, id: string | null = null): unknown {
+        // A day has an id, so the error summary under Place Order can link to
+        // the list; while its message shows, every day is marked invalid.
         return html`
             <label class="flex min-h-6 cursor-pointer items-center gap-2 text-sm text-brand">
-                <input type="radio" name=${name} .value=${value} .checked=${checked}
+                <input type="radio" id=${id ?? nothing} name=${name} .value=${value} .checked=${checked}
                        class="h-4 w-4 shrink-0 text-accent focus:ring-2 focus:ring-accent"
                        ?disabled=${this._placing}
+                       aria-invalid=${describedBy !== null ? 'true' : nothing}
                        aria-describedby=${describedBy ?? nothing}
                        @change=${onChange} />
                 <span>${label}</span>
@@ -361,8 +395,18 @@ export class DeliveryDateKit extends LitElement implements ShippingExtensionElem
     }
 
     protected override render(): unknown {
+        // One outer template in every state, so the status line is never
+        // created again: out of the flow, it takes no space, and it is
+        // rendered even while the method offers no day, so it exists before
+        // any sentence is written.
         const days = this._days();
-        if (days.length === 0) return nothing;
+        return html`
+            <p class="sr-only" role="status" data-delivery-date-status>${this._status}</p>
+            ${days.length === 0 ? nothing : this._renderPicker(days)}
+        `;
+    }
+
+    private _renderPicker(days: readonly Day[]): unknown {
         const required = readOptions(this.options).required;
         const locale = this._snapshot()?.locale ?? '';
         const problem = this._problem();
@@ -379,9 +423,9 @@ export class DeliveryDateKit extends LitElement implements ShippingExtensionElem
                     <legend class="hc-label">${this._t('Choose a delivery day')}</legend>
                     <div class="mt-1.5 space-y-1">
                         ${required ? nothing : this._radio(`${this._id}-day`, '', this._t('No preference'), this._date === null,
-                            (event) => this._onDay(event), describedBy)}
+                            (event) => this._onDay(event), describedBy, `${this._id}-day-none`)}
                         ${days.map((day) => this._radio(`${this._id}-day`, day.date, formatCivilDate(day.date, locale),
-                            this._date === day.date, (event) => this._onDay(event), describedBy))}
+                            this._date === day.date, (event) => this._onDay(event), describedBy, `${this._id}-day-${day.date}`))}
                     </div>
                     ${error}
                 </fieldset>

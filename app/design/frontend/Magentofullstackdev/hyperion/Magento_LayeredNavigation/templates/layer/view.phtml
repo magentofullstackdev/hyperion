@@ -156,8 +156,8 @@ if ($hasActiveFilters) {
     Swatch filter: one chip per option. A chip is the link itself and carries the same contract as a text
     item (`href`, `hx-get`, the inherited target and swap); its accessible name is "Label (count)", the
     label alone while the product count is not displayed. Color chips paint the validated hex inline (same
-    practice as the product page swatches), light colors get an inner ring so a white chip stays visible
-    on the white card; image chips use the swatch_thumb as background; text swatches are compact pills.
+    practice as the product page swatches), every chip draws its edge in the field color so a white chip stays
+    visible on the white card; image chips use the swatch_thumb as background; text swatches are compact pills.
 
     Option rows: price filters return formatted markup (<span class="price">...</span>), other types plain
     text; the label is printed raw because Magento's filter classes own their escaping. The space between
@@ -190,9 +190,9 @@ $chipName = $showCount ? $swatch['label'] . ' (' . $swatch['count'] . ')' : $swa
 <?php if ($swatch['type'] === 'text'): ?>
 class="min-w-[2.5rem] h-9 max-md:h-11 px-2.5 inline-flex items-center justify-center rounded-lg border border-subtle text-xs font-semibold text-secondary hover:border-primary hover:text-primary transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"><?= $escaper->escapeHtml($swatch['value']) ?></a></li>
 <?php elseif ($swatch['type'] === 'color'): ?>
-class="inline-flex rounded-full transition-transform hover:scale-110 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"><span class="block w-8 h-8 max-md:w-10 max-md:h-10 rounded-full border border-subtle shadow-sm<?= $swatch['light'] ? ' ring-1 ring-inset ring-muted/40' : '' ?>" style="background-color: <?= $escaper->escapeHtmlAttr($swatch['value']) ?>" aria-hidden="true"></span></a></li>
+class="inline-flex rounded-full transition-transform hover:scale-110 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"><span class="block w-8 h-8 max-md:w-10 max-md:h-10 rounded-full border border-field shadow-sm" style="background-color: <?= $escaper->escapeHtmlAttr($swatch['value']) ?>" aria-hidden="true"></span></a></li>
 <?php else: ?>
-class="inline-flex rounded-full transition-transform hover:scale-110 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"><span class="block w-8 h-8 max-md:w-10 max-md:h-10 rounded-full border border-subtle shadow-sm bg-cover bg-center" style="background-image: url('<?= $escaper->escapeUrl($swatch['value']) ?>')" aria-hidden="true"></span></a></li>
+class="inline-flex rounded-full transition-transform hover:scale-110 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"><span class="block w-8 h-8 max-md:w-10 max-md:h-10 rounded-full border border-field shadow-sm bg-cover bg-center" style="background-image: url('<?= $escaper->escapeUrl($swatch['value']) ?>')" aria-hidden="true"></span></a></li>
 <?php endif; ?>
 <?php endforeach; ?>
 </ul>

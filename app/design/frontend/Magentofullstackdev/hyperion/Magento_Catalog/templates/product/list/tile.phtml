@@ -322,7 +322,7 @@ if ($description === '' && (string) $product->getData('description') !== '') {
 <ul class="flex h-5 items-center gap-1">
 <?php foreach ($colors as $color): ?>
 <?php $colorStyle = $color['swatchType'] === 'color' ? ' style="background-color: ' . $escaper->escapeHtml($color['swatch']) . '"' : ''; ?>
-<li><a href="<?= $escaper->escapeUrl($url . '#' . (int) $color['attributeId'] . '=' . (int) $color['optionId']) ?>" class="block h-5 w-5 overflow-hidden rounded-full border border-subtle"<?= /* @noEscape -- escaped above */ $colorStyle ?> title="<?= $escaper->escapeHtml($color['label']) ?>" data-hyperion-tile-color<?php if ($color['image'] !== ''): ?> data-image="<?= $escaper->escapeUrl($color['image']) ?>"<?php endif; ?>>
+<li><a href="<?= $escaper->escapeUrl($url . '#' . (int) $color['attributeId'] . '=' . (int) $color['optionId']) ?>" class="block h-5 w-5 overflow-hidden rounded-full border border-field"<?= /* @noEscape -- escaped above */ $colorStyle ?> title="<?= $escaper->escapeHtml($color['label']) ?>" data-hyperion-tile-color<?php if ($color['image'] !== ''): ?> data-image="<?= $escaper->escapeUrl($color['image']) ?>"<?php endif; ?>>
 <?php if ($color['swatchType'] === 'image'): ?><img src="<?= $escaper->escapeUrl($color['swatch']) ?>" alt="" width="20" height="20" loading="lazy" class="h-full w-full object-cover"><?php endif; ?></a></li>
 <?php endforeach; ?>
 <?php $hiddenColors = $colors !== [] ? (int) $colors[0]['hidden'] : 0; ?>

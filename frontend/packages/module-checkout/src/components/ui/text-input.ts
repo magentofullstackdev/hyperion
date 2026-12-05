@@ -18,6 +18,14 @@
  * through `aria-describedby`, so they are read with the field and never
  * turn it invalid. The three share ONE message line that is always in the
  * flow, so the block keeps its height when a message comes or goes.
+ *
+ * `announce` (attribute `announce`, off by default) makes that line an
+ * alert for a message the shopper must hear without looking for it (a
+ * code or a password the server refused): the line is `role="alert"` from
+ * the first render, keeps its id, and only its text changes, so a screen
+ * reader speaks each new message. Without it the line is a plain
+ * description: a message raised on blur is read with the field, never
+ * shouted.
  */
 import { LitElement, html, nothing } from 'lit';
 import { property } from 'lit/decorators.js';
@@ -49,6 +57,8 @@ export class TextInput extends LitElement {
     @property({ type: Boolean, attribute: 'no-spellcheck' }) public noSpellcheck = false;
     /** `enterkeyhint` of the control (`next` for every field but the last of a form). */
     @property({ type: String, attribute: 'enter-hint' }) public enterHint: string = '';
+    /** The message line is an alert that announces every new message. */
+    @property({ type: Boolean }) public announce = false;
 
     private _ownIdPrefix: string | null = null;
     private _composing = false;
@@ -81,7 +91,7 @@ export class TextInput extends LitElement {
                 id=${id}
                 name=${this.name}
                 type=${this.type}
-                class="hc-field-control ${this.error ? 'border-danger' : 'border-subtle'} bg-surface text-brand placeholder:text-muted focus:outline-none focus:ring-2 focus:ring-accent"
+                class="hc-field-control ${this.error ? 'border-danger' : 'border-field'} bg-surface text-brand placeholder:text-muted focus:outline-none focus:ring-2 focus:ring-accent"
                 .value=${this.value}
                 placeholder=${ifDefined(orUndefined(this.placeholder))}
                 autocomplete=${ifDefined(orUndefined(this.autocomplete))}
@@ -100,6 +110,7 @@ export class TextInput extends LitElement {
                 @blur=${this._onBlur}
             />
             <p id=${messageId}
+               role=${ifDefined(this.announce ? 'alert' : undefined)}
                data-tone=${tone}
                class="hc-field-message ${this.error
                    ? 'text-danger'

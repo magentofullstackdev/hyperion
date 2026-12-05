@@ -1,42 +1,82 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Sergiu Ro -- magentofullstackdev
 //
-// Accessibility gate: axe-core, injected
-// from the workspace's devDependency, scans the home page, a category, a
-// product page, the login, registration and contact forms, the cart, a CMS
-// page, the 404 page and the PageBuilder kitchen sink page (when the store
-// has it) with its default rule set (every rule that is not experimental:
-// WCAG 2.x A / AA and the best practices). Any `critical` or `serious`
-// violation fails the run; `moderate` and `minor` ones are listed as
-// warnings. A page error fails the page too. Open states follow: the search
-// suggestions of the header, the filter drawer of a listing on a phone and
-// the quick add dialog opened from the "Choose options" link of a tile (the
-// focus inside, Escape closes it and gives the focus back to the link). A
-// listing of a store view whose products have no reviews follows: every tile
-// prints the first review link, named after its product, one tab stop per
-// tile. Then the wish list and the compare page of a signed in customer
-// (roni_cost, needs the customer_login reCAPTCHA relaxed; one product is put
-// into each list from a tile and taken out again). The checkout follows with a product in the cart,
-// scanned twice: as it loads, and with the billing address form open next to
-// the shipping one after a press on Place Order with nothing filled in (every
-// error message showing). There a duplicate id or a second main landmark
-// fails the run whatever impact the rule carries.
+// Accessibility gate: axe-core, injected from the workspace's devDependency,
+// with an explicit rule selection (lib/a11y-axe.mjs): every rule carrying a
+// WCAG 2.0, 2.1 or 2.2 Level A or AA tag fails the run at ANY impact, the best
+// practices are listed as warnings. A page error fails the page too. Open
+// shadow roots are scanned; a frame of another origin cannot be, and is listed.
+//
+// Pages, at 1366 x 900 and at 390 x 844: home, a category landing, a listing,
+// the listing with a filter, search results, a simple, a configurable, a
+// bundle, a grouped and a downloadable product, compare, login, registration,
+// forgotten password, contact, the empty cart, a CMS page, the 404 page and the
+// PageBuilder kitchen sink page (when the store has it).
+// States, at the viewports where they exist: the search suggestions, the
+// account menu, the store and currency switchers, a menu panel, the navigation
+// drawer, the quick add dialog (the focus inside, Escape closes it and gives
+// the focus back to the link), a filter applied from the sidebar and from the
+// filter drawer, the filter drawer, a refused sign-in.
+// A listing of a store view whose products have no reviews: every tile prints
+// the first review link, named after its product, one tab stop per tile.
+// The wish list and the compare page of a signed in customer (roni_cost, needs
+// the customer_login reCAPTCHA relaxed; one product is put into each list from
+// a tile and taken out again).
+// The cart, at both viewports: the toast after Add to Cart, the open
+// mini-cart, the cart with an item, the coupon form open and after a refused
+// code; on a desktop also an applied coupon and the remove confirmation.
+// The checkout with a product in the cart: as it loads, and with the billing
+// address form open next to the shipping one after a press on Place Order with
+// nothing filled in (every error message showing), at both viewports; on a
+// desktop also the coupon form open, after a refused code and with a code
+// applied. There a duplicate id or a second main landmark fails the run.
+// The account of the sample customer at both viewports: dashboard, address
+// book, new address form, orders and one order; then on a desktop the checkout
+// with the saved address (the product is added unless the cart holds it) and,
+// unless --skip-order, one order with check / money order and the success
+// page. The order is placed only when the customer's cart was empty before the
+// run's own add (an order takes every line), SKIP otherwise; a line the run
+// added and no order took is removed again.
+// Every other store view of the store switcher (desktop): home, listing,
+// product and the checkout.
 // Then a forced colors pass (axe again, plus what axe cannot judge: the color
 // swatches keep distinct backgrounds, primary buttons keep a visible edge, the
 // focused control keeps a visible outline; the open quick add dialog too), a
-// reduced motion pass (the
-// navigation drawer, the mini-cart, the filter drawer and the quick add
-// dialog are at their final place 50 ms after they open) and a target size
-// pass on a phone (no interactive element under 24 x 24 CSS px without 24 px
-// of spacing on a listing, a product page, the cart and the open mini-cart).
-// node e2e/pw-a11y.mjs <baseUrl> [--only=<parts>] [--store=<code>] [--dump=<file>] [--shots=<dir>]
-//   --only  comma separated: pages, states, no-reviews, customer-lists,
-//           checkout, forced-colors, reduced-motion, targets (default: all
-//           of them)
-//   --store the store view code for the listing without reviews (default:
-//           the first store view of the switcher whose listing has no review)
-//   --dump  writes every violation with its nodes (selector, HTML, failure summary) to a JSON file
-//   --shots saves the screenshots of the forced colors pass into that directory
+// reduced motion pass (the navigation drawer, the mini-cart, the filter drawer
+// and the quick add dialog are at their final place 50 ms after they open) and
+// a target size pass on a phone (no interactive element under 24 x 24 CSS px
+// without 24 px of spacing on a listing, a product page, the cart and the open
+// mini-cart).
+// Addresses are built on the base URL; a store code in the address
+// (`web/url/use_store`) is followed, never required.
+// A state or check whose element the theme prints on every install (the
+// account menu, a menu panel, the navigation drawer, the coupon forms, the
+// remove confirmation, the color swatches of the configurable product) FAILS
+// when the element is missing. SKIP, with its reason and counted in the
+// summary, is kept for what depends on the install: the store and currency
+// switchers when the store offers one store view or one currency (read from
+// GraphQL `availableStores` and REST `directory/currency`, not from the page
+// under test), the quick add when it is off, a page the store does not have,
+// a store view without reviews, an order the customer does not have.
+// node e2e/pw-a11y.mjs <baseUrl> [--only=<parts>] [--store=<code>] [--baseline=<file>] [--coupon=<code>:<product path>] [--skip-order] [--dump=<file>] [--shots=<dir>]
+//   --only      comma separated: pages, states, no-reviews, customer-lists, cart,
+//               checkout, customer, store-views, forced-colors, reduced-motion,
+//               targets (default: all of them)
+//   --store     the store view code for the listing without reviews (default:
+//               the first store view of the switcher whose listing has no review)
+//   --baseline  a JSON file of known violations (rule, page, node target; see
+//               lib/a11y-axe.mjs): they are printed as known and do not fail the
+//               run; an entry that no longer occurs is reported. Without it
+//               nothing is forgiven
+//   --coupon    a valid coupon code and the product its rule applies to
+//               (default: the Luma sample data coupon H20 on the Affirm Water
+//               Bottle)
+//   --skip-order  no order: the customer checkout is still scanned with the saved address and the run stops
+//               before the payment method is chosen; the order and the success page are SKIP
+//   --dump      writes every violation with its nodes (selector, HTML, failure summary) and the scan it
+//               belongs to (page, state, viewport, customer or guest, store view) to a JSON file
+//   --shots     saves the screenshots of the forced colors pass into that directory
+// Options take `--name=value` or `--name value`.
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 // PW_HOST_RESOLVER="MAP shop.example 10.0.0.4" resolves an install's host that is
 // not in /etc/hosts.
@@ -45,15 +85,16 @@ import path from 'node:path';
 import { makeUrl, resolveUrlSuffix } from './lib/url-suffix.mjs';
 import { ON_INTENT_ELEMENTS } from './lib/page-probes.mjs';
 import { QUICK_ADD_DIALOG, QUICK_ADD_LINK, openQuickAddFromTile, quickAddFacts, quickAddLoaded as quickAddShown } from './lib/quick-add.mjs';
+import { RUN_TAGS, WCAG_TAGS, axeRulesInPage, createBaseline, isWcagRule, pageKey, parseBaseline, runAxeInPage, targetString } from './lib/a11y-axe.mjs';
 
 const require = createRequire(import.meta.url);
 const { chromium } = require('@playwright/test');
 const base = (process.argv[2] || '').replace(/\/$/, '');
-const u = makeUrl(await resolveUrlSuffix(base));
 if (!/^https?:\/\//.test(base)) {
-    console.error('usage: node ' + process.argv[1].split('/').pop() + ' <baseUrl>');
+    console.error('usage: node ' + process.argv[1].split('/').pop() + ' <baseUrl> [--only=<parts>] [--store=<code>] [--baseline=<file>] [--coupon=<code>:<product path>] [--skip-order] [--dump=<file>] [--shots=<dir>]');
     process.exit(2);
 }
+const u = makeUrl(await resolveUrlSuffix(base));
 const launchOptions = () => (process.env.PW_HOST_RESOLVER ? { args: [`--host-resolver-rules=${process.env.PW_HOST_RESOLVER}`] } : {});
 let axePath;
 try {
@@ -63,24 +104,14 @@ try {
     process.exit(2);
 }
 
-const NOT_FOUND = '/no-such-page-for-accessibility';
-// [name, path, expected status, optional]: an optional page the store does not have (404) is skipped.
-const PAGES = [
-    ['home', '/', 200],
-    ['category', u('/women.html'), 200],
-    ['product', u('/joust-duffle-bag.html'), 200],
-    ['login', '/customer/account/login/', 200],
-    ['register', '/customer/account/create/', 200],
-    ['contact', '/contact/', 200],
-    ['cart', '/checkout/cart/', 200],
-    ['cms page', '/about-us', 200],
-    ['not found', NOT_FOUND, 404],
-    ['kitchen sink', '/pb-kitchen-sink', 200, true],
-];
-const FAILING = new Set(['critical', 'serious']);
-// Options are written --name=value.
-const option = (name) => (process.argv.find((a) => a.startsWith(name + '=')) ?? '').slice(name.length + 1);
-const PARTS = ['pages', 'states', 'no-reviews', 'customer-lists', 'checkout', 'forced-colors', 'reduced-motion', 'targets'];
+// Options are written --name=value or --name value.
+const option = (name) => {
+    const inline = process.argv.find((a) => a.startsWith(name + '='));
+    if (inline) return inline.slice(name.length + 1);
+    const at = process.argv.indexOf(name);
+    return at > 2 && process.argv[at + 1] && !process.argv[at + 1].startsWith('--') ? process.argv[at + 1] : '';
+};
+const PARTS = ['pages', 'states', 'no-reviews', 'customer-lists', 'cart', 'checkout', 'customer', 'store-views', 'forced-colors', 'reduced-motion', 'targets'];
 const only = option('--only') ? option('--only').split(',').map((p) => p.trim()).filter(Boolean) : PARTS;
 if (only.some((p) => !PARTS.includes(p))) {
     console.error('--only takes: ' + PARTS.join(', '));
@@ -90,32 +121,98 @@ const want = (part) => only.includes(part);
 const dumpFile = option('--dump');
 const shotsDir = option('--shots') ? path.resolve(option('--shots')) : '';
 if (shotsDir) mkdirSync(shotsDir, { recursive: true });
-const dump = [];
+const skipOrder = process.argv.includes('--skip-order');
+// The store codes met in the addresses of the pages (the switcher links name them): a leading store code
+// segment is left out of the page key of a scan and of a baseline entry.
+const storeCodes = new Set();
+let baseline = createBaseline([], () => storeCodes);
+if (option('--baseline')) {
+    try {
+        baseline = createBaseline(parseBaseline(readFileSync(path.resolve(option('--baseline')), 'utf8')), () => storeCodes);
+    } catch (e) {
+        console.error(`--baseline ${option('--baseline')}: ${e.message}`);
+        process.exit(2);
+    }
+}
+const [COUPON_CODE, COUPON_PRODUCT_PATH] = (option('--coupon') || 'H20:/affirm-water-bottle.html').split(':');
+const COUPON_PRODUCT = u(COUPON_PRODUCT_PATH || '/affirm-water-bottle.html');
+const REFUSED_CODE = 'A11Y-NO-SUCH-CODE';
+
+const NOT_FOUND = '/no-such-page-for-accessibility';
 const CHECKOUT_PRODUCT = u('/fusion-backpack.html');
 const CATEGORY = u('/women/tops-women.html');
 const CONFIGURABLE = u('/radiant-tee.html');
-// Rules the checkout must pass at any impact: the two address forms share field names, and the theme owns the main landmark.
+// The first filter link of the listing the page itself prints (an id of the install's categories).
+const FILTERED = async (page) => {
+    await page.goto(base + CATEGORY, { waitUntil: 'domcontentloaded' });
+    return page.evaluate(() => document.querySelector('a.hyperion-filter-option[href]')?.href ?? '');
+};
+// [name, path, expected status, optional]: an optional page the store does not have (404) is skipped; a
+// function resolves the address in the page.
+const PAGES = [
+    ['home', '/', 200],
+    ['category', u('/women.html'), 200],
+    ['listing', CATEGORY, 200],
+    ['listing with a filter', FILTERED, 200],
+    ['search results', '/catalogsearch/result/?q=bag', 200],
+    ['product', u('/joust-duffle-bag.html'), 200],
+    ['configurable product', CONFIGURABLE, 200],
+    ['bundle product', u('/sprite-yoga-companion-kit.html'), 200],
+    ['grouped product', u('/set-of-sprite-yoga-straps.html'), 200],
+    ['downloadable product', u('/beginner-s-yoga.html'), 200],
+    ['compare', '/catalog/product_compare/', 200],
+    ['login', '/customer/account/login/', 200],
+    ['register', '/customer/account/create/', 200],
+    ['forgot password', '/customer/account/forgotpassword/', 200],
+    ['contact', '/contact/', 200],
+    ['cart', '/checkout/cart/', 200],
+    ['cms page', '/about-us', 200],
+    ['not found', NOT_FOUND, 404],
+    ['kitchen sink', '/pb-kitchen-sink', 200, true],
+];
+// Rules the checkout must pass whatever the tags: the two address forms share field names, and the theme owns the main landmark.
 const CHECKOUT_STRICT = new Set(['duplicate-id', 'duplicate-id-aria', 'duplicate-id-active', 'landmark-no-duplicate-main', 'landmark-one-main']);
 const PHONE = { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true };
 const DESKTOP = { viewport: { width: 1366, height: 900 } };
+const VIEWPORTS = { desktop: DESKTOP, phone: PHONE };
+const CUSTOMER = { email: 'roni_cost@example.com', password: 'roni_cost3@example.com' };
 
 const results = [];
 const check = (name, ok, detail = '') => {
     results.push({ name, ok: !!ok });
     console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? '  -- ' + String(detail).slice(0, 400) : ''}`);
+    return !!ok;
+};
+// A check the install cannot run (a setting, sample data, one store view): printed with its reason and counted.
+const skip = (name, reason) => {
+    results.push({ name, ok: true, skipped: true });
+    console.log(`SKIP  ${name}  -- ${reason}`);
 };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+// The first line of an error and the locator it waited for.
+const brief = (e) => {
+    const lines = String(e?.message ?? e).split('\n');
+    // eslint-disable-next-line no-control-regex
+    const waited = lines.find((l) => /waiting for (locator|selector)/.test(l))?.replace(/\u001b\[[0-9;]*m/g, '').trim();
+    return (lines[0] + (waited ? ' ' + waited : '')).slice(0, 300);
+};
 const describeViolation = (v) => {
-    const targets = v.nodes.slice(0, 3).map((n) => (Array.isArray(n.target) ? n.target.join(' >>> ') : String(n.target)));
+    const targets = v.nodes.slice(0, 3).map((n) => targetString(n.target));
     return `${v.id} [${v.impact}] ${v.nodes.length} node${v.nodes.length === 1 ? '' : 's'}: ${targets.join(' | ')}`;
 };
+const started = Date.now();
 
 const browser = await chromium.launch({ headless: true, ...launchOptions() });
 const warnings = [];
+const known = [];
+const dump = [];
+const scans = { count: 0, pages: new Set(), states: new Set() };
+let axeRules = null;
 
-// A page with its own error list and its axe scan.
-const openPage = async (contextOptions) => {
-    const ctx = await browser.newContext({ ignoreHTTPSErrors: true, ...contextOptions });
+// A page with its own error list and its axe scan. `viewport` is `desktop` or `phone`, `who` is `guest` or
+// `customer`, `store` the code of a store view entered through the switcher ('' for the default one).
+const openPage = async (viewport, { who = 'guest', store = '', extra = {} } = {}) => {
+    const ctx = await browser.newContext({ ignoreHTTPSErrors: true, ...VIEWPORTS[viewport], ...extra });
     const page = await ctx.newPage();
     const pageErrors = [];
     page.on('pageerror', (e) => pageErrors.push(e.message.slice(0, 160)));
@@ -124,46 +221,94 @@ const openPage = async (contextOptions) => {
         [...new Set([...document.querySelectorAll('*')].map((el) => el.localName).filter((n) => n.startsWith('hyperion-') && !intent.includes(n)))]
             .map((n) => Promise.race([customElements.whenDefined(n), new Promise((r) => setTimeout(r, 3000))]))
     ), Object.keys(ON_INTENT_ELEMENTS));
-    // `disabled` names axe rules that cannot judge the page in this mode.
-    const scan = async (name, pagePath, status, { strict = new Set(), expected = 200, disabled = [] } = {}) => {
+    const tag = [viewport, who === 'customer' ? 'customer' : '', store, extra.forcedColors === 'active' ? 'forced colors' : ''].filter(Boolean).join(', ');
+    // `state` names what is open or shown (`loaded` for the page as it arrives); `disabled` names axe rules
+    // that cannot judge the page in this mode; `strict` names rules that fail whatever their tags.
+    const scan = async (name, pagePath, status, { state = 'loaded', strict = new Set(), expected = 200, disabled = [] } = {}) => {
         await sleep(500);
         // A page under an enforced content security policy refuses the script tag: the source is evaluated there.
         if (!(await page.evaluate(() => !!window.axe))) await page.addScriptTag({ path: axePath }).catch(() => page.evaluate(readFileSync(axePath, 'utf8')));
-        const axe = await page.evaluate(async (off) => {
-            const r = await window.axe.run(document, { resultTypes: ['violations'], rules: Object.fromEntries(off.map((id) => [id, { enabled: false }])) });
-            return r.violations.map((v) => ({ id: v.id, impact: v.impact, help: v.help, nodes: v.nodes.map((n) => ({ target: n.target, html: n.html, failureSummary: n.failureSummary })) }));
-        }, disabled);
-        dump.push({ name, path: pagePath, violations: axe });
-        const failing = axe.filter((v) => FAILING.has(v.impact) || strict.has(v.id));
-        const minor = axe.filter((v) => !failing.includes(v));
+        if (!axeRules) {
+            const facts = await page.evaluate(axeRulesInPage);
+            axeRules = new Map(facts.rules.map((r) => [r.id, r.tags]));
+            const selected = facts.rules.filter((r) => r.tags.some((t) => RUN_TAGS.includes(t)) && !r.tags.includes('experimental'));
+            const wcag = selected.filter((r) => isWcagRule(r.tags));
+            console.log(`NOTE  axe ${facts.version}: ${wcag.length} rules with a WCAG A / AA tag fail the run at any impact, ${selected.length - wcag.length} best practices are warnings; WCAG 2.2 rules: ${facts.rules.filter((r) => r.tags.includes('wcag22aa')).map((r) => r.id).join(', ') || 'none'}`);
+        }
+        for (const code of await page.evaluate(() => [...document.querySelectorAll('a[href*="___store"], a[href*="___from_store"]')]
+            .flatMap((a) => [...a.getAttribute('href').matchAll(/___(?:from_)?store(?:=|\/)([A-Za-z0-9_]+)/g)].map((m) => m[1])))) storeCodes.add(code);
+        const key = { page: pageKey(pagePath, storeCodes), state: (extra.forcedColors === 'active' ? 'forced colors, ' : '') + state, viewport, who, store };
+        baseline.scanned(key);
+        scans.count++;
+        scans.pages.add(key.page);
+        scans.states.add(key.state);
+        const enable = [...strict].filter((id) => axeRules.has(id) && !axeRules.get(id).some((t) => RUN_TAGS.includes(t)));
+        const axe = await page.evaluate(runAxeInPage, { tags: RUN_TAGS, enable, disable: disabled.filter((id) => axeRules.has(id)) });
+        const failing = [];
+        const minor = [];
+        for (const v of axe) {
+            if (!isWcagRule(v.tags) && !strict.has(v.id)) {
+                minor.push(v);
+                continue;
+            }
+            const fresh = [];
+            for (const n of v.nodes) {
+                const entry = baseline.match(key, v.id, targetString(n.target));
+                if (entry) known.push(`${name} [${tag}] ${key.page}: ${v.id} ${targetString(n.target)}${entry.note ? '  (' + entry.note + ')' : ''}`);
+                else fresh.push(n);
+            }
+            if (fresh.length) failing.push({ ...v, nodes: fresh });
+            if (fresh.length < v.nodes.length) console.log(`  KNOWN      ${name} [${tag}] ${key.page}: ${v.id} [${v.impact}] ${v.nodes.length - fresh.length} node${v.nodes.length - fresh.length === 1 ? '' : 's'} in the baseline`);
+        }
+        dump.push({
+            name, ...key, url: page.url(), status,
+            violations: axe.map((v) => ({ ...v, wcag: isWcagRule(v.tags) || strict.has(v.id), failing: failing.some((f) => f.id === v.id) })),
+        });
         for (const v of failing) {
-            console.log(`  VIOLATION  ${name} ${pagePath}: ${describeViolation(v)}  (${v.help})`);
-            for (const n of v.nodes.slice(0, 12)) console.log(`             ${(Array.isArray(n.target) ? n.target.join(' >>> ') : String(n.target))}  ${String(n.html).replace(/\s+/g, ' ').slice(0, 260)}  [${String(n.failureSummary).replace(/\s+/g, ' ').slice(0, 240)}]`);
+            console.log(`  VIOLATION  ${name} [${tag}] ${key.page}: ${describeViolation(v)}  (${v.help}; ${v.tags.filter((t) => WCAG_TAGS.includes(t)).join(' ') || 'checked here at any impact'})`);
+            for (const n of v.nodes.slice(0, 12)) console.log(`             ${targetString(n.target)}  ${String(n.html).replace(/\s+/g, ' ').slice(0, 260)}  [${String(n.failureSummary).replace(/\s+/g, ' ').slice(0, 240)}]`);
         }
         for (const v of minor) {
-            const line = `${name} ${pagePath}: ${describeViolation(v)}  (${v.help})`;
+            const line = `${name} [${tag}] ${key.page}: ${describeViolation(v)}  (${v.help})`;
             warnings.push(line);
             console.log(`  WARN       ${line}`);
         }
-        check(`${name} ${pagePath}: HTTP ${status}, no critical or serious axe violation`, status === expected && failing.length === 0, failing.length ? `${failing.length} failing rule${failing.length === 1 ? '' : 's'}, ${minor.length} warning${minor.length === 1 ? '' : 's'}` : `${axe.length} warning${axe.length === 1 ? '' : 's'}`);
-        check(`${name} ${pagePath}: no page errors`, pageErrors.length === 0, pageErrors.join(' | '));
+        // A frame of another origin is third party content: axe cannot enter it, so it is listed, never passed.
+        const frames = await page.evaluate(() => [...document.querySelectorAll('iframe')].filter((f) => f.checkVisibility()).map((f) => {
+            try {
+                return new URL(f.src, location.href).origin === location.origin ? '' : new URL(f.src, location.href).host;
+            } catch (_e) {
+                return String(f.src).slice(0, 60);
+            }
+        }).filter(Boolean));
+        if (frames.length) console.log(`NOTE  ${name} [${tag}] ${key.page}: ${frames.length} frame${frames.length === 1 ? '' : 's'} of another origin not scanned (${[...new Set(frames)].join(', ')})`);
+        check(`${name} [${tag}] ${key.page}: HTTP ${status}, no WCAG violation`, status === expected && failing.length === 0, failing.length ? `${failing.length} failing rule${failing.length === 1 ? '' : 's'} (${failing.map((v) => `${v.id}/${v.impact}`).join(', ')}), ${minor.length} warning${minor.length === 1 ? '' : 's'}` : `${minor.length} warning${minor.length === 1 ? '' : 's'}`);
+        check(`${name} [${tag}] ${key.page}: no page errors`, pageErrors.length === 0, pageErrors.join(' | '));
     };
+    const address = (pagePath) => (/^https?:\/\//.test(pagePath) ? pagePath : base + pagePath);
     const visit = async (pagePath) => {
         pageErrors.length = 0;
-        const response = await page.goto(base + pagePath, { waitUntil: 'networkidle' });
+        const response = await page.goto(address(pagePath), { waitUntil: 'networkidle' });
         // The header state and the component chunks arrive after load.
         await waitForComponents();
         return response ? response.status() : 0;
     };
     const addToCart = async (productPath) => {
-        await page.goto(base + productPath, { waitUntil: 'networkidle' });
+        await page.goto(address(productPath), { waitUntil: 'networkidle' });
         await Promise.all([
             page.waitForResponse((r) => /checkout\/cart\/add/.test(r.url()), { timeout: 30000 }),
             page.click('#product_addtocart_form button[type="submit"]'),
         ]);
         await sleep(800);
     };
-    return { ctx, page, pageErrors, scan, visit, waitForComponents, addToCart, close: () => ctx.close() };
+    const signIn = async () => {
+        await page.goto(base + '/customer/account/login/', { waitUntil: 'domcontentloaded' });
+        await page.fill('input[name="login[username]"]', CUSTOMER.email);
+        await page.fill('input[name="login[password]"]', CUSTOMER.password);
+        await Promise.all([page.waitForURL(/customer\/account\/?(\?.*)?$/, { timeout: 20000 }), page.click('form[action*="loginPost"] button[type="submit"]')]).catch(() => {});
+        return /customer\/account\/?(\?.*)?$/.test(page.url());
+    };
+    return { ctx, page, viewport, pageErrors, scan, visit, waitForComponents, addToCart, signIn, close: () => ctx.close() };
 };
 
 // Opens the quick add dialog from the "Choose options" link of the first tile that offers it (a tap on a
@@ -184,68 +329,321 @@ const closeQuickAdd = async (page) => {
     const facts = await quickAddFacts(page);
     return { closed, focusOnOpener: !!facts?.focusOnOpener, focused: facts?.focused ?? '' };
 };
-const CUSTOMER = { email: 'roni_cost@example.com', password: 'roni_cost3@example.com' };
+const opened = (page, fn, arg) => page.waitForFunction(fn, arg, { timeout: 10000 }).then(() => true).catch(() => false);
+
+// How many store views the website offers and how many currencies the store shows, read once from the
+// storefront's own APIs (never from the page whose switcher is under test). A count stays null when the
+// API does not answer, with the reason in `viewsWhy` / `currenciesWhy`. Fetched from inside a page of the
+// store, so the browser's host resolution and certificate handling apply.
+let storeFactsRead = null;
+const storeFacts = (page) => {
+    storeFactsRead ??= page.evaluate(async () => {
+        const facts = { views: null, viewsWhy: '', currencies: null, currenciesWhy: '' };
+        try {
+            const r = await fetch('/graphql', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ query: '{ availableStores { store_code } }' }) });
+            const body = await r.json().catch(() => null);
+            if (Array.isArray(body?.data?.availableStores)) facts.views = body.data.availableStores.length;
+            else facts.viewsWhy = `GraphQL availableStores answered HTTP ${r.status}${body?.errors?.[0]?.message ? ': ' + body.errors[0].message : ''}`;
+        } catch (e) {
+            facts.viewsWhy = `GraphQL availableStores: ${e.message}`;
+        }
+        try {
+            const r = await fetch('/rest/V1/directory/currency', { headers: { Accept: 'application/json' } });
+            const body = await r.json().catch(() => null);
+            // The switcher lists the allowed currencies that have a rate (Magento\Directory\Block\Currency).
+            if (Array.isArray(body?.exchange_rates)) facts.currencies = body.exchange_rates.filter((x) => Number(x?.rate) > 0).length;
+            else facts.currenciesWhy = `REST directory/currency answered HTTP ${r.status}`;
+        } catch (e) {
+            facts.currenciesWhy = `REST directory/currency: ${e.message}`;
+        }
+        return facts;
+    }).catch((e) => ({ views: null, viewsWhy: brief(e), currencies: null, currenciesWhy: brief(e) }));
+    return storeFactsRead;
+};
+// The reason a missing switcher is SKIP (the store offers one entry, or the count is unknown), or '' when the
+// store offers several and the switcher is missing for no reason of the install.
+const PLURAL = { 'store view': 'store views', currency: 'currencies' };
+const switcherSkipReason = (what, count, why, unit, source) => {
+    if (count === null) return `the page prints no ${what} and the number of ${PLURAL[unit] ?? unit} is unknown (${why})`;
+    if (count < 2) return `the page prints no ${what}: ${source} lists ${count} ${unit}`;
+    return '';
+};
+
+// One state: the page is loaded again, `open` brings the state (and says whether it came), then axe.
+// `open` returns true, false, `{ ok: false, detail }` (the state did not come, with why), or a string: the
+// reason the install has no such state (SKIP).
+const scanState = async (p, label, pagePath, state, open) => {
+    try {
+        const status = await p.visit(pagePath);
+        const came = await open(p.page);
+        if (typeof came === 'string') {
+            skip(`${label} [${p.viewport}]`, came);
+            return;
+        }
+        const shows = typeof came === 'object' && came !== null ? !!came.ok : !!came;
+        check(`${label} [${p.viewport}]: the state shows`, shows, came?.detail ?? '');
+        if (shows) await p.scan(label, pagePath, status, { state });
+    } catch (e) {
+        check(`${label} [${p.viewport}]: completed`, false, brief(e));
+    }
+};
+
+// The applied filter: the first filter link of `scope` (the sidebar, or the open filter drawer), then the
+// chip of the active filter.
+const applyFirstFilter = async (page, scope) => {
+    const link = page.locator(`${scope} a.hyperion-filter-option`).filter({ visible: true }).first();
+    if (!(await link.count())) return false;
+    await Promise.all([page.waitForResponse((r) => /hyperion\/(category\/filter|catalog\/search)/.test(r.url()), { timeout: 20000 }).catch(() => null), link.click()]);
+    const shown = await opened(page, () => {
+        const chips = document.querySelector('#hyperion-active-filters');
+        return !!chips && !chips.classList.contains('hidden') && !!chips.querySelector('a[href], button');
+    });
+    await sleep(700);
+    return shown;
+};
+
+// The coupon form of the cart page: open, then a code submitted (the answer reloads the cart).
+const CART_COUPON_FORM = 'hyperion-coupon-form form[data-hyperion-coupon-form]';
+// The theme prints the coupon form on every cart with a line: missing is a failure, not a skip.
+const openCartCoupon = async (page) => {
+    if (!(await page.locator('hyperion-coupon-form').count())) return { ok: false, detail: 'the cart prints no coupon form' };
+    const isOpen = () => page.evaluate((form) => document.querySelector(`${form} input[name="coupon_code"]`)?.closest('details')?.open === true, CART_COUPON_FORM);
+    if (!(await isOpen())) await page.click('hyperion-coupon-form summary').catch(() => {});
+    return opened(page, (form) => document.querySelector(`${form} input[name="coupon_code"]`)?.closest('details')?.open === true, CART_COUPON_FORM);
+};
+// Resolves `{ applied, attempted }`, or `{ notOpened }` with the reason the form did not open.
+const submitCartCoupon = async (p, code) => {
+    const came = await openCartCoupon(p.page);
+    if (came !== true) return { notOpened: came?.detail ?? 'the coupon form did not open' };
+    await p.page.fill(`${CART_COUPON_FORM} input[name="coupon_code"]`, code);
+    await Promise.all([
+        p.page.waitForResponse((r) => r.url().includes('/checkout/cart/couponPost') && r.request().method() === 'POST', { timeout: 45000 }).catch(() => null),
+        p.page.locator(`${CART_COUPON_FORM} button[type="submit"]`).first().click(),
+    ]);
+    await p.page.waitForLoadState('networkidle').catch(() => {});
+    await p.waitForComponents();
+    // The answer names the code as applied or as attempted.
+    await p.page.waitForFunction((c) => {
+        const host = document.querySelector('hyperion-coupon-form');
+        return [host?.getAttribute('applied-coupon'), host?.getAttribute('attempted-code')].some((v) => (v ?? '').toUpperCase() === c.toUpperCase());
+    }, code, { timeout: 10000 }).catch(() => {});
+    await sleep(600);
+    return p.page.evaluate(() => {
+        const host = document.querySelector('hyperion-coupon-form');
+        return { applied: host?.getAttribute('applied-coupon') ?? '', attempted: host?.getAttribute('attempted-code') ?? '' };
+    });
+};
+
+// The coupon form of the checkout: the toggle opens it, a code is applied; resolves when the code shows as
+// applied, the field is marked invalid or the coupon section reports a status.
+// The order summary of the checkout always renders the coupon form: missing is a failure.
+const openCheckoutCoupon = async (page) => {
+    if (!(await page.locator('coupon-form').count())) return false;
+    if (await page.locator('coupon-form input[name="coupon_code"]').count() === 0) await page.locator('coupon-form button').first().click();
+    return opened(page, () => !!document.querySelector('coupon-form input[name="coupon_code"]'));
+};
+const applyCheckoutCoupon = async (page, code) => {
+    const came = await openCheckoutCoupon(page);
+    if (came !== true) return { applied: '', invalid: false, notOpened: true };
+    await page.fill('coupon-form input[name="coupon_code"]', code);
+    await page.locator('coupon-form hc-button[variant="primary"] button').click();
+    await page.waitForFunction(() => document.querySelector('coupon-form code') !== null
+        || document.querySelector('coupon-form input[name="coupon_code"]')?.getAttribute('aria-invalid') === 'true'
+        || document.querySelector('hc-section-status[section="coupon"] [data-section-status]') !== null, null, { timeout: 30000 }).catch(() => {});
+    await sleep(700);
+    return page.evaluate(() => ({ applied: (document.querySelector('coupon-form code')?.textContent ?? '').trim(), invalid: document.querySelector('coupon-form input[name="coupon_code"]')?.getAttribute('aria-invalid') === 'true' }));
+};
+const checkoutReady = async (p) => {
+    const response = await p.page.goto(base + '/checkout/', { waitUntil: 'networkidle' });
+    await p.page.locator('[data-hyperion-place-order] button').waitFor({ timeout: 45000 });
+    await p.waitForComponents();
+    return response ? response.status() : 0;
+};
+// Both address forms, then a press on Place Order with nothing filled in: every error of the incomplete forms shows.
+const checkoutErrors = async (page) => {
+    const sameAsShipping = page.locator('hc-checkbox[name="billing_same_as_shipping"] input[type="checkbox"]');
+    // Space on the focused box: on a phone the pointer click waits for a box that the scrolling header keeps moving.
+    if (await sameAsShipping.isChecked()) {
+        await sameAsShipping.focus();
+        await page.keyboard.press('Space');
+    }
+    const billingOpen = await page.waitForSelector('#hc-billing-firstname', { timeout: 15000 }).then(() => true).catch(() => false);
+    // The control is aria-disabled until the forms are complete and still answers a press.
+    await page.locator('[data-hyperion-place-order] button').click({ force: true });
+    const errorsShown = await page.waitForSelector('checkout-app [aria-invalid="true"]', { timeout: 15000 }).then(() => true).catch(() => false);
+    await sleep(700);
+    const state = await page.evaluate(() => ({
+        forms: document.querySelectorAll('checkout-app address-form').length,
+        invalid: document.querySelectorAll('checkout-app [aria-invalid="true"]').length,
+        focus: document.activeElement ? document.activeElement.localName + (document.activeElement.id ? '#' + document.activeElement.id : '') : '',
+    }));
+    return { ok: billingOpen && errorsShown && state.forms === 2, state };
+};
+
+// The lines of the cart page: item id and product link.
+const cartLines = (page) => page.evaluate(() => [...document.querySelectorAll('[data-hyperion-cart-item]')].map((li) => ({
+    id: li.getAttribute('data-item-id') || li.getAttribute('data-hyperion-cart-item') || '',
+    href: li.querySelector('a[href]')?.getAttribute('href') ?? '',
+})));
+// Removes, through the confirmed remove button, every cart line that is not in `before`; resolves the ids of
+// the added lines still in the cart afterwards (empty when the clean-up worked).
+const removeAddedLines = async (p, before) => {
+    const { page } = p;
+    const added = async () => {
+        await p.visit('/checkout/cart/');
+        return (await cartLines(page)).map((line) => line.id).filter((id) => !before.some((b) => b.id === id));
+    };
+    for (const id of await added()) {
+        await p.visit('/checkout/cart/');
+        const button = page.locator(`[data-hyperion-cart-item][data-item-id="${id}"] [data-hyperion-cart-remove]`).first();
+        if (!(await button.count())) continue;
+        await button.click();
+        const ok = page.locator('hyperion-confirm [data-hyperion-confirm-ok]');
+        await ok.waitFor({ state: 'visible', timeout: 10000 }).catch(() => {});
+        await Promise.all([page.waitForResponse((r) => r.request().method() === 'POST' && /\/checkout\/cart\/delete/.test(r.url()), { timeout: 20000 }).catch(() => null), ok.click().catch(() => {})]);
+    }
+    return added();
+};
 
 try {
     if (want('pages')) {
-        const p = await openPage(DESKTOP);
-        for (const [name, pagePath, expected, optional] of PAGES) {
-            const status = await p.visit(pagePath);
-            if (optional && status === 404) {
-                console.log(`SKIP  ${name} ${pagePath}: the store has no such page`);
-                continue;
+        for (const viewport of ['desktop', 'phone']) {
+            const p = await openPage(viewport);
+            for (const [name, target, expected, optional] of PAGES) {
+                try {
+                    const pagePath = typeof target === 'function' ? await target(p.page) : target;
+                    if (!pagePath) {
+                        check(`${name} [${viewport}]: the page prints the link that leads to it`, false);
+                        continue;
+                    }
+                    const status = await p.visit(pagePath);
+                    if (optional && status === 404) {
+                        skip(`${name} [${viewport}] ${pagePath}`, 'the store has no such page (HTTP 404)');
+                        continue;
+                    }
+                    await p.scan(name, pagePath, status, { expected });
+                } catch (e) {
+                    check(`${name} [${viewport}]: scan completed`, false, brief(e));
+                }
             }
-            await p.scan(name, pagePath, status, { expected });
+            await p.close();
         }
-        await p.close();
     }
 
     if (want('states')) {
-        // The search suggestions of the header, open with results.
-        {
-            const p = await openPage(DESKTOP);
-            const status = await p.visit('/');
-            await p.page.click('#search-toggle');
-            await p.page.locator('#header-search-input').pressSequentially('bag', { delay: 60 });
-            const shown = await p.page.waitForFunction(() => [...document.querySelectorAll('#hyperion-suggest-listbox [role="option"]')].some((o) => o.checkVisibility()), null, { timeout: 15000 }).then(() => true).catch(() => false);
-            check('search suggestions: the header search shows options for "bag"', shown);
-            await p.scan('search suggestions open', '/', status);
-            await p.close();
-        }
-        // The filter drawer of a listing on a phone.
-        {
-            const p = await openPage(PHONE);
-            const status = await p.visit(CATEGORY);
-            await p.page.click('[data-hyperion-filter-open]');
-            const opened = await p.page.waitForFunction(() => document.querySelector('#hyperion-filter-drawer')?.hasAttribute('open'), null, { timeout: 10000 }).then(() => true).catch(() => false);
-            await sleep(600);
-            check('filter drawer (phone): the Filters button opens the drawer', opened);
-            await p.scan('filter drawer open (phone)', CATEGORY, status);
-            await p.close();
-        }
-        // The quick add dialog with the options of a configurable product.
-        {
-            const p = await openPage(DESKTOP);
-            const status = await p.visit(CATEGORY);
-            const quick = await openQuickAdd(p.page);
-            if (quick.skipped) {
-                console.log(`SKIP  quick add dialog open: ${quick.skipped}`);
+        for (const viewport of ['desktop', 'phone']) {
+            const p = await openPage(viewport);
+            const { page } = p;
+            // The search suggestions of the header, open with results.
+            await scanState(p, 'search suggestions open', '/', 'search suggestions open', async () => {
+                await page.click('#search-toggle');
+                await page.locator('#header-search-input').pressSequentially('bag', { delay: 60 });
+                return page.waitForFunction(() => [...document.querySelectorAll('#hyperion-suggest-listbox [role="option"]')].some((o) => o.checkVisibility()), null, { timeout: 15000 }).then(() => true).catch(() => false);
+            });
+            if (viewport === 'desktop') {
+                await scanState(p, 'account menu open', '/', 'account menu open', async () => {
+                    const trigger = page.locator('hyperion-dropdown[placement="bottom-end"] button[slot="trigger"]').filter({ visible: true }).first();
+                    if (!(await trigger.count())) return { ok: false, detail: 'the header prints no visible account menu trigger (the theme prints it on every page from lg)' };
+                    await trigger.click();
+                    return opened(page, () => [...document.querySelectorAll('hyperion-dropdown[placement="bottom-end"] button[slot="trigger"]')].some((b) => b.getAttribute('aria-expanded') === 'true'));
+                });
+                // The footer store switcher lists every store view (the language switcher of core is the older
+                // form of it); the currency switcher lists the currencies that have a rate. Each is expected when
+                // the store's API names more than one.
+                const SWITCHERS = [
+                    ['store switcher open', 'details[id^="hyperion-store-switcher"], details[id^="hyperion-lang-switcher"]', 'store or language switcher', 'views', 'viewsWhy', 'store view', 'GraphQL availableStores'],
+                    ['currency switcher open', 'details[id^="hyperion-currency-switcher"]', 'currency switcher', 'currencies', 'currenciesWhy', 'currency', 'REST directory/currency (codes with a rate)'],
+                ];
+                for (const [label, selector, what, countKey, whyKey, unit, source] of SWITCHERS) {
+                    await scanState(p, label, '/', label, async () => {
+                        const summary = page.locator(selector.split(', ').map((s) => `${s} > summary`).join(', ')).filter({ visible: true }).first();
+                        if (!(await summary.count())) {
+                            const facts = await storeFacts(page);
+                            const reason = switcherSkipReason(what, facts[countKey], facts[whyKey], unit, source);
+                            return reason || { ok: false, detail: `the page prints no ${what} while ${source} lists ${facts[countKey]} ${PLURAL[unit] ?? unit}` };
+                        }
+                        await summary.click();
+                        return opened(page, (sel) => [...document.querySelectorAll(sel)].some((d) => d.open), selector);
+                    });
+                }
+                // A mega menu panel when the store has a menu group, the first flyout of the category menu otherwise.
+                // The listing the script scans is a child category, so its parent opens a panel on every install the
+                // script can run against: a menu without one is a failure.
+                await scanState(p, 'menu panel open', '/', 'menu panel open', async () => {
+                    const item = await page.evaluate(() => (document.querySelector('header [data-hyperion-topmenu] > li[data-hyperion-mega-item]') ? 'header [data-hyperion-topmenu] > li[data-hyperion-mega-item]'
+                        : document.querySelector('header [data-hyperion-topmenu] > li:has(> [data-hyperion-submenu])') ? 'header [data-hyperion-topmenu] > li:has(> [data-hyperion-submenu])' : ''));
+                    if (!item) {
+                        const items = await page.evaluate(() => document.querySelectorAll('header [data-hyperion-topmenu] > li').length);
+                        return { ok: false, detail: `no item of the header menu has a panel (${items} top level items; ${CATEGORY} is a child category)` };
+                    }
+                    await page.locator(item).first().locator('a').first().hover();
+                    // The hover intent class keeps the panel open whatever the pointer does next.
+                    if (item.includes('mega-item')) await page.evaluate((sel) => document.querySelector(sel)?.classList.add('is-open'), item);
+                    return opened(page, (sel) => {
+                        const panel = document.querySelector(sel)?.querySelector(':scope > [data-hyperion-submenu], :scope > [data-hyperion-mega-panel]');
+                        return !!panel && getComputedStyle(panel).display !== 'none' && panel.getBoundingClientRect().height > 0;
+                    }, item);
+                });
             } else {
-                const loaded = quick.opened && await quickAddLoaded(p.page);
-                check('quick add: the "Choose options" link of a tile opens the dialog with the options of the product', loaded, JSON.stringify(quick));
-                const facts = await quickAddFacts(p.page);
-                check('quick add: the focus is inside the open dialog', !!facts?.focusInside, facts?.focused ?? '');
-                await p.scan('quick add dialog open', CATEGORY, status);
-                const closed = await closeQuickAdd(p.page);
-                check('quick add: Escape closes the dialog and the focus returns to the tile link', closed.closed && closed.focusOnOpener, JSON.stringify(closed));
+                await scanState(p, 'navigation drawer open', '/', 'navigation drawer open', async () => {
+                    const trigger = page.locator('hyperion-dropdown[placement="drawer"] button[slot="trigger"]').filter({ visible: true }).first();
+                    if (!(await trigger.count())) return { ok: false, detail: 'the header prints no visible navigation drawer trigger (the theme prints it on every page below lg)' };
+                    await trigger.click();
+                    const open = await opened(page, () => document.querySelector('hyperion-dropdown[placement="drawer"]')?.hasAttribute('open'));
+                    await sleep(600);
+                    return open;
+                });
+                // The filter drawer of a listing on a phone.
+                await scanState(p, 'filter drawer open', CATEGORY, 'filter drawer open', async () => {
+                    await page.click('[data-hyperion-filter-open]');
+                    const open = await opened(page, () => document.querySelector('#hyperion-filter-drawer')?.hasAttribute('open'));
+                    await sleep(600);
+                    return open;
+                });
+                await scanState(p, 'filter applied in the open filter drawer', CATEGORY, 'filter applied in the filter drawer', async () => {
+                    await page.click('[data-hyperion-filter-open]');
+                    if (!(await opened(page, () => document.querySelector('#hyperion-filter-drawer')?.hasAttribute('open')))) return false;
+                    await sleep(600);
+                    return applyFirstFilter(page, '#hyperion-filter-drawer');
+                });
             }
+            if (viewport === 'desktop') {
+                await scanState(p, 'filter applied from the sidebar', CATEGORY, 'filter applied', () => applyFirstFilter(page, '#maincontent'));
+            }
+            // The quick add dialog with the options of a configurable product (a tap on a phone).
+            try {
+                const status = await p.visit(CATEGORY);
+                const quick = await openQuickAdd(page, { tap: viewport === 'phone' });
+                if (quick.skipped) {
+                    skip(`quick add dialog open [${viewport}]`, quick.skipped);
+                } else {
+                    const loaded = quick.opened && await quickAddLoaded(page);
+                    check(`quick add [${viewport}]: the "Choose options" link of a tile opens the dialog with the options of the product`, loaded, JSON.stringify(quick));
+                    const facts = await quickAddFacts(page);
+                    check(`quick add [${viewport}]: the focus is inside the open dialog`, !!facts?.focusInside, facts?.focused ?? '');
+                    await p.scan('quick add dialog open', CATEGORY, status, { state: 'quick add dialog open' });
+                    const closed = await closeQuickAdd(page);
+                    check(`quick add [${viewport}]: Escape closes the dialog and the focus returns to the tile link`, closed.closed && closed.focusOnOpener, JSON.stringify(closed));
+                }
+            } catch (e) {
+                check(`quick add [${viewport}]: completed`, false, brief(e));
+            }
+            // A refused sign-in (an address no account has): the form comes back with its error message.
+            await scanState(p, 'sign-in refused', '/customer/account/login/', 'sign-in refused', async () => {
+                await page.fill('input[name="login[username]"]', 'accessibility.no-such-account@example.com');
+                await page.fill('input[name="login[password]"]', 'not-the-password-1A');
+                await Promise.all([page.waitForURL(/customer\/account\/login/, { timeout: 20000 }).catch(() => {}), page.click('form[action*="loginPost"] button[type="submit"]')]);
+                await page.waitForLoadState('networkidle').catch(() => {});
+                await p.waitForComponents();
+                return page.waitForFunction(() => [...document.querySelectorAll('hyperion-messages, [data-hyperion-messages]')].some((m) => (m.textContent ?? '').trim() !== '' || (m.shadowRoot?.textContent ?? '').trim() !== ''), null, { timeout: 15000 }).then(() => true).catch(() => false);
+            });
             await p.close();
         }
     }
 
     // ---- a listing of a store view without reviews: every tile prints the first review link
     if (want('no-reviews')) {
-        const p = await openPage(DESKTOP);
+        const p = await openPage('desktop');
         const { page } = p;
         try {
             const explicit = option('--store');
@@ -287,7 +685,7 @@ try {
                 console.log(`NOTE  store view ${code}: ${tiles.filter((t) => t.stars).length} of ${tiles.length} tiles show stars (HTTP ${status})`);
             }
             if (!chosen) {
-                console.log(`SKIP  listing without reviews: no store view of the switcher has a listing whose products all lack reviews (${codes.join(', ') || 'no other store view'}); name one with --store=<code>`);
+                skip('listing without reviews', `no store view of the switcher has a listing whose products all lack reviews (${codes.join(', ') || 'no other store view'}); name one with --store=<code>`);
             } else {
                 const { code, listing, status, tiles } = chosen;
                 const labels = tiles.map((t) => t.label);
@@ -307,17 +705,13 @@ try {
 
     // ---- the wish list and the compare page of a signed in customer, one product in each
     if (want('customer-lists')) {
-        const p = await openPage(DESKTOP);
+        const p = await openPage('desktop', { who: 'customer' });
         const { page } = p;
         const added = [];
         const toggleOf = (kind, productId, active) => page.locator(`[data-hyperion-tile] hyperion-list-toggle[kind="${kind}"]${productId ? `[product-id="${productId}"]` : ''}${active ? '[active]' : ':not([active])'}`).first();
         const LIST_POST = /\/(wishlist\/index\/(add|remove)|catalog\/product_compare\/(add|remove))/;
         try {
-            await page.goto(base + '/customer/account/login/', { waitUntil: 'domcontentloaded' });
-            await page.fill('input[name="login[username]"]', CUSTOMER.email);
-            await page.fill('input[name="login[password]"]', CUSTOMER.password);
-            await Promise.all([page.waitForURL(/customer\/account\/?(\?.*)?$/, { timeout: 20000 }), page.click('form[action*="loginPost"] button[type="submit"]')]).catch(() => {});
-            const signedIn = /customer\/account\/?(\?.*)?$/.test(page.url());
+            const signedIn = await p.signIn();
             check('customer lists: the sample customer is signed in', signedIn, page.url().replace(base, ''));
             if (signedIn) {
                 await p.visit(CATEGORY);
@@ -332,11 +726,11 @@ try {
                     added.push([kind, productId]);
                     await page.waitForFunction(([k, id]) => !!document.querySelector(`[data-hyperion-tile] hyperion-list-toggle[kind="${k}"][product-id="${id}"][active]`), [kind, productId], { timeout: 15000 }).catch(() => {});
                 }
-                for (const [name, pagePath] of [['wish list (customer)', '/wishlist/'], ['compare (customer)', '/catalog/product_compare/']]) {
+                for (const [name, pagePath] of [['wish list', '/wishlist/'], ['compare', '/catalog/product_compare/']]) {
                     const status = await p.visit(pagePath);
                     const images = await page.evaluate(() => [...document.querySelectorAll('#maincontent img, main img')].filter((img) => img.checkVisibility()).length);
-                    check(`${name} ${pagePath}: the page lists products with their images`, images > 0, `${images} images`);
-                    await p.scan(name, pagePath, status);
+                    check(`${name} (customer) ${pagePath}: the page lists products with their images`, images > 0, `${images} images`);
+                    await p.scan(name, pagePath, status, { state: 'one product listed' });
                 }
             }
         } catch (e) {
@@ -357,8 +751,71 @@ try {
                     }
                     console.log(`NOTE  customer lists: removed ${added.map(([k, id]) => `${k} ${id}`).join(', ')} again`);
                 } catch (e) {
-                    console.log(`NOTE  customer lists: could not remove ${added.map(([k, id]) => `${k} ${id}`).join(', ')} again: ${e.message.split('\n')[0]}`);
+                    console.log(`NOTE  customer lists: could not remove ${added.map(([k, id]) => `${k} ${id}`).join(', ')} again: ${brief(e)}`);
                 }
+            }
+            await p.close();
+        }
+    }
+
+    // ---- the cart of a guest: the toast, the open mini-cart, the cart page and its coupon form
+    if (want('cart')) {
+        for (const viewport of ['desktop', 'phone']) {
+            const p = await openPage(viewport);
+            const { page } = p;
+            try {
+                // The toast after Add to Cart; the pointer rests on it, which holds it open while axe runs.
+                p.pageErrors.length = 0;
+                await p.addToCart(CHECKOUT_PRODUCT);
+                const toast = await opened(page, () => {
+                    const t = document.querySelector('#hyperion-notification');
+                    return !!t && !t.hidden && (t.textContent ?? '').trim() !== '';
+                });
+                check(`cart [${viewport}]: Add to Cart shows the toast`, toast);
+                if (toast) {
+                    await page.hover('#hyperion-notification').catch(() => {});
+                    await p.scan('toast after Add to Cart', CHECKOUT_PRODUCT, 200, { state: 'toast after Add to Cart' });
+                    check(`cart [${viewport}]: the toast was still shown when axe finished`, await page.evaluate(() => !document.querySelector('#hyperion-notification')?.hidden));
+                }
+                await page.mouse.move(1, 1);
+                await scanState(p, 'mini-cart open', '/', 'mini-cart open', async () => {
+                    await page.evaluate(() => document.querySelector('hyperion-mini-cart')?.openPanel());
+                    const rendered = await page.waitForFunction(() => !!document.querySelector('hyperion-mini-cart')?.shadowRoot?.querySelector('[data-hyperion-minicart-item]'), null, { timeout: 20000 }).then(() => true).catch(() => false);
+                    await sleep(600);
+                    return { ok: rendered, detail: rendered ? '' : 'the open drawer shows no line of the product the run added' };
+                });
+                const status = await p.visit('/checkout/cart/');
+                await p.scan('cart', '/checkout/cart/', status, { state: 'one item' });
+                await scanState(p, 'cart, coupon form open', '/checkout/cart/', 'coupon form open', () => openCartCoupon(page));
+                {
+                    const refused = await submitCartCoupon(p, REFUSED_CODE);
+                    if (refused.notOpened) check(`cart [${viewport}]: the coupon form opens for a refused code`, false, refused.notOpened);
+                    else {
+                        check(`cart [${viewport}]: a code no rule knows is refused`, refused.applied === '' && refused.attempted !== '', JSON.stringify(refused));
+                        await p.scan('cart, coupon refused', '/checkout/cart/', 200, { state: 'coupon refused' });
+                    }
+                }
+                if (viewport === 'desktop') {
+                    // An applied coupon (the product of its rule joins the cart), then canceled again.
+                    await p.addToCart(COUPON_PRODUCT);
+                    await p.visit('/checkout/cart/');
+                    const applied = await submitCartCoupon(p, COUPON_CODE);
+                    if (applied.notOpened) check(`cart [${viewport}]: the coupon form opens for the code ${COUPON_CODE}`, false, applied.notOpened);
+                    else {
+                        check(`cart [${viewport}]: the coupon ${COUPON_CODE} is applied`, applied.applied.toUpperCase() === COUPON_CODE.toUpperCase(), JSON.stringify(applied));
+                        await p.scan('cart, coupon applied', '/checkout/cart/', 200, { state: 'coupon applied' });
+                    }
+                    // The remove confirmation of a line, canceled.
+                    await scanState(p, 'cart, remove confirmation open', '/checkout/cart/', 'remove confirmation open', async () => {
+                        const remove = page.locator('#hyperion-cart-form button[hx-confirm], [data-hyperion-cart-item] button[hx-confirm]').filter({ visible: true }).first();
+                        if (!(await remove.count())) return { ok: false, detail: 'no visible cart line carries a remove button with a confirmation' };
+                        await remove.click();
+                        return opened(page, () => !!document.querySelector('hyperion-confirm dialog[open]'));
+                    });
+                    await page.click('hyperion-confirm [data-hyperion-confirm-cancel]').catch(() => {});
+                }
+            } catch (e) {
+                check(`cart [${viewport}]: completed`, false, brief(e));
             }
             await p.close();
         }
@@ -366,62 +823,202 @@ try {
 
     // ---- the checkout, with a product in the cart
     if (want('checkout')) {
-        const p = await openPage(DESKTOP);
-        const { page } = p;
-        try {
-            await p.addToCart(CHECKOUT_PRODUCT);
-            p.pageErrors.length = 0;
-            const response = await page.goto(base + '/checkout/', { waitUntil: 'networkidle' });
-            const status = response ? response.status() : 0;
-            const placeOrder = page.locator('[data-hyperion-place-order] button');
-            await placeOrder.waitFor({ timeout: 45000 });
-            await p.waitForComponents();
-            await p.scan('checkout', '/checkout/', status, { strict: CHECKOUT_STRICT });
-
-            // Both address forms, then the press that reveals every error of the incomplete forms.
-            p.pageErrors.length = 0;
-            const sameAsShipping = page.locator('hc-checkbox[name="billing_same_as_shipping"] input[type="checkbox"]');
-            if (await sameAsShipping.isChecked()) await sameAsShipping.click();
-            const billingOpen = await page.waitForSelector('#hc-billing-firstname', { timeout: 15000 }).then(() => true).catch(() => false);
-            // The control is aria-disabled until the forms are complete and still answers a press.
-            await placeOrder.click({ force: true });
-            const errorsShown = await page.waitForSelector('checkout-app [aria-invalid="true"]', { timeout: 15000 }).then(() => true).catch(() => false);
-            await sleep(700);
-            const state = await page.evaluate(() => ({
-                forms: document.querySelectorAll('checkout-app address-form').length,
-                invalid: document.querySelectorAll('checkout-app [aria-invalid="true"]').length,
-                focus: document.activeElement ? document.activeElement.localName + (document.activeElement.id ? '#' + document.activeElement.id : '') : '',
-            }));
-            check('checkout /checkout/: the billing address form opens next to the shipping one and a press on Place Order shows the errors of the incomplete forms', billingOpen && errorsShown && state.forms === 2, JSON.stringify(state));
-            await p.scan('checkout, both address forms and the errors of an early press', '/checkout/', status, { strict: CHECKOUT_STRICT });
-        } catch (e) {
-            check('checkout scans completed', false, e.message);
+        for (const viewport of ['desktop', 'phone']) {
+            const p = await openPage(viewport);
+            const { page } = p;
+            try {
+                await p.addToCart(CHECKOUT_PRODUCT);
+                if (viewport === 'desktop') await p.addToCart(COUPON_PRODUCT);
+                p.pageErrors.length = 0;
+                const status = await checkoutReady(p);
+                await p.scan('checkout', '/checkout/', status, { strict: CHECKOUT_STRICT });
+                if (viewport === 'desktop') {
+                    const open = await openCheckoutCoupon(page);
+                    // The coupon scans need the form.
+                    if (check(`checkout [${viewport}]: the order summary prints the coupon form and its toggle opens it`, open, open ? '' : `${await page.locator('coupon-form').count()} coupon-form elements`)) {
+                        await p.scan('checkout, coupon form open', '/checkout/', status, { state: 'coupon form open', strict: CHECKOUT_STRICT });
+                        const refused = await applyCheckoutCoupon(page, REFUSED_CODE);
+                        check(`checkout [${viewport}]: a code no rule knows is refused at the field`, refused.invalid && refused.applied === '', JSON.stringify(refused));
+                        await p.scan('checkout, coupon refused', '/checkout/', status, { state: 'coupon refused', strict: CHECKOUT_STRICT });
+                        const applied = await applyCheckoutCoupon(page, COUPON_CODE);
+                        check(`checkout [${viewport}]: the coupon ${COUPON_CODE} is applied`, applied.applied.toUpperCase() === COUPON_CODE.toUpperCase(), JSON.stringify(applied));
+                        if (applied.applied) await p.scan('checkout, coupon applied', '/checkout/', status, { state: 'coupon applied', strict: CHECKOUT_STRICT });
+                    }
+                }
+                p.pageErrors.length = 0;
+                const errors = await checkoutErrors(page);
+                check(`checkout [${viewport}] /checkout/: the billing address form opens next to the shipping one and a press on Place Order shows the errors of the incomplete forms`, errors.ok, JSON.stringify(errors.state));
+                await p.scan('checkout, both address forms and the errors of an early press', '/checkout/', status, { state: 'errors of an early press', strict: CHECKOUT_STRICT });
+            } catch (e) {
+                check(`checkout [${viewport}]: scans completed`, false, brief(e));
+            }
+            await p.close();
         }
-        await p.close();
+    }
+
+    // ---- the account of the sample customer; then one order and its success page
+    if (want('customer')) {
+        for (const viewport of ['desktop', 'phone']) {
+            const p = await openPage(viewport, { who: 'customer' });
+            const { page } = p;
+            try {
+                const signedIn = await p.signIn();
+                check(`customer [${viewport}]: the sample customer is signed in`, signedIn, page.url().replace(base, ''));
+                if (signedIn) {
+                    for (const [name, pagePath] of [['dashboard', '/customer/account/'], ['address book', '/customer/address/'], ['new address form', '/customer/address/new/'], ['orders', '/sales/order/history/']]) {
+                        const status = await p.visit(pagePath);
+                        await p.scan(name, pagePath, status);
+                    }
+                    const orderView = await page.evaluate(() => document.querySelector('a[href*="/sales/order/view/order_id/"]')?.href ?? '');
+                    if (!orderView) skip(`order view [${viewport}]`, 'the customer has no order');
+                    else {
+                        const status = await p.visit(orderView);
+                        await p.scan('order view', orderView, status);
+                    }
+                    if (viewport === 'desktop') {
+                        // The checkout with the saved address is scanned on every run. The order takes every line
+                        // of the cart, so it is placed only when the cart held nothing before the run's own add.
+                        // The product is not added again when the cart already holds it (that would change the
+                        // quantity of a line the run does not own); a line the run added and no order took is
+                        // removed in the `finally`.
+                        await p.visit('/checkout/cart/');
+                        const before = await cartLines(page);
+                        const holdsProduct = before.some((line) => line.href.includes(CHECKOUT_PRODUCT));
+                        const hold = skipOrder ? '--skip-order: the run stops before the payment method is chosen'
+                            : before.length ? `the customer's cart already held ${before.length} line(s) before the run; an order would buy them too: empty that cart to run the order` : '';
+                        let placed = false;
+                        try {
+                            if (!holdsProduct) await p.addToCart(CHECKOUT_PRODUCT);
+                            p.pageErrors.length = 0;
+                            const status = await checkoutReady(p);
+                            const rates = await page.waitForSelector('shipping-method-row', { timeout: 40000 }).then(() => true).catch(() => false);
+                            check('customer checkout: rates for the saved address', rates);
+                            await page.waitForSelector('payment-method-row', { timeout: 40000 }).catch(() => {});
+                            await p.scan('checkout', '/checkout/', status, { state: 'saved address', strict: CHECKOUT_STRICT });
+                            if (hold) skip('customer checkout: the order with check / money order and its success page', hold);
+                            else {
+                                const pay = page.locator('#hc-pay-checkmo');
+                                if (await pay.count()) await pay.click();
+                                await sleep(1500);
+                                await page.locator('[data-hyperion-place-order] button').click().catch(() => {});
+                                await page.waitForURL((url) => url.toString().includes('success'), { timeout: 45000 }).catch(() => {});
+                                placed = page.url().includes('success');
+                                check('customer checkout: the order is placed with check / money order', placed, page.url().replace(base, ''));
+                                if (placed) {
+                                    p.pageErrors.length = 0;
+                                    await page.waitForLoadState('networkidle').catch(() => {});
+                                    await p.waitForComponents();
+                                    await p.scan('success page', '/checkout/onepage/success/', 200, { state: 'after an order' });
+                                }
+                            }
+                        } finally {
+                            if (!placed && !holdsProduct) {
+                                const left = await removeAddedLines(p, before).catch((e) => ({ error: brief(e) }));
+                                check('customer checkout: the line the run added is removed again', Array.isArray(left) && left.length === 0, JSON.stringify(left));
+                            }
+                        }
+                    }
+                }
+            } catch (e) {
+                check(`customer [${viewport}]: completed`, false, brief(e));
+            }
+            await p.close();
+        }
+    }
+
+    // ---- every other store view of the switcher: home, listing, product and the checkout (desktop)
+    if (want('store-views')) {
+        const probe = await openPage('desktop');
+        let links = [];
+        try {
+            await probe.visit('/');
+            links = await probe.page.evaluate(() => [...new Map([...document.querySelectorAll('[id^="hyperion-store-switcher"] a[href]:not([aria-current]), [id^="hyperion-lang-switcher"] a[href]:not([aria-current])')]
+                .map((a) => [(a.getAttribute('href').match(/___store(?:=|\/)([A-Za-z0-9_]+)/) ?? [])[1] ?? '', a.href]).filter(([code]) => code !== ''))]);
+        } catch (e) {
+            check('store views: the switcher links were read', false, brief(e));
+        }
+        const defaultLang = await probe.page.evaluate(() => document.documentElement.lang).catch(() => '');
+        if (!links.length) {
+            // The store's API tells one store view (SKIP) from a switcher that went missing (FAIL).
+            const facts = await storeFacts(probe.page);
+            const reason = switcherSkipReason('store or language switcher', facts.views, facts.viewsWhy, 'store view', 'GraphQL availableStores');
+            if (reason) skip('store views', reason);
+            else check('store views: the page prints the store switcher with a link to every other store view', false, `GraphQL availableStores lists ${facts.views} store views`);
+        }
+        await probe.close();
+        for (const [code, href] of links) {
+            const p = await openPage('desktop', { store: code });
+            const { page } = p;
+            try {
+                // The switcher link lands on the home page of the view: its address is the base of the view
+                // (with the store code in it, or the plain base with the store cookie).
+                const status = await p.visit(href);
+                const viewBase = page.url().replace(/[?#].*$/, '').replace(/\/$/, '');
+                const lang = await page.evaluate(() => document.documentElement.lang);
+                check(`store view ${code}: the switcher link leads to the home page of the view`, status === 200 && viewBase.startsWith(base), `${page.url()} lang ${lang} (default ${defaultLang})`);
+                await p.scan('home', viewBase + '/', status);
+                for (const [name, pagePath] of [['listing', CATEGORY], ['product', u('/joust-duffle-bag.html')]]) {
+                    const s = await p.visit(viewBase + pagePath);
+                    await p.scan(name, viewBase + pagePath, s);
+                }
+                await p.addToCart(viewBase + u('/joust-duffle-bag.html'));
+                p.pageErrors.length = 0;
+                const response = await page.goto(viewBase + '/checkout/', { waitUntil: 'networkidle' });
+                await page.locator('[data-hyperion-place-order] button').waitFor({ timeout: 45000 });
+                await p.waitForComponents();
+                await p.scan('checkout', viewBase + '/checkout/', response ? response.status() : 0, { strict: CHECKOUT_STRICT });
+            } catch (e) {
+                check(`store view ${code}: completed`, false, brief(e));
+            }
+            await p.close();
+        }
     }
 
     // ---- forced colors: axe, then what it cannot judge
     if (want('forced-colors')) {
-        const p = await openPage({ ...DESKTOP, forcedColors: 'active' });
+        const p = await openPage('desktop', { extra: { forcedColors: 'active' } });
         const { page } = p;
         for (const [name, pagePath] of [['home', '/'], ['category', CATEGORY], ['product', CONFIGURABLE], ['cart', '/checkout/cart/']]) {
             const status = await p.visit(pagePath);
             // In forced colors the system colors replace the author colors that axe's contrast rule reads.
-            await p.scan(`forced colors: ${name}`, pagePath, status, { disabled: ['color-contrast'] });
+            await p.scan(name, pagePath, status, { disabled: ['color-contrast'] });
+            // The option picker of the product page renders its chips after its chunk and config arrive.
+            if (name === 'product') {
+                await page.waitForFunction(() => (document.querySelector('hyperion-swatches[form-id="product_addtocart_form"]')?.shadowRoot
+                    ?.querySelectorAll('.color-chip[data-chip-color]').length ?? 0) > 1, null, { timeout: 15000 }).catch(() => {});
+            }
             const facts = await page.evaluate(() => {
                 const visible = (el) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(el).visibility !== 'hidden'; };
-                // The color swatches of the product page (shadow root of the option picker) and the color dots of the tiles.
-                const picker = document.querySelector('hyperion-swatches')?.shadowRoot;
-                const swatches = picker ? [...picker.querySelectorAll('button[style*="background"]')].filter(visible).map((b) => getComputedStyle(b).backgroundColor) : [];
-                const dots = [...document.querySelectorAll('[data-hyperion-tile-color]')].filter(visible).map((a) => getComputedStyle(a).backgroundColor);
+                // The color chips of the product page's option picker (its shadow root): the chip span carries the
+                // option color in `data-chip-color` and the component writes it through the CSSOM.
+                const host = document.querySelector('hyperion-swatches[form-id="product_addtocart_form"]');
+                const chips = host?.shadowRoot ? [...host.shadowRoot.querySelectorAll('.color-chip[data-chip-color]')].filter(visible).map((c) => getComputedStyle(c).backgroundColor) : [];
+                // The color dots of the tiles; an image dot draws an <img>, not a background color.
+                const allDots = [...document.querySelectorAll('a[data-hyperion-tile-color]')].filter(visible);
+                const dots = allDots.filter((a) => !a.querySelector('img')).map((a) => getComputedStyle(a).backgroundColor);
                 const edgeless = [...document.querySelectorAll('.btn-primary, [data-hyperion-atc]')].filter(visible).filter((b) => {
                     const s = getComputedStyle(b);
                     return parseFloat(s.borderTopWidth) === 0 && (s.outlineStyle === 'none' || parseFloat(s.outlineWidth) === 0);
                 }).map((b) => (b.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 30));
-                return { swatches: swatches.length, swatchColors: new Set(swatches).size, dots: dots.length, dotColors: new Set(dots).size, edgeless };
+                return {
+                    picker: !!host, defined: !!host && !!customElements.get('hyperion-swatches'), chips: chips.length, chipColors: [...new Set(chips)],
+                    dots: dots.length, imageDots: allDots.length - dots.length, dotColors: new Set(dots).size,
+                    quickAdd: !!document.querySelector('hyperion-quick-add'), tiles: document.querySelectorAll('[data-hyperion-tile]').length, edgeless,
+                };
             });
-            if (facts.swatches > 1) check(`forced colors (${name}): the color swatches keep distinct backgrounds`, facts.swatchColors > 1, JSON.stringify(facts));
-            if (facts.dots > 1) check(`forced colors (${name}): the color dots of the tiles keep distinct backgrounds`, facts.dotColors > 1, JSON.stringify(facts));
+            // The configurable product the script picks has a color attribute drawn as color swatches: the check
+            // always runs there, and fewer than two chips is a failure.
+            if (name === 'product') {
+                check(`forced colors (${name}): the color swatches of the configurable product keep distinct backgrounds`, facts.chips >= 2 && facts.chipColors.length > 1,
+                    JSON.stringify({ picker: facts.picker, defined: facts.defined, chips: facts.chips, colors: facts.chipColors.slice(0, 6) }));
+            }
+            // Tiles print color dots while the quick add is on (the option pickers otherwise), for products with a
+            // color swatch: on the listing a missing dot is SKIP with the reason.
+            if (facts.dots > 1) check(`forced colors (${name}): the color dots of the tiles keep distinct backgrounds`, facts.dotColors > 1, JSON.stringify({ dots: facts.dots, colors: facts.dotColors }));
+            else if (name === 'category') {
+                skip(`forced colors (${name}): the color dots of the tiles keep distinct backgrounds`,
+                    `${facts.dots} color dot(s) and ${facts.imageDots} image dot(s) on ${facts.tiles} tiles; ${facts.quickAdd ? 'the quick add is on: no visible tile shows two color swatches' : 'the quick add is off, the tiles print the option pickers instead of dots'}`);
+            }
             check(`forced colors (${name}): every primary button keeps a visible edge (border or outline)`, facts.edgeless.length === 0, JSON.stringify(facts.edgeless));
             // The keyboard focus: the first focusable controls of the page keep a visible outline.
             await page.evaluate(() => { document.activeElement?.blur?.(); window.scrollTo(0, 0); });
@@ -444,11 +1041,11 @@ try {
         const status = await p.visit(CATEGORY);
         const quick = await openQuickAdd(page);
         if (quick.skipped) {
-            console.log(`SKIP  forced colors: the quick add dialog  -- ${quick.skipped}`);
+            skip('forced colors: the quick add dialog', quick.skipped);
         } else {
             const loaded = quick.opened && await quickAddLoaded(page);
             check('forced colors (quick add): the "Choose options" link of a tile opens the dialog with the options of the product', loaded, JSON.stringify(quick));
-            await p.scan('forced colors: quick add dialog open', CATEGORY, status, { disabled: ['color-contrast'] });
+            await p.scan('quick add dialog open', CATEGORY, status, { state: 'quick add dialog open', disabled: ['color-contrast'] });
             await page.keyboard.press('Tab');
             const focus = await page.evaluate((dialog) => {
                 let el = document.activeElement;
@@ -468,7 +1065,7 @@ try {
 
     // ---- reduced motion: the panels are at their final place right after they open
     if (want('reduced-motion')) {
-        const p = await openPage({ ...PHONE, reducedMotion: 'reduce' });
+        const p = await openPage('phone', { extra: { reducedMotion: 'reduce' } });
         const { page } = p;
         const panelRect = (selector) => page.evaluate((sel) => {
             const host = document.querySelector(sel);
@@ -493,7 +1090,7 @@ try {
         await settledAt50('the filter drawer', '#hyperion-filter-drawer', (sel) => document.querySelector(sel).show(), (sel) => document.querySelector(sel).close());
         const quick = await openQuickAdd(page, { tap: true });
         if (quick.skipped) {
-            console.log(`SKIP  reduced motion (phone): the quick add dialog  -- ${quick.skipped}`);
+            skip('reduced motion (phone): the quick add dialog', quick.skipped);
         } else {
             await sleep(50);
             const motion = await page.evaluate(() => {
@@ -512,7 +1109,7 @@ try {
 
     // ---- target size on a phone: 24 x 24 CSS px, or 24 px of spacing around a smaller target
     if (want('targets')) {
-        const p = await openPage(PHONE);
+        const p = await openPage('phone');
         const { page } = p;
         const undersized = (scope) => page.evaluate((scopeSelector) => {
             const SELECTOR = 'a[href], button, input:not([type="hidden"]), select, textarea, summary, [role="button"], [role="link"], [role="checkbox"], [role="radio"], [role="tab"], [role="switch"]';
@@ -557,17 +1154,25 @@ try {
             }).map(describe);
             return { targets: targets.length, offenders };
         }, scope);
-        await p.addToCart(CHECKOUT_PRODUCT);
-        for (const [name, pagePath] of [['listing', CATEGORY], ['product', CONFIGURABLE], ['cart', '/checkout/cart/']]) {
-            await p.visit(pagePath);
-            const found = await undersized(null);
-            check(`target size (phone, ${name}): no interactive element under 24 x 24 px without 24 px of spacing`, found.targets > 0 && found.offenders.length === 0, `${found.targets} targets; ${found.offenders.slice(0, 8).join(' | ')}`);
+        try {
+            await p.addToCart(CHECKOUT_PRODUCT);
+            for (const [name, pagePath] of [['listing', CATEGORY], ['product', CONFIGURABLE], ['cart', '/checkout/cart/']]) {
+                await p.visit(pagePath);
+                const found = await undersized(null);
+                check(`target size (phone, ${name}): no interactive element under 24 x 24 px without 24 px of spacing`, found.targets > 0 && found.offenders.length === 0, `${found.targets} targets; ${found.offenders.slice(0, 8).join(' | ')}`);
+            }
+            // The drawer is judged with the line the run added: the controls of an empty drawer prove nothing
+            // about the quantity stepper and the remove button of a line.
+            await page.evaluate(() => document.querySelector('hyperion-mini-cart')?.openPanel());
+            const line = await page.waitForFunction(() => !!document.querySelector('hyperion-mini-cart')?.shadowRoot?.querySelector('[data-hyperion-minicart-item]'), null, { timeout: 20000 }).then(() => true).catch(() => false);
+            if (check('target size (phone, open mini-cart): the drawer shows the line the run added', line)) {
+                await sleep(600);
+                const drawer = await undersized('hyperion-mini-cart');
+                check('target size (phone, open mini-cart): no control of the drawer under 24 x 24 px without 24 px of spacing', drawer.targets > 0 && drawer.offenders.length === 0, `${drawer.targets} targets; ${drawer.offenders.slice(0, 8).join(' | ')}`);
+            }
+        } catch (e) {
+            check('target size (phone): completed', false, brief(e));
         }
-        await page.evaluate(() => document.querySelector('hyperion-mini-cart')?.openPanel());
-        await page.waitForFunction(() => !!document.querySelector('hyperion-mini-cart')?.shadowRoot?.querySelector('[data-hyperion-minicart-item]'), null, { timeout: 20000 }).catch(() => {});
-        await sleep(600);
-        const drawer = await undersized('hyperion-mini-cart');
-        check('target size (phone, open mini-cart): no control of the drawer under 24 x 24 px without 24 px of spacing', drawer.targets > 0 && drawer.offenders.length === 0, `${drawer.targets} targets; ${drawer.offenders.slice(0, 8).join(' | ')}`);
         await p.close();
     }
 } catch (e) {
@@ -575,10 +1180,15 @@ try {
 } finally {
     await browser.close();
 }
+const { stale, unjudged } = baseline.report();
+for (const entry of stale) console.log(`STALE  baseline entry no longer found: ${entry.rule} ${entry.page} ${entry.target}${entry.state ? ' (' + entry.state + ')' : ''}: remove it from the file`);
+if (baseline.size) console.log(`NOTE  baseline: ${known.length} known node${known.length === 1 ? '' : 's'} forgiven, ${stale.length} stale entr${stale.length === 1 ? 'y' : 'ies'}, ${unjudged} entr${unjudged === 1 ? 'y' : 'ies'} on pages this run did not scan`);
 if (dumpFile) {
     writeFileSync(dumpFile, JSON.stringify(dump, null, 2));
     console.log(`violations written to ${dumpFile}`);
 }
 const failed = results.filter((r) => !r.ok).map((r) => r.name);
-console.log(JSON.stringify({ base, total: results.length, passed: results.length - failed.length, failed, warnings: warnings.length }, null, 2));
+const skipped = results.filter((r) => r.skipped).length;
+// `total` = passed + skipped + failed.
+console.log(JSON.stringify({ base, total: results.length, passed: results.length - failed.length - skipped, skipped, failed, warnings: warnings.length, known: known.length, stale: stale.length, scans: scans.count, pages: scans.pages.size, states: scans.states.size, seconds: Math.round((Date.now() - started) / 1000) }, null, 2));
 process.exit(failed.length ? 1 : 0);

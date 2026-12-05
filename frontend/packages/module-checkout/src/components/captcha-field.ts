@@ -32,7 +32,7 @@ export class CaptchaField extends CaptchaElement {
         row: 'mt-1 flex flex-wrap items-center gap-3',
         image: 'block rounded border border-subtle bg-surface',
         reload: 'rounded text-sm font-medium text-accent underline-offset-2 hover:underline focus:outline-none focus:ring-2 focus:ring-accent aria-disabled:cursor-wait aria-disabled:opacity-60',
-        input: 'mt-2 block w-full rounded-md border border-subtle bg-surface px-3 py-2 text-brand placeholder:text-muted focus:outline-none focus:ring-2 focus:ring-accent',
+        input: 'mt-2 block w-full rounded-md border border-field bg-surface px-3 py-2 text-brand placeholder:text-muted focus:outline-none focus:ring-2 focus:ring-accent',
         caseNote: 'mt-1 text-xs text-muted',
         error: 'mt-1 text-sm text-danger',
     };

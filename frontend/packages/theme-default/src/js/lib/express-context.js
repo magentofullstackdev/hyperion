@@ -44,6 +44,13 @@ const MAX_MESSAGE_LENGTH = 500;
 const DEFAULT_OPTIONS_MESSAGE = 'You need to choose options for your item.';
 const DEFAULT_ERROR_MESSAGE = 'Something went wrong with your request. Please try again later.';
 
+/**
+ * The event an express press dispatches on the product form before it posts
+ * it (see productFormProblem()). The name is repeated as a literal in the
+ * modules that answer it, which must not import this file.
+ */
+export const PRODUCT_FORM_CHECK = 'hyperion:product-form-check';
+
 /** Ends the waits and observers of a context (called by the express slot when it is removed). */
 export const DISPOSE = Symbol('hyperion-express-dispose');
 
@@ -88,7 +95,21 @@ export function productForm(slot) {
 
 /**
  * Why the form cannot be posted yet, checked in the browser only: an option
- * not chosen or a field the browser rejects. Reveals the browser's message.
+ * not chosen, a check of the product page that refuses the form, or a field
+ * the browser rejects.
+ *
+ * The checks that stop the form's own request at `htmx:configRequest` (the
+ * grouped quantities of lib/qty-stepper.js, the required custom options of
+ * components/custom-options.js) answer the cancelable `PRODUCT_FORM_CHECK`
+ * event dispatched on the form: a check that refuses calls `preventDefault()`
+ * after showing its inline message, and it gives the focus to its first
+ * control only while the event is not canceled yet. An event instead of an
+ * import: those modules live in other chunks (the product bar group, the
+ * custom options chunk with Lit), and a static import from here would make
+ * the express chunk fetch them on every page that shows an express button.
+ * A module that has not loaded yet does not stop the form's request either.
+ * Without such a refusal the browser's own validity check runs and reveals
+ * the browser's message.
  *
  * @param {HTMLFormElement|null} form
  * @returns {'missing-form'|'options'|null}
@@ -96,6 +117,8 @@ export function productForm(slot) {
 export function productFormProblem(form) {
     if (!form) return 'missing-form';
     if ([...form.querySelectorAll(SUPER_ATTRIBUTE_SELECTOR)].some((input) => !input.value)) return 'options';
+    const check = new CustomEvent(PRODUCT_FORM_CHECK, { bubbles: true, cancelable: true });
+    if (!form.dispatchEvent(check)) return 'options';
     if (!form.checkValidity()) {
         form.reportValidity();
         return 'options';
@@ -106,22 +129,34 @@ export function productFormProblem(form) {
 /**
  * HTTP status of the add to cart request, posted the way the form's own button posts it
  * (the answer is handled as for that button: htmx swaps the toast), plus the express mark.
+ *
+ * Through htmx the status comes from the form's `htmx:afterRequest`, which htmx fires
+ * before it resolves the promise of `htmx.ajax()`. A request htmx never sends (a check
+ * canceled it at `htmx:configRequest`, or a request of the form is still in flight and
+ * `hx-sync` drops this one) fires no `htmx:afterRequest` and resolves the promise all
+ * the same: that ends the add like a 422, a refusal whose reason is on screen already.
  */
 function submitProductForm(form, errorMessage) {
     const url = form.getAttribute('action') || '';
     const htmx = window.htmx;
     if (htmx && typeof htmx.ajax === 'function') {
         return new Promise((resolve) => {
+            let settled = false;
+            const settle = (status) => {
+                if (settled) return;
+                settled = true;
+                form.removeEventListener('htmx:afterRequest', onAfterRequest);
+                resolve(status);
+            };
             const onAfterRequest = (event) => {
                 if (event.detail?.elt !== form) return;
-                form.removeEventListener('htmx:afterRequest', onAfterRequest);
-                resolve(event.detail?.xhr?.status ?? 0);
+                settle(event.detail?.xhr?.status ?? 0);
             };
             form.addEventListener('htmx:afterRequest', onAfterRequest);
-            Promise.resolve(htmx.ajax('POST', url, { source: form, headers: { ...EXPRESS_ADD_HEADERS } })).catch(() => {
-                form.removeEventListener('htmx:afterRequest', onAfterRequest);
-                resolve(0);
-            });
+            Promise.resolve(htmx.ajax('POST', url, { source: form, headers: { ...EXPRESS_ADD_HEADERS } })).then(
+                () => settle(422),
+                () => settle(0)
+            );
         });
     }
     const data = new FormData(form);

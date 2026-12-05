@@ -11,6 +11,7 @@
             <argument name="renderers" xsi:type="array">
                 <item name="slider"    xsi:type="object">Magentofullstackdev\HyperionCms\PageBuilder\Renderer\Slider</item>
                 <item name="map"       xsi:type="object">Magentofullstackdev\HyperionCms\PageBuilder\Renderer\Map</item>
+                <item name="video"     xsi:type="object">Magentofullstackdev\HyperionCms\PageBuilder\Renderer\Video</item>
             </argument>
         </arguments>
     </type>

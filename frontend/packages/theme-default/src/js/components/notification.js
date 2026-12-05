@@ -37,6 +37,18 @@
  *   * Keep the layout contract of a plain `<div>` toast -- the
  *     host carries `id="hyperion-notification"` and the data
  *     attributes the theme stylesheet positions and colors.
+ *   * Speak through the page's live regions, never as one itself: an answer
+ *     replaces the whole toast and the placeholder is hidden until it shows,
+ *     so a region on the toast would reach assistive technology together
+ *     with its text, which is often not announced. The host drops any
+ *     `role` / `aria-live` a renderer printed, and every time a toast
+ *     becomes visible (swapped in with content, revealed, `show()`) its
+ *     message, followed by the label of its action link, goes to
+ *     `announce()` of `lib/announce.js`: the assertive region for
+ *     `data-tone="error"`, the polite one for every other tone. A toast that
+ *     closes (button, Escape, timer, a drawer, an empty toast swapped over
+ *     it) empties the regions. The regions follow a modal dialog together
+ *     with the toast.
  *
  * Document listeners, installed once by the first connected toast (the
  * placeholder of `Magento_Theme::html/notifications.phtml` is on every page):
@@ -65,6 +77,7 @@
 
 import { LitElement, html, svg, css, nothing } from 'lit';
 import { reducedMotion } from '../lib/motion-styles.js';
+import { announce, clearAnnouncements, syncAnnouncers, topModal } from '../lib/announce.js';
 
 const DEFAULT_AUTO_CLOSE_MS = 6000;
 const SUCCESS_AUTO_CLOSE_MS = 3500;
@@ -101,25 +114,6 @@ const homes = new WeakMap();
 // The modal dialogs the page's toast entered, each with its close listener.
 const watched = new WeakSet();
 
-/**
- * The topmost open modal dialog of a document, or null: among the open
- * modals that hold no other open modal, the one that holds the focus, else
- * the last in tree order. Everything outside the topmost modal is inert and
- * showModal() moves the focus into the dialog it opens, so the focus tells
- * sibling modals apart; a nested modal is always above the one that holds it.
- */
-function topModal(doc) {
-    let open;
-    try {
-        open = [...doc.querySelectorAll('dialog[open]')].filter((dialog) => dialog.matches(':modal'));
-    } catch (_error) {
-        return null;
-    }
-    const leaves = open.filter((dialog) => !open.some((other) => other !== dialog && dialog.contains(other)));
-    const active = doc.activeElement;
-    return leaves.find((dialog) => active && dialog.contains(active)) ?? leaves.at(-1) ?? null;
-}
-
 /** The home marker of a document while it is in the document, or null. */
 function homeOf(doc) {
     const marker = homes.get(doc);
@@ -138,6 +132,7 @@ function returnHome(toast) {
     homes.delete(doc);
     if (marker) marker.replaceWith(toast);
     else doc.body?.append(toast);
+    syncAnnouncers(doc);
 }
 
 /**
@@ -159,6 +154,7 @@ function enterModal(toast, modal) {
         modal.addEventListener('close', onModalClose);
     }
     modal.append(toast);
+    syncAnnouncers(toast.ownerDocument);
 }
 
 function onNotify(event) {
@@ -323,6 +319,9 @@ export class HyperionNotification extends LitElement {
         this._hovered = false;
         this._focused = false;
         this._popover = false;
+        // The message on show was handed to announce(); a move into or out
+        // of a modal reconnects the toast and must not announce it again.
+        this._announced = false;
         this._onPointerEnter = () => { this._hovered = true; this._pauseTimer(); };
         this._onPointerLeave = () => { this._hovered = false; this._resumeTimer(); };
         this._onFocusIn = () => { this._focused = true; this._pauseTimer(); };
@@ -342,6 +341,7 @@ export class HyperionNotification extends LitElement {
     connectedCallback() {
         super.connectedCallback();
         HyperionNotification.install(this.ownerDocument);
+        this._dropLiveRegion();
         this._carryErrorStrings();
         this.addEventListener('pointerenter', this._onPointerEnter);
         this.addEventListener('pointerleave', this._onPointerLeave);
@@ -354,6 +354,9 @@ export class HyperionNotification extends LitElement {
         }
         this._syncPopover(false);
         this._startTimer();
+        // Before the toast follows a modal: announce() moves the regions
+        // into it first.
+        this._announceIfShown();
         // After the connection (a swap, a move back): a modal open now gets it.
         queueMicrotask(() => this._followModal());
         // Watch the host's `hidden` attribute so a JS-driven reveal
@@ -368,6 +371,12 @@ export class HyperionNotification extends LitElement {
             this._clearTimer();
             this._syncPopover(true);
             this._startTimer();
+            if (!this.hasAttribute('hidden')) {
+                this._announceIfShown();
+            } else if (this._announced) {
+                this._announced = false;
+                clearAnnouncements(this.ownerDocument);
+            }
         });
         this._hiddenObserver.observe(this, {
             attributes: true,
@@ -387,7 +396,10 @@ export class HyperionNotification extends LitElement {
             this._hiddenObserver.disconnect();
             this._hiddenObserver = null;
         }
-        queueMicrotask(() => this._returnIfLost());
+        queueMicrotask(() => {
+            this._returnIfLost();
+            this._clearIfReplaced();
+        });
     }
 
     // Restart the timer when auto-close changes at runtime. HTMX swaps
@@ -470,6 +482,49 @@ export class HyperionNotification extends LitElement {
         returnHome(this);
     }
 
+    /**
+     * A shown toast replaced by an answer without a message (the hidden
+     * placeholder) is a toast that closed: the regions are emptied. A toast
+     * replaced by another one leaves them to the newcomer, and a moved toast
+     * is connected again by now.
+     */
+    _clearIfReplaced() {
+        if (this.isConnected || !this._announced) return;
+        this._announced = false;
+        const doc = this.ownerDocument;
+        const current = pageToast(doc);
+        if (!current || current.hasAttribute('hidden')) clearAnnouncements(doc);
+    }
+
+    /** The toast is not a live region (see the class docblock). */
+    _dropLiveRegion() {
+        this.removeAttribute('role');
+        this.removeAttribute('aria-live');
+    }
+
+    /**
+     * What the toast says: the message, then the label of the action link.
+     * The close button lives in the shadow root and is not part of it.
+     */
+    _announcementText() {
+        const action = this.querySelector('a[data-hyperion-notification-action]');
+        const parts = [];
+        for (const node of this.childNodes) {
+            if (node !== action) parts.push(node.textContent ?? '');
+        }
+        if (action && action.parentNode === this) parts.push(action.textContent ?? '');
+        return parts.join(' ').replace(/\s+/g, ' ').trim();
+    }
+
+    /** Announce a visible toast once per showing. */
+    _announceIfShown() {
+        if (this._announced || !this.isConnected || this.hasAttribute('hidden')) return;
+        const text = this._announcementText();
+        if (text === '') return;
+        this._announced = true;
+        announce(text, { assertive: this.getAttribute('data-tone') === 'error' });
+    }
+
     _startTimer() {
         if (this.hasAttribute('hidden')) return;
         if (!this.autoClose || this.autoClose <= 0) return;
@@ -513,6 +568,12 @@ export class HyperionNotification extends LitElement {
         this._hovered = false;
         this._focused = false;
         this.setAttribute('hidden', '');
+        // At once, so a message still waiting for its frame is dropped with
+        // the toast (a `hidden` set from outside is seen by the observer).
+        if (this._announced) {
+            this._announced = false;
+            clearAnnouncements(this.ownerDocument);
+        }
     };
 
     /** Hide the toast now (the close button, a drawer opening). */
@@ -538,13 +599,15 @@ export class HyperionNotification extends LitElement {
         body.className = 'font-medium';
         body.textContent = message;
         this.replaceChildren(body);
-        this.setAttribute('role', kind === 'error' ? 'alert' : 'status');
-        this.setAttribute('aria-live', kind === 'error' ? 'assertive' : 'polite');
+        this._dropLiveRegion();
         this.setAttribute('data-tone', kind);
         this.setAttribute('auto-close', String(ms));
         // Toggled, so the observer restarts the timer of a toast already shown.
         this.hidden = true;
         this.hidden = false;
+        // A new message is announced even when the toast was already shown.
+        this._announced = false;
+        this._announceIfShown();
     }
 
     render() {

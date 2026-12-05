@@ -129,8 +129,9 @@ the compare page and the wishlist pages, the PayPal buttons, the reorder
 links and the form of the Recently Ordered sidebar (account pages only), and
 the mini-cart in the header. The
 storefront routes `checkout/*` (cart, cart actions, checkout, success page),
-`multishipping/*`, `paypal/express/*` and the Hyperion mini-cart and cart
-fragment endpoints answer with a redirect to the login page (guests) or the
+`multishipping/*`, `paypal/express/*`, the Hyperion mini-cart and cart
+fragment endpoints and the requests that fill the cart another way (wish
+list to cart, `sales/order/reorder`, `sales/guest/reorder`) answer with a redirect to the login page (guests) or the
 account dashboard (customers) and the same message; HTMX requests get it as
 an `HX-Redirect` header. Everything else (wishlist, compare, account,
 reviews, product alerts) keeps working.
@@ -445,7 +446,7 @@ only, so flush the page cache and the block cache after a change.
 |---|---|---|
 | `checkout/cart/redirect_to_cart` | Opens the cart after Add to Cart | Followed by the htmx Add to Cart answers (tiles, product page, product widgets, search suggestions). With the core default No the add shows the toast and updates the mini-cart in place; with Yes a successful add opens the cart page, where the success message shows. An add made by an express button of the product page is never redirected. An add with an error keeps the toast ([Known limitations](./known-limitations.md#checkout-and-cart-behavior-to-know)). Wish list to cart, the compare page and reorder are core forms and follow core's own handling. |
 | `customer/password/minimum_password_length`, `customer/password/required_character_classes_number` | Password rules | The registration and account edit forms show the rules under the password field ("Minimum length: N characters." and, when classes are required, core's sentence about them); the field carries `minlength`. The reset password form already did. |
-| `customer/password/autocomplete_on_storefront` | Lets browsers fill the login form or not | The login form follows it (the reset password form already did). |
+| `customer/password/autocomplete_on_storefront` | Lets browsers fill the login form or not | Not followed: the sign in, registration and password fields always print their tokens (`username`, `current-password`, `new-password`), which WCAG 2.2 success criterion 1.3.5 asks for. |
 | `design/header/logo_width`, `design/header/logo_height` | Width and height of the header logo image | Read as the aspect ratio of the logo: the header and the footer draw the logo 40 px high, with the width that keeps the configured ratio (300 x 60 is drawn 200 x 40), and print that box as `width` / `height`, so nothing moves when the image loads. Without both values the box is 140 x 40. |
 | `catalog/layered_navigation/display_product_count` | Shows the number of products next to each filter option | Followed in the filter lists and the swatch chips, on the page and in the listing fragments. |
 | `cataloginventory/options/display_product_stock_status` | Shows "In stock" / "Out of stock" on the product page | Followed by the stock row of the product page. An unavailable product says "Out of stock" once: in the stock row, or where the Add to Cart button would be when the row is off. The "Only N left" and variant notices keep following their own threshold, as in core. |

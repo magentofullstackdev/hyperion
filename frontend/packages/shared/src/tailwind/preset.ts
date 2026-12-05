@@ -33,6 +33,9 @@ const preset: Partial<Config> = {
             colors: {
                 primary: 'rgb(var(--color-primary) / <alpha-value>)',
                 'primary-hover': 'rgb(var(--color-primary-hover) / <alpha-value>)',
+                // Primary and info text on their own tints (`text-primary-strong`
+                // on `bg-primary/10`, `text-info-strong` on `bg-info/10`).
+                'primary-strong': 'rgb(var(--color-primary-strong) / <alpha-value>)',
                 secondary: 'rgb(var(--color-secondary) / <alpha-value>)',
                 accent: 'rgb(var(--color-accent) / <alpha-value>)',
                 surface: 'rgb(var(--color-surface) / <alpha-value>)',
@@ -41,6 +44,9 @@ const preset: Partial<Config> = {
                 'on-secondary': 'rgb(var(--color-on-secondary) / <alpha-value>)',
                 muted: 'rgb(var(--color-muted) / <alpha-value>)',
                 subtle: 'rgb(var(--color-subtle) / <alpha-value>)',
+                // Boundary of form controls (`border-field`), 3:1 against the
+                // surfaces; `subtle` stays for cards and dividers.
+                field: 'rgb(var(--color-field) / <alpha-value>)',
                 error: 'rgb(var(--color-error) / <alpha-value>)',
                 'on-error': 'rgb(var(--color-on-error) / <alpha-value>)',
                 'error-strong': 'rgb(var(--color-error-strong) / <alpha-value>)',
@@ -52,6 +58,7 @@ const preset: Partial<Config> = {
                 'on-warning': 'rgb(var(--color-on-warning) / <alpha-value>)',
                 info: 'rgb(var(--color-info) / <alpha-value>)',
                 'on-info': 'rgb(var(--color-on-info) / <alpha-value>)',
+                'info-strong': 'rgb(var(--color-info-strong) / <alpha-value>)',
                 inverted: 'rgb(var(--color-surface-inverted) / <alpha-value>)',
                 'on-inverted':         'rgb(var(--color-on-inverted) / <alpha-value>)',
                 'on-inverted-muted':   'rgb(var(--color-on-inverted-muted) / <alpha-value>)',

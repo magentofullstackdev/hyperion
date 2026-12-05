@@ -333,7 +333,7 @@ try {
             url: location.pathname,
             payment: document.querySelector('[data-hyperion-payment-details]')?.innerText.replace(/\s+/g, ' ').trim() || '',
             comments: document.querySelector('[data-hyperion-order-comments]')?.innerText.replace(/\s+/g, ' ').trim() || '',
-            infoInShell: !!document.querySelector('section[aria-labelledby="hyperion-account-heading"] [data-hyperion-payment-details]'),
+            infoInShell: !!document.querySelector('[data-hyperion-order-view] [data-hyperion-payment-details]'),
         }));
         check('guest order view: reached', guest.url.includes('/sales/guest/view/'), guest.url);
         check('guest order view: instructions inside the order shell', guest.infoInShell && guest.payment.includes('IBAN'), guest.payment.slice(0, 80));

@@ -93,7 +93,7 @@ $pageLinkClass = 'px-3 py-2 rounded border border-subtle text-secondary hover:bg
         <span class="text-muted"><?= $escaper->escapeHtml(__('Show')) ?></span>
         <?php foreach ($limits as $limit => $label): ?>
             <?php if ($block->isLimitCurrent($limit)): ?>
-                <span class="px-2 py-1 rounded border border-primary bg-primary/5 text-primary font-medium" aria-current="true"><?= $escaper->escapeHtml($label) ?></span>
+                <span class="px-2 py-1 rounded border border-primary bg-primary/5 text-primary-strong font-medium" aria-current="true"><?= $escaper->escapeHtml($label) ?></span>
             <?php else: ?>
                 <a href="<?= $escaper->escapeUrl($pageHref((string) $block->getLimitUrl($limit))) ?>"
                    class="px-2 py-1 rounded border border-subtle text-muted hover:text-primary hover:border-primary/40 focus:outline-none focus:ring-2 focus:ring-primary">

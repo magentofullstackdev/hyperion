@@ -9,8 +9,10 @@ declare(strict_types=1);
  *
  * Field contract is Magento's own (Magento\GroupedProduct\Model\Product\
  * Type\Grouped::prepareForCartAdvanced): `super_group[<childId>]` = qty.
- * At least one quantity must be above zero; the server answers with its
- * own message otherwise.
+ * At least one quantity must be above zero: the product form script checks
+ * it before the request and shows the message of
+ * `data-hyperion-grouped-required` at the first field; the server answers
+ * with the same message when the script does not run.
  *
  * @var \Magento\GroupedProduct\Block\Product\View\Type\Grouped $block
  * @var \Magento\Framework\Escaper $escaper
@@ -31,7 +33,8 @@ $isSaleable = $product->isSaleable();
     <?php return; ?>
 <?php endif; ?>
 
-<fieldset class="space-y-2">
+<fieldset class="space-y-2"
+          data-hyperion-grouped-required="<?= $escaper->escapeHtmlAttr(__('Please specify the quantity of product(s).')) ?>">
     <legend class="sr-only"><?= $escaper->escapeHtml(__('Grouped product items')) ?></legend>
     <ul class="divide-y divide-divider border-y border-subtle">
         <?php foreach ($items as $item): ?>
@@ -57,7 +60,7 @@ $isSaleable = $product->isSaleable();
                            min="0"
                            inputmode="numeric"
                            aria-label="<?= $escaper->escapeHtmlAttr(__('Qty of %1', $item->getName())) ?>"
-                           class="w-20 shrink-0 px-3 py-2 text-sm border border-subtle rounded-lg bg-surface
+                           class="w-20 shrink-0 px-3 py-2 text-sm border border-field rounded-lg bg-surface
                                   text-secondary
                                   focus:outline-none focus:ring-2 focus:ring-primary focus:border-primary">
                 <?php else: ?>

@@ -33,7 +33,7 @@
 // or Content Security Policy violation.
 // The customer parts log in: clear the customer_login reCAPTCHA type for the run beforehand (see
 // docs/development.md), as for pw-suite.mjs.
-import { builtChunkPatterns, createHarness, sleep } from './lib/harness.mjs';
+import { createHarness, extensionChunkReport, sleep } from './lib/harness.mjs';
 import { requireDevModules } from './lib/dev-modules.mjs';
 
 // ---------------------------------------------------------------- names of the contract and of the sample module
@@ -84,20 +84,6 @@ const SLOT = { name: 'after-agreements', tag: 'sample-checkout-confirmation', ch
 const FILTER = { attribute: 'hyperion_sample_confirmation', value: 'confirmed' };
 const ADDRESS_FIELD = { code: 'hyperion_sample_tax_code', value: 'ABC123XYZ', country: 'IT' };
 const CHECKOUT_EVENTS = ['ready', 'shipping-method-applied', 'payment-method-selected', 'totals-updated', 'before-place-order', 'order-placed', 'error'].map((n) => `hyperion:checkout:${n}`);
-// Lazy chunks a store with no extension must never request, resolved from the committed build manifests.
-const EXTENSION_SOURCES = {
-    runtime: ['checkout', 'src/extension/runtime.ts'],
-    slotBinding: ['checkout', 'src/extension/slot-binding.ts'],
-    shippingHost: ['checkout', 'src/components/shipping-extension-host.ts'],
-    addressFields: ['checkout', 'src/components/address-fields.ts'],
-    orderComment: ['checkout', 'src/components/extensions/order-comment.ts'],
-    newsletterOptin: ['checkout', 'src/components/extensions/newsletter-optin.ts'],
-};
-// First-party shipping kits (`kit` of a `shippingExtensions` entry, with no tag and no module URL): an optional
-// module of the suite may register one with every sample switch off. Each kit is a chunk of its own, loaded by the
-// shipping extension host, so the host chunk and the chunk of a LISTED kit are the only extension chunks allowed then.
-const KIT_SOURCES = Object.fromEntries(['pickup-points', 'delivery-date', 'delivery-note', 'store-pickup']
-    .map((kit) => [kit, ['checkout', `src/components/kits/${kit}.ts`]]));
 const COMMENT = { tag: 'hc-order-comment', text: 'Please leave the parcel at the back door.' };
 const NEWSLETTER = { tag: 'hc-newsletter-optin' };
 const SEL = {
@@ -652,28 +638,10 @@ scenarios.off = async () => {
         await waitForRates(page);
         await j.settled(2500);
         const requested = j.requestsSince(mark).map((r) => r.url);
-        const forbidden = builtChunkPatterns(EXTENSION_SOURCES);
-        check('checkout: the build manifest names every extension chunk', Object.values(forbidden).every(Boolean), Object.entries(forbidden).map(([k, v]) => `${k} ${v}`).join(', '));
-        // A first-party kit entry names a known kit and carries neither a tag nor a module URL; any other entry is
-        // a third-party shipping extension, which must not be registered with every sample switch off.
-        const shippingEntries = Array.isArray(config?.shippingExtensions) ? config.shippingExtensions : [];
-        const isKitEntry = (e) => typeof e?.kit === 'string' && Object.hasOwn(KIT_SOURCES, e.kit) && !e.tag && !e.moduleUrl;
-        const listedKits = [...new Set(shippingEntries.filter(isKitEntry).map((e) => e.kit))];
-        const otherEntries = shippingEntries.filter((e) => !isKitEntry(e)).map((e) => String(e?.id ?? '?'));
-        const kitPatterns = builtChunkPatterns(KIT_SOURCES);
-        const allowed = listedKits.length
-            ? [forbidden.shippingHost, ...listedKits.map((kit) => kitPatterns[kit])].filter(Boolean)
-            : [];
-        const patterns = [...Object.values(forbidden), ...Object.values(kitPatterns)].filter(Boolean);
-        const chunks = requested
-            .filter((url) => patterns.some((re) => re.test(url)) && !allowed.some((re) => re.test(url)))
-            .map((url) => url.replace(base, ''));
-        check(
-            'checkout: no extension chunk is requested',
-            chunks.length === 0 && otherEntries.length === 0 && listedKits.every((kit) => kitPatterns[kit]),
-            `first-party kits [${listedKits.join(', ')}]; other shipping entries [${otherEntries.join(', ')}]; unexpected chunks [${chunks.join(', ')}]`
-                + listedKits.filter((kit) => !kitPatterns[kit]).map((kit) => `; kit ${kit} not in the build manifest`).join(''),
-        );
+        // The host chunk and the chunk of a listed first-party kit are the only extension chunks allowed.
+        const report = extensionChunkReport(requested, config);
+        check('checkout: the build manifest names every extension chunk', Object.values(report.forbidden).every(Boolean), Object.entries(report.forbidden).map(([k, v]) => `${k} ${v}`).join(', '));
+        check('checkout: no extension chunk is requested', report.ok, report.detail.replaceAll(base, ''));
         const sample = requested.filter((url) => url.includes(`/${MODULE_PATH}/`)).map((url) => url.replace(base, ''));
         check('checkout: no request for any sample module', sample.length === 0, sample.join(', '));
         check('checkout: no slot outlet is visible', await page.evaluate(() => [...document.querySelectorAll('hc-slot-outlet')].every((o) => o.hidden || o.getClientRects().length === 0)));

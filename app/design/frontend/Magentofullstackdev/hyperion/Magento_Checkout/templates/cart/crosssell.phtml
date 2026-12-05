@@ -48,7 +48,9 @@ while ($rest > 0) {
 }
 $ratioClass = $ratioClasses[intdiv($imgW, $divisor) . '/' . intdiv($imgH, $divisor)] ?? '';
 ?>
-<section class="mt-10" aria-labelledby="cart-upsell-heading">
+<?php /* The section is no landmark of its own: the carousel inside it is the region named
+         after the heading, so the page holds one region of that name. */ ?>
+<section class="mt-10">
     <h2 id="cart-upsell-heading" class="text-xl font-bold text-secondary mb-4">
         <?= $escaper->escapeHtml(__('You may also like')) ?>
     </h2>

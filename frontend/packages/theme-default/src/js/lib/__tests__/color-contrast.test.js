@@ -35,6 +35,25 @@ const contrast = (a, b) => {
 // `bg-<tone>/10` over the white surface, what the pills and the page messages paint.
 const tint = (rgb, alpha = 0.1, over = token('surface')) => rgb.map((c, i) => Math.round(c * alpha + over[i] * (1 - alpha)));
 
+// The light surfaces text and controls sit on.
+const SURFACES = ['surface', 'surface-raised', 'surface-sunken', 'surface-overlay'];
+// The tints templates and components paint under text, as `[tone, alpha]`
+// over the white surface. The checkout maps its `accent` to the primary
+// color, so its selected rows (`bg-accent/5`) are the primary/5 entry.
+const TINTS = [
+    ['primary', 0.05],
+    ['primary', 0.1],
+    ['primary', 0.2],
+    ['accent', 0.1],
+    ['warning', 0.1],
+    ['warning', 0.15],
+    ['error', 0.1],
+    ['success', 0.1],
+    ['info', 0.1],
+];
+const tintLabel = ([tone, alpha]) => `bg-${tone}/${Math.round(alpha * 100)}`;
+const cross = (inks, backgrounds) => inks.flatMap((ink) => backgrounds.map((background) => [ink, background]));
+
 describe('semantic text tokens', () => {
     // The notices of the search results page (Magento_CatalogSearch::result.phtml) sit on the
     // accent tint: the accent itself is no text color there.
@@ -127,5 +146,117 @@ describe('filled toasts', () => {
 
     test('the plain warning amber would fail as a toast fill', () => {
         expect(contrast(token('on-warning'), token('warning'))).toBeLessThan(4.5);
+    });
+});
+
+describe('form control boundaries', () => {
+    // Text fields, selects and custom drawn checkboxes draw their edge with
+    // the field token (`border-field`): a control boundary needs 3:1 against
+    // what surrounds it. Cards, dividers and table rules keep `subtle`.
+    test.each(SURFACES)('the field boundary reaches 3:1 against %s', (surface) => {
+        expect(contrast(token('field'), token(surface))).toBeGreaterThanOrEqual(3);
+    });
+
+    test('the field boundary keeps 3:1 inside a selected option row (bg-primary/5)', () => {
+        expect(contrast(token('field'), tint(token('primary'), 0.05))).toBeGreaterThanOrEqual(3);
+    });
+
+    test('the decorative border color (subtle) is no control boundary', () => {
+        expect(contrast(token('subtle'), token('surface'))).toBeLessThan(3);
+    });
+
+    // The newsletter field of the inverted footer: a translucent white fill
+    // (bg-surface/10) on the dark band, its edge in on-inverted-muted.
+    test('the footer field boundary (on-inverted-muted) reaches 3:1 against the inverted band and the field fill', () => {
+        const band = token('surface-inverted');
+        expect(contrast(token('on-inverted-muted'), band)).toBeGreaterThanOrEqual(3);
+        expect(contrast(token('on-inverted-muted'), tint(token('surface'), 0.1, band))).toBeGreaterThanOrEqual(3);
+    });
+
+    // .hyperion-switch: the off track is the field color, the knob the
+    // surface color, the on track the primary color.
+    test('the switch track reaches 3:1 against the surface in both states, and the knob against the track', () => {
+        expect(contrast(token('field'), token('surface'))).toBeGreaterThanOrEqual(3);
+        expect(contrast(token('primary'), token('surface'))).toBeGreaterThanOrEqual(3);
+        expect(contrast(token('surface'), token('field'))).toBeGreaterThanOrEqual(3);
+        expect(contrast(token('surface'), token('primary'))).toBeGreaterThanOrEqual(3);
+    });
+});
+
+describe('focus indicators', () => {
+    test.each([
+        ['primary', 'surface'],
+        ['primary', 'surface-raised'],
+        ['error', 'surface'],
+        ['error', 'surface-raised'],
+    ])('a %s focus ring reaches 3:1 against %s', (ring, surface) => {
+        expect(contrast(token(ring), token(surface))).toBeGreaterThanOrEqual(3);
+    });
+
+    test('a primary focus ring reaches 3:1 on the bg-primary/10 tint of an active chip', () => {
+        expect(contrast(token('primary'), tint(token('primary')))).toBeGreaterThanOrEqual(3);
+    });
+});
+
+describe('secondary text on every surface and tint', () => {
+    test.each(cross(['secondary', 'text-secondary'], SURFACES))('%s text reaches 4.5:1 on %s', (ink, surface) => {
+        expect(contrast(token(ink), token(surface))).toBeGreaterThanOrEqual(4.5);
+    });
+
+    test.each(cross(['secondary', 'text-secondary'], TINTS).map(([ink, t]) => [ink, tintLabel(t), t]))(
+        '%s text reaches 4.5:1 on the %s tint',
+        (ink, _label, [tone, alpha]) => {
+            expect(contrast(token(ink), tint(token(tone), alpha))).toBeGreaterThanOrEqual(4.5);
+        },
+    );
+
+    // The checkout's selected rows sit on a raised card in some layouts.
+    test('secondary text reaches 4.5:1 on bg-primary/10 over the raised surface', () => {
+        expect(contrast(token('secondary'), tint(token('primary'), 0.1, token('surface-raised')))).toBeGreaterThanOrEqual(4.5);
+    });
+});
+
+describe('muted text', () => {
+    // Captions, counts and placeholders: on the page, raised and sunken
+    // surfaces. Muted is not a text color on a tint or on the overlay.
+    test.each(['surface', 'surface-raised', 'surface-sunken'])('muted text reaches 4.5:1 on %s', (surface) => {
+        expect(contrast(token('muted'), token(surface))).toBeGreaterThanOrEqual(4.5);
+    });
+});
+
+describe('strong inks on their own tints', () => {
+    // Primary and info text on a primary or info tint (active chips, the
+    // current entry of a menu, status pills, the notice message tone) use
+    // the strong steps: the brand blue itself is 4.49:1 on its /10 tint.
+    test.each([
+        ['primary-strong', ['primary', 0.05]],
+        ['primary-strong', ['primary', 0.1]],
+        ['primary-strong', ['primary', 0.2]],
+        ['info-strong', ['info', 0.1]],
+        ['warning-strong', ['warning', 0.1]],
+        ['error-strong', ['error', 0.1]],
+        ['success-strong', ['success', 0.1]],
+    ].map(([ink, t]) => [ink, tintLabel(t), t]))('%s text reaches 4.5:1 on the %s tint', (ink, _label, [tone, alpha]) => {
+        expect(contrast(token(ink), tint(token(tone), alpha))).toBeGreaterThanOrEqual(4.5);
+    });
+
+    test.each(['primary-strong', 'info-strong'])('%s text reaches 4.5:1 on white', (ink) => {
+        expect(contrast(token(ink), token('surface'))).toBeGreaterThanOrEqual(4.5);
+    });
+});
+
+describe('other text pairs in use', () => {
+    test.each([
+        ['primary-hover', 'the bg-primary/10 tint', tint(token('primary'))],
+        ['primary', 'the bg-primary/5 tint (current page of the pager)', tint(token('primary'), 0.05)],
+        ['error', 'the raised surface', token('surface-raised')],
+        ['on-error', 'the error-strong fill (tile badge)', token('error-strong')],
+        ['on-inverted', 'the inverted band', token('surface-inverted')],
+        ['on-inverted-muted', 'the inverted band', token('surface-inverted')],
+        ['on-inverted-muted', 'the footer field fill (placeholder)', tint(token('surface'), 0.1, token('surface-inverted'))],
+        ['success-strong', 'white', token('surface')],
+        ['error-strong', 'white', token('surface')],
+    ])('%s text reaches 4.5:1 on %s', (ink, _where, background) => {
+        expect(contrast(token(ink), background)).toBeGreaterThanOrEqual(4.5);
     });
 });

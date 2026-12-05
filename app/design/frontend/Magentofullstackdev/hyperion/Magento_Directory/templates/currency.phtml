@@ -6,6 +6,10 @@
  *
  * Opens UPWARD (mb-1 bottom-full) so it works inside the footer bottom bar.
  *
+ * The summary is drawn for the dark footer band: muted inverted text,
+ * the light inverted text on hover and while open (the primary blue
+ * measures 3.4:1 on that band).
+ *
  * @var \Magento\Directory\Block\Currency $block
  * @var \Magento\Framework\Escaper $escaper
  * @var \Magentofullstackdev\HyperionCore\Model\ViewModelRegistry $viewModels
@@ -24,9 +28,11 @@ $id = $block->getIdModifier() ? '-' . $block->getIdModifier() : '';
          name="hyperion-switcher<?= $escaper->escapeHtmlAttr($id) ?>"
          id="hyperion-currency-switcher<?= $escaper->escapeHtmlAttr($id) ?>">
     <summary class="flex cursor-pointer items-center gap-1.5 px-2 py-1.5 text-xs font-medium
-                    text-on-inverted-muted hover:text-primary rounded-md transition-colors select-none
+                    text-on-inverted-muted hover:text-on-inverted group-open:text-on-inverted rounded-md transition-colors select-none
                     focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
         <span><?= $escaper->escapeHtml($currentCurrencyCode) ?></span>
+        <?php /* The name starts with the visible code and then says what the control switches. */ ?>
+        <span class="sr-only">, <?= $escaper->escapeHtml(__('Select currency')) ?></span>
         <?= /* @noEscape */ $icons->render('chevron-down', 'w-3.5 h-3.5 transition-transform group-open:rotate-180') ?>
     </summary>
     <?php /* An absolutely positioned box shrinks to its containing block (the narrow
@@ -48,8 +54,8 @@ $id = $block->getIdModifier() ? '-' . $block->getIdModifier() : '';
                 <button type="submit"
                         class="block w-full text-start truncate px-4 py-2 text-sm transition-colors
                                <?= $isActive
-                                   ? 'text-primary bg-primary/10 font-semibold'
-                                   : 'text-secondary hover:bg-primary/10 hover:text-primary' ?>"
+                                   ? 'text-primary-strong bg-primary/10 font-semibold'
+                                   : 'text-secondary hover:bg-primary/10 hover:text-primary-strong' ?>"
                         <?= $isActive ? 'aria-current="true"' : '' ?>>
                     <?= $escaper->escapeHtml($_code) ?><?php if ($_name): ?> -- <?= $escaper->escapeHtml((string) $_name) ?><?php endif; ?>
                 </button>

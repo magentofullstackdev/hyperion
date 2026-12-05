@@ -233,7 +233,7 @@ export class PaymentBraintreeCard extends LitElement {
                      role="group"
                      aria-labelledby=${labelId}
                      aria-describedby=${invalid ? errorId : ''}
-                     class="${HOSTED_FIELD_BOX} ${invalid ? 'border-danger' : 'border-subtle'} ${view.isFocused ? 'ring-2 ring-accent' : ''}"></div>
+                     class="${HOSTED_FIELD_BOX} ${invalid ? 'border-danger' : 'border-field'} ${view.isFocused ? 'ring-2 ring-accent' : ''}"></div>
                 ${invalid
                     ? html`<p id=${errorId} class="mt-1 text-sm text-danger">${message}</p>`
                     : nothing}

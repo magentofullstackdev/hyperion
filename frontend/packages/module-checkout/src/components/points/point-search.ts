@@ -91,7 +91,7 @@ export class PointSearch extends LitElement {
                         type="search"
                         autocomplete=${this.autocomplete || 'off'}
                         enterkeyhint="search"
-                        class="min-h-11 min-w-0 flex-1 basis-48 rounded-control border border-subtle bg-surface px-3 text-base text-brand placeholder:text-muted focus:outline-none focus:ring-2 focus:ring-accent"
+                        class="min-h-11 min-w-0 flex-1 basis-48 rounded-control border border-field bg-surface px-3 text-base text-brand placeholder:text-muted focus:outline-none focus:ring-2 focus:ring-accent"
                         placeholder=${this.placeholder || nothing}
                         .value=${this._value}
                         ?readonly=${this.disabled}

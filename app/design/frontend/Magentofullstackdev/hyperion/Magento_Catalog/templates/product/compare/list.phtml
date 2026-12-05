@@ -65,14 +65,15 @@ $ratioClassOf = static function (int $width, int $height) use ($ratioClasses): s
                     <th scope="row" class="w-40 px-4 py-4 text-start text-xs uppercase tracking-wider text-muted font-semibold align-top">
                         <?= $escaper->escapeHtml(__('Product')) ?>
                     </th>
+                    <?php /* Each product cell heads its column, so every attribute value below is tied to its product. */ ?>
                     <?php foreach ($items as $item): ?>
-                        <td class="px-4 py-4 align-top text-center min-w-[200px]">
+                        <th scope="col" class="px-4 py-4 align-top text-center font-normal min-w-[200px]">
                             <form method="post" action="<?= $escaper->escapeUrl($block->getUrl('catalog/product_compare/remove')) ?>" class="inline-block mb-3">
                                 <input type="hidden" name="product" value="<?= (int) $item->getId() ?>"/>
                                 <input type="hidden" name="form_key" value="<?= $escaper->escapeHtmlAttr($formKey) ?>"/>
                                 <button type="submit"
                                         class="text-muted hover:text-error transition-colors inline-flex items-center gap-1 text-xs"
-                                        aria-label="<?= $escaper->escapeHtmlAttr(__('Remove Product')) ?>">
+                                        aria-label="<?= $escaper->escapeHtmlAttr(__('Remove %1', $item->getName())) ?>">
                                     <?= /* @noEscape */ $icons->render('close', 'w-4 h-4') ?>
                                     <?= $escaper->escapeHtml(__('Remove')) ?>
                                 </button>
@@ -129,7 +130,7 @@ $ratioClassOf = static function (int $width, int $height) use ($ratioClasses): s
                             <?php elseif ($canPurchase): ?>
                                 <p class="text-xs text-error font-medium"><?= $escaper->escapeHtml(__('Out of stock')) ?></p>
                             <?php endif; ?>
-                        </td>
+                        </th>
                     <?php endforeach; ?>
                 </tr>
             </thead>

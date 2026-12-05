@@ -20,9 +20,13 @@ use Psr\Log\LoggerInterface;
  *
  * The layered navigation templates decide the markup and the classes; this
  * view model only hands them data: a `color` chip carries a validated hex
- * value (with `light` set for colours that need an inner ring on a white
- * card), an `image` chip the `swatch_thumb` media URL, a `text` chip the
+ * value, an `image` chip the `swatch_thumb` media URL, a `text` chip the
  * swatch text (the option label when the option has no swatch of its own).
+ *
+ * Each chip also carries `light` (a very light color, see isLight()). The
+ * theme's own templates no longer read it (every color chip draws its edge
+ * with the field color); it stays in the data for child theme copies of the
+ * earlier layered navigation templates, which print an inner ring with it.
  */
 class LayerFilterSwatches implements ArgumentInterface
 {
@@ -31,7 +35,7 @@ class LayerFilterSwatches implements ArgumentInterface
     public const TYPE_TEXT = 'text';
 
     /**
-     * Relative luminance (0 black, 1 white) from which a colour chip gets an inner ring.
+     * Relative luminance (0 black, 1 white) from which a color chip counts as light.
      */
     public const LIGHT_LUMINANCE = 0.8;
 
@@ -69,7 +73,7 @@ class LayerFilterSwatches implements ArgumentInterface
     }
 
     /**
-     * Whether the swatch attribute is a visual one (colour or image chips); text swatches render as pills.
+     * Whether the swatch attribute is a visual one (color or image chips); text swatches render as pills.
      *
      * @param FilterInterface $filter
      * @return bool
@@ -147,7 +151,8 @@ class LayerFilterSwatches implements ArgumentInterface
     }
 
     /**
-     * Whether a hex colour is light enough to need an inner ring on a white card.
+     * Whether a hex color is light enough to need an inner ring on a white card
+     * (read by child theme templates; the theme's own chips use a field color edge).
      *
      * @param string $hex `#rgb` or `#rrggbb`
      * @return bool

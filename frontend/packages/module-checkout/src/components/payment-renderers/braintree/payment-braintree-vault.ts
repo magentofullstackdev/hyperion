@@ -114,7 +114,7 @@ export class PaymentBraintreeVault extends LitElement {
                 <div data-hosted-field="cvv"
                      role="group"
                      aria-labelledby="hc-bt-vault-cvv-label"
-                     class="${HOSTED_FIELD_BOX} ${this._cvvInvalid ? 'border-danger' : 'border-subtle'} ${this._cvvFocused ? 'ring-2 ring-accent' : ''}"></div>
+                     class="${HOSTED_FIELD_BOX} ${this._cvvInvalid ? 'border-danger' : 'border-field'} ${this._cvvFocused ? 'ring-2 ring-accent' : ''}"></div>
                 ${this._cvvInvalid
                     ? html`<p class="mt-1 text-sm text-danger">
                           ${this.context.t('Enter a valid security code.')}

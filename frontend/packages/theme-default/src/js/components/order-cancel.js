@@ -193,7 +193,7 @@ export class HyperionOrderCancel extends LitElement {
                     <label class="block space-y-1">
                         <span class="text-sm text-muted">${this.promptLabel}</span>
                         <select name="reason" required
-                                class="block w-full rounded-lg border border-subtle bg-surface px-3 py-2 text-sm
+                                class="block w-full rounded-lg border border-field bg-surface px-3 py-2 text-sm
                                        text-secondary focus:outline-none focus:ring-2 focus:ring-primary">
                             ${reasons.map((reason) => html`<option value=${reason}>${reason}</option>`)}
                         </select>

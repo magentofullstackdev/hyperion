@@ -54,7 +54,7 @@ function cart({ outcome = 'none', country = 'US', regionId = '', postcode = '', 
 const form = () => document.querySelector('[data-hyperion-cart-estimate-form]');
 const radio = (code) => document.querySelector(`input[name="estimate_method"][value="${code}"]`);
 
-/** What htmx does around a request of `elt`: beforeRequest, the swap of the cart, afterSwap. */
+/** What htmx does around a request of `elt`: beforeRequest, the swap of the cart, afterSwap, afterRequest, the settle. */
 function estimateRequest(elt, { triggeringEvent = null } = {}) {
     const xhr = {};
     elt.dispatchEvent(new CustomEvent('htmx:beforeRequest', {
@@ -63,12 +63,14 @@ function estimateRequest(elt, { triggeringEvent = null } = {}) {
     }));
     return {
         xhr,
-        swap(next, { focusId } = {}) {
+        swap(next, { focusId, beforeSettle } = {}) {
             document.getElementById('hyperion-cart-items').replaceWith(next);
             // htmx restores the focus itself to an element of the same id.
             if (focusId) document.getElementById(focusId)?.focus();
             next.dispatchEvent(new CustomEvent('htmx:afterSwap', { bubbles: true, detail: { elt, xhr, target: next } }));
             elt.dispatchEvent(new CustomEvent('htmx:afterRequest', { bubbles: true, detail: { elt, xhr, successful: true } }));
+            beforeSettle?.();
+            next.dispatchEvent(new CustomEvent('htmx:afterSettle', { bubbles: true, detail: { elt: next, xhr, target: next } }));
         },
         fail() {
             elt.dispatchEvent(new CustomEvent('htmx:afterRequest', { bubbles: true, detail: { elt, xhr, successful: false } }));
@@ -86,6 +88,7 @@ beforeEach(() => {
 afterEach(() => {
     vi.restoreAllMocks();
     localStorage.clear();
+    document.body.innerHTML = '';
 });
 
 describe('estimate memory: focus after the swap', () => {
@@ -151,6 +154,31 @@ describe('estimate memory: focus after the swap', () => {
         const request = estimateRequest(document.getElementById('hyperion-cart-form'));
         request.swap(cart({ outcome: 'rates', rates: RATES }));
         expect(document.activeElement).not.toBe(radio('flatrate_flatrate'));
+    });
+
+    test('the focus moves at the settle of the swap, not before', () => {
+        document.body.appendChild(cart({ outcome: 'rates', rates: RATES }));
+        installEstimateMemory(document);
+        radio('tablerate_bestway').focus();
+        const request = estimateRequest(form());
+        let atSwap = null;
+        request.swap(cart({ outcome: 'rates', rates: RATES, checked: 'tablerate_bestway' }), {
+            beforeSettle: () => { atSwap = document.activeElement; },
+        });
+        expect(atSwap).toBe(document.body);
+        expect(document.activeElement).toBe(radio('tablerate_bestway'));
+    });
+
+    test('a focus the shopper moved elsewhere before the settle stays there', () => {
+        document.body.appendChild(cart({ outcome: 'rates', rates: RATES }));
+        document.body.insertAdjacentHTML('beforeend', '<a id="elsewhere" href="#">x</a>');
+        installEstimateMemory(document);
+        radio('tablerate_bestway').focus();
+        const request = estimateRequest(form());
+        request.swap(cart({ outcome: 'rates', rates: RATES, checked: 'tablerate_bestway' }), {
+            beforeSettle: () => document.getElementById('elsewhere').focus(),
+        });
+        expect(document.activeElement).toBe(document.getElementById('elsewhere'));
     });
 
     test('installing twice listens once', () => {

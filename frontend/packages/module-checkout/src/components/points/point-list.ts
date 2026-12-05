@@ -85,6 +85,8 @@ export class PointList extends LitElement {
             ? null
             : openStateText(openState(point.openingHours ?? null, point.alwaysOpen ?? false, now), this.hoursLabels, this.locale, now);
         const unavailable = !point.available;
+        // The chosen row is tinted, where the muted gray falls under 4.5:1.
+        const minor = selected ? 'text-brand' : 'text-muted';
         return html`
             <li class="flex items-start justify-between gap-3 rounded-control border-2 p-3 ${selected
                     ? 'border-accent bg-accent/5 forced-colors:border-[Highlight]'
@@ -92,15 +94,15 @@ export class PointList extends LitElement {
                 data-point-id=${point.id}>
                 <div class="min-w-0">
                     <p id="${id}-name" class="text-sm font-medium text-brand break-words" data-point-name>${point.name}</p>
-                    <p id="${id}-address" class="text-sm text-muted break-words">${addressLine(point)}</p>
-                    ${distance ? html`<p class="text-sm text-muted" data-point-distance>${distance}</p>` : nothing}
+                    <p id="${id}-address" class="text-sm ${minor} break-words">${addressLine(point)}</p>
+                    ${distance ? html`<p class="text-sm ${minor}" data-point-distance>${distance}</p>` : nothing}
                     ${hours !== null
-                        ? html`<p class="text-sm text-muted" data-point-hours>${hours.status}${hours.detail
+                        ? html`<p class="text-sm ${minor}" data-point-hours>${hours.status}${hours.detail
                             ? html`<span aria-hidden="true"> · </span>${hours.detail}` : nothing}</p>`
                         : point.openingHoursText
-                            ? html`<p class="text-sm text-muted" data-point-hours>${point.openingHoursText}</p>`
+                            ? html`<p class="text-sm ${minor}" data-point-hours>${point.openingHoursText}</p>`
                             : nothing}
-                    ${point.note ? html`<p class="text-sm text-muted break-words">${point.note}</p>` : nothing}
+                    ${point.note ? html`<p class="text-sm ${minor} break-words">${point.note}</p>` : nothing}
                     ${unavailable && point.unavailableNote
                         ? html`<p id="${id}-unavailable" class="text-sm text-danger" data-point-unavailable>${point.unavailableNote}</p>`
                         : nothing}

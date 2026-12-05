@@ -24,9 +24,15 @@ function isSkipped(el) {
     return el.hidden || el.hasAttribute('inert') || el.getAttribute('aria-hidden') === 'true';
 }
 
-/** Every focusable element under `root` in document order, slots and shadow roots included. */
-export function collectFocusable(root) {
+/**
+ * The walk behind `collectFocusable()`. `extra` is one more element to keep
+ * at its place in the order although its markup makes it no Tab stop.
+ */
+function collect(root, extra = null) {
     const out = [];
+    const take = (el) => {
+        if (el === extra || el.matches(FOCUSABLE_SELECTOR)) out.push(el);
+    };
     const walk = (node) => {
         for (const child of node.children ?? []) {
             if (child.localName === 'slot') {
@@ -36,18 +42,23 @@ export function collectFocusable(root) {
                     .filter((el) => child.name || !el.getAttribute('slot'));
                 for (const assignedEl of assigned) {
                     if (isSkipped(assignedEl)) continue;
-                    if (assignedEl.matches(FOCUSABLE_SELECTOR)) out.push(assignedEl);
+                    take(assignedEl);
                     walk(assignedEl);
                 }
                 continue;
             }
             if (isSkipped(child)) continue;
-            if (child.matches(FOCUSABLE_SELECTOR)) out.push(child);
+            take(child);
             walk(child.shadowRoot ?? child);
         }
     };
     walk(root);
     return out;
+}
+
+/** Every focusable element under `root` in document order, slots and shadow roots included. */
+export function collectFocusable(root) {
+    return collect(root);
 }
 
 /** The focused element, descending into shadow roots. */
@@ -58,28 +69,70 @@ export function deepActiveElement(root = document) {
 }
 
 /**
+ * Gives the focus to the first candidate that takes it, but only while the
+ * focus is lost (no active element, the body, or an element a swap removed):
+ * a shopper who already moved on keeps the focus where it is.
+ *
+ * A candidate is an element or a function that returns one (or null), so a
+ * lookup runs only when the candidates before it failed. A disconnected or
+ * disabled candidate is skipped; one that is not focusable by itself (a
+ * heading, a list root) gets `tabindex="-1"` first. A candidate the browser
+ * refuses (it sits under `display: none`, an inert or a closed ancestor) is
+ * passed over and the walk goes on. The focus scrolls only with `scroll`:
+ * the page's `scroll-padding-top` keeps the target below the sticky header.
+ *
+ * Restores after an htmx swap call this at `htmx:afterSettle` of the swapped
+ * section (after a `delete` swap at `htmx:afterRequest`): until the settle,
+ * a new element with the id of an old one still carries the old `class`.
+ *
+ * @param {Array<Element | null | undefined | (() => Element | null | undefined)>} candidates
+ * @param {{ scroll?: boolean }} [options]
+ * @returns {Element | null} the element that took the focus
+ */
+export function restoreLostFocus(candidates, { scroll = false } = {}) {
+    const active = deepActiveElement(document);
+    if (active && active !== document.body && active.isConnected) return null;
+    for (const candidate of candidates) {
+        const el = typeof candidate === 'function' ? candidate() : candidate;
+        if (!el || !el.isConnected || typeof el.focus !== 'function' || el.disabled === true) continue;
+        const added = !el.hasAttribute('tabindex') && !el.matches(FOCUSABLE_SELECTOR);
+        if (added) el.setAttribute('tabindex', '-1');
+        el.focus({ preventScroll: !scroll });
+        if (deepActiveElement(el.ownerDocument) === el) return el;
+        if (added) el.removeAttribute('tabindex');
+    }
+    return null;
+}
+
+/**
  * Keep a Tab / Shift+Tab keydown inside `root`. Returns true when the
  * event was a Tab and has been handled (wrapped or swallowed).
  */
 export function trapTabKey(event, root) {
     if (event.key !== 'Tab') return false;
-    const items = collectFocusable(root);
+    const active = deepActiveElement();
+    // The focused element takes part in the walk even when its markup makes
+    // it no Tab stop: a browser may focus a box that scrolls (Firefox does,
+    // the item list of a drawer for one), a script a heading. Its place in
+    // the order decides, so Tab from it goes on to the next control and
+    // only wraps at the ends. Sending it back to the first control would
+    // lock a keyboard out of everything behind that box.
+    const order = collect(root, active);
+    const items = order.filter((el) => el !== active || el.matches(FOCUSABLE_SELECTOR));
     if (items.length === 0) {
         event.preventDefault();
         return true;
     }
-    const first = items[0];
-    const last = items[items.length - 1];
-    const active = deepActiveElement();
-    const inside = items.includes(active);
+    const at = order.indexOf(active);
+    const inside = at !== -1;
     if (event.shiftKey) {
-        if (!inside || active === first) {
+        if (!inside || at === 0) {
             event.preventDefault();
-            last.focus();
+            items[items.length - 1].focus();
         }
-    } else if (!inside || active === last) {
+    } else if (!inside || at === order.length - 1) {
         event.preventDefault();
-        first.focus();
+        items[0].focus();
     }
     return true;
 }
@@ -95,7 +148,7 @@ export function isTextEntry(el) {
 
 /**
  * Moves the focus to the first focusable element under `root`. With
- * `avoidTextEntry` a text field is skipped in favour of the next control
+ * `avoidTextEntry` a text field is skipped in favor of the next control
  * (a drawer that opened on its search box raised the phone keyboard over
  * the menu); the text field still gets the focus when it is all there is.
  * The focus never scrolls: the drawers are fixed to the viewport and their

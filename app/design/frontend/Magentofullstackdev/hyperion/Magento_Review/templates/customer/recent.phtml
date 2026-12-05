@@ -24,7 +24,7 @@ class="text-xl font-semibold text-secondary">
 <?= $escaper->escapeHtml(__('My Recent Reviews')) ?> </h2>
 <a href="<?= $escaper->escapeUrl($block->getAllReviewsUrl()) ?>"
 class="text-sm font-medium text-primary hover:text-primary-hover underline-offset-2 hover:underline">
-<?= $escaper->escapeHtml(__('View All')) ?> </a>
+<?= $escaper->escapeHtml(__('View All')) ?><span class="sr-only">, <?= $escaper->escapeHtml(__('My Product Reviews')) ?></span> </a>
 </div>
 <ol class="bg-surface border border-subtle rounded-xl overflow-hidden" role="list">
 <?php foreach ($reviews as $review): ?>

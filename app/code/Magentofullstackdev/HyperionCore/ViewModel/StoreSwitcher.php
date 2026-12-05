@@ -5,9 +5,13 @@ declare(strict_types=1);
 
 namespace Magentofullstackdev\HyperionCore\ViewModel;
 
+use Magento\Directory\Helper\Data as DirectoryHelper;
+use Magento\Framework\App\Config\ScopeConfigInterface;
 use Magento\Framework\View\Element\Block\ArgumentInterface;
+use Magento\Store\Api\Data\StoreInterface;
 use Magento\Store\Block\Switcher;
 use Magento\Store\Model\Group;
+use Magento\Store\Model\ScopeInterface;
 use Magento\Store\Model\Store;
 use Magento\Store\Model\StoreManagerInterface;
 use Magento\Store\Model\Website;
@@ -35,6 +39,12 @@ use Psr\Log\LoggerInterface;
  * same GET URL `SwitcherUrlProvider` builds for the language switcher), so a
  * guest cart and a logged-in customer follow the switch whenever core allows
  * it (same website, or a shared customer account scope).
+ *
+ * Each store view entry also carries `lang`, the BCP 47 tag of its store
+ * view's locale (`getLanguageTag()`), so a store name written in another
+ * language ("Deutsch") is read in that language. A group entry (the `group`
+ * scope) carries an empty `lang`: the group name is not written in the
+ * language of its default store view by any rule.
  */
 class StoreSwitcher implements ArgumentInterface
 {
@@ -45,12 +55,13 @@ class StoreSwitcher implements ArgumentInterface
     public function __construct(
         private readonly StoreManagerInterface $storeManager,
         private readonly SwitcherUrlProvider $urlProvider,
-        private readonly LoggerInterface $logger
+        private readonly LoggerInterface $logger,
+        private readonly ScopeConfigInterface $scopeConfig
     ) {
     }
 
     /**
-     * Normalises the `scope` layout argument; unknown values mean core behaviour.
+     * Normalizes the `scope` layout argument; unknown values mean core behavior.
      */
     public function resolveScope(mixed $scope): string
     {
@@ -63,7 +74,7 @@ class StoreSwitcher implements ArgumentInterface
      * Sections of entries for the switcher menu. A section label is printed
      * as a heading only when the menu has more than one section.
      *
-     * @return array<int, array{label: string, entries: array<int, array{name: string, url: string, current: bool}>}>
+     * @return array<int, array{label: string, entries: array<int, array{name: string, url: string, current: bool, lang: string}>}>
      */
     public function getSections(Switcher $block, string $scope): array
     {
@@ -108,9 +119,35 @@ class StoreSwitcher implements ArgumentInterface
     }
 
     /**
+     * BCP 47 language tag of the store view's locale (`general/locale/code` in
+     * the store's scope): `it_IT` gives `it-IT`, `zh_Hans_CN` gives
+     * `zh-Hans-CN`. Empty when the locale cannot be read or is not a locale
+     * code, so the caller prints no `lang` attribute then.
+     */
+    public function getLanguageTag(StoreInterface $store): string
+    {
+        try {
+            $locale = (string) $this->scopeConfig->getValue(
+                DirectoryHelper::XML_PATH_DEFAULT_LOCALE,
+                ScopeInterface::SCOPE_STORE,
+                (int) $store->getId()
+            );
+        } catch (\Throwable $e) {
+            $this->logger->error('StoreSwitcher::getLanguageTag(' . $store->getCode() . ')', ['exception' => $e]);
+            return '';
+        }
+        $locale = trim($locale);
+        if (preg_match('/^[A-Za-z]{2,3}(?:[_-][A-Za-z0-9]{2,8})*$/', $locale) !== 1) {
+            return '';
+        }
+
+        return str_replace('_', '-', $locale);
+    }
+
+    /**
      * Core semantics: the store groups of the current website.
      *
-     * @return array<int, array{label: string, entries: array<int, array{name: string, url: string, current: bool}>}>
+     * @return array<int, array{label: string, entries: array<int, array{name: string, url: string, current: bool, lang: string}>}>
      */
     private function getCoreGroupSection(Switcher $block): array
     {
@@ -122,7 +159,7 @@ class StoreSwitcher implements ArgumentInterface
             if (!$store instanceof Store) {
                 continue;
             }
-            $entries[] = $this->entry((string) $group->getName(), $store, $isCurrent);
+            $entries[] = $this->entry((string) $group->getName(), $store, $isCurrent, false);
         }
 
         return [['label' => '', 'entries' => $entries]];
@@ -131,7 +168,7 @@ class StoreSwitcher implements ArgumentInterface
     /**
      * Every active store view of the current website, one section per group.
      *
-     * @return array<int, array{label: string, entries: array<int, array{name: string, url: string, current: bool}>}>
+     * @return array<int, array{label: string, entries: array<int, array{name: string, url: string, current: bool, lang: string}>}>
      */
     private function getGroupSections(): array
     {
@@ -153,7 +190,7 @@ class StoreSwitcher implements ArgumentInterface
     /**
      * Every active store view of every website, one section per website.
      *
-     * @return array<int, array{label: string, entries: array<int, array{name: string, url: string, current: bool}>}>
+     * @return array<int, array{label: string, entries: array<int, array{name: string, url: string, current: bool, lang: string}>}>
      */
     private function getWebsiteSections(): array
     {
@@ -173,7 +210,7 @@ class StoreSwitcher implements ArgumentInterface
 
     /**
      * @param array<int|string, mixed> $stores
-     * @return array<int, array{name: string, url: string, current: bool}>
+     * @return array<int, array{name: string, url: string, current: bool, lang: string}>
      */
     private function storeEntries(array $stores): array
     {
@@ -191,14 +228,19 @@ class StoreSwitcher implements ArgumentInterface
     }
 
     /**
-     * @return array{name: string, url: string, current: bool}
+     * @param string $name
+     * @param Store $store The store view the entry links to.
+     * @param bool $isCurrent
+     * @param bool $withLanguage Whether the name is the store view's own (a group name is not).
+     * @return array{name: string, url: string, current: bool, lang: string}
      */
-    private function entry(string $name, Store $store, bool $isCurrent): array
+    private function entry(string $name, Store $store, bool $isCurrent, bool $withLanguage = true): array
     {
         return [
             'name' => $name,
             'url' => $isCurrent ? '' : $this->getSwitchUrl($store),
             'current' => $isCurrent,
+            'lang' => $withLanguage ? $this->getLanguageTag($store) : '',
         ];
     }
 }

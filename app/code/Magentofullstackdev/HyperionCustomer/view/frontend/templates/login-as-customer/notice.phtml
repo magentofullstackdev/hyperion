@@ -12,6 +12,10 @@ declare(strict_types=1);
  * `hyperion_customer_lac_notice` handle) print before the "Close Session"
  * form; the wrapper is left out when they print nothing.
  *
+ * The banner is page content, not an announcement: it carries no live region
+ * role, because the swap inserts the element together with its text, which
+ * screen readers do not announce reliably anyway.
+ *
  * @var \Magentofullstackdev\HyperionCustomer\Block\LoginAsCustomer\Notice $block
  * @var \Magento\Framework\Escaper $escaper
  * @var \Magentofullstackdev\HyperionCore\Model\ViewModelRegistry $viewModels
@@ -22,7 +26,6 @@ $links = trim((string) $block->getChildHtml('login-as-customer-notice-links'));
 <div id="hyperion-lac-notice"
      <?= $block->getData('oob') ? 'hx-swap-oob="outerHTML"' : '' ?>
      class="sticky top-0 z-40 bg-warning/15 border-b border-warning text-secondary"
-     role="status"
      data-hyperion-lac-notice>
     <div class="max-w-7xl mx-auto px-4 py-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 text-sm">
         <p class="flex items-center gap-2 min-w-0">

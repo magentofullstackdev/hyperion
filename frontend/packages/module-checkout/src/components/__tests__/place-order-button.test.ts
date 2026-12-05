@@ -388,7 +388,11 @@ describe('<place-order-button> while the order cannot be placed', () => {
         store.orderOutcome.set('placing');
         await settle(wrapper);
 
-        expect(el.querySelector<HTMLButtonElement>('button')!.disabled).toBe(true);
+        // A busy button stays focusable: it is marked busy, never natively disabled.
+        const button = el.querySelector<HTMLButtonElement>('button')!;
+        expect(button.getAttribute('aria-busy')).toBe('true');
+        expect(button.getAttribute('aria-disabled')).toBe('true');
+        expect(button.disabled).toBe(false);
     });
 
     it('an order confirmed by the quote after its answer was lost continues on the success page like any other', async () => {

@@ -69,6 +69,16 @@
  *     order attempt asks `validate()` of the active elements (the order
  *     pipeline, through the view), and so does a press of Place Order while
  *     the order cannot be placed, once per press.
+ *   - Announcement of an optional entry. The gate names a required entry's
+ *     message at Place Order; an entry that is not required has no gate, so
+ *     the message of its `hyperion-shipping:invalid` is written into the
+ *     host's polite status line (`renderAddressStep()`, rendered from the
+ *     installation of the view, only its text changes) when the entry turns
+ *     invalid or its message changes: an element that reports the same
+ *     refusal again on every blur is not repeated. While a press of Place
+ *     Order asks the elements nothing is written there: the press names
+ *     what is missing and moves the focus itself. The line is emptied when
+ *     that entry reports a value or its validity again.
  *   - Address override. `hyperion-shipping:address-override` puts an
  *     address in place of the typed one (`store.shippingAddressOverride`),
  *     `null` gives it back; the rates and the save follow at once. An
@@ -204,6 +214,35 @@ let saveTimer: ReturnType<typeof setTimeout> | null = null;
 /** A value of this turn asks for its save in a microtask that has not run yet. */
 let saveAsked = false;
 let lastData = '';
+/** The polite status line of the host: the refusal of an optional entry. */
+const announcement = new Signal.State('');
+/** The entry whose refusal the status line holds. */
+let announcedFor: string | null = null;
+/** Elements are being asked by a press of Place Order (`validateActive()` running). */
+let pressChecks = 0;
+
+/** Empties the status line when it speaks for the entry `id`. */
+function silence(id: string): void {
+    if (announcedFor !== id) return;
+    announcedFor = null;
+    announcement.set('');
+}
+
+/**
+ * Empties the status line when the entry it speaks for is no longer on
+ * screen: not active for the selected rate, or, in pickup mode, drawn by a
+ * placement that mode leaves out (only the address step stays). Its
+ * refusal would be a stale sentence in browse mode. Reads signals.
+ */
+function silenceInactive(selected: SelectedShippingMethod | null): void {
+    if (announcedFor === null) return;
+    const id = announcedFor;
+    const entry = entries.find((candidate) => candidate.id === id);
+    const drawn = entry !== undefined
+        && activeRateKey(entry, selected) !== null
+        && (!isPickupMode(getStore()) || entry.slot === 'replaces-address');
+    if (!drawn) silence(id);
+}
 
 function bump(): void {
     revision.set(revision.get() + 1);
@@ -399,6 +438,7 @@ function listen(instance: Instance, el: ShippingElement): void {
         const kept = valueFor(instance);
         if (kept !== null && JSON.stringify(kept.value) === JSON.stringify(value)) return;
         getStore().shippingDirty.set(true);
+        silence(id);
         setRetained(id, { value, rateKey: instance.rateKey, valid: false, message: null });
         // The one element of every rate answers a change of `method` while
         // the save of the new rate runs with its previous value: the save
@@ -415,11 +455,18 @@ function listen(instance: Instance, el: ShippingElement): void {
         }
     });
     on('hyperion-shipping:valid', () => {
+        silence(id);
         setRetained(id, { value: valueFor(instance)?.value ?? null, rateKey: instance.rateKey, valid: true, message: null });
     });
     on('hyperion-shipping:invalid', (detail) => {
         const message = isPlainObject(detail) ? plainMessage(detail.message) : null;
-        setRetained(id, { value: valueFor(instance)?.value ?? null, rateKey: instance.rateKey, valid: false, message, refused: true });
+        const before = valueFor(instance);
+        setRetained(id, { value: before?.value ?? null, rateKey: instance.rateKey, valid: false, message, refused: true });
+        const repeated = before?.refused === true && before.message === message;
+        if (instance.entry.required !== true && pressChecks === 0 && message !== null && !repeated) {
+            announcedFor = id;
+            announcement.set(message);
+        }
         // A required entry now holds its rate: the save running for it is superseded.
         if (instance.entry.required === true && getStore().isSavingShipping.get()) void flowActions().saveShippingAndEstimateTotals();
     });
@@ -565,6 +612,7 @@ function sync(): void {
             if (stale) retained.delete(id);
         }
     }
+    silenceInactive(selected);
     const data: Record<string, ShippingExtensionState> = {};
     let gate: string | null = null;
     for (const entry of entries) {
@@ -818,6 +866,13 @@ let validatedForOrder = false;
 
 /** `validate()` of the active elements of the selected rate; false when one answered false, threw or timed out. */
 function validateActive(): Promise<boolean> {
+    pressChecks += 1;
+    return askActive().finally(() => {
+        pressChecks -= 1;
+    });
+}
+
+function askActive(): Promise<boolean> {
     const answers: Array<Promise<boolean>> = [];
     for (const instance of instances.values()) {
         const el = instance.element;
@@ -931,6 +986,9 @@ export function resetShippingExtensionsForTests(): void {
     retained.clear();
     keptAcrossMethods.clear();
     lastData = '';
+    announcement.set('');
+    announcedFor = null;
+    pressChecks = 0;
     validatedForOrder = false;
     typedBeforeReload = null;
     hydratedAddress = null;
@@ -947,8 +1005,9 @@ export function resetShippingExtensionsForTests(): void {
  * an active `replaces-address` entry takes the place of the editor; an
  * address an extension put in place of the typed one is shown read only
  * once it is complete (until then the editor stays, for the name and the
- * telephone the override may keep from the typed address). The status line
- * announces the replacement. Reads signals.
+ * telephone the override may keep from the typed address). One status line
+ * announces the replacement, a second one the refusal of an optional entry.
+ * Reads signals.
  */
 export function renderAddressStep(editor: unknown): unknown {
     const store = getStore();
@@ -968,6 +1027,7 @@ export function renderAddressStep(editor: unknown): unknown {
         <p class="sr-only" role="status" data-shipping-address-status>${override !== null
             ? t('Hyperion_Checkout::shipping_address_replaced')
             : ''}</p>
+        <p class="sr-only" role="status" data-shipping-extension-status>${announcement.get()}</p>
     `;
 }
 

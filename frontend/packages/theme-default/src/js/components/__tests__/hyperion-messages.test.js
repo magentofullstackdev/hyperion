@@ -61,6 +61,14 @@ describe('<hyperion-messages>', () => {
         expect(document.cookie).not.toContain('mage-messages=%5B');
     });
 
+    test('a notice prints its text in the strong info ink on the info tint', () => {
+        setCookie([{ type: 'notice', text: 'Your wish list is empty.' }]);
+        const notice = mount().querySelector('[data-tone="notice"]');
+        expect(notice.classList.contains('bg-info/10')).toBe(true);
+        expect(notice.classList.contains('text-info-strong')).toBe(true);
+        expect(notice.classList.contains('text-info')).toBe(false);
+    });
+
     test('renders a hostile cookie inert', () => {
         window.__pwned = 0;
         setCookie([{

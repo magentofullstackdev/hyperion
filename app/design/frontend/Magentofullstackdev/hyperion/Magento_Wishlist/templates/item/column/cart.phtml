@@ -30,6 +30,12 @@ $allowedQty = $allowedQuantity->setItem($item)->getMinMaxQty();
 <?php endforeach; ?>
 <div class="flex items-center gap-2">
     <?php if ($item->canHaveQty() && $product->isVisibleInSiteVisibility()): ?>
+        <?php /* Visible label "Qty"; the accessible name adds the product name of the card
+                 (item/column/name.phtml), so each field of the list is told apart. */ ?>
+        <label for="qty[<?= (int) $itemId ?>]" id="wishlist-qty-label-<?= (int) $itemId ?>"
+               class="shrink-0 text-xs font-medium text-muted">
+            <?= $escaper->escapeHtml(__('Qty')) ?>
+        </label>
         <input type="number"
                name="qty[<?= (int) $itemId ?>]"
                id="qty[<?= (int) $itemId ?>]"
@@ -39,8 +45,8 @@ $allowedQty = $allowedQuantity->setItem($item)->getMinMaxQty();
                step="any"
                inputmode="decimal"
                <?= $isSaleable ? '' : 'disabled' ?>
-               aria-label="<?= $escaper->escapeHtmlAttr(__('Quantity for %1', $product->getName())) ?>"
-               class="w-16 px-2 py-1.5 text-sm rounded-md border border-subtle
+               aria-labelledby="wishlist-qty-label-<?= (int) $itemId ?> wishlist-item-name-<?= (int) $itemId ?>"
+               class="w-16 px-2 py-1.5 text-sm rounded-md border border-field
                       bg-surface text-secondary
                       focus:outline-none focus:ring-2 focus:ring-primary focus:border-primary">
     <?php endif; ?>

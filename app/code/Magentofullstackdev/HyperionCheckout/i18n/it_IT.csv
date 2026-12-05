@@ -3,7 +3,7 @@
 "Accept the terms and conditions before paying.","Accetta i termini e le condizioni prima di pagare."
 "Add New Address","Aggiungi nuovo indirizzo"
 "Add gift options","Aggiungi opzioni regalo"
-Apply,Applica
+"Apply Discount","Applica sconto"
 "Authorize the payment with PayPal, then place your order.","Autorizza il pagamento con PayPal, poi conferma l'ordine."
 "Authorize the payment with the PayPal button before placing your order.","Autorizza il pagamento con il pulsante PayPal prima di confermare l'ordine."
 "Billing Address","Indirizzo di fatturazione"
@@ -20,8 +20,8 @@ Company,Azienda
 Contact,Contatti
 "Continue as guest","Continua come ospite"
 Country,Paese
-"Coupon Code","Codice promozionale"
-"Coupon code applied","Codice promozionale applicato"
+"Discount code","Codice sconto"
+"Discount code applied","Codice sconto applicato"
 Dismiss,Chiudi
 "Each address line must be shorter than 50 characters for card verification. Please update the address and try again.","Per la verifica della carta ogni riga dell'indirizzo deve avere meno di 50 caratteri. Aggiorna l'indirizzo e riprova."
 "Email Address","Indirizzo email"
@@ -38,7 +38,7 @@ From,Da
 General,Generale
 "Gift message for the whole order","Messaggio regalo per tutto l'ordine"
 "Gift message for {name}","Messaggio regalo per {name}"
-"Have a promo code?","Hai un codice promozionale?"
+"Apply Discount Code","Applica codice sconto"
 "Hide gift options","Nascondi opzioni regalo"
 Hyperion,Hyperion
 "Hyperion Checkout","Hyperion Checkout"
@@ -81,7 +81,7 @@ Payment,Pagamento
 "Provided Zip/Postal Code seems to be invalid. Example: {example}.","Il CAP inserito non sembra valido. Esempio: {example}."
 "Purchase Order Number","Numero ordine d'acquisto"
 Qty,Qtà
-Remove,Rimuovi
+"Cancel Coupon","Annulla coupon"
 "Save gift message","Salva messaggio regalo"
 "Save in address book","Salva nella mia rubrica"
 "Save this PayPal account for future purchases","Salva questo account PayPal per i prossimi acquisti"
@@ -121,7 +121,7 @@ State/Province,Provincia
 "The selected shipping method is not available for this address.","Il metodo di spedizione selezionato non è disponibile per questo indirizzo."
 "This card is already stored in your account. Pick it from your stored cards or use another one.","Questa carta è già salvata nel tuo account. Selezionala tra le carte salvate oppure usane un'altra."
 "This is a required field.","Campo obbligatorio."
-"This promo code is not valid.","Questo codice promozionale non è valido."
+"This discount code is not valid.","Questo codice sconto non è valido."
 To,A
 "Try again",Riprova
 "Updating rates…","Aggiornamento tariffe…"
@@ -351,3 +351,11 @@ Closed,Chiuso
 "Ship it",Spedizione
 "Pick up in store selected. Search for a store.","Ritiro in negozio selezionato. Cerca un negozio."
 "A billing address is required when you collect in store.","Per il ritiro in negozio è necessario un indirizzo di fatturazione."
+"Cart updated: %1, subtotal %2.","Carrello aggiornato: %1, subtotale %2."
+"Shipping rates available: %1.","Tariffe di spedizione disponibili: %1."
+"Order total: %1.","Totale ordine: %1."
+"Your cart is empty.","Il tuo carrello è vuoto."
+"%1 item","%1 articolo"
+"%1 items","%1 articoli"
+"%1 items (few)","%1 items (few)"
+"%1 items (many)","%1 items (many)"

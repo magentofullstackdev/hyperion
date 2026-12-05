@@ -463,29 +463,32 @@ describe('hyperion:notify', () => {
         return mount(el);
     }
 
-    test('an error shows as plain text in an alert and closes after 8 seconds', async () => {
+    test('an error shows as plain text with the error tone, announced assertively, and closes after 8 seconds', async () => {
         const el = await placeholder();
         document.dispatchEvent(new CustomEvent('hyperion:notify', {
             detail: { tone: 'error', text: '<b>Network error.</b>' },
         }));
         await vi.advanceTimersByTimeAsync(0);
         expect(el.hidden).toBe(false);
-        expect(el.getAttribute('role')).toBe('alert');
+        expect(el.hasAttribute('role')).toBe(false);
         expect(el.getAttribute('data-tone')).toBe('error');
+        await vi.advanceTimersByTimeAsync(20);
+        expect(document.getElementById('hyperion-announce-assertive').textContent).toBe('<b>Network error.</b>');
         expect(el.querySelector('p').textContent).toBe('<b>Network error.</b>');
         expect(el.querySelector('b')).toBeNull();
-        await vi.advanceTimersByTimeAsync(7999);
+        await vi.advanceTimersByTimeAsync(7979);
         expect(el.hidden).toBe(false);
         await vi.advanceTimersByTimeAsync(1);
         expect(el.hidden).toBe(true);
     });
 
-    test('a success is a status, closes after 3.5 seconds, and autoClose 0 keeps a toast', async () => {
+    test('a success is announced politely, closes after 3.5 seconds, and autoClose 0 keeps a toast', async () => {
         const el = await placeholder();
         document.dispatchEvent(new CustomEvent('hyperion:notify', { detail: { tone: 'success', text: 'Saved' } }));
-        await vi.advanceTimersByTimeAsync(0);
-        expect(el.getAttribute('role')).toBe('status');
-        await vi.advanceTimersByTimeAsync(3500);
+        await vi.advanceTimersByTimeAsync(20);
+        expect(el.hasAttribute('role')).toBe(false);
+        expect(document.getElementById('hyperion-announce-polite').textContent).toBe('Saved');
+        await vi.advanceTimersByTimeAsync(3480);
         expect(el.hidden).toBe(true);
 
         document.dispatchEvent(new CustomEvent('hyperion:notify', { detail: { tone: 'warning', text: 'Stays', autoClose: 0 } }));

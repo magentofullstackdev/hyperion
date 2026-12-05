@@ -25,7 +25,7 @@ All frontend commands run from `frontend/` (the only pnpm workspace; `npm instal
 | `pnpm install --frozen-lockfile` | install |
 | `pnpm -r build` | build shared, theme, checkout; writes the committed assets |
 | `pnpm -r test` | Vitest (theme under happy-dom, checkout under jsdom) |
-| `pnpm -r typecheck` / `pnpm -r lint` / `pnpm lint:e2e` | gates CI runs |
+| `pnpm -r typecheck` / `pnpm -r lint` / `pnpm lint:e2e` / `pnpm lint:a11y` | gates CI runs |
 | `pnpm --filter @magentofullstackdev/hyperion-theme dev` | Vite dev server for the theme |
 | `node e2e/pw-suite.mjs <baseUrl>` | the Playwright suite against a running store (see `docs/development.md`) |
 
@@ -74,7 +74,7 @@ PHP gates (from a Magento install that has the modules): phpstan level 5 and php
 
 ## Before you say a task is done
 
-1. `pnpm -r typecheck`, `pnpm -r lint`, `pnpm -r test` green; `pnpm -r build` run and the result committed when anything under `frontend/` changed.
+1. `pnpm -r typecheck`, `pnpm -r lint`, `pnpm lint:a11y`, `pnpm -r test` green; `pnpm -r build` run and the result committed when anything under `frontend/` changed.
 2. phpstan level 5 and phpcs clean on every PHP file touched; PHPUnit green for the modules touched.
 3. The relevant Playwright script run against a store with sample data (the suite, or the focused script for the area; `docs/development.md` lists them), as a guest and as a customer where sessions are involved.
 4. `docs/` and `CHANGELOG.md` ("Unreleased" section) updated when behavior, configuration paths or limitations changed.

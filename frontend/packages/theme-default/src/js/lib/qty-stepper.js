@@ -10,11 +10,32 @@
 // Delegated on the document, so buttons added later work too. The cart form
 // (`#hyperion-cart-form`) has its own stepper logic (lib/cart-qty.js): its
 // buttons are left alone.
+//
+// The quantities of a grouped product are checked here too, before the add
+// to cart request leaves: the product page prints the stepper for every
+// product type (hidden for a grouped one), so this module is the one that
+// is always there with the form. The element `[data-hyperion-grouped-required]`
+// wraps the quantity fields and carries the sentence to show. When every
+// quantity is zero the request is not sent (`htmx:configRequest`, or the
+// submit of a form htmx does not drive): the first field gets
+// `aria-invalid="true"` and the sentence, appended to the wrapper and tied
+// with `aria-describedby`, and takes the focus. A quantity above zero
+// clears the state at once. The same check answers
+// `hyperion:product-form-check`, the cancelable event an express button
+// dispatches on the form before it posts it (`productFormProblem()` of
+// lib/express-context.js, which this module must not import): a refusal
+// cancels it.
 
 const STEP = '[data-hyperion-qty-step]';
+const PRODUCT_FORM_CHECK = 'hyperion:product-form-check';
 const CART_FORM = '#hyperion-cart-form';
+const GROUPED = '[data-hyperion-grouped-required]';
+const GROUPED_FIELDS = 'input[name^="super_group["]:not([disabled])';
+const GROUPED_ERROR = 'data-hyperion-grouped-error';
+const HTMX_FORM = '[hx-post], [data-hx-post]';
 
 const installed = new WeakSet();
+let groupedErrors = 0;
 
 const numberOf = (raw) => {
     const value = raw === null || raw === '' ? NaN : Number(raw);
@@ -53,9 +74,90 @@ export function stepQuantity(input, direction) {
  *
  * @param {Document} doc
  */
+function describedBy(field, id, on) {
+    const tokens = (field.getAttribute('aria-describedby') ?? '').split(/\s+/).filter((t) => t && t !== id);
+    if (on) tokens.push(id);
+    if (tokens.length) field.setAttribute('aria-describedby', tokens.join(' '));
+    else field.removeAttribute('aria-describedby');
+}
+
+function clearGrouped(wrapper) {
+    const line = wrapper.querySelector(`[${GROUPED_ERROR}]`);
+    wrapper.querySelectorAll(GROUPED_FIELDS).forEach((field) => {
+        field.removeAttribute('aria-invalid');
+        if (line) describedBy(field, line.id, false);
+    });
+    line?.remove();
+}
+
+/**
+ * Whether the grouped product of `form` (if any) has a quantity above zero.
+ * When it has none, the first quantity field is shown invalid and, with
+ * `focus`, takes the focus.
+ *
+ * @param {HTMLFormElement} form
+ * @returns {boolean}
+ */
+export function checkGroupedQuantities(form, { focus = true } = {}) {
+    const wrapper = form?.querySelector?.(GROUPED);
+    const fields = wrapper ? [...wrapper.querySelectorAll(GROUPED_FIELDS)] : [];
+    if (!fields.length) return true;
+    if (fields.some((field) => Number(field.value) > 0)) {
+        clearGrouped(wrapper);
+        return true;
+    }
+    const [first] = fields;
+    const text = wrapper.getAttribute('data-hyperion-grouped-required') ?? '';
+    let line = wrapper.querySelector(`[${GROUPED_ERROR}]`);
+    if (!line && text) {
+        line = wrapper.ownerDocument.createElement('p');
+        line.id = `hyperion-grouped-error-${++groupedErrors}`;
+        line.className = 'mt-2 text-sm text-error-strong';
+        line.setAttribute(GROUPED_ERROR, '');
+        wrapper.append(line);
+    }
+    if (line) {
+        line.textContent = text;
+        describedBy(first, line.id, true);
+    }
+    first.setAttribute('aria-invalid', 'true');
+    if (focus) first.focus();
+    return false;
+}
+
+function installGroupedCheck(doc) {
+    // Capture: the check runs before any other submit handler reads the form.
+    doc.addEventListener('submit', (event) => {
+        const form = event.target;
+        if (!(form instanceof HTMLFormElement) || !form.querySelector(GROUPED)) return;
+        // htmx sends the request itself: its configRequest is checked below.
+        if (doc.defaultView?.htmx && form.matches(HTMX_FORM)) return;
+        if (!checkGroupedQuantities(form, { focus: !event.defaultPrevented })) event.preventDefault();
+    }, true);
+    doc.addEventListener('htmx:configRequest', (event) => {
+        const form = event.detail?.elt ?? event.target;
+        if (!(form instanceof HTMLFormElement) || !form.querySelector(GROUPED)) return;
+        if (!checkGroupedQuantities(form, { focus: !event.defaultPrevented })) event.preventDefault();
+    });
+    // An express button asks the same before it posts the form (lib/express-context.js).
+    doc.addEventListener(PRODUCT_FORM_CHECK, (event) => {
+        const form = event.target;
+        if (!(form instanceof HTMLFormElement) || !form.querySelector(GROUPED)) return;
+        if (!checkGroupedQuantities(form, { focus: !event.defaultPrevented })) event.preventDefault();
+    });
+    const recheck = (event) => {
+        const wrapper = event.target?.closest?.(GROUPED);
+        if (!wrapper?.querySelector('[aria-invalid="true"]')) return;
+        if ([...wrapper.querySelectorAll(GROUPED_FIELDS)].some((field) => Number(field.value) > 0)) clearGrouped(wrapper);
+    };
+    doc.addEventListener('input', recheck);
+    doc.addEventListener('change', recheck);
+}
+
 export function installQtyStepper(doc = document) {
     if (installed.has(doc)) return;
     installed.add(doc);
+    installGroupedCheck(doc);
     doc.addEventListener('click', (event) => {
         const origin = event.target;
         const button = origin && typeof origin.closest === 'function' ? origin.closest(STEP) : null;

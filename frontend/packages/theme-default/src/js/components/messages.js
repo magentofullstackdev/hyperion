@@ -30,7 +30,7 @@ const TONE_CLASSES = {
     success: 'border-success/40 bg-success/10 text-success-strong',
     error: 'border-error/40 bg-error/10 text-error-strong',
     warning: 'border-warning/40 bg-warning/10 text-warning-strong',
-    notice: 'border-info/40 bg-info/10 text-info',
+    notice: 'border-info/40 bg-info/10 text-info-strong',
 };
 
 function readCookieMessages() {

@@ -42,7 +42,7 @@ if (!$count) {
                 <li>
                     <a href="<?= $escaper->escapeUrl($block->getCategoryUrl($category)) ?>"
                        class="flex items-center justify-between gap-2 px-3 py-2 rounded-md text-sm
-                              <?= $isCurrent ? 'bg-primary/10 text-primary font-medium' : 'text-secondary hover:bg-surface-raised hover:text-primary' ?>"
+                              <?= $isCurrent ? 'bg-primary/10 text-primary-strong font-medium' : 'text-secondary hover:bg-surface-raised hover:text-primary' ?>"
                        <?= $isCurrent ? 'aria-current="page"' : '' ?>>
                         <span><?= $escaper->escapeHtml($category->getName()) ?></span>
                         <span class="text-xs text-muted tabular-nums">

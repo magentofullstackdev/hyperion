@@ -417,6 +417,18 @@ describe('<hc-store-pickup> result list', () => {
         expect(radio(element, 'store_milano').hasAttribute('aria-describedby')).toBe(false);
     });
 
+    it('prints the lines of the checked store in the secondary color on its tint, the others stay muted', async () => {
+        const { element } = await mountKit();
+        radio(element, 'store_milano').click();
+        await element.updateComplete;
+        const checked = element.querySelector('[data-store-pickup-location="store_milano"]')!;
+        expect(checked.className).toContain('bg-accent/5');
+        expect(checked.querySelectorAll('.text-muted')).toHaveLength(0);
+        expect(checked.querySelector('[data-store-pickup-availability]')!.classList.contains('text-brand')).toBe(true);
+        const other = element.querySelector('[data-store-pickup-location="store_roma"]')!;
+        expect(other.querySelectorAll('.text-muted').length).toBeGreaterThan(0);
+    });
+
     it('offers "Collect here" on the checked store only', async () => {
         const { element, events } = await mountKit();
         expect(element.querySelector('[data-store-pickup-collect]')).toBeNull();

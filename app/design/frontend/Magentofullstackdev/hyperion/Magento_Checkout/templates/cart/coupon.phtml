@@ -38,7 +38,9 @@ declare(strict_types=1);
  * A refused code comes back as `attempted-code` and `error-message`: the
  * form renders open, with the code in the field and the message under it.
  * The message line is printed empty otherwise: the open form always
- * reserves its height, so a message arriving or going moves nothing.
+ * reserves its height, so a message arriving or going moves nothing. The
+ * line is no live region: the refusal is announced once by the answer's
+ * toast, and the line is tied to the field through aria-describedby.
  * The `remove` flag is only sent in cancel mode: core's reCAPTCHA observer
  * skips the check whenever the parameter is present.
  *
@@ -82,7 +84,7 @@ $headingLabel = (string) __('Apply Discount Code');
              aria-label="<?= $escaper->escapeHtmlAttr($headingLabel) ?>"
              data-hyperion-coupon-skeleton>
         <details class="group"<?php if ($isOpen): ?> open<?php endif; ?>>
-            <summary class="flex min-h-11 cursor-pointer items-center justify-between select-none">
+            <summary id="hyperion-coupon-toggle" class="flex min-h-11 cursor-pointer items-center justify-between select-none">
                 <span class="text-sm font-semibold text-primary hover:text-primary-hover transition-colors">
                     <?= $escaper->escapeHtml($headingLabel) ?>
                 </span>
@@ -101,7 +103,7 @@ $headingLabel = (string) __('Apply Discount Code');
                            name="coupon_code"
                            value="<?= $escaper->escapeHtmlAttr($appliedCoupon !== '' ? $appliedCoupon : $attemptedCode) ?>"
                            placeholder="<?= $escaper->escapeHtmlAttr(__('Enter discount code')) ?>"
-                           class="flex-1 min-w-0 px-3 py-2 text-sm rounded-lg bg-surface border border-subtle text-secondary
+                           class="flex-1 min-w-0 px-3 py-2 text-sm rounded-lg bg-surface border border-field text-secondary
                                   focus:outline-none focus:ring-2 focus:ring-primary focus:border-primary
                                   aria-[invalid=true]:border-error"
                            <?php if ($appliedCoupon !== ''): ?>readonly<?php endif; ?>
@@ -122,9 +124,9 @@ $headingLabel = (string) __('Apply Discount Code');
                 </div>
                 <?php /* Always printed: the open form reserves the message line (see the component). */ ?>
                 <?php if ($attemptError !== ''): ?>
-                    <p id="hyperion-coupon-error" class="min-h-10 text-sm text-error sm:min-h-5" aria-live="polite" data-hyperion-coupon-message data-hyperion-coupon-error><?= $escaper->escapeHtml($attemptError) ?></p>
+                    <p id="hyperion-coupon-error" class="min-h-10 text-sm text-error sm:min-h-5" data-hyperion-coupon-message data-hyperion-coupon-error><?= $escaper->escapeHtml($attemptError) ?></p>
                 <?php else: ?>
-                    <p class="min-h-10 text-sm text-error sm:min-h-5" aria-live="polite" data-hyperion-coupon-message></p>
+                    <p class="min-h-10 text-sm text-error sm:min-h-5" data-hyperion-coupon-message></p>
                 <?php endif; ?>
                 <div data-coupon-extra-slot class="empty:hidden"><?= /* @noEscape */ $childrenHtml ?></div>
             </form>

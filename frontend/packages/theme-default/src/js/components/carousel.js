@@ -38,6 +38,9 @@ const explicitBoolean = {
  * leaves room for them, and are left out for a coarse pointer (native
  * swipe).
  *
+ * A slide the track cuts at an edge is `inert` (neither a pointer target
+ * nor a Tab stop) until a move brings it fully into view.
+ *
  * Autoplay runs only while it is wanted and seen: never under reduced
  * motion, with a visible pause / play button, held while the pointer or the
  * focus is on the carousel, while it is off screen or the tab is hidden, and
@@ -412,6 +415,33 @@ export class HyperionCarousel extends LitElement {
         this._currentPage = atEnd
             ? this._pageCount - 1
             : Math.round(Math.abs(track.scrollLeft) / track.clientWidth);
+        this._updateInert();
+    }
+
+    /**
+     * A slide the edge of the track crosses is `inert`: only a strip of its
+     * wish list and compare buttons would show at the edge, a target nobody
+     * can aim at. A slide entirely out of view stays reachable: with a coarse
+     * pointer the arrows are hidden and the dots are off by default, so the
+     * Tab key and a screen reader reach the next slides only through their
+     * own controls (the focus scrolls the track to them). Run after every
+     * move (scroll events) and size change (`_measure()`). The slide holding
+     * the focus (`holder`) is left alone until the focus leaves it.
+     *
+     * @param {Element|null} [holder]
+     */
+    _updateInert(holder = this.ownerDocument.activeElement) {
+        const track = this._track;
+        const items = track?.querySelector('slot')?.assignedElements() ?? [];
+        if (!track || !track.clientWidth || items.length === 0) return;
+        const box = track.getBoundingClientRect();
+        for (const item of items) {
+            const rect = item.getBoundingClientRect();
+            const visible = rect.right > box.left + 1 && rect.left < box.right - 1;
+            const cut = visible && (rect.left < box.left - 1 || rect.right > box.right + 1);
+            const inert = cut && !(holder instanceof Node && item.contains(holder));
+            if (item.hasAttribute('inert') !== inert) item.toggleAttribute('inert', inert);
+        }
     }
 
     /** From `lg` the arrows leave the track when the page has room beside it. */
@@ -447,6 +477,8 @@ export class HyperionCarousel extends LitElement {
 
     _onFocusOut = (event) => {
         const next = event.relatedTarget;
+        // The slide the focus leaves becomes inert when the track cuts it.
+        this._updateInert(next);
         if (next && (this.contains(next) || this.shadowRoot?.contains(next))) return;
         this._focusWithin = false;
         this._updateAutoplay();

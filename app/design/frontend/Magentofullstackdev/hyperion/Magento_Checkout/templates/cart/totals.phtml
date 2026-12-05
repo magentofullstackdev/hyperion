@@ -13,10 +13,12 @@ declare(strict_types=1);
  * classes.
  *
  * While the quote cannot go to the checkout (below the minimum order
- * amount, an error on the quote) the reasons are listed in a status box
- * and the checkout link is a disabled one that points at the box; the
- * express buttons are left out. The card is swapped with every cart
- * mutation, so the state follows a quantity or coupon change.
+ * amount, an error on the quote) the reasons are listed in a box and the
+ * checkout link is a disabled one that points at the box; the express
+ * buttons are left out. The card is swapped with every cart mutation, so
+ * the state follows a quantity or coupon change. The box is no live
+ * region (it arrives with every swap): the cart page's status line states
+ * the reasons after an action, and a refusal is announced by its toast.
  *
  * The card's checkout link carries the id `<target id>-checkout`: the
  * phone checkout bar printed after the card (child `sticky_bar`, declared in
@@ -90,7 +92,6 @@ $rows = $block->getRows();
 
     <?php if ($blocker !== null): ?>
         <div id="<?= $escaper->escapeHtmlAttr($blockerId) ?>"
-             role="status"
              data-hyperion-checkout-blocker="<?= $escaper->escapeHtmlAttr($blocker['reason']) ?>"
              class="mt-6 rounded-lg border border-warning/40 bg-warning/10 px-4 py-3 text-sm font-medium text-warning-strong">
             <ul role="list" class="space-y-1">

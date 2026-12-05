@@ -46,6 +46,9 @@ if (!$order->getIsVirtual()) {
 }
 ?>
 <div class="mb-6 pb-6 border-b border-subtle">
+    <?php /* Section heading for assistive technology: the column headings below are h3 and
+             follow the page h1. Inside this box, so the visible spacing does not change. */ ?>
+    <h2 class="sr-only"><?= $escaper->escapeHtml(__('Order Information')) ?></h2>
     <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
 
         <div>

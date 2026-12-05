@@ -18,25 +18,46 @@
 //     card of the page survives: then the card of the filter just applied or
 //     removed opens, else the server defaults stay (the first card open);
 //   * the keyboard focus: when it was inside the block (a filter option or a
-//     chip was activated by keyboard) it moves to the chip of that filter,
-//     else to that filter's card, else to the first chip or card;
+//     chip was activated) it moves to the chip of that filter, else to that
+//     filter's card, else to the first chip or card, else to the first
+//     control of the block, else to the grid root. It moves at the settle of
+//     the new block, not right after the swap: until then htmx keeps the old
+//     block's `class` on new elements with the same id, so the chips wrapper
+//     of an unfiltered listing is still `hidden` and a browser refuses the
+//     focus to the new chip. It moves only while the focus is lost, and it
+//     scrolls the target into view only when the focus was a keyboard focus
+//     (`:focus-visible`): a chip can sit above the viewport, or above the
+//     scrolled body of the phone drawer, while a pointer user is not moved;
 //   * the robots directive: the fragment response answers with an
 //     `HX-Trigger` header (`hyperion:listing-robots`, the value the full
 //     page of the pushed URL renders: `NOINDEX,NOFOLLOW` from two filters on,
 //     the store default otherwise), and `<meta name="robots">` of the page,
 //     outside every swap target, follows it.
 
+import { collectFocusable, restoreLostFocus } from './focus-trap.js';
+
 const NAV = '#hyperion-layered-nav';
 const CARD = 'details[data-hyperion-filter]';
 const CHIPS = '#hyperion-active-filters';
+const GRID = '[data-hyperion-product-grid]';
 const ROBOTS_EVENT = 'hyperion:listing-robots';
 const ROBOTS_VALUE = /^[A-Z]+(,\s*[A-Z]+)*$/i;
 
 const escapeKey = (key) => (globalThis.CSS?.escape ? CSS.escape(key) : key.replace(/["\\]/g, '\\$&'));
 
+// A focus the keyboard gave (an engine without the selector counts as no).
+const isKeyboardFocus = (element) => {
+    try {
+        return element.matches(':focus-visible');
+    } catch {
+        return false;
+    }
+};
+
 export function installListingFilters(root = document) {
     let focusKey = null;
     let restoreFocus = false;
+    let keyboardFocus = false;
 
     const onBeforeSwap = (event) => {
         const { target, fragment } = event.detail ?? {};
@@ -48,6 +69,7 @@ export function installListingFilters(root = document) {
             : null;
         restoreFocus = !!(active && target.contains(active));
         focusKey = restoreFocus ? activeKey : null;
+        keyboardFocus = restoreFocus && isKeyboardFocus(active);
 
         const open = new Map();
         for (const card of target.querySelectorAll(CARD)) open.set(card.dataset.hyperionFilter, card.open);
@@ -73,17 +95,21 @@ export function installListingFilters(root = document) {
         }
     };
 
-    const onAfterSwap = () => {
-        if (!restoreFocus) return;
+    // The settle of the new block only: a settle of another swap (the grid,
+    // a toast) does not spend the pending move.
+    const onAfterSettle = (event) => {
+        const nav = event.target;
+        if (!restoreFocus || !(nav instanceof Element) || !nav.matches(NAV)) return;
         restoreFocus = false;
-        const nav = root.querySelector(NAV);
-        if (!nav) return;
         const key = focusKey ? escapeKey(focusKey) : null;
-        const next = (key && nav.querySelector(`${CHIPS} a[data-hyperion-filter="${key}"]`))
-            || (key && nav.querySelector(`${CARD.replace(']', `="${key}"]`)} > summary`))
-            || nav.querySelector(`${CHIPS} a`)
-            || nav.querySelector('summary');
-        next?.focus({ preventScroll: true });
+        restoreLostFocus([
+            () => (key ? nav.querySelector(`${CHIPS} a[data-hyperion-filter="${key}"]`) : null),
+            () => (key ? nav.querySelector(`${CARD.replace(']', `="${key}"]`)} > summary`) : null),
+            () => nav.querySelector(`${CHIPS} a`),
+            () => nav.querySelector('summary'),
+            () => collectFocusable(nav)[0] ?? null,
+            () => root.querySelector(GRID),
+        ], { scroll: keyboardFocus });
     };
 
     const onRobots = (event) => {
@@ -101,12 +127,12 @@ export function installListingFilters(root = document) {
     };
 
     root.addEventListener('htmx:oobBeforeSwap', onBeforeSwap);
-    root.addEventListener('htmx:oobAfterSwap', onAfterSwap);
+    root.addEventListener('htmx:afterSettle', onAfterSettle);
     root.addEventListener(ROBOTS_EVENT, onRobots);
 
     return () => {
         root.removeEventListener('htmx:oobBeforeSwap', onBeforeSwap);
-        root.removeEventListener('htmx:oobAfterSwap', onAfterSwap);
+        root.removeEventListener('htmx:afterSettle', onAfterSettle);
         root.removeEventListener(ROBOTS_EVENT, onRobots);
     };
 }
@@ -134,7 +160,6 @@ export function installListingFilters(root = document) {
 // request: it is dropped when that request fails or is aborted (a newer
 // listing request replaced it), when a filter of the layered navigation asks
 // for a new grid, and when the grid is replaced by another request's answer.
-const GRID = '[data-hyperion-product-grid]';
 const TOOLBAR = '[data-hyperion-toolbar]';
 const TOOLBAR_KEY = 'data-hyperion-toolbar-control';
 const PAGER = '[data-hyperion-pager]';

@@ -24,7 +24,9 @@
  */
 $icons = $viewModels->require(\Magentofullstackdev\HyperionCore\ViewModel\Icon::class);
 $links = $block->getLinks();
-$currentPath = rtrim($block->getUrl($block->getRequest()->getPathInfo()), '/');
+// The path info starts with a slash, and a route path with a leading slash
+// resolves to the base URL: strip it before the URL is built.
+$currentPath = rtrim($block->getUrl(ltrim((string) $block->getRequest()->getPathInfo(), '/')), '/');
 
 $navigationLinks = [];
 $signOutLink = null;
@@ -47,26 +49,38 @@ foreach ($links as $link) {
     }
 }
 
-/** Returns true when the link's href matches the current request path. */
-$isActive = static function ($link) use ($currentPath): bool {
-    if (!$link) {
-        return false;
-    }
-    if ($link->getIsHighlighted()) {
-        return true;
-    }
+// The current entry: a link the layout highlights, otherwise the link whose
+// href is the longest prefix of the request URL (the dashboard's href is a
+// prefix of every other customer/account page, so the first match is not enough).
+$activeHref = null;
+$activeLength = -1;
+foreach ($navigationLinks as $link) {
     $href = rtrim((string) $link->getHref(), '/');
-    if ($href === '') {
-        return false;
+    if ($link->getIsHighlighted()) {
+        $activeHref = $href;
+        break;
     }
-    return $currentPath === $href || str_starts_with($currentPath, $href . '/');
+    $matches = $currentPath === $href || str_starts_with($currentPath, $href . '/');
+    if ($matches && strlen($href) > $activeLength) {
+        $activeHref = $href;
+        $activeLength = strlen($href);
+    }
+}
+
+/** Returns true for the current entry (both copies of the menu print it). */
+$isActive = static function ($link) use ($activeHref): bool {
+    return $link && $activeHref !== null && rtrim((string) $link->getHref(), '/') === $activeHref;
 };
 
+// The current entry is styled from `aria-current="page"`, which the server
+// prints and <hyperion-account-nav> moves after an in-place navigation, so the
+// look follows the marked link. Text on the primary tint uses the strong ink.
 $baseLinkClass = 'flex items-center justify-between gap-2 px-4 py-2.5 rounded-md text-sm '
                . 'text-secondary transition-colors '
-               . 'hover:bg-primary/10 hover:text-primary '
+               . 'hover:bg-primary/10 hover:text-primary-strong '
+               . 'aria-[current=page]:bg-primary/10 aria-[current=page]:text-primary-strong '
+               . 'aria-[current=page]:font-semibold '
                . 'focus:outline-none focus-visible:ring-2 focus-visible:ring-primary';
-$activeLinkClass = 'bg-primary/10 text-primary font-semibold';
 ?>
 <aside class="lg:self-start lg:sticky lg:top-24"
        aria-label="<?= $escaper->escapeHtmlAttr(__('Account navigation')) ?>">
@@ -84,7 +98,7 @@ $activeLinkClass = 'bg-primary/10 text-primary font-semibold';
                 <?php foreach ($navigationLinks as $link): $active = $isActive($link); ?>
                     <li>
                         <a href="<?= $escaper->escapeUrl($link->getHref()) ?>"
-                           class="<?= /* @noEscape */ $baseLinkClass ?><?= $active ? ' ' . $escaper->escapeHtmlAttr($activeLinkClass) : '' ?> is-active-candidate"
+                           class="<?= /* @noEscape */ $baseLinkClass ?> is-active-candidate"
                            <?= $active ? 'aria-current="page"' : '' ?>>
                             <span class="truncate"><?= $escaper->escapeHtml(__($link->getLabel())) ?></span>
                         </a>
@@ -97,7 +111,7 @@ $activeLinkClass = 'bg-primary/10 text-primary font-semibold';
                     <a href="<?= $escaper->escapeUrl($signOutLink->getHref()) ?>"
                        data-hyperion-nav-skip
                        class="flex items-center gap-2 px-4 py-2.5 rounded-md text-sm
-                              text-muted hover:text-primary hover:bg-primary/10
+                              text-muted hover:text-primary-strong hover:bg-primary/10
                               focus:outline-none focus-visible:ring-2 focus-visible:ring-primary transition-colors">
                         <?= /* @noEscape */ $icons->render('logout', 'w-4 h-4') ?>
                         <span><?= $escaper->escapeHtml(__($signOutLink->getLabel())) ?></span>
@@ -119,7 +133,7 @@ $activeLinkClass = 'bg-primary/10 text-primary font-semibold';
                 <?php foreach ($navigationLinks as $link): $active = $isActive($link); ?>
                     <li>
                         <a href="<?= $escaper->escapeUrl($link->getHref()) ?>"
-                           class="<?= /* @noEscape */ $baseLinkClass ?><?= $active ? ' ' . $escaper->escapeHtmlAttr($activeLinkClass) : '' ?>"
+                           class="<?= /* @noEscape */ $baseLinkClass ?>"
                            <?= $active ? 'aria-current="page"' : '' ?>>
                             <span class="truncate"><?= $escaper->escapeHtml(__($link->getLabel())) ?></span>
                         </a>
@@ -130,7 +144,7 @@ $activeLinkClass = 'bg-primary/10 text-primary font-semibold';
                         <a href="<?= $escaper->escapeUrl($signOutLink->getHref()) ?>"
                            data-hyperion-nav-skip
                            class="flex items-center gap-2 px-4 py-2.5 rounded-md text-sm text-muted
-                                  hover:text-primary hover:bg-primary/10 transition-colors">
+                                  hover:text-primary-strong hover:bg-primary/10 transition-colors">
                             <span><?= $escaper->escapeHtml(__($signOutLink->getLabel())) ?></span>
                         </a>
                     </li>

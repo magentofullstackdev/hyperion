@@ -5,8 +5,12 @@ declare(strict_types=1);
 
 namespace Magentofullstackdev\HyperionCms\PageBuilder\Filter;
 
+use Magentofullstackdev\HyperionCms\Model\Content\HtmlTokenizer;
+use Magentofullstackdev\HyperionCms\Model\Content\TableScrollWrapper;
+use Magentofullstackdev\HyperionCms\Model\Content\VideoBackgroundLabels;
 use Magentofullstackdev\HyperionCms\PageBuilder\ContentTypePool;
 use Magentofullstackdev\HyperionCore\Model\Design\ThemeScope;
+use Magento\Cms\Model\Template\Filter as CmsTemplateFilter;
 use Magento\Framework\Filter\Template as FrameworkTemplateFilter;
 use Psr\Log\LoggerInterface;
 
@@ -18,6 +22,17 @@ use Psr\Log\LoggerInterface;
  * keep PageBuilder's own markup. The theme check is
  * Magentofullstackdev\HyperionCore\Model\Design\ThemeScope, asked with this
  * plugin's own `enabledThemes` list.
+ *
+ * On the same requests it also prepares stored content for the storefront:
+ * the names of the pause and play button go on every element with a video
+ * background (VideoBackgroundLabels), and each table of the content the CMS
+ * filter renders (CMS pages and blocks, PageBuilder content) gets a scroll
+ * region the keyboard reaches (TableScrollWrapper). A product or category
+ * description passes this filter only when it holds a directive or
+ * PageBuilder markup (core's Catalog Output helper asks the template
+ * processor only then): a description of plain HTML keeps its tables as
+ * stored. The tables of an email body are left alone: emails render through
+ * their own filter, not the CMS one.
  */
 class TemplateFilterPlugin
 {
@@ -30,14 +45,6 @@ class TemplateFilterPlugin
      * Attribute of the empty element parsed after a segment, see renderSegment().
      */
     private const SENTINEL = 'data-hyperion-pb-end';
-
-    /**
-     * One comment, one raw text element (skipped with its body) or one start
-     * or end tag; quoted attribute values may contain `>`.
-     */
-    private const TOKEN_PATTERN = '~<!--.*?(?:-->|\z)'
-        . '|<(script|style|textarea|title)\b(?:[^>"\']|"[^"]*"|\'[^\']*\')*>.*?</\1\s*>'
-        . '|<(?<slash>/?)(?<name>[a-zA-Z][a-zA-Z0-9:-]*)(?<attrs>(?:[^>"\']|"[^"]*"|\'[^\']*\')*)>~si';
 
     private const CONTENT_TYPE_PATTERN = '~(?:^|\s)data-content-type\s*=\s*'
         . '(?|"([^"]*)"|\'([^\']*)\'|([^\s"\'=<>`]+))~i';
@@ -58,12 +65,18 @@ class TemplateFilterPlugin
      * @param ContentTypePool $pool
      * @param LoggerInterface $logger
      * @param ThemeScope $themeScope
+     * @param HtmlTokenizer $tokenizer
+     * @param TableScrollWrapper $tables
+     * @param VideoBackgroundLabels $videoLabels
      * @param string[] $enabledThemes theme paths (Vendor/theme) whose rendering may be rewritten
      */
     public function __construct(
         private readonly ContentTypePool $pool,
         private readonly LoggerInterface $logger,
         private readonly ThemeScope $themeScope,
+        private readonly HtmlTokenizer $tokenizer,
+        private readonly TableScrollWrapper $tables,
+        private readonly VideoBackgroundLabels $videoLabels,
         private readonly array $enabledThemes = [ThemeScope::HYPERION_THEME]
     ) {
     }
@@ -76,8 +89,10 @@ class TemplateFilterPlugin
     public function afterFilter(FrameworkTemplateFilter $subject, $result): string
     {
         $result = (string) $result;
+        $hasContentTypes = str_contains($result, 'data-content-type=');
+        $hasTables = $subject instanceof CmsTemplateFilter && stripos($result, '<table') !== false;
 
-        if ($result === '' || !str_contains($result, 'data-content-type=')) {
+        if (!$hasContentTypes && !$hasTables) {
             return $result;
         }
 
@@ -85,7 +100,13 @@ class TemplateFilterPlugin
             if (!$this->isEnabledForCurrentDesign()) {
                 return $result;
             }
-            return $this->processHtml($result);
+            if ($hasContentTypes) {
+                $result = $this->videoLabels->label($this->processHtml($result));
+            }
+            if ($hasTables) {
+                $result = $this->tables->wrap($result);
+            }
+            return $result;
         } catch (\Throwable $e) {
             $this->logger->error('Hyperion PageBuilder TemplateFilterPlugin failed: ' . $e->getMessage());
             return $result;
@@ -172,40 +193,18 @@ class TemplateFilterPlugin
 
     /**
      * Start and end tags of the markup in source order, with their byte
-     * offsets. Comments and the bodies of raw text elements (script, style,
-     * textarea, title) are skipped whole, so a tag-like string inside them is
-     * never taken for markup.
+     * offsets (HtmlTokenizer); null, logged, when the content cannot be scanned.
      *
      * @param string $html
      * @return list<array{end: bool, name: string, attrs: string, offset: int, length: int}>|null
      */
     private function tokenize(string $html): ?array
     {
-        $matched = preg_match_all(
-            self::TOKEN_PATTERN,
-            $html,
-            $matches,
-            PREG_SET_ORDER | PREG_OFFSET_CAPTURE | PREG_UNMATCHED_AS_NULL
-        );
-        if ($matched === false) {
+        $tokens = $this->tokenizer->tokenize($html);
+        if ($tokens === null) {
             $this->logger->warning(
                 'Hyperion PageBuilder TemplateFilterPlugin could not scan the content: ' . preg_last_error_msg()
             );
-            return null;
-        }
-
-        $tokens = [];
-        foreach ($matches as $match) {
-            if (!isset($match['name'][0])) {
-                continue;
-            }
-            $tokens[] = [
-                'end' => $match['slash'][0] === '/',
-                'name' => strtolower($match['name'][0]),
-                'attrs' => (string) $match['attrs'][0],
-                'offset' => (int) $match[0][1],
-                'length' => strlen($match[0][0]),
-            ];
         }
 
         return $tokens;

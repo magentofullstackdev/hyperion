@@ -5,16 +5,21 @@ declare(strict_types=1);
 
 namespace Magentofullstackdev\HyperionCms\Test\Unit\PageBuilder\Filter;
 
+use Magento\Cms\Model\Template\Filter as CmsTemplateFilter;
 use Magento\Framework\App\Area;
 use Magento\Framework\App\State as AppState;
 use Magento\Framework\Exception\LocalizedException;
 use Magento\Framework\Filter\Template as FrameworkTemplateFilter;
 use Magento\Framework\View\Design\ThemeInterface;
 use Magento\Framework\View\DesignInterface;
+use Magentofullstackdev\HyperionCms\Model\Content\HtmlTokenizer;
+use Magentofullstackdev\HyperionCms\Model\Content\TableScrollWrapper;
+use Magentofullstackdev\HyperionCms\Model\Content\VideoBackgroundLabels;
 use Magentofullstackdev\HyperionCms\PageBuilder\ContentTypePool;
 use Magentofullstackdev\HyperionCms\PageBuilder\Filter\TemplateFilterPlugin;
 use Magentofullstackdev\HyperionCms\PageBuilder\Renderer\RendererInterface;
 use Magentofullstackdev\HyperionCms\PageBuilder\Renderer\Slider;
+use Magentofullstackdev\HyperionCms\PageBuilder\Renderer\Video;
 use Magentofullstackdev\HyperionCore\Model\Design\ThemeScope;
 use PHPUnit\Framework\MockObject\Stub;
 use PHPUnit\Framework\TestCase;
@@ -71,10 +76,29 @@ class TemplateFilterPluginTest extends TestCase
     private function plugin(array $enabledThemes = ['Magentofullstackdev/hyperion']): TemplateFilterPlugin
     {
         $logger = $this->createStub(LoggerInterface::class);
+        return $this->newPlugin(
+            new ContentTypePool($logger, [new Slider($logger), new Video($logger)]),
+            $logger,
+            $enabledThemes
+        );
+    }
+
+    /**
+     * @param string[] $enabledThemes
+     */
+    private function newPlugin(
+        ContentTypePool $pool,
+        LoggerInterface $logger,
+        array $enabledThemes = ['Magentofullstackdev/hyperion']
+    ): TemplateFilterPlugin {
+        $tokenizer = new HtmlTokenizer();
         return new TemplateFilterPlugin(
-            new ContentTypePool($logger, [new Slider($logger)]),
+            $pool,
             $logger,
             new ThemeScope($this->design, $this->appState, $logger),
+            $tokenizer,
+            new TableScrollWrapper($tokenizer, $logger),
+            new VideoBackgroundLabels($tokenizer, $logger),
             $enabledThemes
         );
     }
@@ -244,12 +268,7 @@ class TemplateFilterPluginTest extends TestCase
         $renderer = $this->createStub(RendererInterface::class);
         $renderer->method('getContentType')->willReturn('slider');
         $renderer->method('render')->willThrowException(new \RuntimeException('broken'));
-        $plugin = new TemplateFilterPlugin(
-            new ContentTypePool($logger, [$renderer]),
-            $logger,
-            new ThemeScope($this->design, $this->appState, $logger),
-            ['Magentofullstackdev/hyperion']
-        );
+        $plugin = $this->newPlugin(new ContentTypePool($logger, [$renderer]), $logger);
         $html = self::STORED_STYLE . self::STORED_TEXT_ROW . self::SLIDER_HTML;
 
         $this->assertSame($html, $plugin->afterFilter($this->filter, $html));
@@ -385,18 +404,83 @@ class TemplateFilterPluginTest extends TestCase
         $this->assertSame(self::SLIDER_HTML, $this->plugin()->afterFilter($this->filter, self::SLIDER_HTML));
     }
 
+    public function testATableOfCmsContentIsWrappedInAKeyboardScrollRegion(): void
+    {
+        $this->activeDesign(Area::AREA_FRONTEND, ['Magentofullstackdev/hyperion']);
+        $table = '<table class="data-table"><tr><td>1</td></tr></table>';
+
+        $result = $this->plugin()->afterFilter($this->createStub(CmsTemplateFilter::class), '<p>Rates</p>' . $table);
+
+        $this->assertSame(
+            '<p>Rates</p><div class="hyperion-table-scroll" role="region" tabindex="0" aria-label="Table">'
+            . $table . '</div>',
+            $result
+        );
+    }
+
+    public function testATableOfAPageBuilderRowIsWrappedAfterTheRowIsRewritten(): void
+    {
+        $this->activeDesign(Area::AREA_FRONTEND, ['Magentofullstackdev/hyperion']);
+        $table = '<table><caption>Sizes</caption><tr><td>S</td></tr></table>';
+        $html = self::SLIDER_HTML . '<div data-content-type="html">' . $table . '</div>';
+
+        $result = $this->plugin()->afterFilter($this->createStub(CmsTemplateFilter::class), $html);
+
+        $this->assertStringContainsString('<hyperion-slider ', $result);
+        $this->assertStringEndsWith(
+            '<div data-content-type="html"><div class="hyperion-table-scroll" role="region" tabindex="0"'
+            . ' aria-label="Sizes">' . $table . '</div></div>',
+            $result
+        );
+    }
+
+    public function testTheTablesOfAnEmailBodyAreLeftAlone(): void
+    {
+        $this->activeDesign(Area::AREA_FRONTEND, ['Magentofullstackdev/hyperion']);
+        $html = '<table class="email-container"><tr><td>Order</td></tr></table>';
+
+        // The plain framework filter stands for the email filter: not the CMS one.
+        $this->assertSame($html, $this->plugin()->afterFilter($this->filter, $html));
+    }
+
+    public function testTablesKeepTheirMarkupUnderAnotherTheme(): void
+    {
+        $this->activeDesign(Area::AREA_FRONTEND, ['Magento/luma', 'Magento/blank']);
+        $html = '<table><tr><td>1</td></tr></table>';
+
+        $this->assertSame($html, $this->plugin()->afterFilter($this->createStub(CmsTemplateFilter::class), $html));
+    }
+
+    public function testAVideoFrameGetsItsTitleAndAVideoBackgroundItsButtonNames(): void
+    {
+        $this->activeDesign(Area::AREA_FRONTEND, ['Magentofullstackdev/hyperion']);
+        $html = '<div data-content-type="row" data-appearance="full-width" data-background-type="video"'
+            . ' data-video-src="https://www.youtube.com/embed/abc" data-element="main">'
+            . '<div data-content-type="video" data-appearance="default" data-element="main">'
+            . '<div class="pagebuilder-video-container"><iframe frameborder="0" allowfullscreen=""'
+            . ' src="https://player.vimeo.com/video/1" data-element="video"></iframe></div></div></div>';
+
+        $result = $this->plugin()->afterFilter($this->filter, $html);
+
+        $this->assertStringStartsWith(
+            '<div data-content-type="row" data-appearance="full-width" data-background-type="video"'
+            . ' data-video-src="https://www.youtube.com/embed/abc" data-element="main"'
+            . ' data-hyperion-video-pause-label="Pause background video"'
+            . ' data-hyperion-video-play-label="Play background video">',
+            $result
+        );
+        $this->assertMatchesRegularExpression('~<iframe [^>]*title="Video player"~', $result);
+        $this->assertStringContainsString('data-hyperion-video-title="Video player"', $result);
+        $this->assertSame($result, $this->plugin()->afterFilter($this->filter, $result), 'a second pass changes nothing');
+    }
+
     /**
      * @param LoggerInterface $logger
      * @param RendererInterface[] $renderers
      */
     private function pluginWith(LoggerInterface $logger, array $renderers): TemplateFilterPlugin
     {
-        return new TemplateFilterPlugin(
-            new ContentTypePool($logger, $renderers),
-            $logger,
-            new ThemeScope($this->design, $this->appState, $logger),
-            ['Magentofullstackdev/hyperion']
-        );
+        return $this->newPlugin(new ContentTypePool($logger, $renderers), $logger);
     }
 
     /**

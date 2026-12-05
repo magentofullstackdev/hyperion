@@ -155,22 +155,46 @@ export function tokenTitle(row: PaymentRow): string {
     });
 }
 
-/** The visible name of a form control: its label without the required marker, else its aria-label. */
+function isRadio(field: HTMLElement): field is HTMLInputElement {
+    return field instanceof HTMLInputElement && field.type === 'radio';
+}
+
+/**
+ * The visible name of a form control: its label without the required
+ * marker, else its aria-label. A radio button's own label names one
+ * option: the field is named by the legend of its group.
+ */
 function labelOf(field: HTMLElement): string {
+    const legend = isRadio(field) ? field.closest('fieldset')?.querySelector(':scope > legend') ?? null : null;
     const labels = (field as HTMLInputElement).labels;
-    const text = labels && labels.length > 0 ? labels[0]?.textContent ?? '' : field.getAttribute('aria-label') ?? '';
+    const text = legend !== null
+        ? legend.textContent ?? ''
+        : labels && labels.length > 0 ? labels[0]?.textContent ?? '' : field.getAttribute('aria-label') ?? '';
     return text.replace(/\*/g, '').replace(/\s+/g, ' ').trim();
 }
 
-/** The invalid controls an early press of Place Order found, by id and label. */
+/**
+ * The invalid controls an early press of Place Order found, by id and
+ * label; a group of radio buttons is one field, reached through its first
+ * button.
+ */
 export function invalidFieldsOf(fields: readonly HTMLElement[]): Array<{ id: string; label: string }> {
+    const groups = new Set<string>();
     return fields.flatMap((field) => {
+        if (isRadio(field) && field.name !== '') {
+            if (groups.has(field.name)) return [];
+            groups.add(field.name);
+        }
         const label = labelOf(field);
         return field.id !== '' && label !== '' ? [{ id: field.id, label }] : [];
     });
 }
 
-/** The error summary under the Place Order hint: the fields still invalid, as links that focus them. */
+/**
+ * The error summary under the Place Order hint: the fields still invalid,
+ * as links that focus them. Each link is at least 24 px tall: the links are
+ * stacked targets, not words of a sentence.
+ */
 export function renderErrorSummary(invalid: ReadonlyArray<{ id: string; label: string }>): unknown {
     const open = invalid.filter(({ id }) => document.getElementById(id)?.getAttribute('aria-invalid') === 'true');
     if (open.length === 0) return nothing;
@@ -180,7 +204,7 @@ export function renderErrorSummary(invalid: ReadonlyArray<{ id: string; label: s
     };
     return html`<ul class="mt-1 list-disc pl-5 text-sm" data-place-order-errors>
         ${open.map(({ id, label }) => html`<li>
-            <a class="text-error-strong underline" href=${`#${id}`} @click=${(e: Event) => focus(e, id)}>${label}</a>
+            <a class="inline-flex min-h-6 items-center text-error-strong underline" href=${`#${id}`} @click=${(e: Event) => focus(e, id)}>${label}</a>
         </li>`)}
     </ul>`;
 }

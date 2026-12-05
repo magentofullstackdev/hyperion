@@ -122,7 +122,7 @@ $filterBarHtml = (string) $block->fetchView((string) $block->getTemplateFile('Ma
                     $isActive = $code === $currentMode;
                     $modeUrl = $listing->toPublicUrl($listProduct, (string) $block->getPagerUrl(['product_list_mode' => $code, 'p' => null]));
                     $modeClass = 'inline-flex items-center justify-center w-8 h-8 rounded border focus:outline-none focus:ring-2 focus:ring-primary '
-                        . ($isActive ? 'border-primary bg-primary/10 text-primary' : 'border-subtle text-muted hover:text-primary');
+                        . ($isActive ? 'border-primary bg-primary/10 text-primary-strong' : 'border-subtle text-muted hover:text-primary');
                     ?>
                     <a href="<?= $escaper->escapeUrl($modeUrl) ?>"
                        <?php if ($fragmentUrl !== ''): ?>
@@ -161,7 +161,7 @@ $filterBarHtml = (string) $block->fetchView((string) $block->getTemplateFile('Ma
                         hx-indicator="#<?= $escaper->escapeHtmlAttr($gridId) ?>"
                         hx-swap="outerHTML"
                         hx-include="<?= $escaper->escapeHtmlAttr($hxInclude) ?>"
-                        class="bg-surface border border-subtle rounded px-2 py-1
+                        class="bg-surface border border-field rounded px-2 py-1
                                focus:outline-none focus:ring-2 focus:ring-primary">
                     <?php foreach ($pageSizes as $key => $label): ?>
                         <option value="<?= $escaper->escapeHtmlAttr($key) ?>"

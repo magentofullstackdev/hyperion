@@ -183,7 +183,7 @@ $qtyId = 'hyperion-quick-add-qty-' . $productId;
             <?php /* The stepper of the product page (lib/qty-stepper.js): 44px buttons around a 16px field. */ ?>
             <div class="flex items-center gap-3">
                 <label for="<?= /* @noEscape */ $qtyId ?>" class="text-sm font-medium text-secondary"><?= $escaper->escapeHtml(__('Qty')) ?></label>
-                <div class="inline-flex h-11 shrink-0 items-stretch rounded-lg border border-subtle bg-surface">
+                <div class="inline-flex h-11 shrink-0 items-stretch rounded-lg border border-field bg-surface">
                     <button type="button" data-hyperion-qty-step="-1" aria-controls="<?= /* @noEscape */ $qtyId ?>"
                             aria-label="<?= $escaper->escapeHtmlAttr(__('Decrease quantity')) ?>"
                             class="w-11 rounded-s-lg text-lg text-muted hover:bg-surface-raised hover:text-primary focus:outline-none focus:ring-2 focus:ring-primary">&minus;</button>
@@ -193,7 +193,7 @@ $qtyId = 'hyperion-quick-add-qty-' . $productId;
                            <?php if ($qtyRules['max'] > 0): ?>max="<?= $escaper->escapeHtmlAttr($qtyText($qtyRules['max'])) ?>"<?php endif; ?>
                            <?php if ($qtyStepValue !== ''): ?>step="<?= $escaper->escapeHtmlAttr($qtyStepValue) ?>"<?php endif; ?>
                            inputmode="<?= /* @noEscape */ $qtyInputMode ?>"
-                           class="w-14 border-x border-subtle bg-surface text-center text-base text-secondary [appearance:textfield] focus:outline-none focus:ring-2 focus:ring-primary [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none">
+                           class="w-14 border-x border-field bg-surface text-center text-base text-secondary [appearance:textfield] focus:outline-none focus:ring-2 focus:ring-primary [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none">
                     <button type="button" data-hyperion-qty-step="1" aria-controls="<?= /* @noEscape */ $qtyId ?>"
                             aria-label="<?= $escaper->escapeHtmlAttr(__('Increase quantity')) ?>"
                             class="w-11 rounded-e-lg text-lg text-muted hover:bg-surface-raised hover:text-primary focus:outline-none focus:ring-2 focus:ring-primary">+</button>

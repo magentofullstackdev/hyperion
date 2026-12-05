@@ -244,10 +244,29 @@ describe('infinite loading markup', () => {
         }
     });
 
-    test('a failed Load more prints its alert as a paragraph inside a plain list item', () => {
-        const failed = list.slice(list.indexOf('<?php if ($loadFailed): ?>'), list.indexOf('<?php else: ?>', list.indexOf('<?php if ($loadFailed): ?>')));
-        expect(failed).toMatch(/<li class="col-span-full py-6 text-center text-muted" data-hyperion-listing-error>\s*<p role="alert">/);
-        expect(failed).not.toMatch(/<li [^>]*role=/);
+    // The failed load branch of the grid: the appended row of a failed Load
+    // more, then the box that takes the place of the tiles.
+    const failedStart = list.indexOf('<?php if ($loadFailed): ?>');
+    const failedElse = list.indexOf('<?php else: ?>', failedStart);
+    const failedEnd = list.indexOf('<?php endif; ?>', failedElse);
+
+    test('a failed Load more appends a plain row that the listing status line reads out: no live region in it', () => {
+        const row = list.slice(failedStart, failedElse);
+        expect(row).toMatch(/<li class="col-span-full py-6 text-center text-muted" data-hyperion-listing-error>/);
+        expect(row).toContain("We can't load the products right now.");
+        expect(row).not.toContain('role=');
+        expect(row).not.toContain('aria-live');
+    });
+
+    test('a failed grid load is no live region and hands its message to the status line as the count text', () => {
+        const box = list.slice(failedElse, failedEnd);
+        expect(box).toContain('data-hyperion-listing-error');
+        expect(box).not.toContain('role=');
+        expect(box).not.toContain('aria-live');
+        // The grid's count text is the failure message, not "0 products".
+        const countText = list.slice(list.indexOf('$countText = '), list.indexOf(';', list.indexOf('$countText = ')));
+        expect(countText).toMatch(/^\$countText = \$loadFailed\s*\?\s*__\("We can't load the products right now\. Please try again in a moment\."\)/);
+        expect(list).toContain('data-hyperion-listing-count-text="<?= $escaper->escapeHtml($countText) ?>"');
     });
 
     test('the way back from a page past the end is the public listing URL', () => {

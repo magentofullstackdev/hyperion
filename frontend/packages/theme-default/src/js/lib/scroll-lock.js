@@ -51,15 +51,18 @@ export function unlockBodyScroll() {
  * everything outside `host` inert: walking from the host up to <body>, every
  * sibling of the host and of each of its ancestors gets the `inert`
  * attribute (a drawer of the sticky header leaves the rest of the header, the
- * page and the footer behind it unreachable). The toast host, the confirm
- * dialog host and any open <dialog> stay reachable: a toast may announce the
- * result of an action taken in the drawer and a dialog may open over it. A
+ * page and the footer behind it unreachable). The toast host, the page's two
+ * announcer regions, the confirm dialog host and any open <dialog> stay
+ * reachable: a toast may show the result of an action taken in the drawer,
+ * the regions announce it (an inert region is silent), and a dialog may open
+ * over it. A
  * dialog that opens while the page is inert lifts the attribute from its
  * branch at once. The calls are counted like the scroll locks: the latest
  * open host decides what stays reachable, the last release restores the page.
  * Only the attributes this module set are removed again.
  */
-const EXEMPT = 'hyperion-notification, #hyperion-notification, hyperion-confirm, dialog[open]';
+const EXEMPT = 'hyperion-notification, #hyperion-notification, #hyperion-announce-polite, #hyperion-announce-assertive, '
+    + 'hyperion-confirm, dialog[open]';
 
 let inertHosts = [];
 let inertApplied = new Set();

@@ -22,9 +22,15 @@
     /* --- Primary brand color -- buttons, links, active states, focus rings --- */
     --color-primary: 37 99 235; /* #2563eb */
     --color-primary-hover: 29 78 216; /* #1d4ed8 */
+    /* Primary TEXT on a primary tint (an active chip, the current entry of a
+       menu, a status pill): 6.70:1 on white, 5.82:1 on bg-primary/10, 5.05:1
+       on bg-primary/20 (the primary blue measures 4.49:1 and 3.89:1 there). */
+    --color-primary-strong: 29 78 216; /* #1d4ed8, blue-700 */
 
     /* --- Secondary / supporting color --- */
-    --color-secondary: 100 116 139; /* #64748b */
+    /* Supporting text on every surface and tint: 7.58:1 on white, 6.92:1 on
+       the overlay surface, 5.71:1 on bg-primary/20, 6.47:1 on bg-warning/15. */
+    --color-secondary: 71 85 105; /* #475569, slate-600 */
 
     /* --- Accent / highlight color --- */
     --color-accent: 245 158 11; /* #f59e0b */
@@ -39,7 +45,12 @@
 
     /* --- Body text variants --- */
     --color-muted: 107 114 128; /* #6b7280 */
-    --color-subtle: 229 231 235; /* #e5e7eb -- borders and dividers */
+    --color-subtle: 229 231 235; /* #e5e7eb -- decorative borders: cards, dividers, table rules */
+    /* Boundary of form controls (text fields, selects, custom drawn
+       checkboxes and radios, the switch track): at least 3:1 against the
+       surfaces, 3.62:1 on white, 3.31:1 on the overlay surface, 3.15:1 on
+       bg-primary/10. Decorative borders keep --color-subtle. */
+    --color-field: 127 135 148; /* #7f8794 */
 
     /* --- Semantic state colors --- */
     --color-error: 220 38 38; /* #dc2626 */
@@ -53,6 +64,7 @@
     --color-on-warning: 255 255 255; /* #ffffff */
     --color-info: 37 99 235; /* #2563eb -- same as primary by default */
     --color-on-info: 255 255 255; /* #ffffff */
+    --color-info-strong: 29 78 216; /* #1d4ed8, blue-700 -- info TEXT on the bg-info/10 tint: 6.70:1 on white, 5.82:1 on the tint (the info blue measures 4.49:1 there) */
 
     /* --- Pricing tokens --- */
     /* Color of the active "special" / final price on discounted items.
@@ -107,4 +119,5 @@
     --checkout-color-on-accent: var(--color-on-primary);
     --checkout-color-on-danger: var(--color-on-error);
     --checkout-color-subtle: var(--color-subtle);
+    --checkout-color-field: var(--color-field);
 }

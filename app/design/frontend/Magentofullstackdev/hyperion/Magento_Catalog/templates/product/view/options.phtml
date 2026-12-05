@@ -25,12 +25,21 @@ if (!$options) {
 }
 $vm = $viewModels->require(CustomOptions::class);
 $basePrice = (string) $vm->getBasePrice($block->getProduct());
+$hasRequired = false;
+foreach ($options as $option) {
+    $hasRequired = $hasRequired || (bool) $option->getIsRequire();
+}
 ?>
 <hyperion-custom-options class="block space-y-5"
 data-base-price="<?= $escaper->escapeHtmlAttr($basePrice) ?>"
 data-currency="<?= $escaper->escapeHtmlAttr($vm->getCurrencyCode()) ?>"
 data-locale="<?= $escaper->escapeHtmlAttr($vm->getLocale()) ?>"
+required-message="<?= $escaper->escapeHtmlAttr(__('This is a required field.')) ?>"
 data-price-target="#hyperion-product-price">
+<?php /* The star the option labels print, explained once for the whole set. */ ?>
+<?php if ($hasRequired): ?>
+<p class="text-xs text-muted"><?= $escaper->escapeHtml(__('* Required Fields')) ?></p>
+<?php endif; ?>
 <?php foreach ($options as $option): ?>
 <?= $block->getOptionHtml($option) ?> <?php endforeach; ?>
 </hyperion-custom-options>

@@ -23,11 +23,13 @@ $details = (string) $block->getTemplateFile('Magento_Sales::order/print/details.
     <?php foreach ($invoices as $invoice): ?>
         <section class="space-y-4" aria-label="<?= $escaper->escapeHtmlAttr(__('Invoice #')) ?><?= $escaper->escapeHtmlAttr($invoice->getIncrementId()) ?>">
             <article class="bg-surface border border-subtle rounded-xl p-5 space-y-4">
-                <h2 class="text-base font-semibold text-secondary">
+                <h2 id="hyperion-print-invoice-<?= (int) $invoice->getId() ?>-heading" class="text-base font-semibold text-secondary">
                     <?= $escaper->escapeHtml(__('Invoice #')) ?><?= $escaper->escapeHtml($invoice->getIncrementId()) ?>
                 </h2>
-                <div class="overflow-x-auto">
-                    <table class="hyperion-order-table" aria-label="<?= $escaper->escapeHtmlAttr(__('Items Invoiced')) ?>">
+                <div class="overflow-x-auto rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                     role="region" tabindex="0"
+                     aria-labelledby="hyperion-print-invoice-<?= (int) $invoice->getId() ?>-items hyperion-print-invoice-<?= (int) $invoice->getId() ?>-heading">
+                    <table id="hyperion-print-invoice-<?= (int) $invoice->getId() ?>-items" class="hyperion-order-table" aria-label="<?= $escaper->escapeHtmlAttr(__('Items Invoiced')) ?>">
                         <thead>
                             <tr>
                                 <th scope="col" class="col name"><?= $escaper->escapeHtml(__('Product Name')) ?></th>

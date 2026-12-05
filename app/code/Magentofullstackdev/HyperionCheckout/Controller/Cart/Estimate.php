@@ -26,6 +26,7 @@ use Magento\Store\Model\ScopeInterface;
 use Magentofullstackdev\HyperionCheckout\Model\Cart\EstimateDestination;
 use Magentofullstackdev\HyperionCheckout\Model\Cart\EstimateRequest;
 use Magentofullstackdev\HyperionCheckout\Model\Cart\ShippingRateRules;
+use Magentofullstackdev\HyperionCheckout\Model\Cart\StatusLine;
 use Magentofullstackdev\HyperionCore\Model\CacheHeaders;
 use Magentofullstackdev\HyperionCore\Model\Htmx\FragmentRenderer;
 use Magentofullstackdev\HyperionCore\Model\Htmx\MessageCollector;
@@ -66,8 +67,9 @@ use Psr\Log\LoggerInterface;
  * request did.
  *
  * HTMX requests get the cart fragment (`hyperion_checkout_cart_fragment`)
- * plus the toast out of band, like every other cart mutation; a plain POST
- * redirects back to the cart.
+ * plus the toast out of band, like every other cart mutation, and the cart
+ * page's status line with the number of rates and the order total
+ * (`StatusLine`); a plain POST redirects back to the cart.
  *
  * GET hyperion/cart/estimate?prefill=1 (HTMX only) answers the estimate
  * panel alone, for a logged-in customer whose quote has no destination yet:
@@ -107,7 +109,8 @@ class Estimate implements HttpPostActionInterface, HttpGetActionInterface
         private readonly AllowedCountries $allowedCountries,
         private readonly ScopeConfigInterface $scopeConfig,
         private readonly EstimateRequest $estimateRequest,
-        private readonly AddressRepositoryInterface $customerAddressRepository
+        private readonly AddressRepositoryInterface $customerAddressRepository,
+        private readonly StatusLine $statusLine
     ) {
     }
 
@@ -390,6 +393,7 @@ class Estimate implements HttpPostActionInterface, HttpGetActionInterface
             $this->fragmentRenderer->render(self::CART_HANDLE, self::CART_BLOCK)
             . "\n"
             . $this->notificationRenderer->render($messages['html'], $tone, true)
+            . $this->statusLine->render((bool) $messages['has_error'], true, true)
         );
 
         return $this->cacheHeaders->applyPrivate($response);

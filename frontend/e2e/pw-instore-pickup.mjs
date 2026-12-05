@@ -1457,6 +1457,20 @@ const stockAtStart = channelStock();
 console.log(`website ${websiteCode}: sales channel stock at the start: ${stockAtStart || 'none'}`);
 const rowsBefore = configRows();
 console.log(`core_config_data rows before the run: ${rowsBefore}`);
+// The products the pickup orders hold, as the catalog finds them: their rows in the price index and their tile in
+// the search results. A shipment on the pickup stock can take both away (the fixture rebuilds them on removal).
+const ORDERED_SKUS = ['24-MB01', '24-MB02'];
+const priceIndexRows = () => sql(`select group_concat(concat(e.sku, ':', (select count(*) from catalog_product_index_price p where p.entity_id = e.entity_id)) order by e.sku separator ' ') from catalog_product_entity e where e.sku in (${ORDERED_SKUS.map(quote).join(', ')})`);
+const searchListsDuffle = async () => {
+    const api = await apiRequest.newContext({ ignoreHTTPSErrors: true });
+    try {
+        const html = decodeEntities(await (await api.get(base + u('/catalogsearch/result/?q=joust+duffle'))).text());
+        return /"sku":"24-MB01"/.test(html);
+    } finally { await api.dispose(); }
+};
+const priceRowsAtStart = priceIndexRows();
+const duffleFoundAtStart = await searchListsDuffle().catch(() => false);
+console.log(`price index rows at the start: ${priceRowsAtStart}; the search lists the duffle bag: ${duffleFoundAtStart}`);
 
 const required = ['Magentofullstackdev_HyperionStorePickup', 'Magento_InventoryInStorePickup', 'Magento_InventoryInStorePickupShipping', 'Magento_InventoryDistanceBasedSourceSelection'];
 const missingModules = required.filter((name) => !moduleEnabled(name));
@@ -1511,6 +1525,12 @@ check('restore: the website sells from the stock found at the start', stockAtEnd
 const rowsAfter = configRows();
 console.log(`core_config_data rows after the run: ${rowsAfter}`);
 check('restore: core_config_data holds as many rows as before the run', rowsAfter === rowsBefore, `${rowsBefore} before, ${rowsAfter} after`);
+const priceRowsAtEnd = priceIndexRows();
+const rowCounts = (text) => Object.fromEntries(text.split(' ').filter(Boolean).map((pair) => { const [sku, count] = pair.split(':'); return [sku, Number(count)]; }));
+const [countsAtStart, countsAtEnd] = [rowCounts(priceRowsAtStart), rowCounts(priceRowsAtEnd)];
+check('restore: the ordered products keep their price index rows', ORDERED_SKUS.every((sku) => countsAtEnd[sku] > 0 && countsAtEnd[sku] >= (countsAtStart[sku] ?? 0)), `${priceRowsAtStart} at the start, ${priceRowsAtEnd} at the end`);
+if (duffleFoundAtStart) check('restore: the search still lists the duffle bag', await searchListsDuffle().catch(() => false), 'results of "joust duffle"');
+else skip('restore: the search still lists the duffle bag', 'the search did not list it before the run');
 console.log(`orders placed by the run (they stay): ${ordersPlaced.length ? ordersPlaced.join(', ') : 'none'}`);
 const failed = results.filter((r) => !r.ok);
 for (const f of failed) console.log(`FAILED: ${f.name}${f.detail ? '  -- ' + f.detail : ''}`);

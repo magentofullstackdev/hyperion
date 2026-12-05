@@ -916,3 +916,44 @@ describe('hyperion-swatches compact config', () => {
         expect(group(el, 93).querySelector('[part="message"]').textContent).toBe('Select Color');
     });
 });
+
+describe('hyperion-swatches contrast and announcements', () => {
+    const cssText = () => [].concat(HyperionSwatches.styles).map((style) => style.cssText).join('\n');
+    const rule = (css, selector) => {
+        const start = css.indexOf(`${selector} {`);
+        return start === -1 ? '' : css.slice(start, css.indexOf('}', start));
+    };
+
+    test('a color chip draws its boundary in the field color', () => {
+        const chip = rule(cssText(), '[part="swatch-item"] .color-chip');
+        expect(chip).toMatch(/border:\s*1px solid var\(--swatch-chip-border-color\)/);
+        expect(cssText()).toMatch(/--swatch-chip-border-color:\s*rgb\(var\(--color-field\)\)/);
+    });
+
+    test('the name of the chosen option keeps the full text color', () => {
+        const selected = rule(cssText(), '[part="attribute-label"] .selected-option');
+        expect(selected).not.toBe('');
+        expect(selected).not.toMatch(/opacity/);
+    });
+
+    test('a color pick that keeps the price does not write the price box again', async () => {
+        const { el, price } = fixture(config({
+            optionPrices: { 11: { finalPrice: { amount: 10 } }, 12: { finalPrice: { amount: 12 } }, 13: { finalPrice: { amount: 10 } } },
+        }));
+        await mount(el);
+        el.shadowRoot.querySelector('[data-option-id="166"]').click();
+        el.shadowRoot.querySelector('[data-option-id="49"]').click();
+        await el.updateComplete;
+        expect(price.textContent).toContain('$10.00');
+        const writes = [];
+        const observer = new MutationObserver((records) => writes.push(...records));
+        observer.observe(price, { childList: true, characterData: true, subtree: true });
+        el.shadowRoot.querySelector('[data-option-id="50"]').click();
+        await el.updateComplete;
+        writes.push(...observer.takeRecords());
+        expect(el._currentProductId).toBe('13');
+        expect(writes).toHaveLength(0);
+        expect(price.textContent).toContain('$10.00');
+        observer.disconnect();
+    });
+});

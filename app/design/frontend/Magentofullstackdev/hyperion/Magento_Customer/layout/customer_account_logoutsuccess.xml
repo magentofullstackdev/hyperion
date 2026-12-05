@@ -16,12 +16,16 @@
          signed out" but it renders outside Hyperion's main container so
          it visually clips at the viewport edge. The Hyperion template
          override at Magento_Customer::logout.phtml renders the same
-         heading inline, inside the centred container.
+         heading inline, inside the centered container. Nothing else gives
+         the page a document title, so the head sets it here.
       3. Keep `layout="1column"`.
 -->
 <page xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
       layout="1column"
       xsi:noNamespaceSchemaLocation="urn:magento:framework:View/Layout/etc/page_configuration.xsd">
+    <head>
+        <title>You are signed out</title>
+    </head>
     <body>
         <referenceBlock name="breadcrumbs" remove="true"/>
         <referenceBlock name="page.main.title" remove="true"/>

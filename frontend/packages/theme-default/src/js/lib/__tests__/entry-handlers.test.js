@@ -12,7 +12,7 @@ vi.mock('../../components/hyperion-notification.js', () => ({}));
 vi.mock('../../components/hyperion-dropdown.js', () => ({}));
 vi.mock('../../components/hyperion-mini-cart.js', () => ({}));
 
-const PLACEHOLDER = `<hyperion-notification id="hyperion-notification" data-hyperion-notification role="status" auto-close="0"
+const PLACEHOLDER = `<hyperion-notification id="hyperion-notification" data-hyperion-notification auto-close="0"
     data-error-generic="Generic failure."
     data-error-network="Network failure."
     data-error-status="Failed with %1."
@@ -55,7 +55,8 @@ describe('entry: error toasts', () => {
         const toast = placeholder();
         expect(toast.textContent).toBe('Failed with 500.');
         expect(toast.hidden).toBe(false);
-        expect(toast.getAttribute('role')).toBe('alert');
+        // The toast is no live region: the page announcer speaks for it.
+        expect(toast.hasAttribute('role')).toBe(false);
         expect(toast.getAttribute('data-tone')).toBe('error');
         expect(toast.getAttribute('auto-close')).toBe('8000');
         expect(notices).toEqual([]);

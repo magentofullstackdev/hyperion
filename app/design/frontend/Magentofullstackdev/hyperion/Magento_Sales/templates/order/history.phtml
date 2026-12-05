@@ -6,12 +6,16 @@ declare(strict_types=1);
  * Hyperion order history -- responsive list of the signed-in customer's
  * past orders.
  *
- * Desktop: classic grid-card table with columns Order #, Date, Ship To,
- * Order Total, Status, View / Reorder icons.
+ * Wide screens (xl and up): a grid laid out as a table with columns
+ * Order #, Date, Ship To, Order Total, Status and the action icons.
+ * Narrower screens (a tablet, or a desktop window zoomed in): the same
+ * orders render as a stack of cards, each cell printing its column label
+ * as visible text, so no duplicate markup is shipped and no column is
+ * cut off beside the account menu.
  *
- * Mobile (< md): the same orders render as a stack of cards with the
- * same data on rows instead of cells -- the table collapses visually
- * via CSS so no duplicate markup is shipped.
+ * The grid carries the ARIA table roles (table, row, columnheader, cell):
+ * a screen reader reads each value with its column. Native table elements
+ * would lose their semantics under the card display values.
  *
  * @var \Magento\Sales\Block\Order\History $block
  * @var \Magento\Framework\Escaper $escaper
@@ -37,10 +41,10 @@ if ($orders && count($orders) && $extraContainer instanceof \Magento\Sales\Block
 }
 $hasExtra = $extraHeader !== '' || array_filter($extraByOrder, static fn (string $html): bool => $html !== '') !== [];
 $gridClass = $hasExtra
-    ? 'md:grid-cols-[minmax(8rem,1fr)_8rem_minmax(10rem,1.5fr)_8rem_8rem_minmax(6rem,1fr)_6rem]'
-    : 'md:grid-cols-[minmax(8rem,1fr)_8rem_minmax(10rem,1.5fr)_8rem_8rem_6rem]';
+    ? 'xl:grid-cols-[minmax(7rem,1fr)_7rem_minmax(6rem,1.5fr)_7rem_minmax(7rem,1fr)_minmax(5rem,1fr)_8rem]'
+    : 'xl:grid-cols-[minmax(7rem,1fr)_7rem_minmax(6rem,1.5fr)_7rem_minmax(7rem,1fr)_8rem]';
 ?>
-<section class="space-y-4" aria-labelledby="hyperion-orders-heading">
+<section class="space-y-4">
 
     <h2 id="hyperion-orders-heading" class="text-xl font-semibold text-secondary">
         <?= $escaper->escapeHtml(__('My Orders')) ?>
@@ -49,21 +53,22 @@ $gridClass = $hasExtra
     <?= $block->getChildHtml('info') ?>
 
     <?php if ($orders && count($orders)): ?>
-        <div class="bg-surface border border-subtle rounded-xl overflow-hidden">
+        <div class="bg-surface border border-subtle rounded-xl overflow-hidden"
+             role="table" aria-labelledby="hyperion-orders-heading">
 
-            <?php /* -- Desktop header row (md+) ------------------- */ ?>
-            <div class="hidden md:grid <?= /* @noEscape -- literal class string */ $gridClass ?>
+            <?php /* Header row: shown from xl; below it every cell prints its own label. */ ?>
+            <div role="row" class="hidden xl:grid <?= /* @noEscape -- literal class string */ $gridClass ?>
                         gap-4 px-5 py-3 border-b border-subtle
                         text-xs font-bold uppercase tracking-wider text-secondary bg-surface-raised">
-                <div><?= $escaper->escapeHtml(__('Order #')) ?></div>
-                <div><?= $escaper->escapeHtml(__('Date')) ?></div>
-                <div><?= $escaper->escapeHtml(__('Ship To')) ?></div>
-                <div><?= $escaper->escapeHtml(__('Order Total')) ?></div>
-                <div><?= $escaper->escapeHtml(__('Status')) ?></div>
+                <div role="columnheader"><?= $escaper->escapeHtml(__('Order #')) ?></div>
+                <div role="columnheader"><?= $escaper->escapeHtml(__('Date')) ?></div>
+                <div role="columnheader"><?= $escaper->escapeHtml(__('Ship To')) ?></div>
+                <div role="columnheader"><?= $escaper->escapeHtml(__('Order Total')) ?></div>
+                <div role="columnheader"><?= $escaper->escapeHtml(__('Status')) ?></div>
                 <?php if ($hasExtra): ?>
-                    <div><?= /* @noEscape -- rendered blocks */ $extraHeader ?></div>
+                    <div role="columnheader"><?= /* @noEscape -- rendered blocks */ $extraHeader ?></div>
                 <?php endif; ?>
-                <div class="text-end"><?= $escaper->escapeHtml(__('View / Reorder')) ?></div>
+                <div role="columnheader" class="text-end"><?= $escaper->escapeHtml(__('View / Reorder')) ?></div>
             </div>
 
             <?php foreach ($orders as $order): ?>
@@ -77,14 +82,15 @@ $gridClass = $hasExtra
                     $reorderUrl = $canReorder ? $block->getReorderUrl($order) : null;
                 ?>
 
-                <div class="md:grid <?= /* @noEscape -- literal class string */ $gridClass ?>
-                            md:gap-4 md:items-center
+                <div role="row"
+                     class="xl:grid <?= /* @noEscape -- literal class string */ $gridClass ?>
+                            xl:gap-4 xl:items-center
                             px-5 py-4 border-b border-subtle last:border-b-0
                             flex flex-col gap-2">
 
-                    <?php /* Mobile card row / desktop cell */ ?>
-                    <div class="flex justify-between md:block">
-                        <span class="md:hidden text-xs uppercase tracking-wider text-muted font-semibold">
+                    <?php /* Card line below xl, table cell from xl */ ?>
+                    <div role="cell" class="flex justify-between gap-3 xl:block">
+                        <span class="xl:hidden text-xs uppercase tracking-wider text-muted font-semibold">
                             <?= $escaper->escapeHtml(__('Order #')) ?>
                         </span>
                         <span class="text-sm text-secondary font-medium">
@@ -92,8 +98,8 @@ $gridClass = $hasExtra
                         </span>
                     </div>
 
-                    <div class="flex justify-between md:block">
-                        <span class="md:hidden text-xs uppercase tracking-wider text-muted font-semibold">
+                    <div role="cell" class="flex justify-between gap-3 xl:block">
+                        <span class="xl:hidden text-xs uppercase tracking-wider text-muted font-semibold">
                             <?= $escaper->escapeHtml(__('Date')) ?>
                         </span>
                         <span class="text-sm text-secondary">
@@ -101,17 +107,17 @@ $gridClass = $hasExtra
                         </span>
                     </div>
 
-                    <div class="flex justify-between md:block">
-                        <span class="md:hidden text-xs uppercase tracking-wider text-muted font-semibold">
+                    <div role="cell" class="flex justify-between gap-3 xl:block">
+                        <span class="xl:hidden text-xs uppercase tracking-wider text-muted font-semibold">
                             <?= $escaper->escapeHtml(__('Ship To')) ?>
                         </span>
-                        <span class="text-sm text-secondary truncate">
+                        <span class="min-w-0 text-sm text-secondary truncate xl:block">
                             <?= $escaper->escapeHtml($shipTo) ?>
                         </span>
                     </div>
 
-                    <div class="flex justify-between md:block">
-                        <span class="md:hidden text-xs uppercase tracking-wider text-muted font-semibold">
+                    <div role="cell" class="flex justify-between gap-3 xl:block">
+                        <span class="xl:hidden text-xs uppercase tracking-wider text-muted font-semibold">
                             <?= $escaper->escapeHtml(__('Order Total')) ?>
                         </span>
                         <span class="text-sm text-secondary font-semibold">
@@ -119,8 +125,8 @@ $gridClass = $hasExtra
                         </span>
                     </div>
 
-                    <div class="flex justify-between md:block">
-                        <span class="md:hidden text-xs uppercase tracking-wider text-muted font-semibold">
+                    <div role="cell" class="flex justify-between gap-3 xl:block">
+                        <span class="xl:hidden text-xs uppercase tracking-wider text-muted font-semibold">
                             <?= $escaper->escapeHtml(__('Status')) ?>
                         </span>
                         <span class="text-sm text-secondary">
@@ -130,9 +136,9 @@ $gridClass = $hasExtra
 
                     <?php if ($hasExtra): ?>
                         <?php $orderExtra = $extraByOrder[(int) $order->getEntityId()] ?? ''; ?>
-                        <div class="flex justify-between gap-3 md:block<?= $orderExtra === '' ? ' max-md:hidden' : '' ?>" data-hyperion-order-extra>
+                        <div role="cell" class="flex justify-between gap-3 xl:block<?= $orderExtra === '' ? ' max-xl:hidden' : '' ?>" data-hyperion-order-extra>
                             <?php if ($extraHeader !== ''): ?>
-                                <span class="md:hidden text-xs uppercase tracking-wider text-muted font-semibold">
+                                <span class="xl:hidden text-xs uppercase tracking-wider text-muted font-semibold">
                                     <?= /* @noEscape -- rendered blocks */ $extraHeader ?>
                                 </span>
                             <?php endif; ?>
@@ -140,22 +146,22 @@ $gridClass = $hasExtra
                         </div>
                     <?php endif; ?>
 
-                    <div class="flex justify-end md:justify-end items-center gap-3">
+                    <div role="cell" class="flex justify-end items-center gap-3">
                         <a href="<?= $escaper->escapeUrl($viewUrl) ?>"
-                           class="p-1.5 text-muted hover:text-primary transition-colors
+                           class="inline-flex shrink-0 p-1.5 text-muted hover:text-primary transition-colors
                                   focus:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded"
                            aria-label="<?= $escaper->escapeHtmlAttr(__('View order %1', $order->getRealOrderId())) ?>">
                             <?= /* @noEscape */ $icons->render('eye', 'w-5 h-5') ?>
                         </a>
 
                         <?php if ($canReorder && $reorderUrl): ?>
-                            <a href="#"
+                            <button type="button"
                                data-post="<?= $escaper->escapeHtmlAttr($postHelper->getPostData($reorderUrl)) ?>"
-                               class="p-1.5 text-muted hover:text-primary transition-colors
+                               class="inline-flex shrink-0 p-1.5 text-muted hover:text-primary transition-colors
                                       focus:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded"
                                aria-label="<?= $escaper->escapeHtmlAttr(__('Reorder %1', $order->getRealOrderId())) ?>">
                                 <?= /* @noEscape */ $icons->render('refresh', 'w-5 h-5') ?>
-                            </a>
+                            </button>
                         <?php endif; ?>
                     </div>
                 </div>

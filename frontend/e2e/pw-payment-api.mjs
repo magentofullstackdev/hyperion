@@ -39,7 +39,7 @@
 import { readFileSync, existsSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { builtChunkPatterns, createHarness, deepActiveElementDescription, sleep } from './lib/harness.mjs';
+import { builtChunkPatterns, createHarness, deepActiveElementDescription, extensionChunkReport, sleep } from './lib/harness.mjs';
 import { requireDevModules } from './lib/dev-modules.mjs';
 
 // ---------------------------------------------------------------- names of the contract and of the sample module
@@ -85,15 +85,6 @@ const CLI = 'hyperion:checkout:payments';
 const ADMIN_MESSAGE = /have no checkout renderer/i;
 const PAYMENT_EVENTS = ['hyperion-payment:ready', 'hyperion-payment:valid', 'hyperion-payment:invalid', 'hyperion-payment:busy', 'hyperion-payment:error', 'hyperion-payment:request-place-order'];
 const EXPRESS_EVENTS = ['hyperion-express:ready', 'hyperion-express:unavailable', 'hyperion-express:error'];
-// Lazy chunks a store with no extension must never request, resolved from the committed build manifests.
-const EXTENSION_SOURCES = {
-    runtime: ['checkout', 'src/extension/runtime.ts'],
-    slotBinding: ['checkout', 'src/extension/slot-binding.ts'],
-    shippingHost: ['checkout', 'src/components/shipping-extension-host.ts'],
-    addressFields: ['checkout', 'src/components/address-fields.ts'],
-    orderComment: ['checkout', 'src/components/extensions/order-comment.ts'],
-    newsletterOptin: ['checkout', 'src/components/extensions/newsletter-optin.ts'],
-};
 const EXPRESS_SOURCES = {
     expressSlot: ['theme', 'src/js/components/hyperion-express-slot.js'],
 };
@@ -850,11 +841,10 @@ scenarios.inactive = async () => {
         check(`checkout: a plain order is placed (${code})`, result.order !== null, await visibleErrors(page));
         const sample = sampleRequests(j).map((r) => r.url.replace(base, ''));
         check('no request for any sample module during the whole journey', sample.length === 0, sample.slice(0, 5).join(', '));
-        const forbidden = builtChunkPatterns(EXTENSION_SOURCES);
-        check('the build manifest names every extension chunk', Object.values(forbidden).every(Boolean), Object.entries(forbidden).map(([k, v]) => `${k} ${v}`).join(', '));
-        const patterns = Object.values(forbidden).filter(Boolean);
-        const chunks = j.requests.filter((r) => patterns.some((re) => re.test(r.url))).map((r) => r.url.replace(base, ''));
-        check('no extension runtime chunk during the whole journey', chunks.length === 0, chunks.slice(0, 5).join(', '));
+        // A first-party delivery kit listed in the config loads the shipping extension host and its own chunk: the only extension chunks allowed.
+        const report = extensionChunkReport(j.requests.map((r) => r.url), config);
+        check('the build manifest names every extension chunk', Object.values(report.forbidden).every(Boolean), Object.entries(report.forbidden).map(([k, v]) => `${k} ${v}`).join(', '));
+        check('no extension runtime chunk during the whole journey', report.ok, report.detail.replaceAll(base, ''));
         if (!paypalOn) {
             const expressPatterns = Object.values(builtChunkPatterns(EXPRESS_SOURCES)).filter(Boolean);
             const express = j.requests.filter((r) => expressPatterns.some((re) => re.test(r.url))).map((r) => r.url.replace(base, ''));

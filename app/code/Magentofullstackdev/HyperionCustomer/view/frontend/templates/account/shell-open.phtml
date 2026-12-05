@@ -12,13 +12,16 @@
  * Magentofullstackdev_HyperionCustomer::account/shell-close.phtml so every account
  * page ends the grid cleanly without per-template duplication.
  *
+ * The outer section carries no name, so it is not a landmark: the page heading
+ * names the `#hyperion-account-content` region only, and the page keeps one
+ * region of that name.
+ *
  * @var \Magentofullstackdev\HyperionCustomer\Block\Account\Shell $block
  * @var \Magento\Framework\Escaper $escaper
  */
 $heading = $block->getPageHeading();
 ?>
 <section class="container mx-auto px-4 py-6 lg:py-10 space-y-8"
-         aria-labelledby="hyperion-account-heading"
          data-hyperion-account-shell>
 
     <header>

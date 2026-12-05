@@ -148,6 +148,8 @@ const ON_PRESENCE = {
     '#hyperion-cart-form': () => import('./lib/cart-qty.js').then((m) => m.installCartQty(document)),
     // The shipping estimator of the cart: focus after its swaps, the last destination.
     '[data-hyperion-cart-estimate]': () => import('./lib/estimate-memory.js').then((m) => m.installEstimateMemory(document)),
+    // The wish list page: the focus after an item is removed.
+    '[data-hyperion-wishlist-remove]': () => import('./lib/wishlist-focus.js').then((m) => m.installWishlistFocus(document)),
     // Section menus of CMS content (the sample Privacy Policy page).
     '.block-collapsible-nav': () => import('./lib/collapsible-nav.js').then((m) => m.installCollapsibleNav(document)),
     // Print This Page controls (the print pages' wrappers carry the attribute too, without a control).
@@ -353,7 +355,6 @@ function showErrorNotification(text) {
     // the component shows it on upgrade, with the timer of an error.
     const target = document.querySelector(NOTIFICATION_SELECTOR);
     if (!target) return;
-    target.setAttribute('role', 'alert');
     target.setAttribute('data-tone', 'error');
     target.setAttribute('auto-close', '8000');
     target.textContent = text;

@@ -53,6 +53,49 @@ describe('<hc-text-input>', () => {
         expect(el.querySelectorAll('.hc-field-message').length).toBe(1);
     });
 
+    it('in announce mode the message line is an alert from the first render and only its text changes', async () => {
+        const { el, input } = await mount({ announce: true });
+        const message = el.querySelector('.hc-field-message')!;
+        expect(message.getAttribute('role')).toBe('alert');
+        expect(message.id).toBe(`${input.id}-msg`);
+        expect(message.textContent).toBe('');
+
+        el.error = 'The code is not valid.';
+        await el.updateComplete;
+        expect(el.querySelector('.hc-field-message')).toBe(message);
+        expect(message.getAttribute('role')).toBe('alert');
+        expect(message.textContent).toBe('The code is not valid.');
+        expect(input.getAttribute('aria-describedby')).toBe(message.id);
+        expect(input.getAttribute('aria-invalid')).toBe('true');
+
+        el.error = '';
+        await el.updateComplete;
+        expect(el.querySelector('.hc-field-message')).toBe(message);
+        expect(message.getAttribute('role')).toBe('alert');
+        expect(message.textContent).toBe('');
+        expect(input.hasAttribute('aria-describedby')).toBe(false);
+    });
+
+    it('without the announce mode the message line keeps its markup: no role, no live region', async () => {
+        const { el } = await mount();
+        el.error = 'Required';
+        await el.updateComplete;
+        const message = el.querySelector('.hc-field-message')!;
+        expect(message.getAttributeNames().sort()).toEqual(['class', 'data-tone', 'id']);
+        expect(message.textContent).toBe('Required');
+    });
+
+    it('draws the boundary with the field color and keeps the error color when invalid', async () => {
+        const { el, input } = await mount();
+        expect(input.classList.contains('border-field')).toBe(true);
+        expect(input.classList.contains('border-subtle')).toBe(false);
+
+        el.error = 'Required';
+        await el.updateComplete;
+        expect(input.classList.contains('border-danger')).toBe(true);
+        expect(input.classList.contains('border-field')).toBe(false);
+    });
+
     it('builds the id from the prefix and the name, and a per-element one without a prefix', async () => {
         const prefixed = await mount({ idPrefix: 'hc-billing' });
         expect(prefixed.input.id).toBe('hc-billing-city');

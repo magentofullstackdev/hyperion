@@ -570,7 +570,7 @@ try {
         const afterSwap = await page.evaluate(() => {
             const host = document.querySelector('hyperion-coupon-form');
             const form = host?.querySelector('form[data-hyperion-coupon-form]');
-            return { forms: document.querySelectorAll('hyperion-coupon-form').length, recaptchaInForm: form?.querySelectorAll('hyperion-recaptcha').length ?? -1, recaptchaInHost: host?.querySelectorAll('hyperion-recaptcha').length ?? -1, button: form?.querySelector('button[type="submit"]')?.textContent?.trim(), disabled: form?.querySelector('button[type="submit"]')?.disabled };
+            return { forms: document.querySelectorAll('hyperion-coupon-form').length, recaptchaInForm: form?.querySelectorAll('hyperion-recaptcha').length ?? -1, recaptchaInHost: host?.querySelectorAll('hyperion-recaptcha').length ?? -1, button: form?.querySelector('button[type="submit"]')?.textContent?.trim(), disabled: !!form?.querySelector('button[type="submit"]')?.matches(':disabled, [aria-disabled="true"]') };
         });
         check('coupon: the swapped form carries the children again and stays usable', afterSwap.forms === 1 && afterSwap.recaptchaInForm === (hasV3Key ? 1 : 0) && afterSwap.recaptchaInHost === (hasV3Key ? 1 : 0) && afterSwap.button === couponLabels.attrs[2] && afterSwap.disabled === false, JSON.stringify(afterSwap));
         const refused = await page.evaluate(() => {
@@ -754,8 +754,8 @@ try {
             await page.goto(base + '/checkout/cart/', { waitUntil: 'networkidle' });
             const blocked = await checkoutState(page);
             check(
-                'minimum order: the summary card shows the reason in a status box',
-                blocked.reason === 'minimum_amount' && blocked.boxRole === 'status' && blocked.boxVisible && blocked.boxText.includes(String(MINIMUM.amount)),
+                'minimum order: the summary card shows the reason in a box that is no live region of its own',
+                blocked.reason === 'minimum_amount' && blocked.boxRole === '' && blocked.boxVisible && blocked.boxText.includes(String(MINIMUM.amount)),
                 JSON.stringify({ reason: blocked.reason, role: blocked.boxRole, text: blocked.boxText })
             );
             check(

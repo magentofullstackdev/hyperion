@@ -96,7 +96,7 @@ $showEmpty = !$hasAvailableRate
         || $rates !== []
         || (!$lazyRates && $countryId !== '' && $estimate['postcode'] !== ''));
 $noQuotes = __('Sorry, no quotes are available for this order at this time.');
-$inputClass = 'w-full px-3 py-2 border border-subtle rounded-lg bg-surface text-sm text-secondary '
+$inputClass = 'w-full px-3 py-2 border border-field rounded-lg bg-surface text-sm text-secondary '
     . 'focus:outline-none focus:ring-2 focus:ring-primary focus:border-primary';
 $labelClass = 'block text-xs font-medium text-muted mb-1';
 ?>
@@ -105,7 +105,8 @@ $labelClass = 'block text-xs font-medium text-muted mb-1';
          data-hyperion-estimate-key="<?= $escaper->escapeHtmlAttr($cartData->getEstimateKey()) ?>"
          data-hyperion-estimate-outcome="<?= $escaper->escapeHtmlAttr($outcome) ?>"
          <?= $open ? 'open' : '' ?>>
-    <summary class="flex items-center justify-between cursor-pointer select-none px-3 py-2 text-sm
+    <summary id="hyperion-cart-estimate-toggle"
+             class="flex items-center justify-between cursor-pointer select-none px-3 py-2 text-sm
                     font-medium text-secondary hover:text-primary
                     focus:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded-lg">
         <?= $escaper->escapeHtml(__('Estimate Shipping and Tax')) ?>
@@ -187,7 +188,7 @@ $labelClass = 'block text-xs font-medium text-muted mb-1';
                     <?= $escaper->escapeHtml(__('Country')) ?>
                 </label>
                 <select name="country_id" id="estimate_country_id" data-country-select required
-                        autocomplete="country"
+                        autocomplete="shipping country"
                         class="<?= $escaper->escapeHtmlAttr($inputClass) ?>">
                     <?php foreach ($addressForm->getCountryOptions() as $option): ?>
                         <option value="<?= $escaper->escapeHtmlAttr($option['value']) ?>"
@@ -204,7 +205,7 @@ $labelClass = 'block text-xs font-medium text-muted mb-1';
                 </label>
                 <input type="text" name="postcode" id="estimate_postcode" data-postcode-input
                        value="<?= $escaper->escapeHtmlAttr($estimate['postcode']) ?>"
-                       autocomplete="postal-code"
+                       autocomplete="shipping postal-code"
                        class="<?= $escaper->escapeHtmlAttr($inputClass) ?>">
             </div>
 
@@ -215,7 +216,7 @@ $labelClass = 'block text-xs font-medium text-muted mb-1';
                 <select name="<?= $regionsForCountry !== [] ? 'region_id' : '' ?>"
                         id="estimate_region_id"
                         data-region-select
-                        autocomplete="address-level1"
+                        autocomplete="shipping address-level1"
                         <?= $regionsForCountry === [] ? 'hidden' : '' ?>
                         <?= $regionRequired && $regionsForCountry !== [] ? 'required' : '' ?>
                         class="<?= $escaper->escapeHtmlAttr($inputClass) ?>">
@@ -231,7 +232,7 @@ $labelClass = 'block text-xs font-medium text-muted mb-1';
                        name="<?= $regionsForCountry === [] ? 'region' : '' ?>"
                        id="estimate_region"
                        data-region-input
-                       autocomplete="address-level1"
+                       autocomplete="shipping address-level1"
                        value="<?= $escaper->escapeHtmlAttr($estimate['region']) ?>"
                        <?= $regionsForCountry !== [] ? 'hidden' : '' ?>
                        class="<?= $escaper->escapeHtmlAttr($inputClass) ?>">

@@ -25,7 +25,7 @@ $selected = array_map('strval', (array) $preconfigured);
 $isMultiple = in_array($type, [Option::OPTION_TYPE_CHECKBOX, Option::OPTION_TYPE_MULTIPLE], true);
 $fieldName = 'options[' . $optionId . ']' . ($isMultiple ? '[]' : '');
 $fieldId = 'select_' . $optionId;
-$selectClass = 'w-full px-4 py-2.5 text-sm border border-subtle rounded-lg bg-surface text-secondary'
+$selectClass = 'w-full px-4 py-2.5 text-sm border border-field rounded-lg bg-surface text-secondary'
     . ' focus:outline-none focus:ring-2 focus:ring-primary focus:border-primary';
 $choiceClass = 'h-4 w-4 border-subtle text-primary focus:ring-2 focus:ring-primary';
 $valueChoiceClass = $choiceClass . ($type === Option::OPTION_TYPE_RADIO ? '' : ' rounded');
@@ -34,6 +34,10 @@ $valueChoiceClass = $choiceClass . ($type === Option::OPTION_TYPE_RADIO ? '' : '
 <legend class="text-sm font-medium text-secondary">
 <?= $escaper->escapeHtml($option->getTitle()) ?> <?php if ($isRequired): ?>
 <span class="text-error" aria-hidden="true">*</span>
+<?php /* A checkbox group has no control that can carry `required` for the group: the legend says it. */ ?>
+<?php if ($type === Option::OPTION_TYPE_CHECKBOX): ?>
+<span class="sr-only"><?= $escaper->escapeHtml(__('(required)')) ?></span>
+<?php endif; ?>
 <?php endif; ?>
 </legend>
 <?php if ($type === Option::OPTION_TYPE_DROP_DOWN || $type === Option::OPTION_TYPE_MULTIPLE): ?>

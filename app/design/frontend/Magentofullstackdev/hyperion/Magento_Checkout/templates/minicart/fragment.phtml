@@ -104,13 +104,15 @@ $thumbnail = static function (string $url, string $alt) use ($escaper, $imageCfg
                     <div class="flex-1 min-w-0">
                         <?php if ($item['product_url'] !== ''): ?>
                             <a href="<?= $escaper->escapeUrl($item['product_url']) ?>"
+                               data-hyperion-minicart-item-name
                                class="block text-sm font-medium text-secondary line-clamp-2
                                       hover:text-primary
                                       focus:outline-none focus:ring-2 focus:ring-primary rounded">
                                 <?= $escaper->escapeHtml($item['name']) ?>
                             </a>
                         <?php else: ?>
-                            <span class="block text-sm font-medium text-secondary line-clamp-2">
+                            <span class="block text-sm font-medium text-secondary line-clamp-2"
+                                  data-hyperion-minicart-item-name>
                                 <?= $escaper->escapeHtml($item['name']) ?>
                             </span>
                         <?php endif; ?>

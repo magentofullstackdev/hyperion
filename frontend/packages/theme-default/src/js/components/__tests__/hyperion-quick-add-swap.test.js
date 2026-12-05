@@ -26,7 +26,7 @@ const CONTENT = `<div data-hyperion-quick-add-content="42"><h3 id="hyperion-quic
 
 // What the add answers when the product went in but the quote holds an
 // error: 422, the red toast and the new badge count out of band.
-const WARNED = '<div id="hyperion-notification" data-hyperion-notification data-tone="error" role="alert"><p>Some of the products are out of stock.</p></div>'
+const WARNED = '<div id="hyperion-notification" data-hyperion-notification data-tone="error"><p>Some of the products are out of stock.</p></div>'
     + '<span id="hyperion-mini-cart-count" hx-swap-oob="true">2</span>';
 
 // The answer of the next add: a status and a body, or 'network'.

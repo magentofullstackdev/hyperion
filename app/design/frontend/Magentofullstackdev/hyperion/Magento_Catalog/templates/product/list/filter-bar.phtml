@@ -86,7 +86,7 @@ $activeCount = count($activeFilters);
                     hx-indicator="#<?= $escaper->escapeHtmlAttr($gridId) ?>"
                     hx-swap="outerHTML"
                     hx-include="<?= $escaper->escapeHtmlAttr((string) ($bar['hx_include'] ?? '')) ?>"
-                    class="bg-surface border border-subtle rounded px-2 py-1 max-md:h-11 max-md:min-w-0
+                    class="bg-surface border border-field rounded px-2 py-1 max-md:h-11 max-md:min-w-0
                            focus:outline-none focus:ring-2 focus:ring-primary">
                 <?php foreach ($sortOptions as $key => $label): ?>
                     <option value="<?= $escaper->escapeHtmlAttr($key) ?>"
@@ -143,7 +143,7 @@ try {
 }
 $publicHref = $listing->toPublicUrl($listProduct, $removeUrl);
 ?>
-<a href="<?= $escaper->escapeUrl($publicHref) ?>"<?php if ($fragmentUrl !== ''): ?> hx-get="<?= $escaper->escapeUrl($listing->toFragmentUrl($listProduct, $removeUrl)) ?>"<?php endif; ?> data-hyperion-filter="<?= $escaper->escapeHtmlAttr($requestVar) ?>" class="inline-flex h-8 shrink-0 items-center gap-1 rounded-full bg-primary/10 px-3 text-sm text-primary hover:bg-primary/20 transition-colors focus:outline-none focus:ring-2 focus:ring-primary" title="<?= $escaper->escapeHtmlAttr(__('Remove %1', $filter->getName())) ?>"><?= $escaper->escapeHtml($filter->getName()) ?>: <?= $escaper->escapeHtml($block->stripTags((string) $filter->getLabel())) ?> <?= /* @noEscape */ $icons->render('close', 'w-3.5 h-3.5') ?></a>
+<a href="<?= $escaper->escapeUrl($publicHref) ?>"<?php if ($fragmentUrl !== ''): ?> hx-get="<?= $escaper->escapeUrl($listing->toFragmentUrl($listProduct, $removeUrl)) ?>"<?php endif; ?> data-hyperion-filter="<?= $escaper->escapeHtmlAttr($requestVar) ?>" class="inline-flex h-8 shrink-0 items-center gap-1 rounded-full bg-primary/10 px-3 text-sm text-primary-strong hover:bg-primary/20 transition-colors focus:outline-none focus:ring-2 focus:ring-primary" title="<?= $escaper->escapeHtmlAttr(__('Remove %1', $filter->getName())) ?>"><?= $escaper->escapeHtml($filter->getName()) ?>: <?= $escaper->escapeHtml($block->stripTags((string) $filter->getLabel())) ?> <?= /* @noEscape */ $icons->render('close', 'w-3.5 h-3.5') ?></a>
 <?php endforeach; ?>
     </div>
 <?php endif; ?>

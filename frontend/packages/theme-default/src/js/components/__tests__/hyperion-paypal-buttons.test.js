@@ -6,7 +6,9 @@
 
 import { describe, test, expect, beforeEach, afterEach, vi } from 'vitest';
 import '../hyperion-paypal-buttons.js';
+import '../hyperion-custom-options.js';
 import { resetPaypalSdk } from '../../lib/paypal-sdk.js';
+import { installQtyStepper } from '../../lib/qty-stepper.js';
 import { createExpressContext } from '../../lib/express-context.js';
 import {
     installIntersectionObserver,
@@ -337,6 +339,52 @@ describe('hyperion-paypal-buttons', () => {
             expect(fetchSpy).not.toHaveBeenCalled();
             expect(toast().hidden).toBe(false);
             expect(toast().textContent).toBe('Choose your options');
+        });
+
+        test('a grouped product with every quantity at zero is refused before PayPal opens, with the inline message and the focus on the first quantity', async () => {
+            installQtyStepper(document);
+            const form = productForm();
+            form.insertAdjacentHTML('beforeend', `
+                <fieldset data-hyperion-grouped-required="Specify the quantity of the products.">
+                    <label for="g1">One</label><input type="number" id="g1" name="super_group[1]" value="0" min="0">
+                    <label for="g2">Two</label><input type="number" id="g2" name="super_group[2]" value="0" min="0">
+                </fieldset>`);
+            const fetchSpy = vi.spyOn(globalThis, 'fetch');
+            const paypal = await render(element('product'));
+            const actions = { resolve: vi.fn(() => 'resolved'), reject: vi.fn(() => 'rejected') };
+
+            expect(paypal.buttonOptions[0].onClick({ fundingSource: 'paypal' }, actions)).toBe('rejected');
+            expect(actions.resolve).not.toHaveBeenCalled();
+            const first = document.getElementById('g1');
+            expect(first.getAttribute('aria-invalid')).toBe('true');
+            expect(document.getElementById(first.getAttribute('aria-describedby')).textContent)
+                .toBe('Specify the quantity of the products.');
+            expect(document.activeElement).toBe(first);
+            await expect(paypal.buttonOptions[0].createOrder()).rejects.toThrow(OPTIONS);
+            expect(fetchSpy).not.toHaveBeenCalled();
+        });
+
+        test('an empty required custom option is refused before PayPal opens, with the inline message and the focus on the option', async () => {
+            const form = productForm();
+            form.insertAdjacentHTML('beforeend', `
+                <hyperion-custom-options required-message="This is a required field.">
+                    <label for="engraving">Engraving</label>
+                    <input type="text" id="engraving" name="options[1]" required>
+                </hyperion-custom-options>`);
+            await form.querySelector('hyperion-custom-options').updateComplete;
+            const fetchSpy = vi.spyOn(globalThis, 'fetch');
+            const paypal = await render(element('product'));
+            const actions = { resolve: vi.fn(() => 'resolved'), reject: vi.fn(() => 'rejected') };
+
+            expect(paypal.buttonOptions[0].onClick({ fundingSource: 'paypal' }, actions)).toBe('rejected');
+            expect(actions.resolve).not.toHaveBeenCalled();
+            const field = document.getElementById('engraving');
+            expect(field.getAttribute('aria-invalid')).toBe('true');
+            expect(document.getElementById(field.getAttribute('aria-describedby')).textContent)
+                .toBe('This is a required field.');
+            expect(document.activeElement).toBe(field);
+            await expect(paypal.buttonOptions[0].createOrder()).rejects.toThrow(OPTIONS);
+            expect(fetchSpy).not.toHaveBeenCalled();
         });
 
         test('a rejected add to cart shows its reason and asks for no token', async () => {

@@ -21,9 +21,10 @@
  *
  * The `data-mage-init` and `#links_all` select-all behavior from
  * Luma is dropped -- Hyperion uses plain server HTML; multiple links
- * can still be selected independently and any required-one-checkbox
- * validation falls through to the native Cart\Add controller error
- * message surfaced by the HTMX add-to-cart response fragment.
+ * can still be selected independently. A required selection means at
+ * least one link: the heading says it (visually hidden "(required)"), no
+ * box carries `required`, and an empty selection is refused by the
+ * Cart\Add controller with the message of the add to cart response.
  *
  * Links sold separately carry their price in `data-price`, and the list
  * sits in <hyperion-custom-options>, so ticking a link moves the PDP price
@@ -48,6 +49,7 @@ $linkPrices = $linksPurchasedSeparately ? (json_decode((string) $block->getJsonC
                          data-base-price="<?= $escaper->escapeHtmlAttr((string) $priceVm->getBasePrice($block->getProduct())) ?>"
                          data-currency="<?= $escaper->escapeHtmlAttr($priceVm->getCurrencyCode()) ?>"
                          data-locale="<?= $escaper->escapeHtmlAttr($priceVm->getLocale()) ?>"
+                         required-message="<?= $escaper->escapeHtmlAttr(__('This is a required field.')) ?>"
                          data-price-target="#hyperion-product-price">
 <section class="space-y-2" aria-labelledby="hyperion-downloadable-links-title">
 
@@ -74,8 +76,9 @@ $linkPrices = $linksPurchasedSeparately ? (json_decode((string) $block->getJsonC
                                id="links_<?= $escaper->escapeHtmlAttr($link->getId()) ?>"
                                value="<?= $escaper->escapeHtmlAttr($link->getId()) ?>"
                                data-price="<?= $escaper->escapeHtmlAttr((string) ($linkPrices[$link->getId()]['finalPrice'] ?? 0)) ?>"
+                               <?php /* "At least one link" is said by the heading; `required` on each box
+                                        would mean every box, and the options check reads it that way. */ ?>
                                <?php if ($isRequired): ?>
-                                   required
                                    aria-describedby="hyperion-downloadable-links-title"
                                <?php endif; ?>
                                <?= $escaper->escapeHtml($block->getLinkCheckedValue($link)) ?>

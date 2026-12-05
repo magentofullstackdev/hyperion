@@ -24,7 +24,9 @@
 //     visually hidden `[data-hyperion-listing-status]` line printed outside
 //     the grid, the one live region of the listing. After a Load more or a
 //     Load previous (the grid root stays, its foot is replaced or rewritten)
-//     the line gets the range text of the foot instead, once per answer;
+//     the line gets the range text of the foot instead, once per answer, or
+//     the text of the error row a failed one added
+//     (`[data-hyperion-listing-error]`, once per new row);
 //   * Load previous, the range of the infinite loading status and the
 //     position after Back from a product (lib/listing-restore.js);
 //   * the tile image that grows into the product image on the way to a
@@ -57,6 +59,8 @@ const STATUS = '[data-hyperion-listing-status]';
 const COUNT_TEXT = 'data-hyperion-listing-count-text';
 const FOOT_ID = 'hyperion-load-more';
 const FOOT_STATUS = '[data-hyperion-load-more-status]';
+const ERROR_ROW = '[data-hyperion-listing-error]';
+const ALERT = '[role="alert"]';
 // The drawer breakpoint of `drawer-below="md"`.
 const PHONE = '(max-width: 767.98px)';
 // A live region announces a change of its text: the line is emptied first, so
@@ -143,6 +147,18 @@ function installListingStatus(root) {
     let foot = footOf();
     let range = footText(foot);
     let timer = 0;
+    // The error rows the line knows. A failed Load more or Load previous
+    // appends a plain row (it arrives with its text, so it cannot be a live
+    // region itself): the line says the text of a new one, once. A row that
+    // is an alert itself, or holds one, speaks for itself and is skipped.
+    const told = new WeakSet();
+    const knowErrors = (scope) => {
+        const rows = scope ? [...scope.querySelectorAll(ERROR_ROW)] : [];
+        const fresh = rows.filter((row) => !told.has(row));
+        fresh.forEach((row) => told.add(row));
+        return fresh;
+    };
+    knowErrors(grid);
 
     const announce = (text) => {
         const status = root.querySelector(STATUS);
@@ -162,7 +178,15 @@ function installListingStatus(root) {
         range = currentRange;
         if (current !== grid) {
             grid = current;
+            // A failed grid says its message through the count text: its error
+            // box is known from here on, never said a second time.
+            knowErrors(current);
             announce(current.getAttribute(COUNT_TEXT)?.trim() ?? '');
+            return;
+        }
+        const failed = knowErrors(current).filter((row) => !row.matches(ALERT) && !row.querySelector(ALERT));
+        if (failed.length) {
+            announce(failed[failed.length - 1].textContent.replace(/\s+/g, ' ').trim());
             return;
         }
         if (footChanged && currentFoot) announce(currentRange);

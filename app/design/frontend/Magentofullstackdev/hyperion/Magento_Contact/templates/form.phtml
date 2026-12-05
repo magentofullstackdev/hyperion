@@ -49,6 +49,9 @@ $formKeyViewModel = $block->getData('formKeyViewModel');
             <input type="text" name="hideit" id="hideit" value="" tabindex="-1" autocomplete="off"/>
         </div>
 
+        <?php /* The star after the labels, explained once for the form. */ ?>
+        <p class="text-xs text-muted"><?= $escaper->escapeHtml(__('* Required Fields')) ?></p>
+
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-5">
             <div>
                 <label for="name" class="block text-sm font-medium text-secondary mb-1">
@@ -61,7 +64,7 @@ $formKeyViewModel = $block->getData('formKeyViewModel');
                        required
                        autocomplete="name"
                        value="<?= $escaper->escapeHtmlAttr($contactHelper->getPostValue('name') ?: $contactHelper->getUserName()) ?>"
-                       class="w-full px-4 py-2.5 border border-subtle rounded-lg focus:ring-2 focus:ring-primary focus:border-primary outline-none text-sm"/>
+                       class="w-full px-4 py-2.5 border border-field rounded-lg focus:ring-2 focus:ring-primary focus:border-primary outline-none text-sm"/>
             </div>
 
             <div>
@@ -75,7 +78,7 @@ $formKeyViewModel = $block->getData('formKeyViewModel');
                        required
                        autocomplete="email"
                        value="<?= $escaper->escapeHtmlAttr($contactHelper->getPostValue('email') ?: $contactHelper->getUserEmail()) ?>"
-                       class="w-full px-4 py-2.5 border border-subtle rounded-lg focus:ring-2 focus:ring-primary focus:border-primary outline-none text-sm"/>
+                       class="w-full px-4 py-2.5 border border-field rounded-lg focus:ring-2 focus:ring-primary focus:border-primary outline-none text-sm"/>
             </div>
         </div>
 
@@ -88,7 +91,7 @@ $formKeyViewModel = $block->getData('formKeyViewModel');
                    id="telephone"
                    autocomplete="tel"
                    value="<?= $escaper->escapeHtmlAttr((string) $contactHelper->getPostValue('telephone')) ?>"
-                   class="w-full px-4 py-2.5 border border-subtle rounded-lg focus:ring-2 focus:ring-primary focus:border-primary outline-none text-sm"/>
+                   class="w-full px-4 py-2.5 border border-field rounded-lg focus:ring-2 focus:ring-primary focus:border-primary outline-none text-sm"/>
         </div>
 
         <div>
@@ -101,7 +104,7 @@ $formKeyViewModel = $block->getData('formKeyViewModel');
                       required
                       rows="6"
                       autocomplete="off"
-                      class="w-full px-4 py-2.5 border border-subtle rounded-lg focus:ring-2 focus:ring-primary focus:border-primary outline-none text-sm resize-y"><?= $escaper->escapeHtml((string) $contactHelper->getPostValue('comment')) ?></textarea>
+                      class="w-full px-4 py-2.5 border border-field rounded-lg focus:ring-2 focus:ring-primary focus:border-primary outline-none text-sm resize-y"><?= $escaper->escapeHtml((string) $contactHelper->getPostValue('comment')) ?></textarea>
         </div>
 
         <?= $block->getChildHtml('form.additional.info') ?>

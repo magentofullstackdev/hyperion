@@ -225,7 +225,7 @@ export class AddressSelector extends SignalWatcher(LitElement) {
                     <span class="flex-1">
                         <address-card .address=${a}></address-card>
                         ${missing.length > 0
-                            ? html`<span class="mt-2 block text-sm text-danger" data-hyperion-address-incomplete>
+                            ? html`<span class="mt-2 block text-sm text-error-strong" data-hyperion-address-incomplete>
                                   ${t('Hyperion_Checkout::address_incomplete_notice', { fields: this._fieldNames(missing) })}
                               </span>`
                             : nothing}

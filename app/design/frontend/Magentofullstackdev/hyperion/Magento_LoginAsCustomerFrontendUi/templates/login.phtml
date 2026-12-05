@@ -21,7 +21,7 @@ $script = 'window.location.replace('
     . json_encode($redirectUrl, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_SLASHES)
     . ');';
 ?>
-<div class="py-12 text-center space-y-4" role="status" aria-live="polite">
+<div class="py-12 text-center space-y-4">
     <p class="text-base text-secondary"><?= $escaper->escapeHtml(__('You are logged in.')) ?></p>
     <a href="<?= $escaper->escapeUrl($redirectUrl) ?>"
        class="inline-flex items-center px-4 py-2 rounded-lg text-sm font-semibold

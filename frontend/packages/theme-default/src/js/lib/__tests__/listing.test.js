@@ -167,6 +167,59 @@ describe('listing', () => {
             vi.advanceTimersByTime(150);
             expect(status().textContent).toBe('untouched');
         });
+
+        const FAILED = "We can't load the products right now. Please try again in a moment.";
+        const errorRow = (attributes = '') => `<li class="col-span-full" data-hyperion-listing-error${attributes}>${FAILED}</li>`;
+
+        test('a failed Load more says the text of its new error row through the status line, once', () => {
+            const tiles = document.querySelector('[data-hyperion-tiles]');
+            tiles.insertAdjacentHTML('beforeend', errorRow());
+            settle(tiles);
+            vi.advanceTimersByTime(150);
+            expect(status().textContent).toBe(FAILED);
+            status().textContent = 'untouched';
+            settle(document.body);
+            vi.advanceTimersByTime(150);
+            expect(status().textContent).toBe('untouched');
+        });
+
+        test('a failed Load previous says the text of the row it put first, and a second failure says it again', () => {
+            const tiles = document.querySelector('[data-hyperion-tiles]');
+            tiles.insertAdjacentHTML('afterbegin', errorRow());
+            settle(tiles);
+            vi.advanceTimersByTime(150);
+            expect(status().textContent).toBe(FAILED);
+            status().textContent = 'untouched';
+            tiles.insertAdjacentHTML('beforeend', errorRow());
+            settle(tiles);
+            vi.advanceTimersByTime(150);
+            expect(status().textContent).toBe(FAILED);
+        });
+
+        test('an error row that is an alert itself, or holds one, is left to its own region', () => {
+            const tiles = document.querySelector('[data-hyperion-tiles]');
+            tiles.insertAdjacentHTML('beforeend', errorRow(' role="alert"'));
+            settle(tiles);
+            vi.advanceTimersByTime(150);
+            expect(status().textContent).toBe('untouched');
+            tiles.insertAdjacentHTML('beforeend', `<li data-hyperion-listing-error><p role="alert">${FAILED}</p></li>`);
+            settle(tiles);
+            vi.advanceTimersByTime(150);
+            expect(status().textContent).toBe('untouched');
+        });
+
+        test('a failed grid is said through its count text only, never a second time through its error box', () => {
+            const old = document.getElementById('hyperion-product-grid');
+            old.outerHTML = `<div id="hyperion-product-grid" data-hyperion-product-grid data-hyperion-listing-count-text="${FAILED}">`
+                + `<div data-hyperion-listing-error><p>${FAILED}</p></div></div>`;
+            settle(document.getElementById('hyperion-product-grid'));
+            vi.advanceTimersByTime(150);
+            expect(status().textContent).toBe(FAILED);
+            status().textContent = 'untouched';
+            settle(document.body);
+            vi.advanceTimersByTime(150);
+            expect(status().textContent).toBe('untouched');
+        });
     });
 
     test('a settle that did not replace the grid announces nothing', () => {

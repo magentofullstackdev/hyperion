@@ -20,8 +20,11 @@ use Psr\Log\LoggerInterface;
  * Code that changes markup or behavior only for the Hyperion theme asks this
  * service instead of comparing theme codes on its own, so a store view on
  * Luma, Hyvä or any other theme of the same installation keeps core behavior.
- * Both questions answer true only in the frontend area (an email rendered for
- * a storefront runs in the emulated frontend area and counts):
+ * Both questions answer by the area of the request (`AppState::getAreaCode()`)
+ * and answer true only in the frontend area: they hold for storefront
+ * requests and for the admin email preview (which renders in an emulated
+ * frontend area), not for an email sent from the admin, by cron or through
+ * the web API (store emulation changes the design, not the area):
  *
  * - `isHyperionActive()`: the design theme, or one of its parents, is listed
  *   in the `themes` argument (theme paths `Vendor/theme`, default

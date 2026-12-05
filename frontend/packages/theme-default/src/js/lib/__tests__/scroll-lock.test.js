@@ -86,6 +86,8 @@ describe('dismissAllNotifications', () => {
 
 describe('setPageInert', () => {
     const page = `
+        <div id="hyperion-announce-polite" role="status"></div>
+        <div id="hyperion-announce-assertive" role="alert"></div>
         <hyperion-notification id="hyperion-notification" hidden></hyperion-notification>
         <hyperion-confirm id="confirm"></hyperion-confirm>
         <div id="wrapper">
@@ -112,6 +114,12 @@ describe('setPageInert', () => {
         setPageInert(true, document.getElementById('host'));
         for (const id of ['logo', 'search', 'main', 'footer']) expect(inert(id)).toBe(true);
         for (const id of ['host', 'inside', 'actions', 'header', 'wrapper']) expect(inert(id)).toBe(false);
+    });
+
+    test('the announcer regions stay reachable so a toast shown over a drawer is announced', () => {
+        setPageInert(true, document.getElementById('host'));
+        expect(inert('hyperion-announce-polite')).toBe(false);
+        expect(inert('hyperion-announce-assertive')).toBe(false);
     });
 
     test('the toast host and the confirm dialog host stay reachable', () => {

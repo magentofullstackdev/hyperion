@@ -111,7 +111,7 @@ describe('layered navigation component classes', () => {
     const CLUSTERS = {
         'hyperion-filter-card': 'rounded-xl bg-surface border border-subtle overflow-hidden',
         'hyperion-filter-summary': 'flex cursor-pointer items-center justify-between px-4 py-3 text-sm font-bold uppercase tracking-wide text-secondary select-none hover:bg-surface-raised transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary',
-        'hyperion-filter-option': 'flex items-center justify-between gap-3 px-4 py-2 max-md:min-h-[2.75rem] text-sm text-secondary hover:bg-primary/10 hover:text-primary transition-colors focus:outline-none focus:ring-2 focus:ring-primary',
+        'hyperion-filter-option': 'flex items-center justify-between gap-3 px-4 py-2 max-md:min-h-[2.75rem] text-sm text-secondary hover:bg-primary/10 hover:text-primary-strong transition-colors focus:outline-none focus:ring-2 focus:ring-primary',
         'hyperion-filter-count': 'text-xs text-muted shrink-0',
     };
     const sorted = (list) => list.split(/\s+/).filter(Boolean).sort();

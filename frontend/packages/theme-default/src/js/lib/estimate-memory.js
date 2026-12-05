@@ -11,8 +11,10 @@
 // the request came from the estimator form and the focus (or, without one,
 // the control that triggered it) was inside that form, the control with the
 // same `id`, else the same `name` and `value`, of the new form takes the
-// focus, without scrolling. Nothing moves when the focus is still on a
-// control of the estimator (htmx restored it, or nothing was swapped).
+// focus, without scrolling, at the settle of the swap (until then htmx keeps
+// the old element's `class` on a new one with the same id). Nothing moves
+// while the focus is somewhere (htmx gave it back by id, nothing was
+// swapped, or the shopper moved on).
 //
 // Destination. After an estimate whose answer offers rates
 // (`data-hyperion-estimate-outcome="rates"` on the new section) the country,
@@ -30,6 +32,7 @@
 // estimator gets its fallback for browsers without Invoker Commands from the
 // same install (lib/shipping-policy.js).
 
+import { restoreLostFocus } from './focus-trap.js';
 import { installShippingPolicy } from './shipping-policy.js';
 
 const SECTION = '[data-hyperion-cart-estimate]';
@@ -196,6 +199,8 @@ export function installEstimateMemory(doc = document) {
 
     // The estimate in flight: its request, the control to give the focus back to.
     let pending = null;
+    // The estimate swapped in, waiting for its settle to move the focus.
+    let settling = null;
 
     doc.addEventListener('htmx:confirm', (event) => {
         if (event.detail?.triggeringEvent?.[PREFILL]) event.preventDefault();
@@ -219,7 +224,7 @@ export function installEstimateMemory(doc = document) {
         } else if (trigger instanceof Element && form.contains(trigger)) {
             origin = trigger;
         }
-        pending = { xhr: detail.xhr, control: origin ? describeControl(origin) : null, element: origin };
+        pending = { xhr: detail.xhr, control: origin ? describeControl(origin) : null };
     });
 
     doc.addEventListener('htmx:afterRequest', (event) => {
@@ -235,7 +240,7 @@ export function installEstimateMemory(doc = document) {
             if (section) prefill(section);
             return;
         }
-        const { control, element } = pending;
+        const { control } = pending;
         pending = null;
         const section = doc.querySelector(SECTION);
         const form = section?.querySelector(FORM);
@@ -247,11 +252,17 @@ export function installEstimateMemory(doc = document) {
             if (destination.country_id !== '') save(doc, key, destination);
         }
 
-        if (!control) return;
-        const active = doc.activeElement;
-        // htmx gave the focus back (same id), or the control was not replaced.
-        if (active && active !== doc.body && (form.contains(active) || (active === element && element.isConnected))) return;
-        counterpart(form, control)?.focus({ preventScroll: true });
+        settling = control ? { xhr: detail.xhr, control } : null;
+    });
+
+    // Every element the answer swapped in settles with the same details: the
+    // first one moves the focus, into the estimator in the page by then.
+    doc.addEventListener('htmx:afterSettle', (event) => {
+        if (!settling || event.detail?.xhr !== settling.xhr) return;
+        const { control } = settling;
+        settling = null;
+        const form = doc.querySelector(SECTION)?.querySelector(FORM);
+        if (form) restoreLostFocus([() => counterpart(form, control)]);
     });
 
     // The shopper empties the destination: the entry goes.

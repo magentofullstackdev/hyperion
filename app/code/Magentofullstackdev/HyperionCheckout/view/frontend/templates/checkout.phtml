@@ -219,7 +219,7 @@ $addressCard = $isVirtual ? 'payment' : 'shipping';
                                 <div class="flex h-5 items-center">
                                     <span class="block h-3 w-24 rounded bg-surface-raised animate-pulse"></span>
                                 </div>
-                                <div class="mt-1.5 h-[2.625rem] rounded-lg border border-subtle bg-surface"></div>
+                                <div class="mt-1.5 h-[2.625rem] rounded-lg border border-field bg-surface"></div>
                                 <div class="mt-1 h-5"></div>
                                 <?php if ($skeleton->isGuestLoginOffered()): ?>
                                     <?php /* The line kept for the "account found, sign in" notice: 4px, 20px. */ ?>
@@ -234,7 +234,7 @@ $addressCard = $isVirtual ? 'payment' : 'shipping';
                                 <?php /* "Billing address same as shipping": a 16px box and the label, which wraps on a narrow screen. */ ?>
                                 <div data-hyperion-skeleton-part="billing-same">
                                     <span class="inline-flex items-center gap-2">
-                                        <span class="block h-4 w-4 rounded border border-subtle"></span>
+                                        <span class="block h-4 w-4 rounded border border-field"></span>
                                         <span class="text-sm text-transparent select-none"><?= $escaper->escapeHtml(__('My billing and shipping address are the same')) ?></span>
                                     </span>
                                 </div>
@@ -276,7 +276,7 @@ $addressCard = $isVirtual ? 'payment' : 'shipping';
                                                     <?php foreach ([__('First Name'), __('Last Name'), __('Phone Number')] as $contactLabel): ?>
                                                         <div>
                                                             <span class="block min-h-5 text-sm font-medium text-transparent select-none"><?= $escaper->escapeHtml($contactLabel) ?></span>
-                                                            <div class="mt-1.5 h-[2.625rem] rounded-lg border border-subtle bg-surface"></div>
+                                                            <div class="mt-1.5 h-[2.625rem] rounded-lg border border-field bg-surface"></div>
                                                             <div class="mt-1 min-h-5 text-sm"></div>
                                                         </div>
                                                     <?php endforeach; ?>
@@ -366,7 +366,7 @@ $addressCard = $isVirtual ? 'payment' : 'shipping';
                                                             <div class="flex h-5 items-center">
                                                                 <span class="block h-3 w-24 rounded bg-surface-raised animate-pulse"></span>
                                                             </div>
-                                                            <div class="mt-1.5 h-[2.625rem] rounded-lg border border-subtle bg-surface"></div>
+                                                            <div class="mt-1.5 h-[2.625rem] rounded-lg border border-field bg-surface"></div>
                                                             <div class="mt-1 h-5"></div>
                                                         </div>
                                                     <?php endfor; ?>
@@ -375,7 +375,7 @@ $addressCard = $isVirtual ? 'payment' : 'shipping';
                                             <?php if ($skeleton->hasSaveInAddressBook()): ?>
                                                 <?php /* "Save in address book": one 24px checkbox line. */ ?>
                                                 <div class="flex h-6 items-center gap-2" data-hyperion-skeleton-row="save_in_address_book">
-                                                    <span class="block h-4 w-4 rounded border border-subtle"></span>
+                                                    <span class="block h-4 w-4 rounded border border-field"></span>
                                                     <span class="block h-3 w-36 rounded bg-surface-raised animate-pulse"></span>
                                                 </div>
                                             <?php endif; ?>
@@ -428,13 +428,13 @@ $addressCard = $isVirtual ? 'payment' : 'shipping';
                                                         <?php /* The label (it wraps like the real one), the 90px text area 6px under it, 4px, the 20px counter line; the safe place row 8px under it. */ ?>
                                                         <div aria-hidden="true">
                                                             <span class="block min-h-5 text-sm font-medium text-transparent select-none"><?= $escaper->escapeHtml($kitRow['label'] !== '' ? $kitRow['label'] : __('Note for the courier')) ?></span>
-                                                            <div class="mt-1.5 h-[5.625rem] rounded-lg border border-subtle bg-surface"></div>
+                                                            <div class="mt-1.5 h-[5.625rem] rounded-lg border border-field bg-surface"></div>
                                                             <div class="mt-1 flex min-h-5 items-center text-sm">
                                                                 <span class="block h-3 w-32 rounded bg-surface-raised animate-pulse"></span>
                                                             </div>
                                                             <?php if ($kitRow['leaveSafe']): ?>
                                                                 <span class="mt-2 inline-flex min-h-6 items-center gap-2 text-sm">
-                                                                    <span class="block h-4 w-4 rounded border border-subtle"></span>
+                                                                    <span class="block h-4 w-4 rounded border border-field"></span>
                                                                     <span class="text-transparent select-none"><?= $escaper->escapeHtml(__('Leave in a safe place if nobody is home')) ?></span>
                                                                 </span>
                                                             <?php endif; ?>
@@ -464,7 +464,7 @@ $addressCard = $isVirtual ? 'payment' : 'shipping';
                                                                 <?php /* Above the list limit: the label and the 42px date input, 6px under it. */ ?>
                                                                 <div>
                                                                     <span class="block min-h-5 text-sm font-medium text-transparent select-none"><?= $escaper->escapeHtml(__('Choose a delivery day')) ?></span>
-                                                                    <div class="mt-1.5 h-[2.625rem] rounded-lg border border-subtle bg-surface"></div>
+                                                                    <div class="mt-1.5 h-[2.625rem] rounded-lg border border-field bg-surface"></div>
                                                                 </div>
                                                             <?php endif; ?>
                                                             <?php if ($kitRow['slots'] !== []): ?>

@@ -27,9 +27,9 @@ $linkClass = 'text-sm font-medium text-primary hover:text-primary-hover underlin
 <?php foreach ($order->getShipmentsCollection() as $shipment): ?>
     <section class="space-y-3 border-t border-subtle pt-4">
         <div class="flex flex-wrap items-center justify-between gap-3">
-            <h4 class="text-sm font-semibold text-secondary">
+            <h3 id="hyperion-shipment-<?= (int) $shipment->getId() ?>-heading" class="text-sm font-semibold text-secondary">
                 <?= $escaper->escapeHtml(__('Shipment #')) ?><?= $escaper->escapeHtml($shipment->getIncrementId()) ?>
-            </h4>
+            </h3>
             <div class="flex flex-wrap items-center gap-4">
                 <?php if ($trackingLink): ?>
                     <a href="<?= $escaper->escapeUrl($trackingLink->getWindowUrl($shipment)) ?>"
@@ -66,8 +66,10 @@ $linkClass = 'text-sm font-medium text-primary hover:text-primary-hover underlin
             </dl>
         <?php endif; ?>
 
-        <div class="overflow-x-auto">
-            <table class="hyperion-order-table" aria-label="<?= $escaper->escapeHtmlAttr(__('Items Shipped')) ?>">
+        <div class="overflow-x-auto rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+             role="region" tabindex="0"
+             aria-labelledby="hyperion-shipment-<?= (int) $shipment->getId() ?>-items hyperion-shipment-<?= (int) $shipment->getId() ?>-heading">
+            <table id="hyperion-shipment-<?= (int) $shipment->getId() ?>-items" class="hyperion-order-table" aria-label="<?= $escaper->escapeHtmlAttr(__('Items Shipped')) ?>">
                 <thead>
                     <tr>
                         <th scope="col" class="col name"><?= $escaper->escapeHtml(__('Product Name')) ?></th>

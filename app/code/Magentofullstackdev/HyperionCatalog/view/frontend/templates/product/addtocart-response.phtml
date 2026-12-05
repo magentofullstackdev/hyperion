@@ -87,13 +87,16 @@ $tone = $isError ? 'error' : 'success';
         above the product grid before the classes came back. Data
         attributes survive the swap unchanged, so `_components.css`
         can paint the fixed top-right toast chrome from the very
-        first frame. */ ?>
+        first frame.
+
+        The toast is no live region (no role, no aria-live): the page
+        announces it through its persistent regions, and `data-tone`
+        tells how (`error` assertively). The count badge below is no
+        live region either. */ ?>
 <?php if ($notificationHtml !== ''): ?>
 <?= /* @noEscape built by NotificationRendererInterface from escaped parts */ $notificationHtml ?>
 <?php else: ?>
 <hyperion-notification id="hyperion-notification"
-     role="<?= $isError ? 'alert' : 'status' ?>"
-     aria-live="<?= $isError ? 'assertive' : 'polite' ?>"
      data-hyperion-notification
      data-tone="<?= $escaper->escapeHtmlAttr($tone) ?>"
      auto-close="<?= $isError ? 8000 : 3500 ?>"
@@ -128,7 +131,6 @@ if ($itemCount <= 0) {
 ?>
 <span id="hyperion-mini-cart-count"
       hx-swap-oob="true"
-      aria-live="polite"
       aria-label="<?= $escaper->escapeHtmlAttr(__('%1 items in cart', $itemCount)) ?>"
       class="<?= $escaper->escapeHtmlAttr($countBadgeClasses) ?>"><?= $itemCount > 0 ? (int) $itemCount : '' ?></span>
 <?php $gtagJson = (string) $block->getData('gtag_event_json'); ?>

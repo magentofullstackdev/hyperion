@@ -34,34 +34,35 @@ $wishlistCount = $isLoggedIn && $wishlistEnabled ? $customerData->getWishlistIte
 
 $linkClass = 'flex items-center justify-between gap-2 px-4 py-2.5 text-sm '
            . 'text-secondary rounded-md transition-colors '
-           . 'hover:bg-primary/10 hover:text-primary '
+           . 'hover:bg-primary/10 hover:text-primary-strong '
            . 'focus:outline-none focus-visible:ring-2 focus-visible:ring-primary';
 ?>
+<?php /* A disclosure panel of plain links (the header's account dropdown), not a menu: no menu
+        roles, and no live region, which would read the whole menu out after the header state swap.
+        The dropdown moves between the links with the arrow keys. The name and the Sign Out row
+        sit in plain boxes: a header or footer element here would be a second banner or
+        contentinfo landmark inside the page header. */ ?>
 <div class="py-2 min-w-[15rem]"
      id="hyperion-welcome"
-     data-hyperion-welcome
-     role="menu"
-     aria-live="polite">
+     data-hyperion-welcome>
     <?php if ($isLoggedIn): ?>
-        <header class="px-4 py-2 border-b border-subtle mb-1">
+        <div class="px-4 py-2 border-b border-subtle mb-1">
             <p class="text-xs uppercase tracking-wider text-muted font-semibold">
                 <?= $escaper->escapeHtml(__('Signed in as')) ?>
             </p>
             <p class="text-sm font-semibold text-secondary truncate">
                 <?= $escaper->escapeHtml($block->getCustomerName()) ?>
             </p>
-        </header>
+        </div>
 
         <nav class="flex flex-col gap-0.5 px-2" aria-label="<?= $escaper->escapeHtmlAttr(__('Account menu')) ?>">
             <a href="<?= $escaper->escapeUrl($block->getAccountUrl()) ?>"
-               class="<?= /* @noEscape */ $linkClass ?>"
-               role="menuitem">
+               class="<?= /* @noEscape */ $linkClass ?>">
                 <?= $escaper->escapeHtml(__('My Account')) ?>
             </a>
             <?php if ($wishlistEnabled): ?>
                 <a href="<?= $escaper->escapeUrl($baseUrl . '/wishlist/') ?>"
-                   class="<?= /* @noEscape */ $linkClass ?>"
-                   role="menuitem">
+                   class="<?= /* @noEscape */ $linkClass ?>">
                     <span><?= $escaper->escapeHtml(__('My Wish List')) ?></span>
                     <?php if ($wishlistCount > 0): ?>
                         <span class="inline-flex items-center justify-center min-w-[1.25rem] px-1.5
@@ -72,28 +73,25 @@ $linkClass = 'flex items-center justify-between gap-2 px-4 py-2.5 text-sm '
                 </a>
             <?php endif; ?>
             <a href="<?= $escaper->escapeUrl($baseUrl . '/sales/order/history/') ?>"
-               class="<?= /* @noEscape */ $linkClass ?>"
-               role="menuitem">
+               class="<?= /* @noEscape */ $linkClass ?>">
                 <?= $escaper->escapeHtml(__('My Orders')) ?>
             </a>
             <a href="<?= $escaper->escapeUrl($baseUrl . '/customer/address/') ?>"
-               class="<?= /* @noEscape */ $linkClass ?>"
-               role="menuitem">
+               class="<?= /* @noEscape */ $linkClass ?>">
                 <?= $escaper->escapeHtml(__('Address Book')) ?>
             </a>
         </nav>
 
-        <footer class="mt-2 pt-2 border-t border-subtle px-2 pb-1">
+        <div class="mt-2 pt-2 border-t border-subtle px-2 pb-1">
             <a href="<?= $escaper->escapeUrl($block->getLogoutUrl()) ?>"
                class="flex items-center justify-center gap-2 px-4 py-2.5 rounded-md text-sm font-semibold
                       bg-surface-raised text-secondary
                       hover:bg-error/10 hover:text-error
-                      focus:outline-none focus-visible:ring-2 focus-visible:ring-error transition-colors"
-               role="menuitem">
+                      focus:outline-none focus-visible:ring-2 focus-visible:ring-error transition-colors">
                 <?= /* @noEscape */ $icons->render('logout', 'w-4 h-4') ?>
                 <?= $escaper->escapeHtml(__('Sign Out')) ?>
             </a>
-        </footer>
+        </div>
 
     <?php else: ?>
 
@@ -108,7 +106,7 @@ $linkClass = 'flex items-center justify-between gap-2 px-4 py-2.5 text-sm '
             <a href="<?= $escaper->escapeUrl($block->getRegisterUrl()) ?>"
                class="flex items-center justify-center gap-2 px-4 py-2.5 rounded-md
                       border border-subtle text-secondary text-sm font-semibold
-                      hover:bg-primary/5 hover:text-primary transition-colors
+                      hover:bg-primary/5 hover:text-primary-strong transition-colors
                       focus:outline-none focus-visible:ring-2 focus-visible:ring-primary">
                 <?= $escaper->escapeHtml(__('Create an Account')) ?>
             </a>

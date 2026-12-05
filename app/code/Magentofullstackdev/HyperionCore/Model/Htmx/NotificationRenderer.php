@@ -12,6 +12,14 @@ use Magento\Framework\Escaper;
  * action response swaps over the page's persistent placeholder
  * (`hx-target="#hyperion-notification" hx-swap="outerHTML"`).
  *
+ * The element is the visible toast only, never a live region: it carries no
+ * `role` and no `aria-live`, because an element swapped in together with its
+ * text is not announced reliably. The page announces the toast through its
+ * persistent regions (`#hyperion-announce-polite`, `#hyperion-announce-assertive`,
+ * printed by `Magento_Theme::html/notifications.phtml`), and `data-tone`
+ * carries the politeness: `error` is announced assertively, every other tone
+ * politely.
+ *
  * Tones map 1:1 to the `[data-tone]` rules in the theme's
  * `_components.css`: success, error, warning, info (the TONE_* constants of
  * NotificationRendererInterface, the public contract).
@@ -66,11 +74,9 @@ class NotificationRenderer implements NotificationRendererInterface
 
         return sprintf(
             '<hyperion-notification id="hyperion-notification" data-hyperion-notification%s'
-            . ' role="%s" aria-live="%s" data-tone="%s" auto-close="%d" close-label="%s">'
+            . ' data-tone="%s" auto-close="%d" close-label="%s">'
             . '<p class="font-medium">%s</p>%s</hyperion-notification>',
             $oob ? ' hx-swap-oob="outerHTML"' : '',
-            $tone === self::TONE_ERROR ? 'alert' : 'status',
-            $tone === self::TONE_ERROR ? 'assertive' : 'polite',
             $tone,
             $autoClose,
             $this->escaper->escapeHtmlAttr((string) __('Dismiss notification')),
@@ -81,7 +87,8 @@ class NotificationRenderer implements NotificationRendererInterface
 
     /**
      * Hidden placeholder: keeps the swap target on the page when there is
-     * nothing to say, so the next HTMX request can still find it.
+     * nothing to say, so the next HTMX request can still find it. Like the
+     * toast it is no live region.
      *
      * @param bool $oob
      * @return string
@@ -90,7 +97,7 @@ class NotificationRenderer implements NotificationRendererInterface
     {
         return '<hyperion-notification id="hyperion-notification" data-hyperion-notification'
             . ($oob ? ' hx-swap-oob="outerHTML"' : '')
-            . ' role="status" aria-live="polite" auto-close="0" hidden></hyperion-notification>';
+            . ' auto-close="0" hidden></hyperion-notification>';
     }
 
     /**

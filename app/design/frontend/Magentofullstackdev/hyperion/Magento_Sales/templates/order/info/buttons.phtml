@@ -1,0 +1,63 @@
+<?php
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 Sergiu Ro -- magentofullstackdev
+declare(strict_types=1);
+/**
+ * Reorder and Print Order of the guest order pages (core's
+ * `sales.order.info.buttons` in the page title area of the sales_guest_*
+ * handles). The customer order pages never print this template:
+ * order/view.phtml renders only the block's children there, next to the
+ * actions row of HyperionCustomer.
+ *
+ * Same button look as the customer order actions (32 px high, 12 px apart):
+ * Reorder is a POST form with its own form key (the page is not cached), so it
+ * works without a script, and it is offered only when purchasing is allowed.
+ *
+ * A successful Orders and Returns lookup lands on these pages: the inline
+ * script removes the copy of the typed lookup values that the lookup form
+ * (guest/form.phtml) keeps in the tab's sessionStorage.
+ *
+ * @var \Magento\Sales\Block\Order\Info\Buttons $block
+ * @var \Magento\Framework\Escaper $escaper
+ * @var \Magento\Framework\View\Helper\SecureHtmlRenderer $secureRenderer
+ * @var \Magentofullstackdev\HyperionCore\Model\ViewModelRegistry $viewModels
+ */
+$order = $block->getOrder();
+if (!$order) {
+    return;
+}
+$icons = $viewModels->require(\Magentofullstackdev\HyperionCore\ViewModel\Icon::class);
+$canReorder = $viewModels->require(\Magentofullstackdev\HyperionCore\ViewModel\Purchase::class)->canPurchase()
+    && $this->helper(\Magento\Sales\Helper\Reorder::class)->canReorder($order->getEntityId());
+$buttonClass = 'inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-sm font-semibold'
+    . ' border border-subtle text-secondary hover:bg-surface-raised transition-colors'
+    . ' focus:outline-none focus:ring-2 focus:ring-primary';
+?>
+<div class="flex flex-wrap items-center gap-3" data-hyperion-order-buttons>
+    <?php if ($canReorder): ?>
+        <form action="<?= $escaper->escapeUrl($block->getReorderUrl($order)) ?>" method="post" class="inline">
+            <?= $block->getBlockHtml('formkey') ?>
+            <button type="submit" class="<?= $escaper->escapeHtmlAttr($buttonClass) ?>">
+                <?= /* @noEscape */ $icons->render('refresh', 'w-4 h-4') ?>
+                <?= $escaper->escapeHtml(__('Reorder')) ?>
+            </button>
+        </form>
+    <?php endif; ?>
+    <a href="<?= $escaper->escapeUrl($block->getPrintUrl($order)) ?>"
+       target="_blank" rel="noopener"
+       class="<?= $escaper->escapeHtmlAttr($buttonClass) ?>">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2"
+             viewBox="0 0 24 24" aria-hidden="true">
+            <path stroke-linecap="round" stroke-linejoin="round"
+                  d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"/>
+        </svg>
+        <?= $escaper->escapeHtml(__('Print Order')) ?>
+    </a>
+    <?= $block->getChildHtml() ?>
+</div>
+<?= /* @noEscape */ $secureRenderer->renderTag(
+    'script',
+    ['type' => 'text/javascript'],
+    'try { window.sessionStorage.removeItem(\'hyperion-oar-lookup\'); } catch (error) {}',
+    false
+) ?>

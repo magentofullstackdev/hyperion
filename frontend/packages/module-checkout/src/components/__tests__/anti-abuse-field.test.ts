@@ -20,6 +20,7 @@ import {
     setCaptchaError,
     spendCaptchaAnswer,
 } from '../../store/captcha-state.js';
+import { couponDraft } from '../../store/drafts.js';
 import { flowActions } from '../../store/flow-actions.js';
 import { createStore, setStoreForTests, type Store } from '../../store/index.js';
 import type { RecaptchaConfig } from '../../types/captcha.js';
@@ -233,6 +234,10 @@ describe('security check elements', () => {
     });
 
     describe('coupon form', () => {
+        // The code being typed lives outside the element: every case starts from a closed form without one.
+        beforeEach(() => couponDraft.set(''));
+        afterEach(() => couponDraft.set(''));
+
         async function openForm(): Promise<CouponForm> {
             const form = document.createElement('coupon-form');
             document.body.appendChild(form);
@@ -245,7 +250,7 @@ describe('security check elements', () => {
         async function apply(form: CouponForm, code: string): Promise<void> {
             form.querySelector('hc-text-input')!.dispatchEvent(new CustomEvent('value-change', { detail: { value: code } }));
             await form.updateComplete;
-            form.querySelector('hc-button')!.dispatchEvent(new Event('click'));
+            form.querySelector<HTMLButtonElement>('hc-button button')!.click();
             await form.updateComplete;
         }
 
@@ -273,9 +278,12 @@ describe('security check elements', () => {
             const applyCoupon = vi.fn().mockResolvedValue(false);
             vi.mocked(flowActions).mockReturnValue({ applyCoupon } as never);
             const form = await openForm();
+            expect(form.querySelector('input[name="coupon_code"]')!.closest('form')).not.toBeNull();
+            expect(applyCoupon).not.toHaveBeenCalled();
 
             await apply(form, ' SAVE10 ');
 
+            expect(applyCoupon).toHaveBeenCalledTimes(1);
             expect(applyCoupon).toHaveBeenCalledWith('SAVE10');
         });
 

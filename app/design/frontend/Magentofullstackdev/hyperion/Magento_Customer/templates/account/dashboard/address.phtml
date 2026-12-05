@@ -8,7 +8,9 @@ declare(strict_types=1);
  * Rendered as its own block below the contact info row. The card
  * surrounds two address slots (billing + shipping) that reuse the
  * <hyperion-address-card> component for consistency with the full
- * address book page.
+ * address book page. Each "Edit Address" link carries its card's heading
+ * as visually hidden text, so the two links have distinct names that start
+ * with the visible words.
  *
  * @var \Magento\Customer\Block\Account\Dashboard\Address $block
  * @var \Magento\Framework\Escaper $escaper
@@ -49,6 +51,7 @@ $hasShippingAddress = $shippingEditUrl !== '';
                    class="inline-flex items-center gap-1 text-sm font-medium
                           text-primary hover:text-primary-hover">
                     <?= $escaper->escapeHtml(__('Edit Address')) ?>
+                    <span class="sr-only">, <?= $escaper->escapeHtml(__('Default Billing Address')) ?></span>
                     <span aria-hidden="true">-></span>
                 </a>
             <?php else: ?>
@@ -59,6 +62,7 @@ $hasShippingAddress = $shippingEditUrl !== '';
                    class="inline-flex items-center gap-1 text-sm font-medium
                           text-primary hover:text-primary-hover">
                     <?= $escaper->escapeHtml(__('Edit Address')) ?>
+                    <span class="sr-only">, <?= $escaper->escapeHtml(__('Default Billing Address')) ?></span>
                     <span aria-hidden="true">-></span>
                 </a>
             <?php endif; ?>
@@ -77,6 +81,7 @@ $hasShippingAddress = $shippingEditUrl !== '';
                    class="inline-flex items-center gap-1 text-sm font-medium
                           text-primary hover:text-primary-hover">
                     <?= $escaper->escapeHtml(__('Edit Address')) ?>
+                    <span class="sr-only">, <?= $escaper->escapeHtml(__('Default Shipping Address')) ?></span>
                     <span aria-hidden="true">-></span>
                 </a>
             <?php else: ?>
@@ -87,6 +92,7 @@ $hasShippingAddress = $shippingEditUrl !== '';
                    class="inline-flex items-center gap-1 text-sm font-medium
                           text-primary hover:text-primary-hover">
                     <?= $escaper->escapeHtml(__('Edit Address')) ?>
+                    <span class="sr-only">, <?= $escaper->escapeHtml(__('Default Shipping Address')) ?></span>
                     <span aria-hidden="true">-></span>
                 </a>
             <?php endif; ?>

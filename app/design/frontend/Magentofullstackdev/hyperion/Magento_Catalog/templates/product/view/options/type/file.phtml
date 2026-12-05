@@ -36,7 +36,7 @@ $accept = implode(',', array_map(static fn (string $ext): string => '.' . ltrim(
 <p class="text-sm text-secondary"><?= $escaper->escapeHtml($fileInfo->getTitle()) ?></p>
 <select name="<?= $escaper->escapeHtmlAttr($fieldName) ?>_action"
 aria-label="<?= $escaper->escapeHtmlAttr(__('Uploaded file')) ?>"
-class="px-3 py-2 text-sm border border-subtle rounded-lg bg-surface text-secondary">
+class="px-3 py-2 text-sm border border-field rounded-lg bg-surface text-secondary">
 <option value="save_old"><?= $escaper->escapeHtml(__('Keep this file')) ?></option>
 <option value="save_new"><?= $escaper->escapeHtml(__('Replace with a new file')) ?></option>
 <?php if (!$option->getIsRequire()): ?>

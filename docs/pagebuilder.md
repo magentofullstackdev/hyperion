@@ -37,12 +37,12 @@ directives and PageBuilder background images render in product descriptions.
 
 | Content type | Settings honored | Notes |
 |---|---|---|
-| Row | contained, full width, full bleed; background color / image, parallax, video background; mobile background | Parallax is `background-attachment: fixed` (no script; `data-parallax-speed` is ignored; normal background on iOS as in core). Video backgrounds: YouTube (privacy-enhanced host), Vimeo, mp4; always lazy (IntersectionObserver), fallback image, overlay, `prefers-reduced-motion` |
+| Row | contained, full width, full bleed; background color / image, parallax, video background; mobile background | Parallax is `background-attachment: fixed` (no script; `data-parallax-speed` is ignored; normal background on iOS as in core). Video backgrounds: YouTube (privacy-enhanced host), Vimeo, mp4; always lazy (IntersectionObserver), fallback image, overlay, `prefers-reduced-motion`; a pause / play button on every video background (not under reduced motion) |
 | Column line / Column | widths, vertical alignment appearances, mobile stacking, min-height | |
 | Text, Heading, HTML Code, Divider | all | |
 | Buttons | `data-same-width` (equal-width groups), button styles | |
 | Image | desktop / mobile image (`.pagebuilder-mobile-hidden` / `-only`) | |
-| Video | 16:9 box | |
+| Video | 16:9 box; a frame without a title is named "Video player" | |
 | Banner | 4 appearances, `data-show-overlay`, `data-show-button`, `data-overlay-color` (hover states are pure CSS) | |
 | Slider / Slide | `data-autoplay`, `data-autoplay-speed`, `data-fade`, `data-infinite-loop`, `data-show-arrows`, `data-show-dots`, min-height | Dots, fade mode, arrows disabled at the ends without loop, `inert` on off-screen slides, no layout jump before the element upgrades |
 | Tabs / Tab item | `data-active-tab`, URL hash, keyboard (arrow keys), ARIA | Core markup is kept as stored so every generated style applies; the first tab is shown until the script runs |

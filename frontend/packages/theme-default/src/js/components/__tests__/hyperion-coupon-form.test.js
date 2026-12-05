@@ -420,7 +420,8 @@ describe('hyperion-coupon-form -- server rendered skeleton', () => {
         const button = () => el.querySelector('button[type="submit"]');
         el.dispatchEvent(new CustomEvent('htmx:beforeRequest'));
         await el.updateComplete;
-        expect(button().disabled).toBe(true);
+        expect(button().disabled).toBe(false);
+        expect(button().getAttribute('aria-disabled')).toBe('true');
         expect(button().textContent.trim()).toBe('Apply Discount');
         expect(button().querySelector('span.opacity-0')).not.toBeNull();
         expect(button().getAttribute('aria-busy')).toBe('true');
@@ -428,9 +429,18 @@ describe('hyperion-coupon-form -- server rendered skeleton', () => {
         el.dispatchEvent(new CustomEvent('htmx:afterRequest'));
         await el.updateComplete;
         expect(button().disabled).toBe(false);
+        expect(button().hasAttribute('aria-disabled')).toBe(false);
         expect(button().querySelector('span.opacity-0')).toBeNull();
         expect(button().hasAttribute('aria-busy')).toBe(false);
         expect(button().querySelector('.animate-spin')).toBeNull();
+    });
+
+    test('the skeleton and the rendered form give the disclosure toggle the same id', async () => {
+        const source = readFileSync(TEMPLATE_PATH, 'utf8');
+        expect(source).toMatch(/<summary id="hyperion-coupon-toggle" /);
+        const el = await mount(shell());
+        expect(el.querySelector('details > summary').id).toBe('hyperion-coupon-toggle');
+        expect(document.querySelectorAll('#hyperion-coupon-toggle')).toHaveLength(1);
     });
 
     test('the skeleton buttons print the label in a span, like the rendered button', () => {
@@ -533,7 +543,7 @@ describe('hyperion-coupon-form -- empty code', () => {
         expect(sent).not.toHaveBeenCalled();
         const line = el.querySelector('[data-hyperion-coupon-message]');
         expect(line.textContent).toBe('Campo obbligatorio.');
-        expect(line.getAttribute('aria-live')).toBe('polite');
+        expect(line.hasAttribute('aria-live')).toBe(false);
         expect(code(el).getAttribute('aria-invalid')).toBe('true');
         expect(code(el).getAttribute('aria-describedby')).toBe(line.id);
         expect(document.activeElement).toBe(code(el));
@@ -557,7 +567,7 @@ describe('hyperion-coupon-form -- empty code', () => {
         expect(sent).toHaveBeenCalledTimes(1);
     });
 
-    test('cancelling an applied coupon is never stopped', async () => {
+    test('canceling an applied coupon is never stopped', async () => {
         const el = await mount(shell({ applied: 'H20' }));
         const sent = vi.fn();
         form(el).addEventListener('submit', sent);
@@ -568,6 +578,9 @@ describe('hyperion-coupon-form -- empty code', () => {
     test('cart/coupon.phtml hands the translated required message to the component', () => {
         const source = readFileSync(TEMPLATE_PATH, 'utf8');
         expect(source).toContain(`required-label="<?= $escaper->escapeHtmlAttr(__('This is a required field.')) ?>"`);
-        expect(source.match(/<p [^>]*aria-live="polite"[^>]*data-hyperion-coupon-message/g)).toHaveLength(2);
+        // Each opening tag of the message line, whatever the order of its attributes.
+        const lines = source.match(/<p\s[^>]*\bdata-hyperion-coupon-message\b[^>]*>/g);
+        expect(lines).toHaveLength(2);
+        for (const line of lines) expect(line).not.toMatch(/\saria-live\b/);
     });
 });

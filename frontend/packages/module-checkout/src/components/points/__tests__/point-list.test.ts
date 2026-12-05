@@ -90,6 +90,16 @@ describe('<hc-point-list>', () => {
         expect(text(first.querySelector('[data-point-hours]'))).toBe('Open now · Closes at 20:00');
     });
 
+    it('prints the lines of the chosen point in the secondary color on its tint, the others stay muted', async () => {
+        const el = await mount({ selectedId: 'IT1' });
+        const chosen = el.querySelector('[data-point-id="IT1"]')!;
+        expect(chosen.className).toContain('bg-accent/5');
+        expect(chosen.querySelectorAll('.text-muted')).toHaveLength(0);
+        expect(chosen.querySelector('[data-point-distance]')!.classList.contains('text-brand')).toBe(true);
+        expect(chosen.querySelector('[data-point-hours]')!.classList.contains('text-brand')).toBe(true);
+        expect(el.querySelector('[data-point-id="IT3"]')!.querySelectorAll('.text-muted').length).toBeGreaterThan(0);
+    });
+
     it('makes no button act while disabled', async () => {
         const el = await mount({ disabled: true });
         const buttons = [...el.querySelectorAll<HTMLButtonElement>('[data-point-select]')];

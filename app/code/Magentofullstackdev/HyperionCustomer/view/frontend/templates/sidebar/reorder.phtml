@@ -79,5 +79,6 @@ $canPurchase = $viewModels->require(\Magentofullstackdev\HyperionCore\ViewModel\
     <a href="<?= $escaper->escapeUrl($block->getUrl('sales/order/history')) ?>"
        class="mt-3 inline-block text-sm font-medium text-primary hover:underline">
         <?= $escaper->escapeHtml(__('View All')) ?>
+        <span class="sr-only">, <?= $escaper->escapeHtml(__('My Orders')) ?></span>
     </a>
 </section>

@@ -34,7 +34,7 @@ $icons = $viewModels->require(\Magentofullstackdev\HyperionCore\ViewModel\Icon::
                     <a href="<?= $escaper->escapeUrl($block->getSampleUrl($sample)) ?>"
                        <?= $block->getIsOpenInNewWindow() ? 'target="_blank" rel="noopener"' : '' ?>
                        class="group flex flex-1 items-center gap-3 px-4 py-3 text-sm text-secondary
-                              hover:bg-primary/5 hover:text-primary transition-colors
+                              hover:bg-primary/5 hover:text-primary-strong transition-colors
                               focus:outline-none focus:ring-2 focus:ring-primary focus:ring-inset">
                         <?= /* @noEscape */ $icons->render('download', 'w-4 h-4 shrink-0 text-muted group-hover:text-primary') ?>
                         <span class="flex-1 truncate">

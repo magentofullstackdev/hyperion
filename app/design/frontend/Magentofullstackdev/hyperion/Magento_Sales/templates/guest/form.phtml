@@ -14,6 +14,17 @@
  * renders the same form with `hyperion_form_id` set on the block, which
  * prefixes every id so the widget and this page can coexist.
  *
+ * A refused lookup redirects back here with empty fields (core keeps no
+ * copy of the posted values, and the page may come from the full page
+ * cache). The script keeps the typed values in the tab's sessionStorage
+ * (key `hyperion-oar-lookup`) when the form is sent; nothing of the
+ * shopper's input reaches the server session or a cached page. The ten
+ * minutes limit the use: the next lookup form of the tab fills them in
+ * once, only when they are younger than that, and removes the copy. The
+ * removal limits the storage: a successful lookup lands on a guest order
+ * page, whose buttons template (order/info/buttons.phtml) removes the copy
+ * as well, so the values never outlive the lookup they were typed for.
+ *
  * @var \Magento\Sales\Block\Widget\Guest\Form $block
  * @var \Magento\Framework\Escaper $escaper
  * @var \Magento\Framework\View\Helper\SecureHtmlRenderer $secureRenderer
@@ -22,7 +33,7 @@ $formId = (string) ($block->getData('hyperion_form_id') ?: 'oar-widget-orders-an
 $prefix = $block->getData('hyperion_form_id') ? $formId . '-' : '';
 $id = static fn (string $name): string => $prefix . $name;
 $labelClass = 'block text-sm font-medium text-secondary mb-1';
-$inputClass = 'w-full px-4 py-2.5 border border-subtle rounded-lg focus:ring-2 focus:ring-primary'
+$inputClass = 'w-full px-4 py-2.5 border border-field rounded-lg focus:ring-2 focus:ring-primary'
     . ' focus:border-primary outline-none text-sm';
 ?>
 <form id="<?= $escaper->escapeHtmlAttr($formId) ?>"
@@ -99,6 +110,29 @@ $script = implode("\n", [
     'input.required = active;',
     '});',
     '}',
+    'var key = \'hyperion-oar-lookup\';',
+    'var names = [\'oar_order_id\', \'oar_billing_lastname\', \'oar_type\', \'oar_email\', \'oar_zip\'];',
+    'try {',
+    'var saved = JSON.parse(window.sessionStorage.getItem(key) || \'null\');',
+    'window.sessionStorage.removeItem(key);',
+    'if (saved && saved.values && Date.now() - saved.time < 600000) {',
+    'names.forEach(function (name) {',
+    'var control = form.elements.namedItem(name);',
+    'var value = saved.values[name];',
+    'if (!control || typeof value !== \'string\' || value === \'\') { return; }',
+    'if (name === \'oar_type\' && value !== \'email\' && value !== \'zip\') { return; }',
+    'control.value = value;',
+    '});',
+    '}',
+    '} catch (error) {}',
+    'form.addEventListener(\'submit\', function () {',
+    'var values = {};',
+    'names.forEach(function (name) {',
+    'var control = form.elements.namedItem(name);',
+    'if (control && typeof control.value === \'string\') { values[name] = control.value.trim(); }',
+    '});',
+    'try { window.sessionStorage.setItem(key, JSON.stringify({ time: Date.now(), values: values })); } catch (error) {}',
+    '});',
     'type.addEventListener(\'change\', sync);',
     'sync();',
     '})();',

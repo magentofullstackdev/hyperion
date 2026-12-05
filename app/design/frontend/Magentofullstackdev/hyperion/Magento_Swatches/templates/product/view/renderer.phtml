@@ -73,9 +73,9 @@ if (empty($attributes)) {
                             role="radio"
                             aria-checked="false"
                             class="<?php if ((int) $swatchType === 1): ?>
-                                    w-8 h-8 rounded-full border-2 border-subtle hover:border-primary/40 focus:border-primary focus:outline-none transition-colors
+                                    w-8 h-8 rounded-full border-2 border-field hover:border-primary/40 focus:border-primary focus:outline-none transition-colors
                                 <?php elseif ((int) $swatchType === 2): ?>
-                                    w-10 h-10 rounded-lg border-2 border-subtle hover:border-primary/40 focus:border-primary focus:outline-none transition-colors overflow-hidden bg-cover bg-center
+                                    w-10 h-10 rounded-lg border-2 border-field hover:border-primary/40 focus:border-primary focus:outline-none transition-colors overflow-hidden bg-cover bg-center
                                 <?php else: ?>
                                     min-w-[2.5rem] px-3 py-1.5 rounded-lg border border-subtle text-sm font-medium text-secondary hover:border-primary/40 hover:text-primary focus:border-primary focus:outline-none transition-colors
                                 <?php endif; ?>"

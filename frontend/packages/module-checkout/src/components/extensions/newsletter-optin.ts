@@ -46,7 +46,7 @@ export class NewsletterOptinElement extends HTMLElement {
         box.id = id;
         box.type = 'checkbox';
         box.name = 'hyperion_newsletter_subscribe';
-        box.className = 'h-4 w-4 rounded border-subtle text-accent focus:ring-2 focus:ring-accent';
+        box.className = 'h-4 w-4 rounded border-field text-accent focus:ring-2 focus:ring-accent';
         box.checked = subscribe;
         box.addEventListener('change', () => {
             subscribe = box.checked;

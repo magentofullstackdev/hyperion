@@ -24,7 +24,10 @@ declare(strict_types=1);
  * line by itself (`data-hyperion-minicart-qty*`, no hx-* attributes).
  *
  * The control has fixed dimensions in both variants: nothing moves when
- * the buttons change state.
+ * the buttons change state. On the cart page the control's edge is an
+ * outline drawn inside its 44 px box (not a border), so the buttons take
+ * the whole height: two 44 x 44 px targets; the field is 58 px wide, the
+ * width the two border pixels took before.
  *
  * @var \Magento\Framework\View\Element\Template $block
  * @var \Magento\Framework\Escaper $escaper
@@ -37,8 +40,8 @@ $atMax = $item['qty_max'] !== null && $qty >= $item['qty_max'];
 $groupLabel = __('Quantity for %1', $item['name']);
 ?>
 <div class="<?= $isMinicart
-        ? 'inline-flex items-stretch rounded border border-subtle text-sm'
-        : 'inline-flex h-11 shrink-0 items-stretch rounded-lg border border-subtle bg-surface text-sm' ?>"
+        ? 'inline-flex items-stretch rounded border border-field text-sm'
+        : 'inline-flex h-11 shrink-0 items-stretch rounded-lg outline outline-1 -outline-offset-1 outline-field bg-surface text-sm' ?>"
      role="group"
      <?= $isMinicart ? '' : 'data-hyperion-qty-control' ?>
      aria-label="<?= $escaper->escapeHtmlAttr($groupLabel) ?>">
@@ -65,11 +68,11 @@ $groupLabel = __('Quantity for %1', $item['name']);
            inputmode="<?= $item['is_qty_decimal'] ? 'decimal' : 'numeric' ?>"
            aria-label="<?= $escaper->escapeHtmlAttr($groupLabel) ?>"
            class="<?= $isMinicart
-               ? 'w-10 py-0.5 text-center text-secondary bg-surface border-x border-subtle
+               ? 'w-10 py-0.5 text-center text-secondary bg-surface border-x border-field
                   [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none
                   [&::-webkit-outer-spin-button]:appearance-none
                   focus:outline-none focus:ring-2 focus:ring-primary'
-               : 'w-14 text-center text-secondary bg-surface border-x border-subtle
+               : 'w-[3.625rem] text-center text-secondary bg-surface border-x border-field
                   [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none
                   [&::-webkit-outer-spin-button]:appearance-none
                   focus:outline-none focus:ring-2 focus:ring-primary' ?>">

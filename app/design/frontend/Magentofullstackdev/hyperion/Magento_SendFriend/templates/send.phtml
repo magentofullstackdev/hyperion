@@ -19,19 +19,18 @@
  */
 declare(strict_types=1);
 
-use Magento\Framework\View\Element\ButtonLockManager;
-
 $maxRecipients = max(1, (int) $block->getMaxRecipients());
 $formData = $block->getFormData();
 $postedNames = (array) ($formData->getData('recipients/name') ?? []);
 $postedEmails = (array) ($formData->getData('recipients/email') ?? []);
 $openRows = max(1, min($maxRecipients, count($postedNames), count($postedEmails)));
-$buttonLockManager = $block->getData('button_lock_manager');
-$isLocked = $buttonLockManager instanceof ButtonLockManager && $buttonLockManager->isDisabled('sendfriend_form_submit');
-$canSend = $block->canSend() && !$isLocked;
+// Only the hourly limit disables the submit button. Core also locks it while reCAPTCHA protects the form
+// (`button_lock_manager`) and lifts the lock from its Knockout reCAPTCHA component, which this theme does
+// not load: <hyperion-recaptcha> holds the submit until it has a token, and the server checks the token.
+$canSend = $block->canSend();
 $productId = (int) $block->getProductId();
 $backUrl = $productId > 0 ? $block->getUrl('catalog/product/view', ['id' => $productId]) : $block->getUrl('');
-$fieldClass = 'w-full px-4 py-2.5 border border-subtle rounded-lg focus:ring-2 focus:ring-primary focus:border-primary outline-none text-sm';
+$fieldClass = 'w-full px-4 py-2.5 border border-field rounded-lg focus:ring-2 focus:ring-primary focus:border-primary outline-none text-sm';
 $labelClass = 'block text-sm font-medium text-secondary mb-1';
 ?>
 <div class="max-w-2xl mx-auto py-8" data-hyperion-sendfriend>
@@ -49,6 +48,8 @@ $labelClass = 'block text-sm font-medium text-secondary mb-1';
           id="product-sendtofriend-form"
           class="bg-surface rounded-2xl border border-subtle shadow-sm p-6 space-y-8">
         <?= $block->getBlockHtml('formkey') ?>
+        <?php /* The star after the labels, explained once for the form. */ ?>
+        <p class="text-xs text-muted"><?= $escaper->escapeHtml(__('* Required Fields')) ?></p>
 
         <fieldset class="space-y-5">
             <legend class="text-lg font-semibold text-secondary mb-3"><?= $escaper->escapeHtml(__('Sender')) ?></legend>

@@ -22,7 +22,7 @@
 //       moves the website back to the stock it pointed at before the first --apply (the Default Stock when that
 //       is unknown), deletes the stock, its index table and the reservations made on it, disables both sources
 //       and clears their pickup flag (Magento has no source deletion), deletes their source items and the geoname
-//       rows, reindexes
+//       rows, reindexes the stock, the prices and the search
 //   php /tmp/instore-pickup-fixture.php /var/www/html --set-pickup=<source code>:<0|1>
 //       switches the pickup flag of one of the two sources (a location withdrawn while a shopper holds it)
 //   php /tmp/instore-pickup-fixture.php /var/www/html --status
@@ -135,9 +135,14 @@ $moveChannel = static function (int $stockId) use ($db, $t, $websiteCode): void 
         ['stock_id']
     );
 };
-$reindex = static function () use ($om): void {
+// The stock indexes after every change. The removal also rebuilds the price index and the search index: a shipment
+// made while the website sold from the pickup stock runs the platform's partial stock reindex, which on a stock
+// other than the default one can drop the stock row of a shipped product that lists another shipped product as
+// related, up-sell or cross-sell, and with it the product's price index rows and search documents. Neither comes
+// back with the stock indexes, so without the two rebuilds the product stays out of the search and the listings.
+$reindex = static function (array $indexerIds = ['inventory', 'cataloginventory_stock']) use ($om): void {
     $registry = $om->get(\Magento\Framework\Indexer\IndexerRegistry::class);
-    foreach (['inventory', 'cataloginventory_stock'] as $indexerId) {
+    foreach ($indexerIds as $indexerId) {
         try {
             $registry->get($indexerId)->reindexAll();
         } catch (\Throwable $e) {
@@ -215,7 +220,7 @@ if ($action === '--remove') {
     if (is_file($backupFile)) {
         unlink($backupFile);
     }
-    $reindex();
+    $reindex(['inventory', 'cataloginventory_stock', 'catalog_product_price', 'catalogsearch_fulltext']);
     $cleanCaches();
     echo json_encode([
         'removed' => true,

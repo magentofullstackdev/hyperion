@@ -145,15 +145,15 @@ opacity modifiers (`bg-primary/50`) work. Override them in your
 }
 ```
 
-The 39 tokens of `colors.css`:
+The 42 tokens of `colors.css`:
 
 | Group | Tokens |
 |---|---|
-| Brand | `--color-primary`, `--color-primary-hover`, `--color-secondary`, `--color-accent`, `--color-on-primary`, `--color-on-secondary` |
+| Brand | `--color-primary`, `--color-primary-hover`, `--color-primary-strong` (primary text on a primary tint such as `bg-primary/10`), `--color-secondary`, `--color-accent`, `--color-on-primary`, `--color-on-secondary` |
 | Surfaces | `--color-surface`, `--color-surface-raised`, `--color-surface-sunken`, `--color-surface-overlay`, `--color-surface-inverted`, `--color-on-inverted`, `--color-on-inverted-muted` |
 | Text | `--color-text-default`, `--color-text-secondary`, `--color-text-tertiary`, `--color-muted`, `--color-heading` (headings, slate-900) |
-| Lines | `--color-subtle` (borders and dividers), `--color-subtle-inverted`, `--color-border-default`, `--color-divider`, `--color-focus-ring` |
-| States | `--color-error`, `--color-error-hover`, `--color-error-active`, `--color-error-strong` (error text on the `bg-error/10` tint), `--color-on-error`, `--color-success`, `--color-success-strong` (success text on the `bg-success/10` tint), `--color-success-subtle`, `--color-on-success`, `--color-warning`, `--color-warning-strong` (warning text on white and on the `bg-warning/10` tint, 4.5:1), `--color-warning-light`, `--color-on-warning`, `--color-info`, `--color-on-info` |
+| Lines | `--color-subtle` (borders of cards and dividers), `--color-field` (the boundary of text fields, selects, checkboxes and steppers: 3:1 against the light surfaces), `--color-subtle-inverted`, `--color-border-default`, `--color-divider`, `--color-focus-ring` |
+| States | `--color-error`, `--color-error-hover`, `--color-error-active`, `--color-error-strong` (error text on the `bg-error/10` tint), `--color-on-error`, `--color-success`, `--color-success-strong` (success text on the `bg-success/10` tint), `--color-success-subtle`, `--color-on-success`, `--color-warning`, `--color-warning-strong` (warning text on white and on the `bg-warning/10` tint, 4.5:1), `--color-warning-light`, `--color-on-warning`, `--color-info`, `--color-on-info`, `--color-info-strong` (info text on the `bg-info/10` tint) |
 | Commerce | `--color-price-sale` (defaults to `var(--color-error)`) |
 
 The file itself is the reference when a token is added. Spacing and
@@ -456,6 +456,32 @@ compare page's "Print This Page" button uses it. The attribute only acts on
 buttons and links: the order print pages carry
 `data-hyperion-print="invoice|shipment|creditmemo"` on their content
 wrappers, which a click does not print.
+
+**Announcements.** Every page prints two visually hidden live regions,
+`#hyperion-announce-polite` (`role="status"`) and
+`#hyperion-announce-assertive` (`role="alert"`), in
+`Magento_Theme::html/notifications.phtml`. They are empty at load and only
+their text changes: the toast carries no `role` and no `aria-live` and is
+announced through them (assertively for `data-tone="error"`), also over an
+open drawer or dialog. An override of that template keeps both elements; a
+template of your own never inserts a live region together with its text.
+On the cart page the status line `#hyperion-cart-status` (block
+`hyperion.cart.status`) receives the result of every cart action as an out
+of band swap, and the mini-cart drawer states its own changes: it reads the
+product name from `[data-hyperion-minicart-item-name]` and the sentences
+from the `line-updated-label` and `line-removed-label` attributes of
+`<hyperion-mini-cart>`.
+
+**Names, fields and tables.** A control whose accessible name is a visible
+word plus a hidden part keeps the space OUTSIDE the hidden span
+(`<?= __('Remove') ?> <span class="sr-only"><?= $name ?></span>`): HTML
+minification drops a space that follows the start tag of a span with
+attributes. Text fields, selects and checkboxes use `border-field`, not
+`border-subtle`; primary text on a primary tint uses `text-primary-strong`.
+The order lists keep their ARIA table roles (`table`, `row`, `columnheader`,
+`cell`) on the grid boxes, and each value keeps its column
+label for the card layout below 1280 px. `pnpm lint:a11y` of the parent
+workspace reads these patterns ([Development](./development.md#accessibility)).
 
 ## Overriding templates and layouts
 
