@@ -105,7 +105,17 @@ try {
             stockTarget: sw.getAttribute('stock-target'),
         };
     }, lowChildId);
-    check('config: stockNotices carries exactly the lowered child', JSON.stringify(markup.notices) === JSON.stringify({ [lowChildId]: `Only ${LOW_QTY} left` }), JSON.stringify(markup.notices));
+    // `stockNotices` maps a child id to `{ state, text }`: the availability state and the sentence the
+    // swatches print into the stock target. Only the lowered child may carry an entry.
+    const noticeIds = Object.keys(markup.notices ?? {});
+    const lowNotice = markup.notices?.[String(lowChildId)] ?? null;
+    check(
+        'config: stockNotices carries exactly the lowered child',
+        noticeIds.length === 1 && noticeIds[0] === String(lowChildId)
+            && lowNotice !== null && typeof lowNotice === 'object'
+            && lowNotice.state === 'low' && lowNotice.text === `Only ${LOW_QTY} left`,
+        JSON.stringify(markup.notices),
+    );
     check('markup: hidden variant stock element and the stock-target of the swatches', markup.targetPresent && markup.targetHidden === true && markup.targetText === '' && markup.stockTarget === '#hyperion-variant-stock', JSON.stringify(markup));
     check('config: the lowered child is a variant of the page', markup.lowInIndex && markup.variants > 1, `variants ${markup.variants}`);
 
@@ -123,7 +133,7 @@ try {
     const other = await page.evaluate(async (childId) => {
         const sw = document.querySelector('hyperion-swatches');
         const cfg = JSON.parse(sw.getAttribute('config'));
-        // Every size exists in every colour on the sample data, so any other variant is reachable option by option.
+        // Every size exists in every color on the sample data, so any other variant is reachable option by option.
         const otherId = Object.keys(cfg.index).find((id) => String(id) !== String(childId));
         for (const [attrId, optionId] of Object.entries(cfg.index[otherId])) sw._selectOption(String(attrId), String(optionId));
         await sw.updateComplete;

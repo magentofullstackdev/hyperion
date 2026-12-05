@@ -13,11 +13,20 @@
             </argument>
         </arguments>
     </type>
-    <!-- Rate limit group of the suggestions (Anti-Abuse Shield). -->
+    <!-- Rate limit groups of the suggestions and of the search popularity request (Anti-Abuse Shield).
+         The popularity request (POST hyperion/search/log) is private: it is not a public route. -->
     <type name="Magentofullstackdev\HyperionCore\Plugin\Framework\App\Action\RateLimitPlugin">
         <arguments>
             <argument name="routes" xsi:type="array">
                 <item name="hyperion_search_suggest" xsi:type="string">search_suggest</item>
+                <item name="hyperion_search_log" xsi:type="string">search_log</item>
+            </argument>
+        </arguments>
+    </type>
+    <type name="Magentofullstackdev\HyperionCore\Model\Security\RateLimiter">
+        <arguments>
+            <argument name="groups" xsi:type="array">
+                <item name="search_log" xsi:type="string">hyperion/security/search_log_limit</item>
             </argument>
         </arguments>
     </type>

@@ -10,6 +10,17 @@
  * information) read from the `payment_info` child core prepares on the
  * info and print blocks.
  *
+ * Optional modules, silent when absent:
+ * - HyperionStorePickup: for an in-store pickup order the shipping address
+ *   column becomes the pickup card (child `hyperion_store_pickup`, data
+ *   `pickup` from ViewModel\OrderPickup::getPickup()). Without the child
+ *   block the address column stays.
+ * - HyperionDelivery: the delivery request of the order under the shipping
+ *   method (ViewModel\OrderDelivery::getHtml() with the theme's
+ *   `order/info/delivery.phtml`); never for a pickup order.
+ * The conditional tags of these hooks start at column 0 and print no
+ * whitespace: without the modules the page carries no trace of them.
+ *
  * @var \Magento\Sales\Block\Order\Info $block
  * @var \Magento\Framework\Escaper $escaper
  * @var \Magentofullstackdev\HyperionCore\Model\ViewModelRegistry $viewModels
@@ -18,6 +29,21 @@ $order = $block->getOrder();
 $payment = $order->getPayment();
 $paymentRows = $viewModels->require(\Magentofullstackdev\HyperionCustomer\ViewModel\Sales\PaymentInfo::class)
     ->getDetails($block->getChildBlock('payment_info'), $payment);
+$pickup = null;
+$pickupHtml = '';
+$deliveryHtml = '';
+if (!$order->getIsVirtual()) {
+    $pickup = $viewModels->optional(\Magentofullstackdev\HyperionStorePickup\ViewModel\OrderPickup::class)
+        ?->getPickup($order);
+    $pickupCard = $pickup !== null ? $block->getChildBlock('hyperion_store_pickup') : false;
+    if ($pickupCard instanceof \Magento\Framework\View\Element\AbstractBlock) {
+        $pickupHtml = (string) $pickupCard->setData('pickup', $pickup)->toHtml();
+    }
+    if ($pickup === null) {
+        $deliveryHtml = (string) $viewModels->optional(\Magentofullstackdev\HyperionDelivery\ViewModel\OrderDelivery::class)
+            ?->getHtml($order, 'Magento_Sales::order/info/delivery.phtml');
+    }
+}
 ?>
 <div class="mb-6 pb-6 border-b border-subtle">
     <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
@@ -32,6 +58,9 @@ $paymentRows = $viewModels->require(\Magentofullstackdev\HyperionCustomer\ViewMo
         </div>
 
         <?php if (!$order->getIsVirtual()): ?>
+<?php if ($pickupHtml !== ''): ?>
+            <?= /* @noEscape -- the pickup card block, escaped by its template */ $pickupHtml ?>
+<?php else: ?>
             <div>
                 <h3 class="text-sm font-semibold text-muted uppercase tracking-wide mb-2">
                     <?= $escaper->escapeHtml(__('Shipping Address')) ?>
@@ -40,6 +69,7 @@ $paymentRows = $viewModels->require(\Magentofullstackdev\HyperionCustomer\ViewMo
                     <?= /* @noEscape */ $block->getFormattedAddress($order->getShippingAddress()) ?>
                 </address>
             </div>
+<?php endif; ?>
 
             <div>
                 <h3 class="text-sm font-semibold text-muted uppercase tracking-wide mb-2">
@@ -52,6 +82,9 @@ $paymentRows = $viewModels->require(\Magentofullstackdev\HyperionCustomer\ViewMo
                         <?= $escaper->escapeHtml(__('No shipping information available')) ?>
                     <?php endif; ?>
                 </p>
+<?php if ($deliveryHtml !== ''): ?>
+                <?= /* @noEscape -- the delivery request partial, escaped by its template */ $deliveryHtml ?>
+<?php endif; ?>
             </div>
         <?php endif; ?>
 

@@ -73,6 +73,74 @@ class RendererTest extends TestCase
         self::assertStringNotContainsString('<path', $html, 'no inline drawing is left');
     }
 
+    public function testARootItemWithChildrenPrintsTheRootToggleAfterItsLink(): void
+    {
+        $html = $this->renderer()->render($this->tree(Group::TYPE_H_LIST), SourceInterface::DEVICE_DESKTOP);
+
+        self::assertStringContainsString(
+            'rounded">Women</a><button type="button" class="p-3 text-muted hover:text-primary focus:outline-none'
+            . ' focus:ring-2 focus:ring-primary rounded" aria-label="Toggle&#x20;submenu&#x20;for&#x20;Women"'
+            . ' aria-expanded="false" data-hyperion-submenu-toggle data-hyperion-root-toggle>'
+            . '<svg class="w-4 h-4 transition-transform" aria-hidden="true" focusable="false">'
+            . '<use href="#hi-chevron-down"/></svg></button></div>',
+            $html
+        );
+        self::assertStringContainsString(
+            'data-hyperion-menu-label>Account</span><button type="button" class="p-3 ',
+            $html,
+            'a root container without a link gets the same button'
+        );
+        self::assertSame(2, substr_count($html, 'data-hyperion-root-toggle'), 'Women and Account');
+    }
+
+    public function testANestedItemKeepsItsToggleHiddenFromTheDesktopBreakpoint(): void
+    {
+        $html = $this->renderer()->render($this->tree(Group::TYPE_H_LIST), SourceInterface::DEVICE_DESKTOP);
+
+        self::assertStringContainsString(
+            '>Tops &amp; &lt;b&gt;</a><button type="button" class="lg:hidden p-3 text-muted hover:text-primary'
+            . ' focus:outline-none focus:ring-2 focus:ring-primary rounded"'
+            . ' aria-label="Toggle&#x20;submenu&#x20;for&#x20;Tops&#x20;&amp;&#x20;&lt;b&gt;"'
+            . ' aria-expanded="false" data-hyperion-submenu-toggle><svg',
+            $html
+        );
+        self::assertSame(1, substr_count($html, 'lg:hidden'), 'only the nested button');
+        self::assertSame(3, substr_count($html, 'data-hyperion-submenu-toggle'));
+    }
+
+    public function testAMegaPanelRootGetsTheRootToggle(): void
+    {
+        $html = $this->renderer()->render($this->tree(Group::TYPE_MEGA_HORIZONTAL), SourceInterface::DEVICE_DESKTOP);
+
+        self::assertStringContainsString(
+            'rounded">Women</a><button type="button" class="p-3 text-muted',
+            $html
+        );
+        self::assertStringContainsString('data-hyperion-submenu-toggle data-hyperion-root-toggle><svg', $html);
+        self::assertStringNotContainsString('lg:hidden', $html, 'the panel columns carry no button');
+    }
+
+    public function testARootItemWithoutChildrenPrintsNoToggle(): void
+    {
+        $html = $this->renderer()->render($this->tree(Group::TYPE_H_LIST), SourceInterface::DEVICE_DESKTOP);
+
+        self::assertStringContainsString('>Men<span', $html);
+        self::assertMatchesRegularExpression('#>Men<span[^>]*data-hyperion-badge>SALE</span></a></div></li>#', $html);
+        self::assertMatchesRegularExpression('#>Docs</a></div></li>#', $html);
+    }
+
+    public function testTheDrawerAccordionMarksOnlyItsRootToggles(): void
+    {
+        $html = $this->renderer()->render($this->tree(Group::TYPE_MEGA_HORIZONTAL), SourceInterface::DEVICE_MOBILE);
+
+        self::assertSame(2, substr_count($html, 'data-hyperion-root-toggle'), 'Women and Account');
+        self::assertSame(1, substr_count($html, 'class="lg:hidden p-3'), 'Tops keeps its button');
+        self::assertStringContainsString(
+            '>Tops &amp; &lt;b&gt;</a><button type="button" class="lg:hidden p-3',
+            $html
+        );
+    }
+
     public function testRootLinksAreNeutralTextThatTurnsPrimaryOnHover(): void
     {
         $desktop = $this->renderer()->render($this->tree(Group::TYPE_MEGA_HORIZONTAL), SourceInterface::DEVICE_DESKTOP);

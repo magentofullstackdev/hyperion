@@ -30,3 +30,6 @@ Autocomplete,Autocomplete
 "Clear recent searches","Clear recent searches"
 "Recently viewed","Recently viewed"
 "Adding to cart...","Adding to cart..."
+"Zero Results","Zero Results"
+"Maximum Fallback Terms","Maximum Fallback Terms"
+"How many terms the zero results fallback tries, at most, to find similar products: the spelling suggestions of the search engine first, then the longest words of the query. Each term costs one search engine request; the result is cached per query.","How many terms the zero results fallback tries, at most, to find similar products: the spelling suggestions of the search engine first, then the longest words of the query. Each term costs one search engine request; the result is cached per query."

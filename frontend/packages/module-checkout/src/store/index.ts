@@ -33,6 +33,16 @@ import type {
 import type { EstimateState, OrderOutcomeState, OrderStep } from '../types/state.js';
 import type { Totals } from '../types/totals.js';
 
+export type DeliveryMode = 'ship' | 'pickup';
+
+/** The delivery step as it stood before the order was to be collected in store. */
+export interface ParkedDelivery {
+    readonly address: Address | null;
+    readonly addressId: AddressId | null;
+    readonly method: SelectedShippingMethod | null;
+    readonly billingSame: boolean;
+}
+
 export interface Store {
     // Identity
     quoteId: Signal.State<QuoteId | null>;
@@ -89,6 +99,14 @@ export interface Store {
     shippingAddressOverride: Signal.State<ShippingAddressOverride | null>;
     /** The value, validity and message of each shipping extension, by extension id. */
     shippingExtensionData: Signal.State<Readonly<Record<string, ShippingExtensionState>>>;
+    /**
+     * Whether the order is delivered or collected in store. `pickup` selects
+     * the in-store pickup rate, which the rate list never shows; written by
+     * `setDeliveryMode()` of the flow actions and by the hydration only.
+     */
+    deliveryMode: Signal.State<DeliveryMode>;
+    /** What the delivery step held before the switch to `pickup`, put back by the switch to `ship`; null otherwise. */
+    parkedDelivery: Signal.State<ParkedDelivery | null>;
 
     // Billing (only meaningful when the billing address is entered on its
     // own: virtual quote, or "same as shipping" unchecked). `billingSynced`
@@ -196,6 +214,8 @@ export function createStore(): Store {
         estimateState: new Signal.State<EstimateState>('idle'),
         shippingAddressOverride: new Signal.State<ShippingAddressOverride | null>(null),
         shippingExtensionData: new Signal.State<Readonly<Record<string, ShippingExtensionState>>>({}),
+        deliveryMode: new Signal.State<DeliveryMode>('ship'),
+        parkedDelivery: new Signal.State<ParkedDelivery | null>(null),
 
         isSavingBilling: new Signal.State<boolean>(false),
         billingSynced: new Signal.State<boolean>(false),

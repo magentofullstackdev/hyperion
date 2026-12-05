@@ -43,8 +43,11 @@
 //                  products in view, a reload of page 3 names its range;
 //   header         the header hides on a scroll down and comes back on a
 //                  scroll up, never while a drawer is open, the page never
-//                  gets wider than the screen; the checkout bar of the cart
-//                  shows while the summary's checkout link is off screen.
+//                  gets wider than the screen; the same on a desktop page
+//                  (1366 x 800, a mouse), where an open menu of the header
+//                  holds it, and each of the two store settings switches
+//                  its own width off; the checkout bar of the cart shows
+//                  while the summary's checkout link is off screen.
 //
 // The cart-bound parts (the add bar, the cart bar) run as a guest and as
 // roni_cost@example.com (`--who guest|customer|both`, both by default: the
@@ -52,9 +55,12 @@
 // with keys); the quick add dialog runs for both too. Settings switched for
 // a block and put back as they were found (also on an interruption):
 // `hyperion/catalog/infinite_scroll` (button mode, `back-restore`),
-// `catalog/frontend/swatches_per_product` (2, `quick-add`) and
-// `hyperion/catalog/tile_hide_rating_mobile` (1, then 0, `tile-height`). The
-// customer pass leaves the products it added in that customer's cart.
+// `catalog/frontend/swatches_per_product` (2, `quick-add`),
+// `hyperion/catalog/tile_hide_rating_mobile` (1, then 0, `tile-height`) and
+// the two header settings `hyperion/design/header_autohide` and
+// `hyperion/design/header_autohide_desktop` (each one off in turn, then
+// both, `header`). The customer pass leaves the products it added in that
+// customer's cart.
 // node e2e/pw-mobile-ux.mjs <baseUrl> <slotDir> [--only <block,...>] [--who guest|customer|both] [--shots <dir>]
 import { builtChunkPatterns, createHarness, sleep } from './lib/harness.mjs';
 import { settled } from './lib/quick-add.mjs';
@@ -1066,6 +1072,104 @@ async function headerScroll(label, size) {
     await j.close();
 }
 
+// The desktop page has its own store setting. A mouse wheel scrolls it.
+const AUTOHIDE = { mobile: 'hyperion/design/header_autohide', desktop: 'hyperion/design/header_autohide_desktop' };
+const wheelInSteps = async (page, distance, step = 60) => {
+    const sign = Math.sign(distance);
+    for (let moved = 0; moved < Math.abs(distance); moved += step) {
+        await page.mouse.wheel(0, sign * step);
+        await frames(page, 2);
+    }
+    await sleep(400);
+};
+const hidesOnScroll = async (journey, wheel) => {
+    const { page } = journey;
+    await page.goto(base + CATEGORY, { waitUntil: 'networkidle' });
+    await definedWithin(page, 'hyperion-dropdown');
+    if (wheel) {
+        await page.mouse.move(683, 500);
+        await wheelInSteps(page, 420);
+    } else {
+        await scrollInSteps(page, 400);
+    }
+    return { ...(await headerState(page)), modes: await page.evaluate(() => document.querySelector('[data-hyperion-header-autohide]')?.getAttribute('data-hyperion-header-autohide') ?? null) };
+};
+
+async function headerDesktop() {
+    const label = 'desktop 1366';
+    const j = await desktopJourney(1366, 800);
+    const { page } = j;
+    let s = await hidesOnScroll(j, true);
+    check(`${label}: a scroll down hides the header and the page stays as wide as the window`, s.hidden && s.bottom <= 0.5 && !s.wide, JSON.stringify(s));
+    await wheelInSteps(page, -30, 10);
+    s = await headerState(page);
+    check(`${label}: a scroll up shows it again`, !s.hidden && s.bottom > 0 && !s.wide, JSON.stringify(s));
+
+    const openMenus = {
+        'account menu': '.page-header hyperion-dropdown[placement="bottom-end"][open]',
+        'panel of the menu': '.page-header [data-hyperion-topmenu] > li.is-open',
+        'search panel': '.page-header [data-hyperion-search-panel]:not([hidden])',
+    };
+    for (const [name, opener, away] of [
+        ['account menu', (p) => p.locator('.page-header hyperion-dropdown[placement="bottom-end"] [slot="trigger"]').first().click(), true],
+        // The pointer stays on the root item: its panel stays open while the wheel turns.
+        ['panel of the menu', (p) => p.locator('.page-header [data-hyperion-topmenu] > li:has([data-hyperion-submenu])').first().hover(), false],
+        ['search panel', (p) => p.locator('.page-header [data-hyperion-search-toggle]').first().click(), true],
+    ]) {
+        await page.goto(base + CATEGORY, { waitUntil: 'networkidle' });
+        await definedWithin(page, 'hyperion-dropdown');
+        await opener(page);
+        const opened = await page.waitForSelector(openMenus[name], { state: 'attached', timeout: 10000 }).then(() => true, () => false);
+        if (away) await page.mouse.move(683, 500);
+        await wheelInSteps(page, 420);
+        s = await headerState(page);
+        const stillOpen = (await page.locator(openMenus[name]).count()) > 0;
+        check(`${label}: the header never hides while the ${name} is open`, opened && stillOpen && s.scrollY > 200 && !s.hidden, JSON.stringify({ opened, stillOpen, ...s }));
+    }
+    check(`${label}: no layout shift while the header hides and shows`, (await layoutShift(page)) === 0, String(await layoutShift(page)));
+    noProblems(j, label);
+    await j.close();
+}
+
+// Each setting switches its own width and leaves the other one alone.
+async function headerSettings() {
+    const overridden = scopedOverrides(Object.values(AUTOHIDE));
+    if (overridden.length) {
+        skip('header settings: each one switches its own width', `a header setting is set for a website or store view (${overridden.join(', ')})`);
+        return;
+    }
+    for (const [off, on] of [['desktop', 'mobile'], ['mobile', 'desktop']]) {
+        const restore = withConfig(`header autohide: ${off} off`, { [AUTOHIDE[off]]: '0', [AUTOHIDE[on]]: '1' });
+        try {
+            const phone = await phoneJourney();
+            const desktop = await desktopJourney(1366, 800);
+            const onPhone = await hidesOnScroll(phone, false);
+            const onDesktop = await hidesOnScroll(desktop, true);
+            const hides = { mobile: onPhone.hidden, desktop: onDesktop.hidden };
+            check(`header settings: with the ${off} one off the header carries "${on}" alone, stays on the ${off} page and hides on the ${on} page`,
+                onPhone.modes === on && onDesktop.modes === on && hides[on] && !hides[off] && onPhone.scrollY > 200 && onDesktop.scrollY > 200,
+                JSON.stringify({ phone: onPhone, desktop: onDesktop }));
+            await phone.close();
+            await desktop.close();
+        } finally {
+            restore();
+        }
+    }
+    const restore = withConfig('header autohide: both off', { [AUTOHIDE.mobile]: '0', [AUTOHIDE.desktop]: '0' });
+    try {
+        const phone = await phoneJourney();
+        const desktop = await desktopJourney(1366, 800);
+        const onPhone = await hidesOnScroll(phone, false);
+        const onDesktop = await hidesOnScroll(desktop, true);
+        check('header settings: with both off the header carries no autohide attribute and stays on both pages',
+            onPhone.modes === null && onDesktop.modes === null && !onPhone.hidden && !onDesktop.hidden, JSON.stringify({ phone: onPhone, desktop: onDesktop }));
+        await phone.close();
+        await desktop.close();
+    } finally {
+        restore();
+    }
+}
+
 async function cartBar(pass) {
     const j = await journeyFor(pass);
     if (!j) return;
@@ -1130,6 +1234,8 @@ await h.runScenarios({
     'back-restore': backRestore,
     header: async () => {
         for (const [name, size] of PHONES) await headerScroll(`phone ${name}`, size);
+        await headerDesktop();
+        await headerSettings();
         for (const pass of PASSES) await cartBar(pass);
     },
 });

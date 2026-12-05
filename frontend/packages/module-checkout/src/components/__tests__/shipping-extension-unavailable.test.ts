@@ -19,8 +19,9 @@ import { resetGatesForTests, shippingExtensionsValid } from '../../extension/gat
 import { createStore, setStoreForTests, type Store } from '../../store/index.js';
 import type { CheckoutConfig } from '../../types/config.js';
 import { setActiveCatalogForTests, t } from '../../utils/i18n.js';
-import { configHoldsSave } from '../shipping-extension-view.js';
+import { configHoldsSave, holdExtensionSkeletons, releaseSkeletons, skeletonPart } from '../shipping-extension-view.js';
 import '../checkout-shipping.js';
+import { renderKitSkeleton } from './kit-skeleton-template.js';
 
 function configure(shippingExtensions: unknown[]): void {
     const base = guestFixture as unknown as CheckoutConfig;
@@ -46,6 +47,7 @@ describe('shipping extensions without their chunk', () => {
         setStoreForTests(null);
         vi.restoreAllMocks();
         vi.useRealTimers();
+        releaseSkeletons();
     });
 
     it('holds only the rates a required entry may apply to; a pattern counts as applying', () => {
@@ -77,5 +79,24 @@ describe('shipping extensions without their chunk', () => {
         store.selectedShippingMethod.set({ carrier_code: 'flatrate', method_code: 'flatrate' });
         await vi.runAllTimersAsync();
         expect(shippingExtensionsValid.get()).toBeNull();
+    });
+
+    it('takes the placeholders of the first frame away once the chunk could not be loaded', async () => {
+        vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+        configure([{ id: 'hyperion_delivery_note', match: null, slot: 'after-methods', kit: 'delivery-note', required: false }]);
+        const root = document.createElement('div');
+        root.appendChild(renderKitSkeleton([{ id: 'hyperion_delivery_note', kit: 'delivery-note', label: '', leaveSafe: false }])!);
+        holdExtensionSkeletons(root);
+        const part = skeletonPart('shipping-extensions')!;
+        const shipping = document.createElement('checkout-shipping');
+        document.body.appendChild(shipping);
+        await (shipping as unknown as { updateComplete: Promise<boolean> }).updateComplete;
+        expect(shipping.querySelector('shipping-method-list')?.nextElementSibling).toBe(part);
+
+        await vi.advanceTimersByTimeAsync(1000);
+        await vi.runAllTimersAsync();
+        await (shipping as unknown as { updateComplete: Promise<boolean> }).updateComplete;
+        expect(part.isConnected).toBe(false);
+        expect(skeletonPart('shipping-extensions')).toBeNull();
     });
 });

@@ -8,6 +8,7 @@ namespace Magentofullstackdev\HyperionMegaMenu\Model\Menu;
 use Magento\Framework\UrlInterface;
 use Magento\Store\Model\Store;
 use Magento\Store\Model\StoreManagerInterface;
+use Magentofullstackdev\HyperionCore\Model\Cache\DegradedResponse;
 use Magentofullstackdev\HyperionMegaMenu\Model\Group;
 use Magentofullstackdev\HyperionMegaMenu\Model\Item;
 use Magentofullstackdev\HyperionNavigation\Model\Menu\SourceInterface;
@@ -19,6 +20,8 @@ use Psr\Log\LoggerInterface;
  * in batch, then a parent map walked once. Items whose target no longer
  * exists (deleted category, disabled block) disappear with their subtree,
  * as do items hidden for the store, the customer group or the device.
+ * A failure yields an empty tree (the category tree renders instead) and
+ * marks the response degraded, so that fallback is never stored.
  */
 class TreeBuilder
 {
@@ -27,10 +30,14 @@ class TreeBuilder
         private readonly TargetResolver $targets,
         private readonly UrlInterface $urlBuilder,
         private readonly StoreManagerInterface $storeManager,
-        private readonly LoggerInterface $logger
+        private readonly LoggerInterface $logger,
+        private readonly DegradedResponse $degradedResponse
     ) {
     }
 
+    /**
+     * The tree of a group for one store view, customer group, device and login state.
+     */
     public function build(Group $group, int $storeId, int $customerGroupId, string $device, bool $loggedIn = false): Tree
     {
         try {
@@ -40,13 +47,15 @@ class TreeBuilder
             $baseUrl = $store instanceof Store ? (string) $store->getBaseUrl() : '';
         } catch (\Throwable $e) {
             $this->logger->error('Hyperion mega menu: tree of group ' . (int) $group->getId() . ' failed: ' . $e->getMessage());
+            $this->degradedResponse->mark();
             return new Tree($group, [], $group->getIdentities());
         }
 
         $nodes = [];
         $byParent = [];
+        $pages = $this->pagesByLowerCaseKey($targets);
         foreach ($rows as $row) {
-            $node = $this->node($row, $targets, $baseUrl);
+            $node = $this->node($row, $targets, $pages, $baseUrl);
             if ($node === null) {
                 continue;
             }
@@ -186,12 +195,31 @@ class TreeBuilder
     }
 
     /**
+     * The page URLs by lower-case identifier (or page id). Core finds a page by its identifier
+     * without regard to case (`cms_page.identifier` has a case-insensitive collation, the
+     * resolver's query and the CMS router both compare in SQL), so a typed identifier is
+     * matched the same way; the first key of a lower-case form wins.
+     *
+     * @return array<string, string>
+     */
+    private function pagesByLowerCaseKey(Targets $targets): array
+    {
+        $pages = [];
+        foreach ($targets->pages as $key => $url) {
+            $pages[mb_strtolower((string) $key)] ??= $url;
+        }
+
+        return $pages;
+    }
+
+    /**
      * A loader row as a node, or null when its target cannot be resolved.
      *
      * @param array<string, mixed> $row
+     * @param array<string, string> $pages page URLs by lower-case identifier or page id
      * @return array<string, mixed>|null
      */
-    private function node(array $row, Targets $targets, string $baseUrl): ?array
+    private function node(array $row, Targets $targets, array $pages, string $baseUrl): ?array
     {
         $type = (string) $row['item_type'];
         $value = trim((string) ($row['item_target_value'] ?? ''));
@@ -210,13 +238,13 @@ class TreeBuilder
                 }
                 break;
             case Item::TYPE_PRODUCT:
-                $url = $targets->products[$value] ?? null;
+                $url = $targets->products[mb_strtolower($value)] ?? null;
                 if ($url === null) {
                     return null;
                 }
                 break;
             case Item::TYPE_CMS_PAGE:
-                $url = $targets->pages[$value] ?? null;
+                $url = $targets->pages[$value] ?? $pages[mb_strtolower($value)] ?? null;
                 if ($url === null) {
                     return null;
                 }

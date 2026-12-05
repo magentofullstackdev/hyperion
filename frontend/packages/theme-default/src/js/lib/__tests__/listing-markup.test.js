@@ -31,7 +31,6 @@ const LISTING_TEMPLATES = [
     'Magento_Catalog/templates/category/view.phtml',
     'Magento_CatalogSearch/templates/result.phtml',
     'Magento_LayeredNavigation/templates/layer/view.phtml',
-    'Magento_LayeredNavigation/templates/layer/view-sidebar.phtml',
     'Magento_LayeredNavigation/templates/layer/state.phtml',
     'Magento_LayeredNavigation/templates/layer/filter.phtml',
     'Magento_Theme/templates/html/pager.phtml',

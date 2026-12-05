@@ -59,13 +59,14 @@ class="mt-4 text-sm leading-relaxed text-on-inverted-muted">
 </div>
 <?php endif; ?>
 </div>
-<?php /* Shop column -- dynamic category links */ ?>
+<?php /* Shop column -- dynamic category links. The id is the target of the header's link
+       for visitors without scripting (Magento_Theme::html/header.phtml, below lg). */ ?>
 <div>
 <h2 class="text-sm font-semibold uppercase tracking-wider text-on-inverted mb-4">
 <?= $escaper->escapeHtml(__('Shop')) ?>
 </h2>
 <?php if (!empty($shopLinks)): ?>
-<ul class="space-y-2 text-sm" role="list">
+<ul id="hyperion-footer-shop" class="space-y-2 text-sm" role="list">
 <?php foreach ($shopLinks as $link): ?>
 <li>
 <a href="<?= $escaper->escapeUrl($link['url']) ?>"

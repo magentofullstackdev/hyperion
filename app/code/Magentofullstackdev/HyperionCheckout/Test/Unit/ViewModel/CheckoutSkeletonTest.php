@@ -33,6 +33,15 @@ use Psr\Log\LoggerInterface;
  */
 class CheckoutSkeletonTest extends TestCase
 {
+    /** The in-store pickup rate as the method of the quote. */
+    private const PICKUP = ['carrier_code' => 'instore', 'method_code' => 'pickup'];
+
+    /** A delivery date the quote holds, as the delivery module emits it. */
+    private const HELD_DATE = [
+        'information' => ['hyperion_delivery_date' => '2027-03-01', 'hyperion_delivery_slot' => 'morning'],
+        'summary' => ['label' => 'Delivery date', 'lines' => ['Monday, March 1, Morning']],
+    ];
+
     public function testOneSummaryRowPerVisibleItemWithItsOptionLines(): void
     {
         $skeleton = $this->skeleton(['quote' => $this->quote(['items' => [0, 2, 9]])]);
@@ -358,6 +367,108 @@ class CheckoutSkeletonTest extends TestCase
         ];
     }
 
+    public function testPickupModeLeavesOutThePaymentMethodsTheStoreEntryBlocks(): void
+    {
+        $skeleton = $this->skeleton([]);
+        $titles = static fn (array $rows): array => array_column($rows, 'title');
+        $ship = $titles($skeleton->getPaymentRows($this->pickupPaymentConfig(['checkmo'], false)));
+
+        self::assertContains('Check / Money order', $ship, 'a quote that ships offers every method');
+        self::assertSame(
+            array_values(array_diff($ship, ['Check / Money order'])),
+            $titles($skeleton->getPaymentRows($this->pickupPaymentConfig(['checkmo', 7, null], true)))
+        );
+        self::assertSame(
+            array_values(array_diff($ship, ['Stored Cards'])),
+            $titles($skeleton->getPaymentRows($this->pickupPaymentConfig(['braintree_cc_vault'], true))),
+            'a blocked vault method has no token row'
+        );
+        self::assertSame(
+            $ship,
+            $titles($skeleton->getPaymentRows($this->pickupPaymentConfig('checkmo', true))),
+            'a block list that is not a list blocks nothing'
+        );
+    }
+
+    public function testABlockedFreeMethodIsNotTheOnlyRowAtAZeroTotal(): void
+    {
+        $skeleton = $this->skeleton([]);
+        $open = $this->pickupPaymentConfig([], true);
+        $open['totalsData']['grand_total'] = 0;
+        $blocked = $this->pickupPaymentConfig(['free'], true);
+        $blocked['totalsData']['grand_total'] = 0;
+
+        self::assertSame(
+            [['title' => 'No Payment Information Required', 'supported' => true]],
+            $skeleton->getPaymentRows($open)
+        );
+        $rows = array_column($skeleton->getPaymentRows($blocked), 'title');
+        self::assertNotContains('No Payment Information Required', $rows);
+        self::assertContains('Check / Money order', $rows);
+    }
+
+    public function testAPickupStartListsPaymentMethodsOnlyWithABillingAddressOfItsOwn(): void
+    {
+        $skeleton = $this->skeleton([]);
+        $config = $this->pickupPaymentConfig([], true);
+        self::assertNotSame([], $skeleton->getPaymentRows($config), 'a guest with a billing address of its own');
+
+        $noBilling = $config;
+        unset($noBilling['hyperion']['guestQuote']['billingAddress']);
+        self::assertSame([], $skeleton->getPaymentRows($noBilling), 'a guest without one waits');
+
+        $otherMethod = $config;
+        $otherMethod['hyperion']['initial']['appliedShippingMethod'] = [
+            'carrier_code' => 'flatrate',
+            'method_code' => 'flatrate',
+        ];
+        self::assertSame([], $skeleton->getPaymentRows($otherMethod), 'the quote did not confirm the pickup rate');
+
+        $noInitial = $config;
+        unset($noInitial['hyperion']['initial']);
+        self::assertSame([], $skeleton->getPaymentRows($noInitial), 'no initial state');
+
+        $customer = $config;
+        unset($customer['hyperion']['guestQuote']);
+        $customer['customerData'] = ['id' => 5, 'email' => 'roni_cost@example.com'];
+        $customer['hyperion']['initial']['quoteAddresses'] = [
+            'shipping' => ['street' => ['Corso Buenos Aires 1']],
+            'billing' => ['street' => ['6146 Honey Bluff Parkway']],
+            'billingSameAsShipping' => false,
+        ];
+        self::assertNotSame([], $skeleton->getPaymentRows($customer), 'a customer with a billing address of its own');
+
+        $customer['hyperion']['initial']['quoteAddresses']['billing'] = null;
+        $customer['hyperion']['initial']['quoteAddresses']['billingSameAsShipping'] = true;
+        self::assertSame([], $skeleton->getPaymentRows($customer), 'a billing that follows the shipping waits');
+    }
+
+    /**
+     * The payment configuration of a guest quote with a billing address of
+     * its own, whose shipping step offers in-store pickup with `$blocked`
+     * as the blocked payment methods: collected in store, or shipped.
+     *
+     * @param mixed $blocked
+     * @param bool $pickup
+     * @return array<string, mixed>
+     */
+    private function pickupPaymentConfig(mixed $blocked, bool $pickup): array
+    {
+        $entry = $this->pickupEntry($pickup ? [] : ['value' => null]);
+        $entry['options']['blockedPaymentMethods'] = $blocked;
+        $method = $pickup ? self::PICKUP : ['carrier_code' => 'flatrate', 'method_code' => 'flatrate'];
+        $config = $this->paymentConfig($this->firstPartyRenderers(), []);
+        $config['selectedShippingMethod'] = $method;
+        $config['customerData'] = [];
+        $config['hyperion']['shippingExtensions'] = [$entry];
+        $config['hyperion']['initial']['appliedShippingMethod'] = $method;
+        $config['hyperion']['guestQuote'] = [
+            'email' => 'guest@example.com',
+            'billingAddress' => ['firstname' => 'Veronica', 'street' => ['6146 Honey Bluff Parkway']],
+        ];
+        return $config;
+    }
+
     public function testTheShippingRowsFollowTheStoredRatesAndTheKindOfVisitor(): void
     {
         $rate = static fn (string $carrier, string $method, bool $available = true): array => [
@@ -385,6 +496,976 @@ class CheckoutSkeletonTest extends TestCase
             ])),
             'one subheading for the carrier with several usable methods'
         );
+    }
+
+    public function testWithoutShippingExtensionsNoKitIsDrawn(): void
+    {
+        $skeleton = $this->skeleton([]);
+
+        self::assertSame([], $skeleton->getShippingKitRows([]));
+        self::assertSame([], $skeleton->getShippingKitRows($this->kitConfig([])));
+        self::assertSame([], $skeleton->getShippingKitRows(['hyperion' => ['shippingExtensions' => 'none']]));
+    }
+
+    public function testAnEntryOfAnotherSlotHasNoKitRow(): void
+    {
+        $config = $this->kitConfig([
+            $this->noteEntry(['slot' => 'below-method']),
+            $this->noteEntry(['id' => 'note_in_place_of_the_address', 'slot' => 'replaces-address']),
+        ]);
+
+        self::assertSame([], $this->skeleton([])->getShippingKitRows($config));
+    }
+
+    public function testAThirdPartyEntryUnderTheMethodsHasNoKitRow(): void
+    {
+        $config = $this->kitConfig([
+            $this->noteEntry([
+                'id' => 'vendor_gift_note',
+                'kit' => null,
+                'tag' => 'vendor-gift-note',
+                'moduleUrl' => 'https://store.test/static/Vendor_Gift/js/note.js',
+            ]),
+            $this->noteEntry(['id' => 'lockers', 'kit' => 'pickup-points']),
+        ]);
+
+        self::assertSame([], $this->skeleton([])->getShippingKitRows($config));
+    }
+
+    public function testTheCourierNoteWithItsDefaultOptions(): void
+    {
+        self::assertSame(
+            [['id' => 'hyperion_delivery_note', 'kit' => 'delivery-note', 'label' => '', 'leaveSafe' => false]],
+            $this->skeleton([])->getShippingKitRows($this->kitConfig([$this->noteEntry()]))
+        );
+    }
+
+    /**
+     * @param array<string, mixed> $options
+     */
+    #[\PHPUnit\Framework\Attributes\DataProvider('noteOptionsProvider')]
+    public function testTheCourierNoteCarriesItsLabelAndTheSafePlaceFlag(
+        array $options,
+        string $label,
+        bool $leaveSafe
+    ): void {
+        $rows = $this->skeleton([])->getShippingKitRows($this->kitConfig([$this->noteEntry(['options' => $options])]));
+
+        self::assertSame(
+            [[
+                'id' => 'hyperion_delivery_note',
+                'kit' => 'delivery-note',
+                'label' => $label,
+                'leaveSafe' => $leaveSafe,
+            ]],
+            $rows
+        );
+    }
+
+    /**
+     * @return array<string, array{0: array<string, mixed>, 1: string, 2: bool}>
+     */
+    public static function noteOptionsProvider(): array
+    {
+        return [
+            'a label and the flag on' => [
+                ['label' => '  Delivery instructions ', 'leaveSafe' => true],
+                'Delivery instructions',
+                true,
+            ],
+            'the flag as a configuration number' => [['leaveSafe' => 1], '', true],
+            'the flag as a configuration string' => [['leaveSafe' => '1'], '', true],
+            'the flag off' => [['leaveSafe' => '0'], '', false],
+            'a blank label keeps the kit label' => [['label' => '   ', 'leaveSafe' => false], '', false],
+            'a label that is not text' => [['label' => 12], '', false],
+        ];
+    }
+
+    public function testWithoutASelectedRateAKitWithAMatchIsNotDrawn(): void
+    {
+        $skeleton = $this->skeleton([]);
+        $rows = fn (?array $applied): array => $skeleton->getShippingKitRows(
+            $this->kitConfig([$this->noteEntry(), $this->dateEntry()], $applied)
+        );
+
+        self::assertSame([], $rows(null), 'no initial state');
+        self::assertSame(
+            [],
+            $rows(['carrier_code' => 'ups', 'method_code' => 'GND']),
+            'a quote method that is not among the stored rates is not selected'
+        );
+        self::assertSame(
+            [],
+            $rows(['carrier_code' => 'fedex', 'method_code' => 'ground']),
+            'a rate the carrier cannot serve is not selected'
+        );
+    }
+
+    public function testAnEntryWithoutAMatchIsDrawnForAnyRateAndWithoutOne(): void
+    {
+        $skeleton = $this->skeleton([]);
+        $note = $this->noteEntry(['match' => null]);
+        $date = $this->dateEntry(['match' => null, 'options' => ['days' => [
+            ['date' => '2027-03-01', 'methods' => null],
+            ['date' => '2027-03-02', 'methods' => ['flatrate_flatrate']],
+        ]]]);
+
+        $withoutRate = $skeleton->getShippingKitRows($this->kitConfig([$note, $date], null));
+        self::assertSame(['delivery-date', 'delivery-note'], array_column($withoutRate, 'kit'));
+        self::assertSame(1, $withoutRate[0]['days'], 'the kit gets no method: only the days of every method');
+        self::assertSame(1, $skeleton->getShippingKitRows($this->kitConfig([$date]))[0]['days']);
+    }
+
+    public function testTheStartingRateIsTheConfirmedMethodElseTheQuoteMethod(): void
+    {
+        $skeleton = $this->skeleton([]);
+        $date = $this->dateEntry(['options' => ['days' => [
+            ['date' => '2027-03-01', 'methods' => ['flatrate_flatrate']],
+            ['date' => '2027-03-02', 'methods' => ['tablerate_bestway']],
+            ['date' => '2027-03-03', 'methods' => ['tablerate_bestway']],
+        ]]]);
+        $config = $this->kitConfig([$date]);
+        $config['selectedShippingMethod'] = ['carrier_code' => 'tablerate', 'method_code' => 'bestway'];
+
+        self::assertSame(1, $skeleton->getShippingKitRows($config)[0]['days'], 'the confirmed method wins');
+        unset($config['hyperion']['initial']['appliedShippingMethod']);
+        self::assertSame(2, $skeleton->getShippingKitRows($config)[0]['days'], 'the method core emits for the quote');
+    }
+
+    public function testARateThePatternOfTheEntryRefusesHasNoKitRow(): void
+    {
+        $skeleton = $this->skeleton([]);
+        $kits = fn (array $entries, string $carrier, string $method): array => array_column(
+            $skeleton->getShippingKitRows(
+                $this->kitConfig($entries, ['carrier_code' => $carrier, 'method_code' => $method])
+            ),
+            'kit'
+        );
+        $delivery = [$this->noteEntry(), $this->dateEntry()];
+        $inStore = [$this->noteEntry(['match' => ['carrier' => 'instore', 'method' => null]])];
+
+        self::assertSame([], $kits($delivery, 'instore', 'counter'), 'the pattern refuses the in-store carrier');
+        self::assertSame(
+            ['delivery-date', 'delivery-note'],
+            $kits($delivery, 'instorefront', 'courier'),
+            'the pattern matches the whole carrier code'
+        );
+        self::assertSame(['delivery-note'], $kits($inStore, 'instore', 'counter'), 'an exact carrier code');
+        self::assertSame(
+            [],
+            $kits($inStore, 'instore', 'pickup'),
+            'the in-store pickup rate is not part of the rate list the application starts with'
+        );
+    }
+
+    public function testAVirtualQuoteHasNoKitRow(): void
+    {
+        $skeleton = $this->skeleton(['quote' => $this->quote(['virtual' => true])]);
+
+        self::assertSame(
+            [],
+            $skeleton->getShippingKitRows($this->kitConfig([$this->noteEntry(['match' => null]), $this->dateEntry()]))
+        );
+    }
+
+    public function testARequiredDateWithThreeDaysForTheRate(): void
+    {
+        self::assertSame(
+            [[
+                'id' => 'hyperion_delivery_date',
+                'kit' => 'delivery-date',
+                'picker' => 'list',
+                'days' => 3,
+                'noPreference' => false,
+                'slots' => [],
+            ]],
+            $this->skeleton([])->getShippingKitRows($this->kitConfig([$this->dateEntry()]))
+        );
+    }
+
+    public function testAnOptionalDateHasTheNoPreferenceRow(): void
+    {
+        $options = $this->dateOptions();
+        $options['required'] = false;
+        $rows = $this->skeleton([])->getShippingKitRows($this->kitConfig([$this->dateEntry(['options' => $options])]));
+
+        self::assertTrue($rows[0]['noPreference']);
+        self::assertSame('list', $rows[0]['picker']);
+    }
+
+    public function testMoreDaysThanTheListHoldsGiveTheDateInput(): void
+    {
+        $days = [];
+        for ($day = 1; $day <= 15; $day++) {
+            $days[] = ['date' => sprintf('2027-03-%02d', $day), 'methods' => null];
+        }
+        $skeleton = $this->skeleton([]);
+        $rows = $skeleton->getShippingKitRows($this->kitConfig([$this->dateEntry(['options' => ['days' => $days]])]));
+
+        self::assertSame('input', $rows[0]['picker']);
+        self::assertSame(0, $rows[0]['days']);
+        self::assertTrue($rows[0]['noPreference']);
+
+        $fourteen = $skeleton->getShippingKitRows(
+            $this->kitConfig([$this->dateEntry(['options' => ['days' => array_slice($days, 0, 14)]])])
+        );
+        self::assertSame(
+            ['list', CheckoutSkeleton::DELIVERY_DATE_LIST_LIMIT],
+            [$fourteen[0]['picker'], $fourteen[0]['days']]
+        );
+    }
+
+    public function testDaysOfferedOnlyForAnotherMethodGiveNoDateRow(): void
+    {
+        $options = ['required' => true, 'days' => [
+            ['date' => '2027-03-01', 'methods' => ['tablerate_bestway']],
+            ['date' => '2027-03-02', 'methods' => []],
+        ]];
+
+        self::assertSame(
+            [],
+            $this->skeleton([])->getShippingKitRows($this->kitConfig([$this->dateEntry(['options' => $options])]))
+        );
+    }
+
+    /**
+     * @param string|null $date
+     * @param string[] $expected
+     */
+    #[\PHPUnit\Framework\Attributes\DataProvider('restoredDateProvider')]
+    public function testTheSlotGroupFollowsTheRestoredDate(?string $date, array $expected): void
+    {
+        $value = $date === null ? null : ['information' => [
+            'hyperion_delivery_date' => $date,
+            'hyperion_delivery_slot' => 'morning',
+        ]];
+        $rows = $this->skeleton([])->getShippingKitRows($this->kitConfig([$this->dateEntry(['value' => $value])]));
+
+        self::assertSame($expected, $rows[0]['slots']);
+    }
+
+    /**
+     * @return array<string, array{0: string|null, 1: string[]}>
+     */
+    public static function restoredDateProvider(): array
+    {
+        return [
+            'a Monday' => ['2027-03-01', ['Morning', 'Afternoon', 'express']],
+            'a Sunday, named 7 or 0' => ['2027-03-07', ['Afternoon', 'Weekend', 'Sunday brunch', 'express']],
+            'no restored date' => [null, []],
+            'a day the rate does not offer' => ['2027-03-02', []],
+            'a day the options do not list' => ['2027-03-04', []],
+            'a date that does not exist' => ['2027-02-30', []],
+        ];
+    }
+
+    public function testARestoredDateWithoutASlotOfItsWeekdayHasNoSlotGroup(): void
+    {
+        $options = $this->dateOptions();
+        $options['slots'] = [
+            ['code' => 'saturday', 'label' => 'Saturday morning', 'weekdays' => [6], 'methods' => null],
+            ['code' => 'other', 'label' => 'Other method', 'weekdays' => null, 'methods' => ['tablerate_bestway']],
+        ];
+        $value = ['information' => ['hyperion_delivery_date' => '2027-03-01']];
+        $rows = $this->skeleton([])->getShippingKitRows(
+            $this->kitConfig([$this->dateEntry(['options' => $options, 'value' => $value])])
+        );
+
+        self::assertSame([], $rows[0]['slots'], 'one slot is for Saturdays, the other for another method');
+    }
+
+    public function testKitsFollowTheSortOrderOfTheirEntries(): void
+    {
+        $skeleton = $this->skeleton([]);
+        $rows = $skeleton->getShippingKitRows($this->kitConfig([
+            $this->noteEntry(['sortOrder' => 20]),
+            $this->dateEntry(['sortOrder' => 10]),
+            $this->noteEntry(['id' => 'second_note', 'sortOrder' => '20']),
+            $this->noteEntry(['id' => 'first_note', 'sortOrder' => 'soon']),
+        ]));
+
+        self::assertSame(
+            ['first_note', 'hyperion_delivery_date', 'hyperion_delivery_note', 'second_note'],
+            array_column($rows, 'id'),
+            'lowest first, list order on a tie, a value that is not a number counts as 0'
+        );
+    }
+
+    public function testMalformedEntriesAreSkippedWithoutALogLine(): void
+    {
+        $logger = $this->createMock(LoggerInterface::class);
+        $logger->expects(self::never())->method(self::anything());
+        $broken = [
+            'not an entry',
+            $this->noteEntry(['id' => '']),
+            $this->noteEntry(['id' => 7]),
+            $this->noteEntry(['match' => 'flatrate']),
+            $this->noteEntry(['match' => ['carrier' => ['flatrate']]]),
+            $this->noteEntry(['options' => 'leaveSafe']),
+            $this->dateEntry(['options' => ['days' => ['date' => '2027-03-01']]]),
+            $this->dateEntry(['options' => ['days' => [['date' => '1 March 2027'], ['date' => '0099-03-01'], 'x']]]),
+        ];
+        $options = ['days' => [['date' => '2027-03-01']], 'slots' => [
+            'not a slot',
+            ['code' => '', 'label' => 'No code'],
+            ['code' => 'any', 'label' => '', 'weekdays' => ['x', 1.5], 'methods' => 'flatrate_flatrate'],
+        ]];
+        $kept = [
+            $this->dateEntry([
+                'options' => $options,
+                'value' => ['information' => ['hyperion_delivery_date' => '2027-03-01']],
+            ]),
+            $this->dateEntry(['id' => 'date_with_an_odd_value', 'options' => $options, 'value' => 'not a value']),
+        ];
+        $rows = $this->skeleton([], $logger)->getShippingKitRows($this->kitConfig(array_merge($broken, $kept)));
+
+        $row = static fn (string $id, array $slots): array => [
+            'id' => $id,
+            'kit' => 'delivery-date',
+            'picker' => 'list',
+            'days' => 1,
+            'noPreference' => true,
+            'slots' => $slots,
+        ];
+        self::assertSame(
+            [$row('hyperion_delivery_date', ['any']), $row('date_with_an_odd_value', [])],
+            $rows,
+            'a slot list without a whole weekday and a methods value that is not a list fit every day and method'
+        );
+    }
+
+    public function testThePickupRateIsNotARowOfTheMethodList(): void
+    {
+        $rate = static fn (string $carrier, string $method): array => [
+            'carrier_code' => $carrier,
+            'method_code' => $method,
+            'available' => true,
+        ];
+        $initial = static fn (array $rates): array => ['hyperion' => ['initial' => ['shippingMethods' => $rates]]];
+        $guest = $this->skeleton([]);
+
+        self::assertSame(
+            ['rate'],
+            $guest->getShippingRows($initial([$rate('flatrate', 'flatrate'), $rate('instore', 'pickup')]))
+        );
+        self::assertSame(
+            ['rate', 'rate'],
+            $guest->getShippingRows($initial([
+                $rate('instore', 'counter'),
+                $rate('instore', 'pickup'),
+                $rate('flatrate', 'flatrate'),
+            ])),
+            'the pickup rate does not make its carrier a carrier of several methods'
+        );
+        self::assertSame(
+            ['text'],
+            $guest->getShippingRows($initial([$rate('instore', 'pickup')])),
+            'a list that only holds the pickup rate is no list'
+        );
+        self::assertSame(
+            ['loading', 'loading'],
+            $this->skeleton(['customerAddresses' => 1])->getShippingRows($initial([$rate('instore', 'pickup')]))
+        );
+    }
+
+    public function testWithoutAStorePickupEntryThePageHasNoDeliveryModeControl(): void
+    {
+        $skeleton = $this->skeleton([]);
+
+        self::assertNull($skeleton->getDeliveryMode([]));
+        self::assertNull($skeleton->getDeliveryMode($this->kitConfig([$this->noteEntry(), $this->dateEntry()])));
+        self::assertNull($skeleton->getDeliveryMode(['hyperion' => ['shippingExtensions' => 'none']]));
+        self::assertNull($skeleton->getPickupPanelRow($this->kitConfig([$this->noteEntry()], self::PICKUP)));
+    }
+
+    /**
+     * @param mixed $available
+     */
+    #[\PHPUnit\Framework\Attributes\DataProvider('unavailablePickupProvider')]
+    public function testAStorePickupEntryThatCannotServeTheCartGivesNoControl(mixed $available): void
+    {
+        $entry = $this->pickupEntry(['value' => null]);
+        $entry['options']['available'] = $available;
+        if ($available === 'absent') {
+            unset($entry['options']['available']);
+        }
+
+        self::assertNull($this->skeleton([])->getDeliveryMode($this->kitConfig([$entry])));
+    }
+
+    /**
+     * @return array<string, array{mixed}>
+     */
+    public static function unavailablePickupProvider(): array
+    {
+        return [
+            'not available' => [false],
+            'no availability flag' => ['absent'],
+            'a flag that is not a boolean' => ['1'],
+        ];
+    }
+
+    public function testAVirtualQuoteHasNoDeliveryMode(): void
+    {
+        $skeleton = $this->skeleton(['quote' => $this->quote(['virtual' => true])]);
+        $config = $this->kitConfig([$this->pickupEntry()], self::PICKUP);
+
+        self::assertNull($skeleton->getDeliveryMode($config));
+        self::assertNull($skeleton->getPickupPanelRow($config));
+    }
+
+    public function testAnAvailableStorePickupStartsAQuoteThatShipsInShipMode(): void
+    {
+        $skeleton = $this->skeleton([]);
+        $config = $this->kitConfig([$this->noteEntry(), $this->pickupEntry(['value' => null])]);
+
+        self::assertSame('ship', $skeleton->getDeliveryMode($config));
+        self::assertNull($skeleton->getPickupPanelRow($config));
+        self::assertSame(
+            'ship',
+            $skeleton->getDeliveryMode($this->kitConfig([$this->pickupEntry(['value' => null])], null)),
+            'a quote without a method'
+        );
+    }
+
+    public function testAPickupQuoteWithItsStoreStartsInPickupMode(): void
+    {
+        self::assertSame(
+            'pickup',
+            $this->skeleton([])->getDeliveryMode($this->kitConfig([$this->pickupEntry()], self::PICKUP))
+        );
+    }
+
+    public function testAPickupQuoteKeepsItsModeWhenTheStoreCanNoLongerServeTheCart(): void
+    {
+        $entry = $this->pickupEntry();
+        $entry['options']['available'] = false;
+
+        self::assertSame('pickup', $this->skeleton([])->getDeliveryMode($this->kitConfig([$entry], self::PICKUP)));
+    }
+
+    public function testThePickupMethodWithoutAStoreStartsInShipMode(): void
+    {
+        $skeleton = $this->skeleton([]);
+        $config = $this->kitConfig([$this->pickupEntry(['value' => null])], self::PICKUP);
+
+        self::assertSame('ship', $skeleton->getDeliveryMode($config));
+        self::assertNull($skeleton->getPickupPanelRow($config));
+    }
+
+    public function testOnlyTheMethodOfTheQuoteDecidesThePickupStart(): void
+    {
+        $config = $this->kitConfig([$this->pickupEntry()], self::PICKUP);
+        $config['selectedShippingMethod'] = ['carrier_code' => 'flatrate', 'method_code' => 'flatrate'];
+
+        self::assertSame('ship', $this->skeleton([])->getDeliveryMode($config));
+    }
+
+    public function testThePickupPanelOfACollectorWithTheStoreCard(): void
+    {
+        self::assertSame(
+            [
+                'id' => 'hyperion_store_pickup',
+                'kit' => 'store-pickup',
+                'contact' => true,
+                'card' => ['Milano Centro', 'Corso Buenos Aires 1, 20124 Milano'],
+                'phone' => '+39 02 1234567',
+                'description' => false,
+                'map' => false,
+                'directions' => false,
+            ],
+            $this->skeleton([])->getPickupPanelRow($this->kitConfig([$this->pickupEntry()], self::PICKUP))
+        );
+    }
+
+    public function testThePickupPanelInStoreNameModeHasNoCollectorFields(): void
+    {
+        $entry = $this->pickupEntry();
+        $entry['options']['nameOnAddress'] = 'store';
+
+        $row = $this->skeleton([])->getPickupPanelRow($this->kitConfig([$entry], self::PICKUP));
+
+        self::assertFalse($row['contact'] ?? null);
+    }
+
+    /**
+     * @param mixed $description
+     */
+    #[\PHPUnit\Framework\Attributes\DataProvider('descriptionProvider')]
+    public function testTheDetailsOfTheStoreNeedADescription(mixed $description, bool $expected): void
+    {
+        $config = $this->kitConfig([$this->pickupEntry([], ['description' => $description])], self::PICKUP);
+
+        self::assertSame($expected, $this->skeleton([])->getPickupPanelRow($config)['description'] ?? null);
+    }
+
+    /**
+     * @return array<string, array{mixed, bool}>
+     */
+    public static function descriptionProvider(): array
+    {
+        return [
+            'a description' => ['<p>Open every day from 9 to 19.</p>', true],
+            'no description' => [null, false],
+            'a blank description' => [" \n ", false],
+            'a description that is not a text' => [['html' => '<p>x</p>'], false],
+        ];
+    }
+
+    /**
+     * @param mixed $map
+     */
+    #[\PHPUnit\Framework\Attributes\DataProvider('mapProvider')]
+    public function testTheMapButtonNeedsTheModuleOfAMapAdapter(mixed $map, bool $expected): void
+    {
+        $entry = $this->pickupEntry();
+        $entry['options']['map'] = $map;
+
+        $row = $this->skeleton([])->getPickupPanelRow($this->kitConfig([$entry], self::PICKUP));
+
+        self::assertSame($expected, $row['map'] ?? null);
+    }
+
+    /**
+     * @return array<string, array{mixed, bool}>
+     */
+    public static function mapProvider(): array
+    {
+        $adapter = ['adapter' => 'leaflet', 'moduleUrl' => 'https://store.test/static/map.js', 'options' => []];
+        return [
+            'a map adapter' => [$adapter, true],
+            'an adapter without its module' => [['moduleUrl' => null] + $adapter, false],
+            'an adapter with a blank module' => [['moduleUrl' => '  '] + $adapter, false],
+            'no map' => [null, false],
+        ];
+    }
+
+    /**
+     * @param mixed $template
+     * @param array<string, mixed> $location
+     */
+    #[\PHPUnit\Framework\Attributes\DataProvider('directionsProvider')]
+    public function testTheDirectionsLinkNeedsAWebAddressAndTheCoordinates(
+        mixed $template,
+        array $location,
+        bool $expected
+    ): void {
+        $entry = $this->pickupEntry([], $location);
+        $entry['options']['directionsUrl'] = $template;
+
+        $row = $this->skeleton([])->getPickupPanelRow($this->kitConfig([$entry], self::PICKUP));
+
+        self::assertSame($expected, $row['directions'] ?? null);
+    }
+
+    /**
+     * @return array<string, array{mixed, array<string, mixed>, bool}>
+     */
+    public static function directionsProvider(): array
+    {
+        $maps = 'https://maps.example.test/dir/?destination={lat},{lng}';
+        return [
+            'a web address' => [$maps, [], true],
+            'a relative address' => ['/directions?to={lat},{lng}', [], true],
+            'coordinates given as text' => [$maps, ['latitude' => '45.46', 'longitude' => '9.19'], true],
+            'no address' => [null, [], false],
+            'a blank address' => [' ', [], false],
+            'an address of another scheme' => ['javascript:go({lat},{lng})', [], false],
+            'no latitude' => [$maps, ['latitude' => null], false],
+            'a longitude that is not a number' => [$maps, ['longitude' => 'east'], false],
+        ];
+    }
+
+    /**
+     * @param array<string, mixed> $location
+     * @param string[] $card
+     */
+    #[\PHPUnit\Framework\Attributes\DataProvider('cardProvider')]
+    public function testTheCardPrintsTheLinesTheStoreHas(
+        array $location,
+        string $unit,
+        array $card,
+        string $phone
+    ): void {
+        $entry = $this->pickupEntry([], $location);
+        $entry['options']['distanceUnit'] = $unit;
+
+        $row = $this->skeleton([])->getPickupPanelRow($this->kitConfig([$entry], self::PICKUP));
+
+        self::assertSame($card, $row['card'] ?? null);
+        self::assertSame($phone, $row['phone'] ?? null);
+    }
+
+    /**
+     * @return array<string, array{array<string, mixed>, string, string[], string}>
+     */
+    public static function cardProvider(): array
+    {
+        $distance = static fn (mixed $km): array => ['extension_attributes' => ['hyperion_distance_km' => $km]];
+        $store = ['Milano Centro', 'Corso Buenos Aires 1, 20124 Milano'];
+        $phone = '+39 02 1234567';
+        return [
+            'no street' => [['street' => '  '], 'km', ['Milano Centro', '20124 Milano'], $phone],
+            'no postcode and no city' => [
+                ['postcode' => '', 'city' => ''],
+                'km',
+                ['Milano Centro', 'Corso Buenos Aires 1'],
+                $phone,
+            ],
+            'no address and no phone' => [
+                ['street' => '', 'postcode' => '', 'city' => '', 'phone' => ' '],
+                'km',
+                ['Milano Centro'],
+                '',
+            ],
+            'a name and a phone with spaces around' => [
+                ['name' => '  Milano Centro ', 'phone' => ' 02 1 '],
+                'km',
+                $store,
+                '02 1',
+            ],
+            'meters' => [$distance(0.853), 'km', [...$store, '850 m'], $phone],
+            'kilometers with a decimal' => [$distance(1.24), 'km', [...$store, '1.2 km'], $phone],
+            'kilometers' => [$distance('12.6'), 'km', [...$store, '13 km'], $phone],
+            'thousands of kilometers' => [$distance(1234.4), 'km', [...$store, '1,234 km'], $phone],
+            'feet' => [$distance(0.1), 'mi', [...$store, '330 ft'], $phone],
+            'miles' => [$distance(4), 'mi', [...$store, '2.5 mi'], $phone],
+            'a distance that is not a number' => [$distance('near'), 'km', $store, $phone],
+            'a negative distance' => [$distance(-2), 'km', $store, $phone],
+        ];
+    }
+
+    public function testAPickupValueWithoutAStoreRecordHasNoPanelAndNoLogLine(): void
+    {
+        $logger = $this->createMock(LoggerInterface::class);
+        $logger->expects(self::never())->method(self::anything());
+        $skeleton = $this->skeleton([], $logger);
+        $values = [
+            'a text' => 'not a value',
+            'a list' => [1, 2],
+            'no state' => ['address' => ['pickup_location_code' => 'milano_centro']],
+            'a state that is not a record' => ['state' => 'milano_centro'],
+            'a location without a name' => ['state' => ['location' => ['pickup_location_code' => 'x', 'name' => ' ']]],
+            'a location without a code' => ['state' => ['location' => ['name' => 'Milano Centro']]],
+        ];
+        foreach ($values as $case => $value) {
+            $config = $this->kitConfig([$this->pickupEntry(['value' => $value])], self::PICKUP);
+
+            self::assertSame('pickup', $skeleton->getDeliveryMode($config), $case);
+            self::assertNull($skeleton->getPickupPanelRow($config), $case);
+        }
+        $entry = $this->pickupEntry(['id' => '']);
+        self::assertNull(
+            $skeleton->getPickupPanelRow($this->kitConfig([$entry], self::PICKUP)),
+            'an entry without an id'
+        );
+    }
+
+    public function testTheFirstStorePickupEntryOfTheListIsTheOneDrawn(): void
+    {
+        $config = $this->kitConfig(
+            [$this->pickupEntry(['sortOrder' => 90]), $this->pickupEntry(['id' => 'second_pickup', 'sortOrder' => 1])],
+            self::PICKUP
+        );
+
+        self::assertSame('hyperion_store_pickup', $this->skeleton([])->getPickupPanelRow($config)['id'] ?? null);
+    }
+
+    public function testAPickupStartDrawsNoKitUnderTheMethods(): void
+    {
+        $skeleton = $this->skeleton([]);
+        $config = $this->kitConfig(
+            [$this->pickupEntry(), $this->noteEntry(), $this->dateEntry(['options' => ['required' => true, 'days' => [
+                ['date' => '2027-03-01', 'methods' => null],
+            ]]])],
+            self::PICKUP
+        );
+
+        self::assertSame([], $skeleton->getShippingKitRows($config), 'the first-party kits skip the pickup rate');
+        $config['hyperion']['shippingExtensions'][] = $this->noteEntry(['id' => 'every_rate', 'match' => null]);
+        self::assertSame([], $skeleton->getShippingKitRows($config), 'no method list, nothing under it');
+    }
+
+    public function testAHeldDeliveryDateOfTheStartingRateHasASummaryLine(): void
+    {
+        $config = $this->kitConfig([
+            $this->dateEntry(['value' => self::HELD_DATE]),
+            $this->noteEntry(['value' => ['information' => ['hyperion_courier_note' => 'Ring twice']]]),
+        ]);
+
+        self::assertSame(1, $this->skeleton([])->getShippingSummaryLineCount($config));
+    }
+
+    public function testAnEntryWithoutASummaryHasNoSummaryLine(): void
+    {
+        $config = $this->kitConfig([
+            $this->noteEntry(['value' => ['information' => ['hyperion_courier_note' => 'Ring twice']]]),
+            $this->dateEntry(['value' => null]),
+        ]);
+
+        self::assertSame(0, $this->skeleton([])->getShippingSummaryLineCount($config));
+    }
+
+    public function testAnEntryTheStartingRateDoesNotFitHasNoSummaryLine(): void
+    {
+        $skeleton = $this->skeleton([]);
+        $held = $this->dateEntry(['value' => self::HELD_DATE, 'match' => ['carrier' => 'tablerate']]);
+
+        self::assertSame(0, $skeleton->getShippingSummaryLineCount($this->kitConfig([$held])));
+        self::assertSame(
+            0,
+            $skeleton->getShippingSummaryLineCount(
+                $this->kitConfig([$this->dateEntry(['value' => self::HELD_DATE])], null)
+            ),
+            'no starting rate'
+        );
+        self::assertSame(
+            1,
+            $skeleton->getShippingSummaryLineCount(
+                $this->kitConfig([$held], ['carrier_code' => 'tablerate', 'method_code' => 'bestway'])
+            )
+        );
+    }
+
+    public function testAPickupQuoteCountsTheSummaryLineOfTheStoreOnly(): void
+    {
+        $config = $this->kitConfig(
+            [$this->pickupEntry(), $this->dateEntry(['value' => self::HELD_DATE])],
+            self::PICKUP
+        );
+
+        self::assertSame(1, $this->skeleton([])->getShippingSummaryLineCount($config));
+    }
+
+    public function testEveryActiveEntryWithASummaryHasItsLine(): void
+    {
+        $locker = $this->noteEntry([
+            'id' => 'vendor_locker',
+            'kit' => null,
+            'tag' => 'vendor-locker-picker',
+            'slot' => 'below-method',
+            'match' => ['carrier' => 'flatrate', 'method' => '/flat\w+/'],
+            'value' => ['summary' => ['label' => '', 'lines' => ['Congress Avenue Locker']]],
+        ]);
+        $config = $this->kitConfig([$this->dateEntry(['value' => self::HELD_DATE]), $locker]);
+
+        self::assertSame(2, $this->skeleton([])->getShippingSummaryLineCount($config));
+    }
+
+    public function testAVirtualQuoteHasNoSummaryLine(): void
+    {
+        $skeleton = $this->skeleton(['quote' => $this->quote(['virtual' => true])]);
+
+        self::assertSame(
+            0,
+            $skeleton->getShippingSummaryLineCount($this->kitConfig([$this->dateEntry(['value' => self::HELD_DATE])]))
+        );
+    }
+
+    public function testAMalformedSummaryOrEntryHasNoSummaryLine(): void
+    {
+        $logger = $this->createMock(LoggerInterface::class);
+        $logger->expects(self::never())->method(self::anything());
+        $summaries = [
+            'no summary' => ['information' => []],
+            'a summary that is a text' => ['summary' => 'Delivery date'],
+            'a summary that is a list' => ['summary' => ['Delivery date']],
+            'a blank label and no lines' => ['summary' => ['label' => " \t", 'lines' => []]],
+            'lines that are not texts' => ['summary' => ['lines' => [1, null, ['x'], "\u{00A0}"]]],
+            'lines that are not a list' => ['summary' => ['label' => null, 'lines' => 'Tuesday']],
+            'control characters only' => ['summary' => ['label' => "\u{0007}"]],
+            'a value that is a text' => 'Delivery date',
+        ];
+        $entries = [];
+        foreach ($summaries as $case => $value) {
+            $entries[] = $this->dateEntry(['id' => 'date_' . count($entries), 'value' => $value]);
+        }
+        $entries[] = $this->dateEntry(['id' => '', 'value' => self::HELD_DATE]);
+        $entries[] = $this->dateEntry(['id' => 'odd_match', 'match' => ['carrier' => 5], 'value' => self::HELD_DATE]);
+        $entries[] = 'not an entry';
+
+        self::assertSame(0, $this->skeleton([], $logger)->getShippingSummaryLineCount($this->kitConfig($entries)));
+        self::assertSame(0, $this->skeleton([], $logger)->getShippingSummaryLineCount([]));
+        self::assertSame(
+            0,
+            $this->skeleton([], $logger)->getShippingSummaryLineCount(['hyperion' => ['shippingExtensions' => 'none']])
+        );
+    }
+
+    public function testAnEntryWithoutAMatchHasItsSummaryLineForEveryRate(): void
+    {
+        $everywhere = $this->noteEntry(['id' => 'vendor_gift', 'match' => null, 'value' => self::HELD_DATE]);
+
+        self::assertSame(1, $this->skeleton([])->getShippingSummaryLineCount($this->kitConfig([$everywhere])));
+        self::assertSame(1, $this->skeleton([])->getShippingSummaryLineCount($this->kitConfig([$everywhere], null)));
+    }
+
+    /**
+     * The in-store pickup entry as the pickup module registers it, holding
+     * the store `$location` overrides apply to, with `$override` applied.
+     *
+     * @param array<string, mixed> $override
+     * @param array<string, mixed> $location
+     * @return array<string, mixed>
+     */
+    private function pickupEntry(array $override = [], array $location = []): array
+    {
+        $record = array_merge([
+            'pickup_location_code' => 'milano_centro',
+            'name' => 'Milano Centro',
+            'email' => null,
+            'fax' => null,
+            'contact_name' => null,
+            'description' => null,
+            'latitude' => 45.4642,
+            'longitude' => 9.19,
+            'country_id' => 'IT',
+            'region_id' => null,
+            'region' => 'Milano',
+            'city' => 'Milano',
+            'street' => 'Corso Buenos Aires 1',
+            'postcode' => '20124',
+            'phone' => '+39 02 1234567',
+            'extension_attributes' => [],
+        ], $location);
+        return array_merge([
+            'id' => 'hyperion_store_pickup',
+            'match' => ['carrier' => 'instore', 'method' => 'pickup'],
+            'slot' => 'replaces-address',
+            'tag' => null,
+            'moduleUrl' => null,
+            'kit' => 'store-pickup',
+            'apiVersion' => '1',
+            'required' => true,
+            'sortOrder' => 10,
+            'options' => [
+                'available' => true,
+                'websiteCode' => 'base',
+                'nameOnAddress' => 'collector',
+                'distanceUnit' => 'km',
+                'directionsUrl' => null,
+                'map' => null,
+                'skus' => [['sku' => '24-MB01', 'qty' => 1]],
+            ],
+            'phrases' => [],
+            'value' => [
+                'address' => ['pickup_location_code' => 'milano_centro'],
+                'summary' => [
+                    'label' => 'Pick up at',
+                    'lines' => ['Milano Centro', 'Corso Buenos Aires 1', '20124 Milano'],
+                ],
+                'state' => [
+                    'location' => $record,
+                    'contact' => ['firstname' => 'Veronica', 'lastname' => 'Costello', 'telephone' => '555 0100'],
+                ],
+            ],
+        ], $override);
+    }
+
+    /**
+     * The checkout configuration with the shipping extensions and the stored
+     * rates `flatrate_flatrate`, `tablerate_bestway`, `instore_counter`,
+     * `instorefront_courier`, `instore_pickup` and an error row of `fedex`.
+     *
+     * @param array<int, mixed> $entries
+     * @param array{carrier_code: string, method_code: string}|null $applied the confirmed method, null: no initial state
+     * @return array<string, mixed>
+     */
+    private function kitConfig(
+        array $entries,
+        ?array $applied = ['carrier_code' => 'flatrate', 'method_code' => 'flatrate']
+    ): array {
+        $rate = static fn (string $carrier, string $method, bool $available = true): array => [
+            'carrier_code' => $carrier,
+            'method_code' => $method,
+            'available' => $available,
+        ];
+        return [
+            'hyperion' => [
+                'shippingExtensions' => $entries,
+                'initial' => $applied === null ? null : [
+                    'shippingMethods' => [
+                        $rate('flatrate', 'flatrate'),
+                        $rate('tablerate', 'bestway'),
+                        $rate('instore', 'counter'),
+                        $rate('instorefront', 'courier'),
+                        $rate('instore', 'pickup'),
+                        $rate('fedex', 'ground', false),
+                    ],
+                    'appliedShippingMethod' => $applied,
+                ],
+            ],
+            'selectedShippingMethod' => $applied,
+        ];
+    }
+
+    /**
+     * The `delivery-note` entry as the delivery module registers it, with `$override` applied.
+     *
+     * @param array<string, mixed> $override
+     * @return array<string, mixed>
+     */
+    private function noteEntry(array $override = []): array
+    {
+        return array_merge([
+            'id' => 'hyperion_delivery_note',
+            'match' => ['carrier' => '/(?!instore$).*/', 'method' => null],
+            'slot' => 'after-methods',
+            'tag' => null,
+            'moduleUrl' => null,
+            'kit' => 'delivery-note',
+            'apiVersion' => '1',
+            'required' => false,
+            'sortOrder' => 20,
+            'options' => [],
+            'phrases' => [],
+            'value' => null,
+        ], $override);
+    }
+
+    /**
+     * The `delivery-date` entry as the delivery module registers it, with `$override` applied.
+     *
+     * @param array<string, mixed> $override
+     * @return array<string, mixed>
+     */
+    private function dateEntry(array $override = []): array
+    {
+        return array_merge($this->noteEntry([
+            'id' => 'hyperion_delivery_date',
+            'kit' => 'delivery-date',
+            'required' => true,
+            'sortOrder' => 10,
+            'options' => $this->dateOptions(),
+        ]), $override);
+    }
+
+    /**
+     * A required date: three days for `flatrate_flatrate` (one of every
+     * method), one for another method only, and four time slots.
+     *
+     * @return array<string, mixed>
+     */
+    private function dateOptions(): array
+    {
+        return [
+            'required' => true,
+            'days' => [
+                ['date' => '2027-03-07', 'methods' => ['flatrate_flatrate', 'tablerate_bestway']],
+                ['date' => '2027-03-01', 'methods' => ['flatrate_flatrate']],
+                ['date' => '2027-03-02', 'methods' => ['tablerate_bestway']],
+                ['date' => '2027-03-03', 'methods' => null],
+                ['date' => '2027-03-01', 'methods' => ['tablerate_bestway']],
+            ],
+            'slots' => [
+                ['code' => 'morning', 'label' => 'Morning', 'weekdays' => [1, 2, 3, 4, 5], 'methods' => null],
+                ['code' => 'afternoon', 'label' => 'Afternoon', 'weekdays' => null, 'methods' => ['flatrate_flatrate']],
+                ['code' => 'weekend', 'label' => 'Weekend', 'weekdays' => ['6', 7], 'methods' => null],
+                ['code' => 'brunch', 'label' => 'Sunday brunch', 'weekdays' => [0], 'methods' => null],
+                ['code' => 'evening', 'label' => 'Evening', 'weekdays' => [], 'methods' => ['tablerate_bestway']],
+                ['code' => 'express', 'label' => '', 'weekdays' => [], 'methods' => null],
+            ],
+        ];
     }
 
     public function testTheShippingPolicyLineNeedsTheSwitchAndAText(): void

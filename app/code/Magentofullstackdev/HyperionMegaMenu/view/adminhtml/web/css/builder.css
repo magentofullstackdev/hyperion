@@ -88,6 +88,8 @@
     border-radius: 3px; padding: 0.1rem 0.4rem; white-space: nowrap;
 }
 .hmm-title { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 1.4rem; }
+/* A category item without a title: the name shown is the category name of the store view. */
+.hmm-title.is-live { font-style: italic; }
 .hmm-badge {
     font-size: 1rem; font-weight: 700; text-transform: uppercase; border-radius: 999px; padding: 0.15rem 0.5rem; color: #fff; background: var(--hmm-accent);
 }

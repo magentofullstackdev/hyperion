@@ -29,3 +29,7 @@
 "On sale","La reducere"
 "Hide Reviews on Product Tiles on Phones","Ascunde recenziile pe cardurile de produs pe telefoane"
 "Listing tiles hide their rating row on screens below the tablet width (the product page keeps it); saving marks the Page Cache invalid, and the change shows once that cache is refreshed in Cache Management.","Cardurile din listări ascund rândul cu evaluări pe ecranele mai înguste decât o tabletă (pagina de produs îl păstrează); salvarea marchează cache-ul paginilor ca invalid, iar modificarea apare după ce acel cache este reîmprospătat în Gestionarea cache-ului."
+"Available on backorder","Disponibil la comandă"
+"Preorder: available from %1","Precomandă: disponibil din %1"
+"Backorder Notice Without Customer Notification","Mesajul „Disponibil la comandă” fără notificarea clientului"
+"A product with nothing left in stock whose Backorders setting is Allow Qty Below 0 and Notify Customer always shows Available on backorder on the product page and for the chosen variant. Yes shows it for Allow Qty Below 0 too. Refresh the Blocks HTML output and Page Cache types in Cache Management after changing it.","Un produs fără stoc pentru care setarea Comenzi fără stoc este Permite cantitate sub 0 și notifică clientul afișează întotdeauna Disponibil la comandă pe pagina produsului și pentru varianta aleasă. Da îl afișează și pentru Permite cantitate sub 0. După modificare, reîmprospătează tipurile Ieșire HTML blocuri și Cache pagini din Gestionarea cache-ului."

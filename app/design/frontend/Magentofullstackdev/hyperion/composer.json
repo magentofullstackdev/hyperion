@@ -31,6 +31,10 @@
         "magentofullstackdev/module-hyperion-mega-menu": "self.version",
         "magentofullstackdev/module-hyperion-search": "self.version"
     },
+    "suggest": {
+        "magentofullstackdev/module-hyperion-store-pickup": "In-store pickup in the Hyperion checkout (needs Magento's Multi-Source Inventory with its in-store pickup modules)",
+        "magentofullstackdev/module-hyperion-delivery": "Delivery date, time slot and courier note in the Hyperion checkout, and a delivery estimate on the product page"
+    },
     "autoload": {
         "files": [
             "registration.php"

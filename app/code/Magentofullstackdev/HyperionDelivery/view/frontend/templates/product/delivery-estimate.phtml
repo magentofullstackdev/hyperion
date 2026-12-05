@@ -11,10 +11,12 @@ declare(strict_types=1);
  * store (`data-estimate`, the dates are computed by the script in the store
  * time zone), the phrases the script fills (`data-l10n`) and a static
  * sentence that names no date. Nothing is printed while the estimate is off
- * or for a product it does not apply to. The host keeps two lines of height
- * from the first paint: the sentence with the dates is longer than the static
- * one and wraps in the buy box, so a one line box would move the page when
- * the script fills it. The JSON values are HTML escaped inside double quotes
+ * or for a product it does not apply to. The host keeps the height of the
+ * longest sentence from the first paint: the sentence with the dates is longer
+ * than the static one and wraps in the buy box, so a one line box would move
+ * the page when the script fills it. That is two lines, and three below a
+ * viewport of 480 px, where the countdown with a range of dates takes three
+ * lines in every shipped locale. The JSON values are HTML escaped inside double quotes
  * (quotes become `&quot;`), which keeps the attributes close to their decoded
  * size.
  *
@@ -37,4 +39,4 @@ if ($payloadJson === false || $phrasesJson === false) {
     return;
 }
 ?>
-<hyperion-delivery-estimate class="block min-h-[2.5rem] text-sm leading-5 text-secondary" data-estimate="<?= $escaper->escapeHtml($payloadJson) ?>" data-l10n="<?= $escaper->escapeHtml($phrasesJson) ?>"><span data-hyperion-estimate-text><?= $escaper->escapeHtml($estimate->getStaticSentence($payload)) ?></span></hyperion-delivery-estimate>
+<hyperion-delivery-estimate class="block min-h-[3.75rem] min-[480px]:min-h-[2.5rem] text-sm leading-5 text-secondary" data-estimate="<?= $escaper->escapeHtml($payloadJson) ?>" data-l10n="<?= $escaper->escapeHtml($phrasesJson) ?>"><span data-hyperion-estimate-text><?= $escaper->escapeHtml($estimate->getStaticSentence($payload)) ?></span></hyperion-delivery-estimate>

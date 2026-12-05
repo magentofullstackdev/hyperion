@@ -9,9 +9,10 @@
  * lands on what replaced the list), the name, the address, the distance,
  * the opening state, the telephone, the note, the week table in a
  * disclosure when the point has hours (`hoursLabel`), a directions link
- * when `directionsUrl` is given (a new tab), and the Change button
- * (`point-change`), named "Change <heading>". A point known only by its id
- * shows that id and the button. Every string of a point renders as text.
+ * when `directionsUrl` is given (a new tab, announced through
+ * `newTabLabel`), and the Change button (`point-change`), named "Change
+ * <heading>". A point known only by its id shows that id and the button.
+ * Every string of a point renders as text.
  */
 import { LitElement, html, nothing } from 'lit';
 import { property } from 'lit/decorators.js';
@@ -40,6 +41,8 @@ export class PointCard extends LitElement {
     @property({ type: String }) public changeLabel = '';
     @property({ type: String }) public directionsUrl: string | null = null;
     @property({ type: String }) public directionsLabel = '';
+    /** Visually hidden words appended to the directions link, which opens a new tab; nothing when empty. */
+    @property({ type: String }) public newTabLabel = '';
     @property({ type: String }) public distanceUnit: DistanceUnit = 'km';
     @property({ type: String }) public locale = 'en_US';
     @property({ type: String }) public hoursLabel = '';
@@ -108,7 +111,8 @@ export class PointCard extends LitElement {
                     ${directions !== null
                         ? html`<p class="mt-2 text-sm"><a href=${directions} target="_blank" rel="noopener noreferrer"
                                 class="text-accent underline focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-                                data-point-directions>${this.directionsLabel}</a></p>`
+                                data-point-directions>${this.directionsLabel}${this.newTabLabel
+                                    ? html`<span class="sr-only"> ${this.newTabLabel}</span>` : nothing}</a></p>`
                         : nothing}
                 </div>
                 <button type="button"

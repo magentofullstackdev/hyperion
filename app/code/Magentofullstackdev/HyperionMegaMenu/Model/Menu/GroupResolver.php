@@ -5,7 +5,9 @@ declare(strict_types=1);
 
 namespace Magentofullstackdev\HyperionMegaMenu\Model\Menu;
 
+use Magento\Framework\ObjectManager\ResetAfterRequestInterface;
 use Magento\Store\Model\StoreManagerInterface;
+use Magentofullstackdev\HyperionCore\Model\Cache\DegradedResponse;
 use Magentofullstackdev\HyperionMegaMenu\Model\Group;
 use Magentofullstackdev\HyperionMegaMenu\Model\ResourceModel\Group\CollectionFactory as GroupCollectionFactory;
 use Psr\Log\LoggerInterface;
@@ -13,9 +15,11 @@ use Psr\Log\LoggerInterface;
 /**
  * Which group serves a website and a device: the active groups are loaded
  * once per request (they are few) and matched in PHP, highest priority
- * first, then the oldest.
+ * first, then the oldest. When they cannot be loaded no group applies and
+ * the category tree renders instead: the response is marked degraded so
+ * that fallback is never stored in place of the menu.
  */
-class GroupResolver
+class GroupResolver implements ResetAfterRequestInterface
 {
     /** @var Group[]|null */
     private ?array $activeGroups = null;
@@ -23,7 +27,8 @@ class GroupResolver
     public function __construct(
         private readonly GroupCollectionFactory $collectionFactory,
         private readonly StoreManagerInterface $storeManager,
-        private readonly LoggerInterface $logger
+        private readonly LoggerInterface $logger,
+        private readonly DegradedResponse $degradedResponse
     ) {
     }
 
@@ -68,6 +73,16 @@ class GroupResolver
     }
 
     /**
+     * A new request loads the active groups again (application servers keep the instance).
+     *
+     * @return void
+     */
+    public function _resetState(): void
+    {
+        $this->activeGroups = null;
+    }
+
+    /**
      * @return Group[]
      */
     private function getActiveGroups(): array
@@ -84,6 +99,7 @@ class GroupResolver
                 }
             } catch (\Throwable $e) {
                 $this->logger->error('Hyperion mega menu: groups could not be loaded: ' . $e->getMessage());
+                $this->degradedResponse->mark();
             }
         }
 

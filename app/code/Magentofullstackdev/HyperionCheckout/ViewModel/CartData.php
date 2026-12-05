@@ -208,25 +208,46 @@ class CartData implements ArgumentInterface
     }
 
     /**
-     * What the estimate request this page answers did, for the estimator
-     * script (`data-hyperion-estimate-outcome`): `none` when no destination
-     * was submitted (a page render, a quantity change), `rates` when one was
-     * and at least one usable rate is listed (a preview included), `empty`
-     * when one was and no usable rate is listed.
+     * The outcome of the estimate the estimator shows, for the estimator
+     * script (`data-hyperion-estimate-outcome`): `rates` when at least one
+     * usable rate is listed (a preview included), `empty` when none is,
+     * `none` when the estimator holds no estimate. An estimate is the
+     * destination this request submitted or, for any other render (a reload,
+     * a quantity change), what the quote stored and the estimator may show:
+     * a destination (a region or a postcode) or rates. So the same panel
+     * reports the same outcome before and after a reload.
      *
      * @return string
      */
     public function getEstimateOutcome(): string
     {
-        if (!$this->estimateRequest->isSubmitted()) {
+        $rates = $this->getShippingRates();
+        if (!$this->estimateRequest->isSubmitted() && $rates === [] && !$this->hasStoredDestination()) {
             return self::ESTIMATE_OUTCOME_NONE;
         }
-        foreach ($this->getShippingRates() as $rate) {
+        foreach ($rates as $rate) {
             if ($rate['available']) {
                 return self::ESTIMATE_OUTCOME_RATES;
             }
         }
         return self::ESTIMATE_OUTCOME_EMPTY;
+    }
+
+    /**
+     * Whether the quote's shipping address holds a destination (a region or a
+     * postcode) the estimator may show.
+     *
+     * @return bool
+     */
+    private function hasStoredDestination(): bool
+    {
+        try {
+            $quote = $this->checkoutSession->getQuote();
+            return $quote->getId() && $this->estimateDestination->isSet($this->estimateDestination->ofQuote($quote));
+        } catch (\Throwable $e) {
+            $this->logger->error('CartData::hasStoredDestination -- ' . $e->getMessage());
+            return false;
+        }
     }
 
     /**

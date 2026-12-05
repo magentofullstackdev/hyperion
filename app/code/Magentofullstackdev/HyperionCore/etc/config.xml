@@ -20,6 +20,7 @@
             </cart>
             <design>
                 <header_autohide>1</header_autohide>
+                <header_autohide_desktop>1</header_autohide_desktop>
             </design>
             <navigation>
                 <max_depth>4</max_depth>
@@ -41,6 +42,7 @@
             <security>
                 <rate_limit_enabled>1</rate_limit_enabled>
                 <search_suggest_limit>30</search_suggest_limit>
+                <search_log_limit>6</search_log_limit>
                 <catalog_filter_limit>25</catalog_filter_limit>
                 <review_list_limit>30</review_list_limit>
                 <trusted_proxies></trusted_proxies>

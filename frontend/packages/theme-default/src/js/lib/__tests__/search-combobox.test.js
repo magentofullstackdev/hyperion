@@ -640,6 +640,162 @@ describe('search-combobox', () => {
         expect(followed).toHaveBeenCalledTimes(1);
     });
 
+    // A Tab: the key goes to the focused element, then the focus moves.
+    const tabTo = (next) => {
+        key('Tab', document.activeElement);
+        next.focus();
+    };
+    const press = (target) => {
+        target.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+        target.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+    };
+
+    test('the panel closes when the keyboard focus leaves the search for the page, and the focus stays there', async () => {
+        await setup();
+        await open();
+        input().focus();
+        tabTo($('#outside'));
+        expect(panel().hidden).toBe(true);
+        expect(document.activeElement).toBe($('#outside'));
+        expect($('#search-toggle').getAttribute('aria-expanded')).toBe('false');
+        expect(input().getAttribute('aria-expanded')).toBe('false');
+        // Back before the field, onto the toggle, closes it as well.
+        await open();
+        input().focus();
+        tabTo($('#search-toggle'));
+        expect(panel().hidden).toBe(true);
+        expect(document.activeElement).toBe($('#search-toggle'));
+    });
+
+    test('the panel stays open while the focus moves between the field and the panel', async () => {
+        await setup();
+        await open();
+        input().value = 'bag';
+        answer(typed(), 'bag');
+        await tick();
+        input().focus();
+        const action = $('#hyperion-suggest-action-1');
+        tabTo(action);
+        expect(panel().hidden).toBe(false);
+        tabTo(input());
+        tabTo($('[data-hyperion-search-close]'));
+        await tick();
+        expect(panel().hidden).toBe(false);
+        expect(document.activeElement).toBe($('[data-hyperion-search-close]'));
+    });
+
+    test('a pointer press inside the panel keeps it open', async () => {
+        await setup();
+        await open();
+        input().value = 'bag';
+        answer(typed(), 'bag');
+        await tick();
+        input().focus();
+        const option = $('#hyperion-suggest-opt-5');
+        option.addEventListener('click', (event) => event.preventDefault());
+        // A press on the text of the panel: the browser takes the focus away to the body.
+        press($('#header-search-status'));
+        input().blur();
+        await tick();
+        expect(panel().hidden).toBe(false);
+        input().focus();
+        press(option);
+        option.focus();
+        option.click();
+        await tick();
+        expect(panel().hidden).toBe(false);
+    });
+
+    test('a pointer press on the toggle of an open panel closes it once, the focus move of the press included', async () => {
+        await setup();
+        // The entry's opener: a click on the toggle shows the panel and focuses the field.
+        const toggle = $('#search-toggle');
+        document.body.addEventListener('click', (event) => {
+            if (!event.target.closest('[data-hyperion-search-toggle]')) return;
+            panel().hidden = false;
+            input().focus();
+        });
+        await open();
+        input().focus();
+        press(toggle);
+        toggle.focus();
+        toggle.click();
+        await tick();
+        expect(panel().hidden).toBe(true);
+        expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    });
+
+    test('the panel stays open when the window loses the focus', async () => {
+        await setup();
+        await open();
+        input().focus();
+        const hasFocus = vi.spyOn(document, 'hasFocus').mockReturnValue(false);
+        try {
+            input().dispatchEvent(new FocusEvent('focusout', { bubbles: true, relatedTarget: null }));
+            await tick();
+            expect(panel().hidden).toBe(false);
+            expect(document.activeElement).toBe(input());
+        } finally {
+            hasFocus.mockRestore();
+        }
+    });
+
+    test('the panel stays open when its focused control goes away with a new answer', async () => {
+        await setup();
+        await open();
+        input().value = 'bag';
+        answer(typed(), 'bag');
+        await tick();
+        const action = $('#hyperion-suggest-action-1');
+        action.focus();
+        key('Tab', action);
+        action.remove();
+        action.dispatchEvent(new FocusEvent('focusout', { bubbles: true, relatedTarget: null }));
+        // The removed node no longer reaches the document: the event goes out from the list.
+        list().dispatchEvent(new FocusEvent('focusout', { bubbles: true, relatedTarget: null }));
+        await tick();
+        expect(document.activeElement).toBe(document.body);
+        expect(panel().hidden).toBe(false);
+    });
+
+    test('a focus move into a frame of the page closes the panel', async () => {
+        await setup();
+        const frame = document.createElement('iframe');
+        $('main').appendChild(frame);
+        await open();
+        input().focus();
+        key('Tab');
+        // The parent document sees the focus leave with no element named and the frame focused.
+        const active = vi.spyOn(document, 'activeElement', 'get').mockReturnValue(frame);
+        try {
+            input().dispatchEvent(new FocusEvent('focusout', { bubbles: true, relatedTarget: null }));
+            await tick();
+            expect(panel().hidden).toBe(true);
+        } finally {
+            active.mockRestore();
+        }
+    });
+
+    test('the phone sheet closes from its own button only, and gives the focus back to the toggle', async () => {
+        await setup({ phone: true });
+        await open();
+        input().focus();
+        // The page behind the sheet is inert: a focus move out of it is not the keyboard leaving.
+        $('main').removeAttribute('inert');
+        tabTo($('#outside'));
+        expect(panel().hidden).toBe(false);
+        $('main').setAttribute('inert', '');
+        $('[data-hyperion-search-close]').focus();
+        press($('[data-hyperion-search-close]'));
+        $('[data-hyperion-search-close]').click();
+        await tick();
+        expect(panel().hidden).toBe(true);
+        expect(document.activeElement).toBe($('#search-toggle'));
+        expect(document.body.hasAttribute('data-hyperion-scroll-locked')).toBe(false);
+        expect($('main').hasAttribute('inert')).toBe(false);
+        expect($('#search-toggle').getAttribute('aria-expanded')).toBe('false');
+    });
+
     test('the instant panel with recent searches and viewed products holds options only', async () => {
         localStorage.setItem('hyperion_recent_searches', JSON.stringify({ '/': ['bag', 'strap'] }));
         const products = [1, 2].map((id) => ({ id, name: 'Product ' + id, url: '/p' + id + '.html', image: '/p' + id + '.jpg', price_formatted: '$' + id, scope: 'default_USD', at: Date.now() }));

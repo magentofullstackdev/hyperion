@@ -46,6 +46,9 @@ class SuggestTest extends TestCase
     /** @var (TermProvider&Stub)|(TermProvider&MockObject) */
     private TermProvider $terms;
 
+    /** @var string[] the stop words of the store */
+    private array $stopWords = [];
+
     /**
      * @return array<string, array{string, string, string}>
      */
@@ -169,6 +172,34 @@ class SuggestTest extends TestCase
         self::assertSame(['cat_c_20', 'cat_c_11'], $suggest->getCacheTags());
     }
 
+    public function testStopWordsLeaveTheQueryOfTheKeyTheEngineAndTheHighlight(): void
+    {
+        $this->stopWords = ['the', 'for'];
+        $products = $this->createMock(ProductProvider::class);
+        $products->expects(self::once())->method('searchWithTotal')->with('red jacket', 4, 7)
+            ->willReturn(['products' => [], 'total' => 0]);
+        $this->categories->method('search')->willReturn([]);
+        $this->terms->method('get')->willReturn([]);
+
+        $suggest = $this->suggest('  The RED jacket ', $products);
+
+        self::assertSame($this->suggest('red jacket')->getQuery(), $suggest->getQuery());
+        self::assertSame('red jacket', $suggest->getQuery());
+        self::assertSame(0, $suggest->getTotalProductCount());
+        self::assertSame(
+            'The ' . self::OPEN . 'Red Jacket' . self::CLOSE . ' for the ' . self::OPEN . 'red' . self::CLOSE,
+            $suggest->highlight('The Red Jacket for the red')
+        );
+        self::assertSame('/catalogsearch/result?q=red+jacket', $suggest->getSearchResultUrl());
+    }
+
+    public function testAQueryOfStopWordsOnlyIsKept(): void
+    {
+        $this->stopWords = ['the', 'for'];
+
+        self::assertSame('for the', $this->suggest('For  the')->getQuery());
+    }
+
     public function testAQueryIsNotTheInstantPanel(): void
     {
         $this->products->method('searchWithTotal')->willReturn(['products' => [], 'total' => 0]);
@@ -184,6 +215,7 @@ class SuggestTest extends TestCase
         $this->products = $this->createStub(ProductProvider::class);
         $this->categories = $this->createStub(CategoryProvider::class);
         $this->terms = $this->createStub(TermProvider::class);
+        $this->stopWords = [];
     }
 
     /**
@@ -216,7 +248,7 @@ class SuggestTest extends TestCase
         $config->method('getSuggestProducts')->willReturn(4);
         $config->method('getSuggestTerms')->willReturn(4);
         $config->method('getSuggestCategories')->willReturn(3);
-        $config->method('getStopWords')->willReturn([]);
+        $config->method('getStopWords')->willReturn($this->stopWords);
 
         return new Suggest(
             $request,

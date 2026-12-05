@@ -3,7 +3,9 @@
 
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { offeredPaymentMethods, setPaymentVisibility } from '../payment-offer.js';
+import { Signal } from 'signal-polyfill';
+
+import { deliveryModeHiddenMethods, offeredPaymentMethods, setPaymentVisibility } from '../payment-offer.js';
 
 const CHECKMO = { code: 'checkmo', title: 'Check / Money order' };
 const CARD = { code: 'braintree', title: 'Credit Card' };
@@ -54,5 +56,29 @@ describe('setPaymentVisibility', () => {
         setPaymentVisibility({});
         const methods = [CHECKMO, CARD];
         expect(offeredPaymentMethods(methods, { grand_total: '10' })).toBe(methods);
+    });
+});
+
+describe('the payment methods of the delivery mode', () => {
+    const PAYPAL = { code: 'paypal_express', title: 'PayPal' };
+
+    afterEach(() => deliveryModeHiddenMethods.set([]));
+
+    it('does not offer the methods the delivery mode hides, and offers them again once it hides none', () => {
+        deliveryModeHiddenMethods.set(['paypal_express']);
+        expect(offeredPaymentMethods([CHECKMO, PAYPAL], { grand_total: '10' })).toEqual([CHECKMO]);
+
+        deliveryModeHiddenMethods.set([]);
+        const methods = [CHECKMO, PAYPAL];
+        expect(offeredPaymentMethods(methods, { grand_total: '10' })).toBe(methods);
+    });
+
+    it('is followed by a derived value when the delivery mode changes', () => {
+        const offered = new Signal.Computed(() => offeredPaymentMethods([CHECKMO, PAYPAL], null).map((m) => m.code));
+        expect(offered.get()).toEqual(['checkmo', 'paypal_express']);
+
+        deliveryModeHiddenMethods.set(['paypal_express']);
+
+        expect(offered.get()).toEqual(['checkmo']);
     });
 });

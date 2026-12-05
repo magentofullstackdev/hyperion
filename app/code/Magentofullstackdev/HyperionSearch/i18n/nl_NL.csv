@@ -30,3 +30,6 @@
 "Clear recent searches","Recente zoekopdrachten wissen"
 "Recently viewed","Recent bekeken"
 "Adding to cart...","Toevoegen aan winkelwagen..."
+"Zero Results","Geen resultaten"
+"Maximum Fallback Terms","Maximum aantal terugvaltermen"
+"How many terms the zero results fallback tries, at most, to find similar products: the spelling suggestions of the search engine first, then the longest words of the query. Each term costs one search engine request; the result is cached per query.","Hoeveel termen de terugvaloptie bij nul resultaten maximaal probeert om vergelijkbare producten te vinden: eerst de spellingsuggesties van de zoekmachine, daarna de langste woorden van de zoekopdracht. Elke term kost één verzoek aan de zoekmachine; het resultaat wordt per zoekopdracht gecachet."

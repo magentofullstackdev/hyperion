@@ -1215,11 +1215,83 @@ class CartDataTest extends TestCase
         self::assertSame(['flatrate_flatrate'], array_column($this->viewModel->getShippingRates(), 'code'));
     }
 
-    public function testTheEstimateOutcomeIsNoneWithoutASubmittedDestination(): void
+    public function testTheEstimateOutcomeIsNoneWhileTheQuoteHoldsNoDestination(): void
     {
-        $this->quoteWithRates([$this->flatRate()]);
+        $address = $this->createStub(QuoteAddress::class);
+        $address->method('getCountryId')->willReturn('US');
+        $address->method('getGroupedAllShippingRates')->willReturn([]);
+        $quote = $this->createStub(Quote::class);
+        $quote->method('getId')->willReturn(5);
+        $quote->method('getShippingAddress')->willReturn($address);
+        $this->checkoutSession->method('getQuote')->willReturn($quote);
 
         self::assertSame(CartData::ESTIMATE_OUTCOME_NONE, $this->viewModel->getEstimateOutcome());
+    }
+
+    public function testTheEstimateOutcomeIsRatesForStoredRatesOfACountryWithoutPostcode(): void
+    {
+        $address = $this->createStub(QuoteAddress::class);
+        $address->method('getCountryId')->willReturn('HK');
+        $address->method('getGroupedAllShippingRates')->willReturn(['flatrate' => [$this->flatRate()]]);
+        $quote = $this->createStub(Quote::class);
+        $quote->method('getId')->willReturn(5);
+        $quote->method('getShippingAddress')->willReturn($address);
+        $this->checkoutSession->method('getQuote')->willReturn($quote);
+        $this->shippingMethodConverter->method('modelToDataObject')->willReturnCallback(
+            function (): ShippingMethodInterface {
+                $method = $this->createStub(ShippingMethodInterface::class);
+                $method->method('getAvailable')->willReturn(true);
+                return $method;
+            }
+        );
+
+        self::assertSame(CartData::ESTIMATE_OUTCOME_RATES, $this->viewModel->getEstimateOutcome());
+    }
+
+    public function testTheEstimateOutcomeIsNoneForACustomersCartTheSessionDidNotEstimate(): void
+    {
+        $this->cartWithDestination(1, false);
+
+        self::assertSame(CartData::ESTIMATE_OUTCOME_NONE, $this->viewModel->getEstimateOutcome());
+    }
+
+    /**
+     * @return array<string, array{list<string>, string}>
+     */
+    public static function storedEstimates(): array
+    {
+        return [
+            'a usable rate' => [['flatrate'], CartData::ESTIMATE_OUTCOME_RATES],
+            'no rate at all' => [[], CartData::ESTIMATE_OUTCOME_EMPTY],
+            'only a rate the carrier refused' => [['error'], CartData::ESTIMATE_OUTCOME_EMPTY],
+        ];
+    }
+
+    /**
+     * The page rendered again after an estimate (a reload, a quantity
+     * change) shows the destination and the rates the quote stored, and
+     * reports the outcome the estimate answer reported for them.
+     *
+     * @param list<string> $kinds
+     */
+    #[\PHPUnit\Framework\Attributes\DataProvider('storedEstimates')]
+    public function testTheEstimateOutcomeOfAStoredDestinationReadsTheSameAfterAReload(
+        array $kinds,
+        string $expected
+    ): void {
+        $rates = array_map(
+            fn (string $kind): Rate => $kind === 'error'
+                ? $this->rate(['code' => 'ups_error', 'carrier_title' => 'UPS', 'error_message' => 'No rates.'])
+                : $this->flatRate(),
+            $kinds
+        );
+        $this->quoteWithRates($rates);
+
+        $reloaded = $this->viewModel->getEstimateOutcome();
+        $this->estimateRequest->markSubmitted();
+
+        self::assertSame($expected, $this->viewModel->getEstimateOutcome(), 'the estimate answer');
+        self::assertSame($expected, $reloaded, 'the page rendered again');
     }
 
     public function testTheEstimateOutcomeIsRatesWhenASubmittedDestinationHasAUsableRate(): void

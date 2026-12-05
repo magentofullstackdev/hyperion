@@ -65,17 +65,23 @@ import {
 } from '../api/payment.js';
 import { saveCustomerGiftMessage, saveGuestGiftMessage, type GiftMessagePayload } from '../api/gift-message.js';
 import { isAbortError } from '../api/client.js';
-import { classifyError, type CheckoutError, type ErrorContext } from '../api/error-kinds.js';
+import { classifyError, refusesPickupLocation, type CheckoutError, type ErrorContext } from '../api/error-kinds.js';
 import { getCheckoutConfig, peekCheckoutConfig } from '../bootstrap-config.js';
 import { discardDrafts } from './drafts.js';
 import { sendWithAntiAbuse } from './anti-abuse.js';
 import { captchaError } from './captcha-state.js';
-import { getStore } from './index.js';
+import {
+    createDeliveryModeActions,
+    isPickupMode,
+    isPickupRate,
+    isPickupSelection,
+} from './delivery-mode-actions.js';
+import { getStore, type DeliveryMode } from './index.js';
 import { placeOrderBlocker, checkoutUpdatingMessage, type PlaceOrderBlocker } from './place-order-hint.js';
 import { DEFAULT_RATE_FIELDS, isEstimable, mergeRefreshedRates, pickShippingMethod, rateKey } from './rate-key.js';
 import { handleQuoteGone, handleSessionExpired, recoverFromOrderFailure } from './recovery.js';
 import { clearFailure, reportFailure } from './section-status.js';
-import { createSelectors } from './selectors.js';
+import { createSelectors, isShippingAddressComplete } from './selectors.js';
 import {
     createWriteQueue,
     WriteNotNeeded,
@@ -184,12 +190,10 @@ function isSameMethod(a: SelectedShippingMethod, b: SelectedShippingMethod): boo
 }
 
 /**
- * True for the in-store pickup rate, which is never offered: the checkout
- * has no pickup location step, so an order with it would fail.
+ * The in-store pickup rate is never a row of the rate list: the delivery
+ * mode selects it (`delivery-mode-actions.ts`).
  */
-export function isPickupRate(rate: SelectedShippingMethod): boolean {
-    return rate.carrier_code === 'instore' && rate.method_code === 'pickup';
-}
+export { isPickupRate };
 
 /** A rate the shopper can actually choose: not an error row, and with a method to save. */
 function isUsableRate(rate: ShippingMethod): boolean {
@@ -287,6 +291,12 @@ export interface FlowActions {
     flushShippingForm: () => void;
     /** The shopper picked a rate: select it, show the expected totals and save it. */
     selectShippingMethod: (method: SelectedShippingMethod) => Promise<void>;
+    /**
+     * Deliver the order (`ship`) or collect it in store (`pickup`), see
+     * `delivery-mode-actions.ts`. Resolves once the save the switch leads to
+     * is answered (`ship`) or at once (`pickup`: the store is chosen next).
+     */
+    setDeliveryMode: (mode: DeliveryMode) => Promise<void>;
     saveShippingAndEstimateTotals: () => Promise<void>;
     applyCoupon: (code: string) => Promise<boolean>;
     removeCoupon: () => Promise<boolean>;
@@ -582,6 +592,13 @@ export function createFlowActions(): FlowActions {
                 return;
             }
             store.appliedShippingMethod.set(null);
+            // The store of a pickup quote no longer fits it: the element of
+            // the in-store pickup entry says so and asks for another store,
+            // which holds the save and Place Order meanwhile.
+            if (refusesPickupLocation(error)) {
+                deliveryMode.forgetPickupLocation();
+                return;
+            }
         }
         let again = retry;
         if (write.key === 'shipping') again = () => { void enqueueShipping('action'); };
@@ -623,13 +640,28 @@ export function createFlowActions(): FlowActions {
         onSuccess: (write) => {
             // A shipping save that went through says nothing about rates
             // that could not be read: that failure stays on screen.
-            if (write.key === 'shipping' && store.estimateState.get() === 'error') return;
+            if (write.key === 'shipping' && store.estimateState.get() === 'error' && !isPickupMode(store)) return;
             succeeded(write.section);
         },
         onSettleFailure: (error, retry) => {
             const ctx = { path: cartPath('payment-information'), method: 'GET' };
             report('payment', error, ctx, 'background', retry);
         },
+    });
+
+    const deliveryMode = createDeliveryModeActions({
+        store,
+        isOrdering,
+        invalidateShipping,
+        invalidateBillingSync,
+        reconcilePayment: () => {
+            store.selectedPaymentMethod.set(reconcilePaymentSelection(
+                store.selectedPaymentMethod.get(),
+                store.availablePaymentMethods.get(),
+                store.totals.get()
+            ));
+        },
+        estimateShippingNow,
     });
 
     /**
@@ -655,10 +687,11 @@ export function createFlowActions(): FlowActions {
 
     // -- Shipping information ----------------------------------------------
 
-    /** The selection is one of the usable rates of the list on screen. */
+    /** The selection is one of the usable rates of the list on screen, or the pickup rate in pickup mode. */
     function selectionIsOffered(): boolean {
         const selected = store.selectedShippingMethod.get();
         if (selected === null) return false;
+        if (isPickupSelection(store, selected)) return true;
         return store.availableShippingMethods.get().some((m) => isUsableRate(m) && isSameMethod(m, selected));
     }
 
@@ -676,7 +709,7 @@ export function createFlowActions(): FlowActions {
     }
 
     function canSendShipping(): boolean {
-        return !store.isVirtual.get() && isAddressComplete(effectiveShippingAddress(store), undefined, 'shipping') && selectionIsOffered()
+        return !store.isVirtual.get() && isShippingAddressComplete(store, effectiveShippingAddress(store)) && selectionIsOffered()
             && !shippingHeld();
     }
 
@@ -684,7 +717,7 @@ export function createFlowActions(): FlowActions {
         const shipping = store.shippingAddress.get();
         const effective = effectiveShippingAddress(store);
         const method = store.selectedShippingMethod.get();
-        if (store.isVirtual.get() || effective === null || !isAddressComplete(effective, undefined, 'shipping') || method === null) return null;
+        if (store.isVirtual.get() || !isShippingAddressComplete(store, effective) || method === null) return null;
         const sameAsShipping = billingFollowsShipping(store);
         const typed = sameAsShipping ? null : store.billingAddress.get();
         return { shipping, effective, billing: isAddressComplete(typed, undefined, 'billing') ? typed : null, sameAsShipping, method };
@@ -915,7 +948,8 @@ export function createFlowActions(): FlowActions {
     }
 
     function startEstimate(): Promise<void> {
-        if (isOrdering()) return Promise.resolve();
+        // In pickup mode the rate is the store's own: nothing to estimate.
+        if (isOrdering() || isPickupMode(store)) return Promise.resolve();
         const run = (async (): Promise<void> => {
             // The address is complete and the selected rate was offered for
             // the previous one: save at the same moment the rates are
@@ -934,6 +968,7 @@ export function createFlowActions(): FlowActions {
 
     async function estimateShipping(): Promise<void> {
         estimateTimer.cancel();
+        if (isPickupMode(store)) return;
         await startEstimate();
         await queue.whenIdle();
     }
@@ -950,6 +985,13 @@ export function createFlowActions(): FlowActions {
         // must keep that order from being sent for the address before it.
         store.shippingDirty.set(true);
         if (isOrdering()) return;
+        if (isPickupMode(store)) {
+            // The address is the store's (set by the in-store pickup entry):
+            // no rates to ask, the save follows it.
+            estimateTimer.cancel();
+            shippingIdleTimer();
+            return;
+        }
         const key = currentRateKey();
         if (key === estimatedKey) {
             // Back on the address the list on screen belongs to.
@@ -978,6 +1020,24 @@ export function createFlowActions(): FlowActions {
         shippingAddressEdited(false);
     }
 
+    /**
+     * The delivery mode changed: the quote no longer carries the delivery
+     * step (Place Order closes at once) and rates asked for the step before
+     * are dropped, a running estimate with them. The next estimate asks the
+     * rates again whatever the address.
+     */
+    function invalidateShipping(): void {
+        store.shippingDirty.set(true);
+        estimateTimer.cancel();
+        shippingIdleTimer.cancel();
+        if (rateController) rateController.abort();
+        estimateGeneration += 1;
+        estimatedKey = null;
+        resendAfterEstimate = false;
+        store.isLoadingShippingMethods.set(false);
+        if (store.estimateState.get() === 'loading') store.estimateState.set('idle');
+    }
+
     async function estimateShippingNow(): Promise<void> {
         shippingAddressEdited(true);
         if (estimateInFlight === null) flushShippingForm();
@@ -999,7 +1059,7 @@ export function createFlowActions(): FlowActions {
      */
     async function refreshShippingRatesSilently(): Promise<void> {
         const addr = effectiveShippingAddress(store);
-        if (isOrdering() || store.isVirtual.get() || addr === null || !isEstimable(addr)) return;
+        if (isOrdering() || store.isVirtual.get() || isPickupMode(store) || addr === null || !isEstimable(addr)) return;
         if (store.estimateState.get() !== 'ready' || estimateInFlight !== null || estimateTimer.pending()) return;
         const key = currentRateKey();
         const generation = estimateGeneration;
@@ -1018,6 +1078,7 @@ export function createFlowActions(): FlowActions {
             || currentRateKey() !== key
             || store.estimateState.get() !== 'ready'
             || isOrdering()
+            || isPickupMode(store)
         ) {
             return;
         }
@@ -1122,7 +1183,9 @@ export function createFlowActions(): FlowActions {
                 // A coupon can change the rates (free shipping): ask them
                 // inside the write, so the shipping save that follows is
                 // the last write of the drain and answers with the totals.
-                const rates = ok && !store.isVirtual.get() ? await fetchRates() : null;
+                // In pickup mode there is no rate list: the payment
+                // information the queue reads after the write is enough.
+                const rates = ok && !store.isVirtual.get() && !isPickupMode(store) ? await fetchRates() : null;
                 return { ok, rates };
             },
             apply: (result) => {
@@ -1324,6 +1387,7 @@ export function createFlowActions(): FlowActions {
     function ratesAreOwed(): boolean {
         return estimateInFlight === null
             && !store.isVirtual.get()
+            && !isPickupMode(store)
             && store.estimateState.get() === 'error'
             && isEstimable(effectiveShippingAddress(store));
     }
@@ -1337,6 +1401,7 @@ export function createFlowActions(): FlowActions {
         return estimateInFlight === null
             && !estimateTimer.pending()
             && !store.isVirtual.get()
+            && !isPickupMode(store)
             && estimatedKey !== null
             && estimatedKey !== currentRateKey()
             && isEstimable(effectiveShippingAddress(store));
@@ -1389,6 +1454,13 @@ export function createFlowActions(): FlowActions {
         if (failure.kind !== 'order-unknown' && failure.kind !== 'cart-locked') {
             releaseOrder();
             if (handledGlobally(failure)) return null;
+            // The store of a pickup quote no longer fits it: the element of
+            // the in-store pickup entry asks for another one, and its message
+            // is what Place Order shows.
+            if (refusesPickupLocation(error)) {
+                deliveryMode.forgetPickupLocation();
+                return null;
+            }
             if (failure.kind === 'stock') {
                 // Shown next to Place Order, where it comes with the way
                 // to the cart.
@@ -1552,6 +1624,7 @@ export function createFlowActions(): FlowActions {
         refreshShippingRatesSilently,
         flushShippingForm,
         selectShippingMethod,
+        setDeliveryMode: (mode) => deliveryMode.setDeliveryMode(mode),
         saveShippingAndEstimateTotals,
         resumeAfterReconnect,
         applyCoupon: (code) => changeCoupon(code),

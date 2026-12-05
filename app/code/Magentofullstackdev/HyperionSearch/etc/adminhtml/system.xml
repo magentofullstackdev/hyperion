@@ -47,6 +47,14 @@
                     <comment>When a multi-word search has no result, the results page shows the products of the longest word that does match, the matching categories and the top-level categories instead of a dead end.</comment>
                 </field>
             </group>
+            <group id="zero_results" translate="label" sortOrder="15" showInDefault="1" showInWebsite="1" showInStore="1">
+                <label>Zero Results</label>
+                <field id="max_candidates" translate="label comment" type="text" sortOrder="10" showInDefault="1" showInWebsite="1" showInStore="1">
+                    <label>Maximum Fallback Terms</label>
+                    <validate>validate-digits validate-greater-than-zero</validate>
+                    <comment>How many terms the zero results fallback tries, at most, to find similar products: the spelling suggestions of the search engine first, then the longest words of the query. Each term costs one search engine request; the result is cached per query.</comment>
+                </field>
+            </group>
             <group id="suggest" translate="label" sortOrder="20" showInDefault="1" showInWebsite="1" showInStore="1">
                 <label>Autocomplete</label>
                 <field id="products" translate="label comment" type="text" sortOrder="10" showInDefault="1" showInWebsite="1" showInStore="1">

@@ -30,3 +30,6 @@
 "Clear recent searches","Șterge căutările recente"
 "Recently viewed","Vizualizate recent"
 "Adding to cart...","Se adaugă în coș..."
+"Zero Results","Niciun rezultat"
+"Maximum Fallback Terms","Număr maxim de termeni alternativi"
+"How many terms the zero results fallback tries, at most, to find similar products: the spelling suggestions of the search engine first, then the longest words of the query. Each term costs one search engine request; the result is cached per query.","Câți termeni încearcă cel mult căutarea alternativă pentru zero rezultate ca să găsească produse similare: mai întâi sugestiile de ortografie ale motorului de căutare, apoi cele mai lungi cuvinte din interogare. Fiecare termen costă o cerere către motorul de căutare; rezultatul este păstrat în cache pentru fiecare interogare."

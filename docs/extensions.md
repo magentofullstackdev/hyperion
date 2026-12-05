@@ -21,6 +21,8 @@ reference for every name below.
 | render a payment method in the checkout | an entry of `Model\Payment\RendererPool` | [Payment renderers](#payment-renderers) |
 | a wallet button on the product page, cart, mini-cart or above the checkout | an entry of `Model\Payment\ExpressButtonPool` | [Express buttons](#express-buttons) |
 | a pickup point picker, a delivery slot, anything tied to a shipping rate | an entry of `Model\Shipping\ExtensionPool` | [Shipping extensions](#shipping-extensions) |
+| pickup points or lockers of a carrier, a delivery date, a courier note, without writing the element | a kit entry of `Model\Shipping\ExtensionPool` | [Shipping extensions: kits](./shipping-extensions.md) |
+| a map for the pickup lists | an adapter of `Model\Shipping\MapAdapterPool` | [Map adapters](./shipping-extensions.md#map-adapters) |
 | a checkbox, a notice, a gate or extra request data anywhere in the checkout | an entry of `Model\Checkout\ExtensionPool` (`extensions`) | [Checkout extensions](#checkout-extensions-and-slots) |
 | an extra address field (fiscal code, SDI code) | an entry of `Model\Checkout\ExtensionPool` (`address_fields`) | [Address fields](#address-fields) |
 | a row of your own in the cart totals (the checkout summary prints the total as a plain row) | a renderer in `Model\Cart\TotalRowPool` | [Total rows](#total-rows) |
@@ -456,7 +458,7 @@ configuration and the product only, never from the session.
 | `product` | under Add to Cart (not on the cart line edit page) | container `hyperion.express.product` (alias `express`) in `catalog_product_view` |
 | `cart` | under Proceed to Checkout | container `hyperion.express.cart` in `hyperion_cart_extensions` |
 | `minicart` | under the mini-cart checkout link | container `hyperion.express.minicart` in `hyperion_checkout_minicart` |
-| `checkout-top` | above the checkout | block `hyperion.express.checkout` in `hyperion_checkout_index` |
+| `checkout-top` | above the checkout | block `hyperion.express.checkout` (child `express_checkout_top` of `hyperion.checkout`) in `hyperion_checkout_index` |
 
 Each container holds a slot block (`Magentofullstackdev_HyperionCheckout::express/slot.phtml`)
 that prints `<hyperion-express-slot>` with one box per available button at
@@ -543,12 +545,17 @@ sample extension module
 | `tag`, `module` | the element and its module |
 | `required` | Place Order waits until the element reports valid |
 | `value_provider` | `Api\ShippingExtensionValueProviderInterface::getValue(\Magento\Quote\Api\Data\CartInterface $quote): ?array`, what the quote already holds, so a reload restores the choice: null, or an array with the keys of `hyperion-shipping:data` (`address`, `information`, `summary` with `label` and up to three `lines`, `state`); other keys are dropped, a malformed value drops the entry for that page |
-| `kit` | reserved for a later release: an entry that uses it is dropped |
+| `kit` | a first-party element in place of `tag` and `module`: `pickup-points`, `delivery-date`, `delivery-note` (`store-pickup` is reserved for the in-store pickup module); see [Shipping extensions](./shipping-extensions.md#kits) |
 | `sort_order`, `options`, `options_provider`, `phrases`, `api_version` | as in the common rules |
 
-Nothing is emitted for a virtual quote. An entry is active when it has no
-`match` or its `match` fits the SELECTED rate; its element is created on
-first activation, once per entry and rate, and kept. It receives
+Nothing is emitted for a virtual quote. An options or value provider that
+throws `Api\SkipExtensionException` withdraws its entry from the page
+without a log line (any other exception drops it and is logged). An entry
+is active when it has no `match` or its `match` fits the SELECTED rate; its
+element is created on first activation, once per entry and rate, and kept.
+An element class that declares `static keepAcrossMethods = true` gets one
+element for every rate its entry matches instead
+([One element across rates](./shipping-extensions.md#one-element-across-rates)). It receives
 `context` (`ShippingContext`, with `extensionId`), `options`, `method` (the
 matched rate, null without `match`) and `value` (its last reported value,
 else what the quote holds, else the tab's draft) before it is connected;
@@ -558,7 +565,7 @@ else what the quote holds, else the tab's draft) before it is connected;
 
 | Event | Detail | Effect |
 |---|---|---|
-| `hyperion-shipping:data` | `{ address?, information?, summary?, state? }` | `address` is merged into `shipping_address.extension_attributes` and `information` into `addressInformation.extension_attributes` of the next shipping save; `summary` (`label` and up to three `lines`, plain text) shows under the shipping row of the order summary; `state` is handed back in `value` and never sent. A NEW value marks the step as ahead of the quote and saves after 300 ms; the same value reported again changes nothing. |
+| `hyperion-shipping:data` | `{ address?, information?, summary?, state? }` | `address` is merged into `shipping_address.extension_attributes` and `information` into `addressInformation.extension_attributes` of the next shipping save; `summary` (`label` and up to three `lines`, plain text) shows under the shipping row of the order summary as ONE line that never wraps (the label and the lines joined with commas; a text that does not fit is cut, the whole text is its `title`), which the server skeleton reserves for a value the quote holds; `state` is handed back in `value` and never sent. A NEW value marks the step as ahead of the quote and saves after 300 ms; the same value reported again changes nothing. |
 | `hyperion-shipping:valid` / `:invalid` | `{ message }` for invalid | the gate of a required entry |
 | `hyperion-shipping:address-override` | `{ address, keepContact, separateBilling }` | puts `address` in place of the typed one (`keepContact` keeps the shopper's name and telephone, `separateBilling` asks for a billing address of its own); `null` gives the address back. The rates and the save follow at once. |
 | `hyperion-shipping:rates-refresh` | `{}` | asks the carriers again |
@@ -594,6 +601,23 @@ module, for example with a plugin on
 declared in the GLOBAL `etc/di.xml` (the checkout's requests run in the
 `webapi_rest` area). The sample module does exactly that and copies the
 value to the order address.
+
+PO box rules, address verification services and custom address validation
+are built on this API: an element in the `replaces-address` or
+`after-methods` slot reads the address, reports `hyperion-shipping:invalid`
+with a translated message to hold the save, and a generic extension can
+block Place Order with `registerGate()`. `HyperionSampleExtension` shows the
+pattern. Saved addresses are estimated through `estimate-shipping-methods`
+(guest-carts or carts/mine) with the full address and its
+`customer_address_id`; `estimate-shipping-methods-by-address-id` is never
+called, so an extension that plugs only
+`ShippingMethodManagementInterface::estimateByAddressId()` is not reached by
+the checkout: plug `estimateByExtendedAddress()` too.
+
+The kits (pickup points with a JSON endpoint of the carrier, a delivery
+date, a courier note), `keepAcrossMethods`, the map adapters and the
+reference implementation (`HyperionDelivery`) are described in
+[Shipping extensions](./shipping-extensions.md).
 
 ## Checkout extensions and slots
 
@@ -867,6 +891,28 @@ The cache contract of each place:
   and no id that something outside the card points at.
 - A child that needs RequireJS, Knockout or `x-magento-init` does not run
   on Hyperion.
+
+Two first-party blocks follow this contract and can serve as examples. The
+delivery estimate of `HyperionDelivery` (`hyperion.delivery.estimate` in
+`hyperion.product.info.after_addtocart`, `before="-"`) is part of the cached
+product view: it prints rules (the store's time zone, cutoff, weekdays,
+holidays) and a sentence true at any time, the dates are computed by its
+element, and the page carries the tag `hyperion_delivery_estimate` that a
+configuration save purges. The free shipping line of `HyperionCheckout`
+(`hyperion.cart.free_shipping` in `hyperion.cart.totals.before`, declared in
+`hyperion_cart_extensions.xml`, and `hyperion.minicart.free_shipping` in
+`hyperion_checkout_minicart.xml`) reads the quote and lives on the private
+side.
+
+The order pages, the print pages and the success page print what the
+optional delivery modules saved through two view models a template can
+use: `HyperionStorePickup\ViewModel\OrderPickup` (`getPickup($order)`, the
+store of an order collected in store or null; `getLastOrderPickup()` for the
+success page) and `HyperionDelivery\ViewModel\OrderDelivery`
+(`getLines($order)`, `getHtml($order)`, `getSummaryLine($order)`,
+`getLastOrderSummaryLine()`). The theme reaches them by name through
+`$viewModels`, so a page renders the same without the modules
+([Child themes](./child-themes.md#templates-the-optional-modules-print-into)).
 
 Core's `login-as-customer-notice-links` container of the `default` handle
 is not printed (it would end up on cached pages): declare the block in the

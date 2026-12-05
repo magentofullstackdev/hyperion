@@ -18,7 +18,9 @@ import {
     matchesPhrase,
     ORDER_COMMENT_FIELD,
     parseRetryAfter,
+    PICKUP_LOCATION_REFUSALS,
     QUOTE_GONE_PHRASES,
+    refusesPickupLocation,
     setPhraseTranslations,
     SHIPPING_METHOD_REJECTED_PHRASES,
     STOCK_PHRASES,
@@ -462,6 +464,51 @@ describe('phrases in the wording of the store', () => {
         expect(classifyError(locked, GUEST_ORDER).kind).toBe('cart-locked');
         expect(classifyError(only, GUEST_ORDER).kind).toBe('stock');
         expect(matchesPhrase('Only 3 of 5 available', STOCK_PHRASES)).toBe(true);
+    });
+});
+
+describe('refusals of the pickup location', () => {
+    const NOT_ASSIGNED = 'Quote does not have Pickup Location assigned.';
+    const TRANSLATED = 'Il preventivo non ha un punto di ritiro assegnato.';
+
+    it('recognizes each refusal core sends, as the message or as a nested message', () => {
+        expect(PICKUP_LOCATION_REFUSALS).toHaveLength(3);
+        for (const phrase of PICKUP_LOCATION_REFUSALS) {
+            expect(refusesPickupLocation(new MagentoApiError(400, '400', phrase))).toBe(true);
+            expect(refusesPickupLocation(new MagentoApiError(400, '400', 'Some errors', {}, [phrase]))).toBe(true);
+        }
+    });
+
+    it('recognizes the store core no longer finds for the sales channel, whatever its code and the channel', () => {
+        const raw = 'Can not find Pickup Location with code %1 for %2 Sales Channel "%3".';
+        const rendered = 'Can not find Pickup Location with code hyp_pickup_a for website Sales Channel "base".';
+        const answered = new MagentoApiError(404, '404', rendered, { 1: 'hyp_pickup_a', 2: 'website', 3: 'base' }, [], { rawMessage: raw });
+        expect(refusesPickupLocation(answered)).toBe(true);
+        // Rendered by the order request, with other values in the placeholders.
+        expect(refusesPickupLocation(new MagentoApiError(404, '404', 'Can not find Pickup Location with code store-7 for website Sales Channel "eu_site".'))).toBe(true);
+        // A not-found answer of another entity is not this refusal, and neither is the sentence inside another text.
+        expect(refusesPickupLocation(new MagentoApiError(404, '404', 'Can not find Source with code hyp_pickup_a.'))).toBe(false);
+        expect(refusesPickupLocation(new MagentoApiError(404, '404', `Error: ${rendered}`))).toBe(false);
+        // Never mistaken for a quote that is gone.
+        expect(classifyError(answered, GUEST_ORDER).kind).not.toBe('quote-gone');
+    });
+
+    it('recognizes a refusal rendered in the wording of the store once the dictionary is set', () => {
+        const refusal = new MagentoApiError(400, '400', TRANSLATED);
+        expect(refusesPickupLocation(refusal)).toBe(false);
+
+        setPhraseTranslations({ [NOT_ASSIGNED]: TRANSLATED });
+
+        expect(refusesPickupLocation(refusal)).toBe(true);
+    });
+
+    it('does not take another refusal, a transport failure or a plain error for one', () => {
+        setPhraseTranslations({ [NOT_ASSIGNED]: TRANSLATED });
+        expect(refusesPickupLocation(new MagentoApiError(400, '400', 'The shipping method is missing. Select the shipping method and try again.'))).toBe(false);
+        expect(refusesPickupLocation(new MagentoApiError(400, '400', `${NOT_ASSIGNED} Something else.`))).toBe(false);
+        expect(refusesPickupLocation(new NetworkError(new TypeError('Failed to fetch')))).toBe(false);
+        expect(refusesPickupLocation(new Error(NOT_ASSIGNED))).toBe(false);
+        expect(refusesPickupLocation(null)).toBe(false);
     });
 });
 

@@ -13,8 +13,8 @@ use Psr\Log\LoggerInterface;
 
 /**
  * Active categories of the current store root whose name contains the
- * query, each with its path ("Men / Tops / Hoodies & Sweatshirts") built
- * from one extra load of the parent names.
+ * query (or any of several words), each with its path ("Men / Tops /
+ * Hoodies & Sweatshirts") built from one extra load of the parent names.
  */
 class CategoryProvider
 {
@@ -30,8 +30,27 @@ class CategoryProvider
      */
     public function search(string $query, int $limit): array
     {
-        $query = trim($query);
-        if ($limit < 1 || $query === '') {
+        return $this->searchAny([$query], $limit);
+    }
+
+    /**
+     * Categories whose name contains at least one of the words, read with ONE
+     * collection (the `LIKE` conditions combined with `OR`), shallowest first.
+     *
+     * @param string[] $words
+     * @param int $limit
+     * @return array<int, array{id: int, name: string, path: string, url: string}>
+     */
+    public function searchAny(array $words, int $limit): array
+    {
+        $conditions = [];
+        foreach ($words as $word) {
+            $word = trim((string) $word);
+            if ($word !== '') {
+                $conditions[$word] = ['like' => '%' . $this->escapeLike($word) . '%'];
+            }
+        }
+        if ($limit < 1 || $conditions === []) {
             return [];
         }
         try {
@@ -43,7 +62,7 @@ class CategoryProvider
             $collection = $this->collectionFactory->create();
             $collection->setStoreId((int) $store->getId())
                 ->addAttributeToSelect(['name', 'url_key', 'url_path', 'is_active'])
-                ->addAttributeToFilter('name', ['like' => '%' . $this->escapeLike($query) . '%'])
+                ->addAttributeToFilter('name', array_values($conditions))
                 ->addIsActiveFilter()
                 ->addPathFilter('^' . Category::TREE_ROOT_ID . '/' . $rootId . '/')
                 ->setOrder('level', 'ASC')

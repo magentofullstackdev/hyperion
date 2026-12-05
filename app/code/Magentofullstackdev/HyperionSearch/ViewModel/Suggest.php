@@ -45,6 +45,11 @@ class Suggest implements ArgumentInterface, ResetAfterRequestInterface
     /** @var array<string, mixed>|null */
     private ?array $sections = null;
 
+    /** The request parameter `$query` was computed from. */
+    private ?string $rawQuery = null;
+
+    private string $query = '';
+
     public function __construct(
         private readonly RequestInterface $request,
         private readonly StoreManagerInterface $storeManager,
@@ -63,18 +68,33 @@ class Suggest implements ArgumentInterface, ResetAfterRequestInterface
     }
 
     /**
-     * Forgets the sections computed for the previous request's query and store.
+     * Forgets the query and the sections computed for the previous request.
      *
      * @return void
      */
     public function _resetState(): void
     {
         $this->sections = null;
+        $this->rawQuery = null;
+        $this->query = '';
     }
 
+    /**
+     * The one query of the dropdown: the request's `q` without the store's
+     * stop words, normalized. The cache key, the engine query, the highlight
+     * and the "View All" link all use it, so "the red jacket" and "red jacket"
+     * share one answer (the search results page strips the same words).
+     */
     public function getQuery(): string
     {
-        return $this->queryText->normalize((string) $this->request->getParam(QueryFactory::QUERY_VAR_NAME, ''));
+        $raw = $this->request->getParam(QueryFactory::QUERY_VAR_NAME, '');
+        $raw = is_string($raw) ? $raw : '';
+        if ($raw !== $this->rawQuery) {
+            $this->rawQuery = $raw;
+            $this->query = $this->queryText->normalize($this->queryText->stripStopWords($raw));
+        }
+
+        return $this->query;
     }
 
     public function isQueryLongEnough(): bool

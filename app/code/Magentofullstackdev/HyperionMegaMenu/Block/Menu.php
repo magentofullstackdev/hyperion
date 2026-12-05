@@ -5,6 +5,8 @@ declare(strict_types=1);
 
 namespace Magentofullstackdev\HyperionMegaMenu\Block;
 
+use Magento\Cms\Model\Block as CmsBlock;
+use Magento\Cms\Model\Page as CmsPage;
 use Magento\Framework\App\Http\Context as HttpContext;
 use Magento\Framework\DataObject\IdentityInterface;
 use Magento\Framework\View\Element\Template;
@@ -23,7 +25,8 @@ use Psr\Log\LoggerInterface;
  * pages, blocks, PageBuilder) or a layout block with a `group_identifier`
  * argument (the footer). Cached per store, group and vary context with the
  * tree's identities; `device` defaults to desktop (`mobile` for an
- * accordion).
+ * accordion). The tree comes from the same built tree cache as the top
+ * navigation, so a block cache miss or an identities call costs no build.
  */
 class Menu extends Template implements BlockInterface, IdentityInterface
 {
@@ -101,6 +104,31 @@ class Menu extends Template implements BlockInterface, IdentityInterface
         ]);
     }
 
+    /**
+     * The block cache entry's tags: the parent's (`block_html` and the identities) plus the
+     * bare `cms_b` / `cms_p` when the tree shows a CMS block or page. A CMS block or page save
+     * cleans only that bare tag from the cache (`AbstractModel::cleanModelCache()`), never the
+     * precise `cms_b_<id>` / `cms_p_<id>` identities, so without it the stored HTML would keep
+     * the old content until it expires. The bare tags stay out of `getIdentities()`: a page
+     * response tagged with them would be purged by every CMS save.
+     *
+     * @return string[]
+     */
+    protected function getCacheTags()
+    {
+        $tags = parent::getCacheTags();
+        foreach ($tags as $tag) {
+            $tag = (string) $tag;
+            if (str_starts_with($tag, CmsBlock::CACHE_TAG . '_')) {
+                $tags[] = CmsBlock::CACHE_TAG;
+            } elseif (str_starts_with($tag, CmsPage::CACHE_TAG . '_')) {
+                $tags[] = CmsPage::CACHE_TAG;
+            }
+        }
+
+        return array_values(array_unique($tags));
+    }
+
     private function getTree(): ?Tree
     {
         if (!$this->treeBuilt) {
@@ -108,7 +136,7 @@ class Menu extends Template implements BlockInterface, IdentityInterface
             try {
                 $websiteId = (int) $this->_storeManager->getStore()->getWebsiteId();
                 $group = $this->groupResolver->getByIdentifier($this->getGroupIdentifier(), $websiteId);
-                $this->tree = $group === null ? null : $this->source->buildForGroup($group, $this->getDevice());
+                $this->tree = $group === null ? null : $this->source->getTreeForGroup($group, $this->getDevice());
             } catch (\Throwable $e) {
                 $this->logger->error('Hyperion mega menu block: ' . $e->getMessage());
             }

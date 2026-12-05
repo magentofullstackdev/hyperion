@@ -7,27 +7,41 @@
  * Standard admin classes only (buttons, fields, messages), so the page
  * follows the active admin theme (Magento, Mage-OS); the tree and the two
  * column layout are styled by web/css/builder.css with neutral custom
- * properties. web/js/builder.js (an ES module, no RequireJS) renders the
+ * properties. web/js/builder.js (an ES module, no RequireJS) reads its
+ * configuration and translated labels from `data-hmm-config`, renders the
  * tree from the JSON endpoint, handles drag and drop, loads the inspector
- * form as an HTML fragment and posts every change with fetch().
+ * form as an HTML fragment and posts every change with fetch(). The two
+ * navigation buttons get their listener through the secure renderer (CSP).
  *
  * @var \Magentofullstackdev\HyperionMegaMenu\Block\Adminhtml\Builder $block
  * @var \Magento\Framework\Escaper $escaper
+ * @var \Magento\Framework\View\Helper\SecureHtmlRenderer $secureRenderer
  */
 $group = $block->getGroup();
 ?>
 <?php if ($group): ?>
-<div class="hyperion-megamenu-builder" id="hyperion-megamenu-builder" data-hyperion-megamenu-builder>
+<div class="hyperion-megamenu-builder" id="hyperion-megamenu-builder" data-hyperion-megamenu-builder
+     data-hmm-config="<?= $escaper->escapeHtmlAttr($block->getConfigJson()) ?>">
     <div class="page-main-actions">
         <div class="page-actions">
             <div class="page-actions-inner">
                 <div class="page-actions-buttons">
-                    <button type="button" class="action-default back" onclick="location.href='<?= $escaper->escapeJs($escaper->escapeUrl($block->getGroupsUrl())) ?>'">
+                    <button type="button" class="action-default back" id="hmm-back">
                         <span><?= $escaper->escapeHtml(__('Back')) ?></span>
                     </button>
-                    <button type="button" class="action-default" onclick="location.href='<?= $escaper->escapeJs($escaper->escapeUrl($block->getGroupEditUrl())) ?>'">
+                    <?= /* @noEscape */ $secureRenderer->renderEventListenerAsTag(
+                        'onclick',
+                        "location.href='" . $escaper->escapeJs($block->getGroupsUrl()) . "'",
+                        '#hmm-back'
+                    ) ?>
+                    <button type="button" class="action-default" id="hmm-edit-group">
                         <span><?= $escaper->escapeHtml(__('Edit Group')) ?></span>
                     </button>
+                    <?= /* @noEscape */ $secureRenderer->renderEventListenerAsTag(
+                        'onclick',
+                        "location.href='" . $escaper->escapeJs($block->getGroupEditUrl()) . "'",
+                        '#hmm-edit-group'
+                    ) ?>
                     <button type="button" class="action-secondary" data-hmm-action="import">
                         <span><?= $escaper->escapeHtml(__('Import from Categories')) ?></span>
                     </button>
@@ -76,7 +90,6 @@ $group = $block->getGroup();
         </section>
     </div>
 
-    <script type="application/json" id="hyperion-megamenu-config"><?= /* @noEscape */ $block->getConfigJson() ?></script>
     <script type="module" src="<?= $escaper->escapeUrl($block->getViewFileUrl('Magentofullstackdev_HyperionMegaMenu::js/builder.js')) ?>"></script>
 </div>
 <?php endif; ?>

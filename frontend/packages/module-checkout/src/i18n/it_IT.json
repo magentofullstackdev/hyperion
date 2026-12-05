@@ -215,5 +215,10 @@
     "Hyperion_Checkout::summary_updated": "Riepilogo ordine aggiornato. {total}",
     "Hyperion_Checkout::address_country_not_shipped": "Non consegniamo in questo paese.",
     "Hyperion_Checkout::address_country_not_billed": "Questo paese non può essere usato per la fatturazione.",
-    "Hyperion_Checkout::order_comment_refused": "Il commento all'ordine non può essere accettato. Rimuovi eventuale codice dal testo e riprova."
+    "Hyperion_Checkout::order_comment_refused": "Il commento all'ordine non può essere accettato. Rimuovi eventuale codice dal testo e riprova.",
+    "Hyperion_Checkout::delivery_mode_legend": "Modalità di consegna",
+    "Hyperion_Checkout::delivery_mode_ship": "Spedizione",
+    "Hyperion_Checkout::delivery_mode_pickup": "Ritiro in negozio",
+    "Hyperion_Checkout::delivery_mode_pickup_selected": "Ritiro in negozio selezionato. Cerca un negozio.",
+    "Hyperion_Checkout::billing_required_for_pickup": "Per il ritiro in negozio è necessario un indirizzo di fatturazione."
 }

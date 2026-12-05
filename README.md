@@ -7,10 +7,12 @@
 Hyperion is a Magento 2 storefront theme with no parent theme. It is built
 with Tailwind CSS 3.4, Lit 3 light-DOM web components and HTMX 2, and it is
 designed to be served through Varnish with ESI fragments. It does not use
-RequireJS, jQuery or Knockout anywhere on the storefront. The theme ships with
+RequireJS, jQuery or Knockout anywhere on the storefront. The theme requires
 ten PHP modules (core, catalog, catalog mode, checkout, customer, search,
-mega menu, navigation, CMS, image) and an optional sample-data module, so one Composer
-package installs the whole suite.
+mega menu, navigation, CMS, image), so one Composer package installs the
+whole suite; an eleventh module of the suite (sample data for demo stores)
+and two optional modules (in-store pickup, and delivery date, courier note
+and delivery estimate) are installed on their own.
 
 Built and maintained by [Sergiu Ro](https://magentofullstack.dev).
 
@@ -73,8 +75,8 @@ PHPUnit notes: [Compatibility](./docs/compatibility.md).
   [Compatibility](./docs/compatibility.md#previously-tested).
 - Elasticsearch or OpenSearch as the search engine (the only engines Magento
   2.4 supports): the search module queries it for the autocomplete.
-- Varnish in front of Magento is strongly recommended: the top menu is
-  an ESI fragment and public fragments are cached at the edge. Varnish 7.4 to 8.x tested; the VCL is `vcl 4.1` and uses only `std`; 6.0 LTS untested.
+- Varnish in front of Magento is strongly recommended: the desktop and
+  phone menus are ESI fragments and public fragments are cached at the edge. Varnish 7.4 to 8.x tested; the VCL is `vcl 4.1` and uses only `std`; 6.0 LTS untested.
   Without Varnish the fragments render inline; the built-in full page cache
   was not part of the test runs.
 - Node.js 22 only if you build a child theme or work on the theme sources.
@@ -144,8 +146,10 @@ fallback on the results page.
 Management) with a drag and drop tree, import from categories, live
 subcategories, badges, CMS block columns, customer group / store view / device
 limits and per store view values; rendered by the Hyperion navigation as a
-full width mega panel, a dropdown list or a vertical list, cached at the edge
-with the tags of everything it shows. Without a group the category tree is
+full width mega panel, a dropdown list or a vertical list, opened from the
+keyboard and on touch screens by a toggle button next to each top level
+link, cached at the edge with the tags of everything it shows (on the menu
+fragments only). Without a group the category tree is
 the menu, as before.
 
 **Infinite loading**: category and search listings paginate, append the next
@@ -157,6 +161,15 @@ routes (HTTP 429), a parameter allowlist and a maximum number of active
 filters per request (HTTP 400), `noindex` on multi-filter category pages, and
 query string sorting in the Varnish VCL so filter permutations share one
 cache entry.
+
+**Delivery** (two optional modules, [Delivery and in-store pickup](./docs/delivery.md)):
+in-store pickup of Magento's Multi-Source Inventory in the Lit checkout
+(store search with availability per store, the pickup card on the order
+pages); a delivery date, time slots and a note for the courier kept on the
+order (admin, emails, order pages, REST); a delivery estimate with an order
+countdown on the cached product page. In the suite itself: a free shipping
+progress line in the cart and the mini-cart, the cheapest estimated rate in
+the cart totals, and back order and preorder wording on the product page.
 
 **Checkout**: a single-page Lit checkout (address, shipping, payment, review)
 driven by Magento's REST API, behind a feature flag (`hyperion_checkout/general/enabled`,
@@ -170,9 +183,11 @@ links and bundle selections, PayPal smart buttons and Pay Later messages on
 the storefront.
 
 **Extension points**: other modules add payment methods, express buttons,
-shipping options (a pickup point picker), checkout fields, gates and
-request filters through DI pools and plain custom elements, without
-rebuilding the checkout, and blocks through named layout containers on the
+shipping options (a pickup point picker, or a first-party kit: pickup
+points from a carrier's JSON endpoint with an optional map, a delivery
+date, a courier note; [Shipping extensions](./docs/shipping-extensions.md)),
+checkout fields, gates and request filters through DI pools and plain
+custom elements, without rebuilding the checkout, and blocks through named layout containers on the
 product page, the tiles, the cart, the header and the account pages
 (API version `1.0-beta`, [Extending Hyperion](./docs/extensions.md)).
 Optional order comment and newsletter opt-in in the checkout.
@@ -236,7 +251,9 @@ whole storefront and `prefers-reduced-motion` turns it off
 The short version; the full list is in [Known limitations](./docs/known-limitations.md).
 
 - Analytics is GA4 / Google Ads only (no Universal Analytics, no Tag Manager).
-- Multishipping and in-store pickup are not available.
+- Multishipping is not available. In-store pickup (an optional module,
+  [Delivery](./docs/delivery.md)) is offered in the Lit checkout only, not in
+  express flows that start outside it.
 - Saving a PayPal account through Braintree, a Google Pay payment and a card
   stored through Google Pay have renderers but no completed sandbox payment.
 - Third-party extensions with Knockout / RequireJS frontends need an adapter.
@@ -254,6 +271,8 @@ The short version; the full list is in [Known limitations](./docs/known-limitati
 - [Child themes](./docs/child-themes.md)
 - [Checkout and payment renderers](./docs/checkout.md)
 - [Extending Hyperion](./docs/extensions.md)
+- [Delivery and in-store pickup](./docs/delivery.md)
+- [Shipping extensions: kits, pickup points and map adapters](./docs/shipping-extensions.md)
 - [PageBuilder](./docs/pagebuilder.md)
 - [Compatibility](./docs/compatibility.md)
 - [Known limitations](./docs/known-limitations.md)

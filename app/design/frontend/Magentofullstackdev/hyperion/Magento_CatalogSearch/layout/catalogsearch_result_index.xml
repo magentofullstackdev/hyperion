@@ -28,7 +28,9 @@
                    template="Magento_Catalog::product/compare/sidebar.phtml"
                    after="hyperion.wishlist.sidebar"/>
         </referenceContainer>
-        <!-- Remove Luma sidebar blocks -->
+        <!-- Core's search term logging request needs RequireJS: result.phtml prints the marker of
+             Magentofullstackdev\HyperionSearch\ViewModel\SearchBeacon instead, and the theme script
+             sends it to hyperion/search/log. -->
         <referenceBlock name="search.search_terms_log" remove="true"/>
 
         <!-- Reuse Hyperion category header look + product grid templates.

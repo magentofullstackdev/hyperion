@@ -25,11 +25,15 @@ declare(strict_types=1);
  *
  * For the estimator script (`lib/estimate-memory.js`), the panel carries
  * `data-hyperion-estimate-key` (the store code) and
- * `data-hyperion-estimate-outcome`: `none` (no destination submitted by the
- * request this markup answers), `rates` (submitted, a usable rate listed,
- * a preview included) or `empty` (submitted, no usable rate). The ids of the
- * fields and of the Estimate button, and the name and value of every rate
- * radio, are the same in every answer.
+ * `data-hyperion-estimate-outcome`, the outcome of the estimate the panel
+ * shows: the destination this request submitted or, on any other render (a
+ * reload, a quantity change), what the quote stored (a region or a postcode,
+ * or rates). `rates` (a
+ * usable rate listed, a preview included), `empty` (no usable rate: the
+ * "no quotes" line shows) or `none` (no estimate). The same panel carries the
+ * same value before and after a reload. The ids of the fields and of the
+ * Estimate button, and the name and value of every rate radio, are the same
+ * in every answer.
  *
  * An estimate for another destination than the address book entry a
  * signed-in customer chose in the checkout is a preview: nothing is saved

@@ -4,6 +4,18 @@
 /**
  * Hyperion order success page.
  *
+ * Optional modules, silent when absent:
+ * - HyperionStorePickup: for an in-store pickup order the shipping email
+ *   sentence becomes the pickup confirmation sentence, followed by the pickup
+ *   card (child `hyperion_store_pickup`, data `pickup` from
+ *   ViewModel\OrderPickup::getLastOrderPickup()). Without the child block
+ *   the page keeps the shipping sentence.
+ * - HyperionDelivery: one line with the requested delivery of the order
+ *   (ViewModel\OrderDelivery::getLastOrderSummaryLine()); never for a
+ *   pickup order.
+ * The conditional tags of these hooks start at column 0 and print no
+ * whitespace: without the modules the page carries no trace of them.
+ *
  * @var \Magento\Checkout\Block\Onepage\Success $block
  * @var \Magento\Framework\Escaper $escaper
  * @var \Magentofullstackdev\HyperionCore\Model\ViewModelRegistry $viewModels
@@ -11,6 +23,23 @@
 $icons = $viewModels->require(\Magentofullstackdev\HyperionCore\ViewModel\Icon::class);
 // GA4 `purchase` (plus the Google Ads conversion <hyperion-gtag> derives from it).
 $purchaseJson = $viewModels->require(\Magentofullstackdev\HyperionCheckout\ViewModel\GtagCheckout::class)->getPurchaseJson();
+$pickup = null;
+$pickupHtml = '';
+$pickupMessage = '';
+$deliveryLine = '';
+if ($block->getOrderId()) {
+    $orderPickup = $viewModels->optional(\Magentofullstackdev\HyperionStorePickup\ViewModel\OrderPickup::class);
+    $pickup = $orderPickup?->getLastOrderPickup();
+    $pickupCard = $pickup !== null ? $block->getChildBlock('hyperion_store_pickup') : false;
+    if ($orderPickup !== null && $pickupCard instanceof \Magento\Framework\View\Element\AbstractBlock) {
+        $pickupHtml = (string) $pickupCard->addData(['pickup' => $pickup, 'heading_tag' => 'h2'])->toHtml();
+        $pickupMessage = $orderPickup->getSuccessMessage();
+    }
+    if ($pickup === null) {
+        $deliveryLine = (string) $viewModels->optional(\Magentofullstackdev\HyperionDelivery\ViewModel\OrderDelivery::class)
+            ?->getLastOrderSummaryLine();
+    }
+}
 ?>
 <?php if ($purchaseJson !== ''): ?>
 <span data-hyperion-gtag-event="purchase" data-hyperion-gtag-payload="<?= $escaper->escapeHtmlAttr($purchaseJson) ?>" hidden></span>
@@ -38,10 +67,20 @@ $purchaseJson = $viewModels->require(\Magentofullstackdev\HyperionCheckout\ViewM
                     <?php endif; ?>
                 </p>
                 <p class="text-sm text-muted">
+<?php if ($pickupHtml !== ''): ?>
+                    <?= $escaper->escapeHtml($pickupMessage) ?>
+<?php else: ?>
                     <?= $escaper->escapeHtml(__('We\'ll email you an order confirmation with details and tracking info.')) ?>
+<?php endif; ?>
                 </p>
+<?php if ($deliveryLine !== ''): ?>
+                <p class="text-sm text-muted" data-hyperion-delivery-summary><?= $escaper->escapeHtml($deliveryLine) ?></p>
+<?php endif; ?>
             <?php endif; ?>
         </div>
+<?php if ($pickupHtml !== ''): ?>
+        <div class="rounded-xl border border-subtle p-4 text-start"><?= /* @noEscape -- the pickup card block, escaped by its template */ $pickupHtml ?></div>
+<?php endif; ?>
 
         <?= $block->getAdditionalInfoHtml() ?>
         <?php /* Downloadable products: core's "Go to My Downloadable Products" sentence (a child of this block). */ ?>

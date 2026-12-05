@@ -25,7 +25,13 @@
 // instant panel of an empty field (a public fragment, a Varnish HIT), the
 // phone sheet that locks the page, and a hover prefetch probe of the
 // speculation rules (a category link yes, the cart no; Chromium only).
-// Settings changed for the run are restored and the fixture product
+// The search popularity request: a results page on core's cacheable path
+// carries the marker, its view from the page cache (a Varnish HIT) moves the
+// popularity of the term by one through the browser's request, a second view
+// inside the dedupe window does not, an automated browser without the test
+// attribute sends nothing, a bad form key is refused (422) and a GET is
+// refused without counting; above its budget the endpoint answers 429.
+// Settings changed for the run are restored and the fixture products
 // removed; the rate limit checks run last because the client's budget stays
 // spent for the rest of the 10 second window.
 // node e2e/pw-search-shield.mjs <baseUrl> <slotDir>
@@ -50,6 +56,11 @@ const slotDir = path.resolve(process.argv[3] || '.');
 const FIXTURE = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixtures', 'search-freshness-fixture.php');
 // A word no sample product carries: the suggest answers it with no product until the fixture creates one.
 const FRESH_WORD = 'hyperionfreshnesscheck';
+// The term of the popularity checks: only the fixture product of the same word matches it, and its search term row
+// belongs to the run (removed before and after).
+const POP_WORD = 'hyperionpopularitycheck';
+// The attribute that lets the popularity request leave an automated browser.
+const BEACON_TEST_ATTRIBUTE = 'data-hyperion-beacon-test';
 
 const results = [];
 const check = (name, ok, detail = '') => {
@@ -76,7 +87,9 @@ const engineHealth = () => {
 const fixture = (action) => JSON.parse(compose('php-fpm', `php /tmp/search-freshness-fixture.php /var/www/html ${action} ${FRESH_WORD}`, 'www-data').trim().split('\n').pop());
 const removeFixture = () => { try { fixture('remove'); } catch (e) { console.error('fixture removal failed: ' + String(e.message).slice(0, 200)); } };
 const TOUCHED = ['hyperion_search/general/fuzziness', 'hyperion_search/general/promoted_skus', 'hyperion_search/general/stop_words',
-    'hyperion/security/search_suggest_limit', 'hyperion/security/catalog_filter_limit', 'hyperion/security/review_list_limit'];
+    'hyperion/security/search_suggest_limit', 'hyperion/security/catalog_filter_limit', 'hyperion/security/review_list_limit',
+    'catalog/search/max_count_cacheable_search_terms', 'hyperion/security/search_log_limit'];
+const sql = (query) => compose('db', `C=$(command -v mariadb || command -v mysql); $C -u"$MYSQL_USER" -p"$MYSQL_PASSWORD" "$MYSQL_DATABASE" -N -e ${JSON.stringify(query)} 2>/dev/null`).trim();
 const { configSnapshot, restoreConfig } = makeConfigSnapshot((query) => compose('db', `C=$(command -v mariadb || command -v mysql); $C -u"$MYSQL_USER" -p"$MYSQL_PASSWORD" "$MYSQL_DATABASE" -N -e ${JSON.stringify(query)} 2>/dev/null`));
 // The settings as stored before the run: a setting that only had its config.xml default gets no row at the end.
 const original = Object.fromEntries(TOUCHED.map((p) => [p, configSnapshot(p)]));
@@ -467,12 +480,14 @@ try {
 
     // ---- suggest freshness: an answer cached before a product existed carries no product tag, so only
     // the index run can drop it (Cache::flush() from the fulltext indexer plugin, app cache + Varnish BAN)
+    // An answer that finds nothing is public (the edge keeps it) and is not written to the application
+    // cache, so another spelling of the same unknown word is computed again.
     const freshPath = `/hyperion/search/suggest?q=${FRESH_WORD}`;
     const staleFirst = await get(freshPath);
     const staleSecond = await get(freshPath);
     const staleVariant = await get(`/hyperion/search/suggest?q=%20${FRESH_WORD.toUpperCase()}%20`);
     const noProduct = (r) => r.status === 200 && !/data-hyperion-product-id="\d+"/.test(r.text) && !/HYP-FRESH-/.test(r.text);
-    check('freshness: an unknown word is answered with no product and cached in both layers', noProduct(staleFirst) && noProduct(staleSecond) && staleSecond.headers['x-magento-cache-debug'] === 'HIT' && staleVariant.headers['x-hyperion-suggest-cache'] === 'hit', `${staleFirst.headers['x-magento-cache-debug']} then ${staleSecond.headers['x-magento-cache-debug']}, variant app ${staleVariant.headers['x-hyperion-suggest-cache']}`);
+    check('freshness: an unknown word is answered with no product, kept at the edge and not written to the application cache', noProduct(staleFirst) && noProduct(staleSecond) && staleSecond.headers['x-magento-cache-debug'] === 'HIT' && noProduct(staleVariant) && staleVariant.headers['x-hyperion-suggest-cache'] !== 'hit', `${staleFirst.headers['x-magento-cache-debug']} then ${staleSecond.headers['x-magento-cache-debug']}, variant app ${staleVariant.headers['x-hyperion-suggest-cache']}`);
     let created = null;
     try {
         created = fixture('apply');
@@ -487,6 +502,153 @@ try {
         check('freshness: after the product is created and indexed the same URL is a Varnish MISS (BAN) with the product, and the app cache was flushed too', shows(freshSame) && freshSame.headers['x-magento-cache-debug'] === 'MISS' && freshSame.headers['x-hyperion-suggest-cache'] !== 'hit' && shows(freshVariant) && freshVariant.headers['x-hyperion-suggest-cache'] === 'hit', `${created.sku}: same ${freshSame.headers['x-magento-cache-debug']} / app ${freshSame.headers['x-hyperion-suggest-cache'] || 'miss'}, variant app ${freshVariant.headers['x-hyperion-suggest-cache'] || 'miss'}, shown ${shows(freshSame)}`);
     } finally {
         removeFixture();
+        flush();
+    }
+
+    // ---- search popularity: core counts a term on the server only when its results page is not cacheable; a page
+    // served from the cache carries a marker and the browser posts the term (once per client, store and term in the
+    // dedupe window). A fresh term with results: the fixture product of POP_WORD, the term row removed first.
+    const popPath = `/catalogsearch/result/?q=${POP_WORD}`;
+    const popStoreId = Number(sql('SELECT default_store_id FROM store_group WHERE group_id = (SELECT default_group_id FROM store_website WHERE is_default = 1)'));
+    const popularity = () => {
+        const v = sql(`SELECT popularity FROM search_query WHERE query_text = '${POP_WORD}' AND store_id = ${popStoreId}`);
+        return v === '' ? null : Number(v);
+    };
+    const settledPopularity = async (expected) => {
+        let value = popularity();
+        for (let i = 0; i < 20 && value !== expected; i++) {
+            await sleep(250);
+            value = popularity();
+        }
+        return value;
+    };
+    const dropPopTerm = () => sql(`DELETE FROM search_query WHERE query_text = '${POP_WORD}'`);
+    const popFixture = (action) => JSON.parse(compose('php-fpm', `php /tmp/search-freshness-fixture.php /var/www/html ${action} ${POP_WORD}`, 'www-data').trim().split('\n').pop());
+    undoSteps.push(['popularity product and term removed', () => {
+        try { popFixture('remove'); } finally { dropPopTerm(); }
+    }]);
+    // What the rate limit check at the end of the run needs: the endpoint, a context and its form key.
+    const popLog = { url: '', formKey: '', ctx: null };
+    try {
+        popFixture('remove');
+        dropPopTerm();
+        // Every term with results is on core's cacheable path, however many terms the store recorded.
+        configSet('catalog/search/max_count_cacheable_search_terms', '100000');
+        const popProduct = popFixture('apply');
+        magento('indexer:reindex cataloginventory_stock catalog_product_price catalog_product_attribute catalog_category_product catalogsearch_fulltext >/dev/null');
+        flush();
+        const beaconCtx = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1366, height: 900 }, extraHTTPHeaders: { 'X-Magento-Debug': '1' } });
+        popLog.ctx = beaconCtx;
+        // Playwright sets navigator.webdriver: the e2e hook on the document element lets the request leave. Set
+        // before the deferred scripts run (readyState "interactive"), long before the lib reads it.
+        await beaconCtx.addInitScript((attribute) => {
+            if (window.top !== window || !/^https?:$/.test(location.protocol)) return;
+            const mark = () => document.documentElement?.setAttribute(attribute, '');
+            mark();
+            document.addEventListener('readystatechange', mark);
+        }, BEACON_TEST_ATTRIBUTE);
+        const viaBeaconCtx = async (p) => {
+            const r = await beaconCtx.request.get(base + p, { headers: { 'X-Magento-Debug': '1' }, maxRedirects: 0 });
+            return { status: r.status(), headers: r.headers(), text: await r.text() };
+        };
+        const marker = (html) => {
+            const span = (html.match(/<span\b[^>]*\bdata-hyperion-search-beacon\b[^>]*>/) || [''])[0];
+            const attr = (name) => decodeAttr((span.match(new RegExp(`\\b${name}="([^"]*)"`)) || ['', ''])[1]);
+            return span ? { url: attr('data-url'), q: attr('data-q'), hidden: /\shidden[\s>=]/.test(span) } : null;
+        };
+
+        // The first search of the term: no row yet, so core takes the path it counts itself and nothing is stored.
+        const firstView = await viaBeaconCtx(popPath);
+        const afterFirst = popularity();
+        check('popularity: the first search of a fresh term is counted by core and its page is not stored, without the marker',
+            popProduct.id > 0 && firstView.status === 200 && tileSkus(firstView.text).includes(popProduct.sku) && afterFirst === 1 && marker(firstView.text) === null
+            && /no-cache|no-store|private/.test(firstView.headers['x-magento-cache-control'] || ''),
+            `${popProduct.sku}: ${firstView.status}, ${tileSkus(firstView.text).length} tiles, popularity ${afterFirst}, origin ${firstView.headers['x-magento-cache-control']}`);
+        // The uncacheable answer left a marker object at the edge: drop it, so the next answer is stored.
+        try { compose('varnish', `varnishadm ban 'req.url ~ ${POP_WORD}' >/dev/null`); } catch { /* no varnish */ }
+        await sleep(500);
+        const cachedMiss = await viaBeaconCtx(popPath);
+        const cachedHit = await viaBeaconCtx(popPath);
+        const printed = marker(cachedHit.text);
+        popLog.url = printed?.url ?? '';
+        check('popularity: on the cacheable path the page is stored and carries the hidden marker with the endpoint and the term, core counts nothing',
+            cachedMiss.headers['x-magento-cache-debug'] === 'MISS' && cachedHit.headers['x-magento-cache-debug'] === 'HIT' && !!printed && printed.hidden
+            && /\/hyperion\/search\/log\/$/.test(printed.url) && printed.q === POP_WORD && popularity() === afterFirst,
+            `${cachedMiss.headers['x-magento-cache-debug']} then ${cachedHit.headers['x-magento-cache-debug']}, marker ${JSON.stringify(printed)}, popularity ${popularity()}`);
+        const withSort = await viaBeaconCtx(`${popPath}&product_list_order=name`);
+        check('popularity: a results URL with another parameter carries no marker (core counts it on the server)',
+            withSort.status === 200 && marker(withSort.text) === null, `${withSort.status}, marker ${JSON.stringify(marker(withSort.text))}`);
+
+        // The browser's view of the stored page: one request, the popularity moves by one.
+        const beaconPage = await beaconCtx.newPage();
+        beaconPage.on('pageerror', (e) => problems.push(`pageerror (popularity) ${beaconPage.url().replace(base, '')}: ${e.message.slice(0, 120)}`));
+        beaconPage.on('response', (r) => { if (r.status() >= 500) problems.push(`HTTP ${r.status()} ${r.url().replace(base, '').slice(0, 100)}`); });
+        const isLog = (req) => req.method() === 'POST' && /\/hyperion\/search\/log\/?$/.test(new URL(req.url()).pathname);
+        const viewInBrowser = async () => {
+            const sent = beaconPage.waitForRequest(isLog, { timeout: 15000 }).catch(() => null);
+            const answered = beaconPage.waitForResponse((r) => isLog(r.request()), { timeout: 15000 }).catch(() => null);
+            const nav = await beaconPage.goto(base + popPath, { waitUntil: 'load' });
+            const request = await sent;
+            const response = request ? await answered : null;
+            const body = request?.postData() ?? null;
+            return {
+                verdict: nav ? (await nav.allHeaders())['x-magento-cache-debug'] ?? '' : '', sent: !!request,
+                // The body is multipart form data; a beacon body Playwright cannot read is null.
+                body: body === null ? 'unread' : (body.includes('name="q"') && body.includes(POP_WORD) && body.includes('name="form_key"') ? 'q and form_key' : 'incomplete'),
+                status: response ? response.status() : 'not observed',
+            };
+        };
+        const before = popularity();
+        const view1 = await viewInBrowser();
+        const afterView1 = await settledPopularity(before + 1);
+        check('popularity: a view served by Varnish (HIT) posts the term once and its popularity moves by one',
+            view1.verdict === 'HIT' && view1.sent && view1.body !== 'incomplete' && (view1.status === 204 || view1.status === 'not observed') && afterView1 === before + 1,
+            `${JSON.stringify(view1)}, popularity ${before} -> ${afterView1}`);
+        const view2 = await viewInBrowser();
+        await sleep(3000);
+        const afterView2 = popularity();
+        check('popularity: a second view inside the dedupe window posts again and the popularity stays',
+            view2.verdict === 'HIT' && view2.sent && (view2.status === 204 || view2.status === 'not observed') && afterView2 === afterView1,
+            `${JSON.stringify(view2)}, popularity ${afterView1} -> ${afterView2}`);
+        await beaconPage.close();
+
+        // An automated browser without the test attribute sends nothing (the main context has no init script).
+        const quietRequests = [];
+        const onQuietRequest = (req) => { if (isLog(req)) quietRequests.push(req.url()); };
+        page.on('request', onQuietRequest);
+        await page.goto(base + popPath, { waitUntil: 'load' });
+        await page.waitForTimeout(4000);
+        page.off('request', onQuietRequest);
+        const quietMarker = await page.evaluate(() => !!document.querySelector('[data-hyperion-search-beacon]'));
+        check('popularity: an automated browser without the test attribute posts nothing', quietMarker && quietRequests.length === 0, `marker ${quietMarker}, ${quietRequests.length} request(s)`);
+
+        // The endpoint itself: a valid form key is answered 204 private and noindex (a dedupe hit here), a bad one 422,
+        // a GET is refused (the form key check answers first, 422; with a valid key the route takes no GET, 404).
+        popLog.formKey = (await beaconCtx.cookies()).find((c) => c.name === 'form_key')?.value ?? '';
+        if (!popLog.formKey) {
+            popLog.formKey = 'E2e' + Math.random().toString(36).slice(2, 15).padEnd(13, '0');
+            await beaconCtx.addCookies([{ name: 'form_key', value: popLog.formKey, url: base }]);
+        }
+        const logUrl = popLog.url || `${base}/hyperion/search/log/`;
+        const post = (formKey) => beaconCtx.request.post(logUrl, { multipart: { q: POP_WORD, form_key: formKey }, headers: { 'X-Magento-Debug': '1' }, maxRedirects: 0 });
+        const cacheControl = (r) => r.headers()['x-magento-cache-control'] || r.headers()['cache-control'] || '';
+        const valid = await post(popLog.formKey);
+        check('popularity: the endpoint answers 204 without a body, no-store and noindex, and a repeat inside the window writes nothing',
+            valid.status() === 204 && (await valid.text()) === '' && /no-store/.test(cacheControl(valid)) && /noindex/.test(valid.headers()['x-robots-tag'] || '') && popularity() === afterView2,
+            `${valid.status()}, ${cacheControl(valid)}, robots ${valid.headers()['x-robots-tag']}, popularity ${popularity()}`);
+        const refused = await post('wrongformkey0000');
+        check('popularity: a bad form key is refused with 422, private and not stored, and counts nothing',
+            refused.status() === 422 && /private/.test(cacheControl(refused)) && /no-store/.test(cacheControl(refused)) && popularity() === afterView2,
+            `${refused.status()}, ${cacheControl(refused)}, popularity ${popularity()}`);
+        const asGet = await beaconCtx.request.get(logUrl, { headers: { 'X-Magento-Debug': '1' }, maxRedirects: 0 });
+        check('popularity: a GET of the endpoint is refused (422 or 404) and counts nothing',
+            [404, 422].includes(asGet.status()) && popularity() === afterView2, `${asGet.status()}, popularity ${popularity()}`);
+    } catch (e) {
+        check('popularity: the checks ran to the end', false, String(e?.message ?? e).split('\n')[0]);
+    } finally {
+        // The product goes now; the term row stays until the end of the run (the rate limit check posts the same term).
+        try { popFixture('remove'); } catch (e) { console.error('popularity product removal failed: ' + String(e.message).slice(0, 200)); }
+        restoreConfig('catalog/search/max_count_cacheable_search_terms', original['catalog/search/max_count_cacheable_search_terms']);
         flush();
     }
 
@@ -647,6 +809,23 @@ try {
         filterStatuses.push((await get(`/hyperion/category/filter?id=${categoryId}&color=${color}&p=${i + 2}&product_list_limit=${12 + i}`)).status);
     }
     check('rate limiter: the layered navigation fragment has its own budget', filterStatuses.filter((s) => s === 429).length >= 3 && filterStatuses.slice(0, 5).every((s) => s === 200), filterStatuses.join(','));
+    // The search popularity request: a budget of three per window; a repeat the dedupe answers counts as well.
+    if (!popLog.ctx || !popLog.formKey) {
+        check('rate limiter: the search popularity request answers 429 with Retry-After 10 above its budget', false, 'the popularity checks did not prepare a context and a form key');
+    } else {
+        configSet('hyperion/security/search_log_limit', '3'); flush();
+        await sleep(10000 - (Date.now() % 10000) + 150);
+        const logStatuses = [];
+        let logLimited = null;
+        for (let i = 0; i < 6; i++) {
+            const r = await popLog.ctx.request.post(popLog.url || `${base}/hyperion/search/log/`, { multipart: { q: POP_WORD, form_key: popLog.formKey }, headers: { 'X-Magento-Debug': '1' }, maxRedirects: 0 });
+            logStatuses.push(r.status());
+            if (r.status() === 429 && !logLimited) logLimited = { headers: r.headers(), text: await r.text() };
+        }
+        check('rate limiter: the search popularity request answers 429 with Retry-After 10 above its budget',
+            logStatuses.slice(0, 3).every((st) => st === 204) && logStatuses.slice(3).filter((st) => st === 429).length >= 2 && logLimited?.headers['retry-after'] === '10',
+            `${logStatuses.join(',')}${logLimited ? `; ${logLimited.headers['content-type']}, "${logLimited.text.trim().slice(0, 40)}"` : ''}`);
+    }
     await sleep(100);
     check('no page errors / HTTP 5xx', problems.length === 0, problems.slice(0, 4).join(' | '));
 } finally {

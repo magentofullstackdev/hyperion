@@ -51,6 +51,28 @@ describe('<hc-point-search>', () => {
         expect(el.querySelector('[role="search"]')).not.toBeNull();
     });
 
+    it('turns autofill off unless the caller names what the field holds', async () => {
+        const { el } = await mount();
+        const input = el.querySelector('input')!;
+        expect(input.getAttribute('autocomplete')).toBe('off');
+
+        el.autocomplete = 'postal-code';
+        await el.updateComplete;
+        expect(input.getAttribute('autocomplete')).toBe('postal-code');
+
+        el.autocomplete = '';
+        await el.updateComplete;
+        expect(input.getAttribute('autocomplete')).toBe('off');
+    });
+
+    it('takes the autofill token from its attribute', async () => {
+        const el = document.createElement('hc-point-search');
+        el.setAttribute('autocomplete', 'postal-code');
+        document.body.appendChild(el);
+        await el.updateComplete;
+        expect(el.querySelector('input')!.getAttribute('autocomplete')).toBe('postal-code');
+    });
+
     it('reports a typed term after the pause, from the minimum length only', async () => {
         const { el, searches } = await mount({ debounceMs: 350, minLength: 3 });
         type(el, '20');

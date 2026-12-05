@@ -41,14 +41,34 @@
 // leaving the listing. The tile to product navigation runs the named view
 // transition without a page error and leaves no named element behind, and
 // runs no transition at all under reduced motion.
+// The checkout kits under the shipping methods, with the Magento install
+// directory and the delivery module: the courier note with its safe place
+// row, the delivery date as a list of days, with time slots and a day the
+// quote holds, and as a date input, each as a guest and as a customer,
+// desktop and phone: the server skeleton prints a placeholder per kit, the
+// placeholder keeps the box of the kits from the skeleton through the first
+// frame to the mounted kits, and a load and a reload do not shift; the
+// summary line a held date adds under the shipping total sits where the
+// skeleton reserved it.
+// In-store pickup, with the Magento install directory, the pickup modules and
+// fixtures/instore-pickup-fixture.php (applied by the part and ALWAYS removed
+// at its end, also after a failure or an interruption: it rebinds the stock
+// of the default website, so no other script may run meanwhile), guest and
+// customer, desktop and phone: a quote that ships while pickup is offered
+// loads and reloads without a shift and the skeleton prints the delivery
+// mode control where it renders; a quote collected in store reloads with the
+// control and the pickup panel in place of the address and the method list
+// (the store's details collapsed, as the skeleton prints them), without a
+// shift.
 // node e2e/pw-cls.mjs <baseUrl> [<slotDir>] [--only=<parts>] [--viewport=desktop|phone] [--dump=<file>] [--customer=<email>:<password>] [--coupon=<code>:<product path>]
 //   <slotDir>   the Magento install directory (Docker Compose project): the
-//               prepend part and the tiles part with the rating row shown need
-//               it (they switch a setting for the run); skipped without it
+//               prepend part, the tiles part with the rating row shown, the
+//               checkout-kits and the checkout-pickup parts need it (they
+//               switch settings for the run); skipped without it
 //   --only      comma separated: pages, skeletons, motion, coupon, interactions,
 //               tiles, quick-add, transition, drawers, overflow, prepend,
-//               checkout-flow, checkout-parity, checkout-customer (default:
-//               all of them)
+//               checkout-flow, checkout-parity, checkout-customer,
+//               checkout-kits, checkout-pickup (default: all of them)
 //   --coupon    a valid coupon code and the product its rule applies to
 //               (default: the Luma sample data coupon H20 on the Affirm Water
 //               Bottle, /affirm-water-bottle.html)
@@ -58,10 +78,11 @@
 //               application) to a JSON file
 //   --customer  an existing customer WITHOUT saved addresses for the customer
 //               run; by default the script registers a new one
-import { writeFileSync } from 'node:fs';
+import { existsSync, writeFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { makeUrl, resolveUrlSuffix } from './lib/url-suffix.mjs';
 import { makeRunConfig } from './lib/run-config.mjs';
 import { drawerPanels, horizontalOverflow, noSidewaysScroll } from './lib/page-probes.mjs';
@@ -78,7 +99,7 @@ if (!/^https?:\/\//.test(base)) {
 }
 // Options are written --name=value.
 const option = (name) => (process.argv.find((a) => a.startsWith(name + '=')) ?? '').slice(name.length + 1);
-const PARTS = ['pages', 'skeletons', 'motion', 'coupon', 'interactions', 'tiles', 'quick-add', 'transition', 'drawers', 'overflow', 'prepend', 'checkout-flow', 'checkout-parity', 'checkout-customer'];
+const PARTS = ['pages', 'skeletons', 'motion', 'coupon', 'interactions', 'tiles', 'quick-add', 'transition', 'drawers', 'overflow', 'prepend', 'checkout-flow', 'checkout-parity', 'checkout-customer', 'checkout-kits', 'checkout-pickup'];
 // The install, for the parts that switch a setting.
 const slotArg = process.argv.slice(3).find((a) => !a.startsWith('--'));
 const slotDir = slotArg ? path.resolve(slotArg) : '';
@@ -144,6 +165,39 @@ const observeShifts = (page) => page.addInitScript(() => {
 // ---- checkout helpers
 const DESKTOP_CHECKOUT = { width: 1280, height: 900 };
 const checkoutContext = (mobile, storageState) => browser.newContext({ storageState, ignoreHTTPSErrors: true, viewport: mobile ? { width: 390, height: 844 } : DESKTOP_CHECKOUT, deviceScaleFactor: mobile ? 2 : 1, isMobile: mobile, hasTouch: mobile });
+// One new customer for a part, registered on first use (with the address the store's form asks for); the other
+// contexts of the part start from its session.
+const customerSession = (prefix, label) => {
+    const customer = { email: `hyperion.${prefix}.${Date.now()}@example.com`, password: `Layout-${Date.now()}-${prefix}`, state: null };
+    return async (mobile) => {
+        if (customer.state !== null) return checkoutContext(mobile, customer.state);
+        const ctx = await checkoutContext(mobile);
+        const page = await ctx.newPage();
+        await page.goto(base + '/customer/account/create/', { waitUntil: 'networkidle' });
+        const form = page.locator('form:has(input[name="password_confirmation"])');
+        await form.locator('input[name="firstname"]').fill('Ada');
+        await form.locator('input[name="lastname"]').fill('Layout');
+        await form.locator('input[name="email"]').fill(customer.email);
+        if (await form.locator('input[name="telephone"]').count() > 0) {
+            await form.locator('input[name="telephone"]').fill('5550100');
+            await form.locator('input[name="street[0]"]').fill('1 Layout Street');
+            await form.locator('select[name="country_id"]').selectOption('US');
+            await form.locator('select[name="region_id"]').selectOption({ label: 'Michigan' });
+            await form.locator('input[name="city"]').fill('Calder');
+            await form.locator('input[name="postcode"]').fill('49628');
+        }
+        await form.locator('input[name="password"]').fill(customer.password);
+        await form.locator('input[name="password_confirmation"]').fill(customer.password);
+        await Promise.all([page.waitForURL(/customer\/account\/(index\/)?$/, { timeout: 45000 }).catch(() => {}), form.locator('button[type="submit"]').first().click()]);
+        await page.goto(base + '/customer/account/', { waitUntil: 'networkidle' });
+        const signedIn = !page.url().includes('/login');
+        check(`${label}: a new customer is registered and signed in`, signedIn, customer.email);
+        await page.close();
+        if (!signedIn) throw new Error(`the customer of the ${label} part could not sign in`);
+        customer.state = await ctx.storageState();
+        return ctx;
+    };
+};
 const CART_PRODUCT = u('/fusion-backpack.html');
 const ADDRESS_IT = { firstname: 'Ada', lastname: 'Layout', country_id: 'IT', street_0: 'Via Dante 7', postcode: '20121', city: 'Milano', region: 'Milano', telephone: '0212345678' };
 const ADDRESS_US = { firstname: 'Ada', lastname: 'Layout', country_id: 'US', street_0: '6146 Honey Bluff Parkway', postcode: '49628-7978', city: 'Calder', region: 'Michigan', telephone: '5552293326' };
@@ -271,6 +325,10 @@ const collectCheckoutRects = () => {
         put('contact-login-line', q('[data-hyperion-login-slot]'));
         put('shipping', shipping);
         put('shipping-heading', shipping && q('h2', shipping));
+        // The delivery mode control, or the server's placeholder the first frame draws until the control renders.
+        put('delivery-mode', q('delivery-mode fieldset') || q('[data-hyperion-skeleton-part="delivery-mode"]'));
+        // The pickup panel: the store pickup kit, or the server's node drawn in its place until the kit is mounted.
+        put('pickup-panel', q('hc-store-pickup') || q('[data-hyperion-skeleton-kit="store-pickup"]'));
         const addressHost = shipping || payment;
         const addressHeading = addressHost && q('checkout-shipping h3, checkout-payment address-form, checkout-payment address-selector', addressHost);
         const addressBody = addressHost && (q('address-selector', addressHost) || q('address-form', addressHost));
@@ -289,6 +347,8 @@ const collectCheckoutRects = () => {
         const rows = methods ? all('shipping-method-row', methods) : [];
         list('shipping-method-row', rows.length ? rows : methods ? [...(q(':scope > div', methods)?.children || [])].filter((el) => el.getBoundingClientRect().height > 0) : [], (el) => el.localName + (el.getAttributeNames().filter((a) => a.startsWith('data-')).map((a) => ' ' + a).join('')));
         if (methods) labels['shipping-methods-list'] = 'state ' + (q('[data-estimate-state]', methods)?.getAttribute('data-estimate-state') || '?');
+        // The kits under the rates: the host's wrapper, or the server's part the first frame still draws there.
+        put('shipping-extensions', q('[data-shipping-extensions="after-methods"]') || q('[data-hyperion-skeleton-part="shipping-extensions"]'));
         put('gift-options', q('checkout-gift-message'));
         put('payment', payment);
         put('payment-heading', payment && q('h2', payment));
@@ -310,6 +370,7 @@ const collectCheckoutRects = () => {
         list('summary-item', rail ? all('summary-item', rail) : []);
         put('totals', rail && q('summary-totals', rail)?.parentElement);
         list('total-row', rail ? all('[data-hyperion-totals] > [data-total]:not([data-total="grand_total"])', rail) : [], (el) => el.getAttribute('data-total'));
+        list('summary-line', rail ? all('[data-hyperion-totals] > [data-shipping-extension-summary]', rail) : [], (el) => el.textContent.trim().replace(/\s+/g, ' ').slice(0, 48));
         put('grand-total', rail && q('[data-total="grand_total"]', rail));
         put('coupon', rail && q('coupon-form', rail));
         // What the sections really hold, one line per child: the boxes the skeleton has no key for show up here.
@@ -337,6 +398,8 @@ const collectCheckoutRects = () => {
         put('contact-login-line', contact?.querySelector('[data-hyperion-skeleton-login-line]'));
         put('shipping', shipping);
         put('shipping-heading', shipping?.children[0]);
+        put('delivery-mode', part('delivery-mode'));
+        put('pickup-panel', skeleton.querySelector('[data-hyperion-skeleton-kit="store-pickup"]'));
         put('address', address);
         put('address-heading', address?.children[0]);
         list('address-row', all('[data-hyperion-skeleton-row]', address), (el) => el.getAttribute('data-hyperion-skeleton-row'));
@@ -348,6 +411,7 @@ const collectCheckoutRects = () => {
         put('shipping-methods-heading', methods?.children[0]);
         put('shipping-methods-list', methods?.children[1]);
         list('shipping-method-row', methods?.children[1] ? [...methods.children[1].children] : []);
+        put('shipping-extensions', part('shipping-extensions'));
         put('gift-options', part('gift-options'));
         put('payment', payment);
         put('payment-heading', payment?.children[0]);
@@ -371,6 +435,7 @@ const collectCheckoutRects = () => {
         const totals = part('totals');
         put('totals', totals);
         list('total-row', all('[data-hyperion-skeleton-total]', totals));
+        list('summary-line', all('[data-hyperion-skeleton-summary-line]', totals));
         put('grand-total', totals?.firstElementChild?.lastElementChild);
         put('coupon', part('coupon'));
     }
@@ -413,13 +478,19 @@ const measureCheckoutParity = async (ctx, problems) => {
     await blocked.goto(base + '/checkout/', { waitUntil: 'load' });
     await sleep(1500);
     const skeleton = await blocked.evaluate(collectCheckoutRects);
+    const skeletonKits = await blocked.evaluate(() => [...document.querySelectorAll('[data-hyperion-skeleton-kit]')].map((n) => n.getAttribute('data-hyperion-skeleton-kit')));
+    // The express buttons above the checkout as the server printed them: null without the slot.
+    const expressTop = await blocked.evaluate(() => {
+        const slot = document.querySelector('hyperion-express-slot[placement="checkout-top"]');
+        return slot ? getComputedStyle(slot).display : null;
+    });
     const footerBelow = await blocked.evaluate(() => {
         const s = document.querySelector('[data-hyperion-checkout-skeleton]');
         const f = document.querySelector('footer[role="contentinfo"]') || document.querySelector('footer');
         return !!s && !!f && f.getBoundingClientRect().top >= s.getBoundingClientRect().bottom;
     });
     await blocked.close();
-    return { entry: entry.replace(base, ''), skeleton, first, settled, footerBelow };
+    return { entry: entry.replace(base, ''), skeleton, first, settled, footerBelow, skeletonKits, expressTop };
 };
 const GATED = (mobile) => ['contact', 'shipping', mobile ? 'summary-bar' : 'summary'];
 const reportParity = (scenario, mobile, m) => {
@@ -438,6 +509,18 @@ const reportParity = (scenario, mobile, m) => {
     check(`checkout application (${scenario}, ${viewportName(mobile)}): the cards of the first frame do not move or resize while the page settles`, m.first?.mode === 'application' && moved.length === 0, moved.map((key) => `${key} ${box(m.first.rects[key])} -> ${box(m.settled.rects[key])}`).join('; '));
     check(`checkout skeleton (${scenario}, ${viewportName(mobile)}): with the entry script blocked the skeleton stays and the footer is below it`, m.skeleton.mode === 'skeleton' && m.footerBelow, `entry ${m.entry}`);
     return { ...m, rows };
+};
+// The summary lines of the shipping extensions under the shipping total (the rail only: the phone's summary is closed):
+// as many in the skeleton as in the first frame and the settled page, each in the same place.
+const summaryLineKeys = (rects) => Object.keys(rects).filter((key) => key.startsWith('summary-line-'));
+const checkSummaryLines = (label, m) => {
+    const keys = [...new Set([...summaryLineKeys(m.skeleton.rects), ...summaryLineKeys(m.first?.rects ?? {}), ...summaryLineKeys(m.settled.rects)])].sort();
+    // A line in a closed summary has no box in any of the three: that is the same place too.
+    const sameOrNone = (a, b) => (!a && !b) || same(a, b);
+    const off = keys.filter((key) => !sameOrNone(m.skeleton.rects[key], m.first?.rects[key]) || !sameOrNone(m.first?.rects[key], m.settled.rects[key]));
+    check(`${label}: the summary lines under the shipping total sit where the skeleton reserved them, from the first frame on (${keys.length} line${keys.length === 1 ? '' : 's'})`, off.length === 0,
+        (off.length ? off : keys).map((key) => `${key} skeleton ${box(m.skeleton.rects[key])} | first frame ${box(m.first?.rects[key])} | settled ${box(m.settled.rects[key])}`).join('; '));
+    return keys.length;
 };
 
 try {
@@ -1254,7 +1337,7 @@ try {
             await page.goto(base + CATEGORY, { waitUntil: 'networkidle' });
             await sleep(1500);
             await takeShifts(page);
-            const autohide = await page.evaluate(() => !!document.querySelector('[data-hyperion-header-autohide]'));
+            const autohide = await page.evaluate(() => !!document.querySelector('[data-hyperion-header-autohide~="mobile"]'));
             // The header never hides while the focus is inside it: a drawer that closed gave the focus back to its trigger.
             const scrollDown = async () => {
                 await page.evaluate(() => document.activeElement?.blur?.());
@@ -1336,7 +1419,7 @@ try {
             watch(page, problems);
             await addToCart(page);
             await openCheckout(page);
-            const autohide = await page.evaluate(() => !!document.querySelector('[data-hyperion-header-autohide]'));
+            const autohide = await page.evaluate(() => !!document.querySelector('[data-hyperion-header-autohide~="mobile"]'));
             const samples = [];
             const sample = async (label) => samples.push({ label, ...(await horizontalOverflow(page)) });
             await sample('load');
@@ -1694,6 +1777,356 @@ try {
         } finally {
             check('checkout customer: no page errors, no HTTP 5xx', problems.length === 0, problems.slice(0, 4).join(' | '));
             for (const { ctx } of sessions) await ctx.close();
+        }
+    }
+
+    // ---- checkout kits: the server placeholders of the courier note and of the delivery date, guest and customer
+    if (want('checkout-kits')) {
+        const deliveryInstalled = () => {
+            try {
+                return compose('php-fpm', 'cd /var/www/html && php -r \'$c = include "app/etc/config.php"; echo (int) ($c["modules"]["Magentofullstackdev_HyperionDelivery"] ?? 0);\'', 'www-data').trim() === '1';
+            } catch {
+                return false;
+            }
+        };
+        if (!runConfig) {
+            console.log('SKIP  checkout kits: the placeholders of the courier note and of the delivery date  -- no <slotDir> argument (the part switches the delivery settings for the run)');
+        } else if (!deliveryInstalled()) {
+            console.log('SKIP  checkout kits: the placeholders of the courier note and of the delivery date  -- Magentofullstackdev_HyperionDelivery is not enabled on this install');
+        } else {
+            const SLOT_ROWS = JSON.stringify({
+                _1: { code: 'morning', label: 'Morning', from: '09:00', to: '13:00', weekdays: '', methods: '' },
+                _2: { code: 'afternoon', label: 'Afternoon', from: '14:00', to: '18:00', weekdays: '', methods: '' },
+            });
+            const DATE_OFF = { 'hyperion_delivery/date/enabled': '0' };
+            const DATE_ON = { 'hyperion_delivery/date/enabled': '1', 'hyperion_delivery/date/required': '0', 'hyperion_delivery/slots/enabled': '0' };
+            const NOTE_ON = { 'hyperion_delivery/note/enabled': '1', 'hyperion_delivery/note/leave_safe': '0' };
+            // What the settled page shows of the kits.
+            const kitFacts = (page) => page.evaluate(() => ({
+                kits: [...document.querySelectorAll('hc-delivery-date, hc-delivery-note')].map((el) => el.localName.replace(/^hc-/, '')),
+                leaveSafe: document.querySelectorAll('hc-delivery-note input[name="hyperion_leave_safe"]').length,
+                dayRadios: document.querySelectorAll('hc-delivery-date [data-delivery-date-days] input[type="radio"]').length,
+                dayChecked: [...document.querySelectorAll('hc-delivery-date [data-delivery-date-days] input[type="radio"]')].findIndex((r) => r.checked),
+                dateInput: document.querySelectorAll('hc-delivery-date input[type="date"]').length,
+                slotRadios: document.querySelectorAll('hc-delivery-date [data-delivery-date-slots] input[type="radio"]').length,
+            }));
+            const KIT_SCENARIOS = [
+                {
+                    name: 'the courier note with the safe place row',
+                    settings: { ...DATE_OFF, ...NOTE_ON, 'hyperion_delivery/note/leave_safe': '1' },
+                    kits: ['delivery-note'],
+                    shows: (f) => f.leaveSafe === 1,
+                },
+                {
+                    name: 'the delivery date as a list of days',
+                    settings: { ...NOTE_ON, ...DATE_ON, 'hyperion_delivery/date/horizon_days': '5' },
+                    kits: ['delivery-date', 'delivery-note'],
+                    shows: (f) => f.dayRadios >= 2 && f.dateInput === 0 && f.slotRadios === 0,
+                },
+                {
+                    name: 'the delivery date with time slots and a day the quote holds',
+                    settings: { ...NOTE_ON, ...DATE_ON, 'hyperion_delivery/date/horizon_days': '5', 'hyperion_delivery/slots/enabled': '1', 'hyperion_delivery/slots/rows': SLOT_ROWS },
+                    kits: ['delivery-date', 'delivery-note'],
+                    pickDay: true,
+                    shows: (f) => f.dayChecked > 0 && f.slotRadios === 3,
+                },
+                {
+                    name: 'the delivery date as a date input',
+                    settings: { ...NOTE_ON, ...DATE_ON, 'hyperion_delivery/date/horizon_days': '20' },
+                    kits: ['delivery-date', 'delivery-note'],
+                    shows: (f) => f.dateInput === 1 && f.dayRadios === 0,
+                },
+            ];
+            const customerContext = customerSession('kits', 'checkout kits');
+            const measureKits = async (scenario, who, mobile) => {
+                const name = `${scenario.name}, ${who}, ${viewportName(mobile)}`;
+                const problems = [];
+                let ctx;
+                try {
+                    ctx = who === 'guest' ? await checkoutContext(mobile) : await customerContext(mobile);
+                    // 1. The quote: an address with a shipping method (and, when asked, a day and a time slot).
+                    const page = await ctx.newPage();
+                    watch(page, problems);
+                    const settle = trackNetwork(page);
+                    await addToCart(page);
+                    await openCheckout(page);
+                    if (who === 'guest') {
+                        await page.locator('#hc-contact-email').fill(`hyperion.kits.${Date.now()}@example.com`);
+                        await page.locator('#hc-contact-email').blur();
+                    }
+                    // A customer of an earlier scenario already has the address on the quote; a saved card is picked as it is.
+                    const street = page.locator('#hc-shipping-street_0');
+                    // The guest of the date scenarios ships to a taxed address too: with a tax row the totals list has
+                    // no free room left, so the summary line of the date must be reserved, not absorbed.
+                    if (await street.count() && (await street.inputValue()) === '') await fillAddress(page, who === 'guest' && !scenario.kits.includes('delivery-date') ? ADDRESS_IT : ADDRESS_US);
+                    const rates = await waitForRates(page);
+                    await settle();
+                    let picked = !scenario.pickDay;
+                    if (scenario.pickDay) {
+                        const days = page.locator('hc-delivery-date [data-delivery-date-days] input[type="radio"]');
+                        await days.first().waitFor({ timeout: 15000 }).catch(() => {});
+                        if (await days.count() > 1) {
+                            await days.nth(1).check();
+                            const slots = page.locator('hc-delivery-date [data-delivery-date-slots] input[type="radio"]');
+                            await slots.nth(1).waitFor({ timeout: 10000 }).catch(() => {});
+                            if (await slots.count() > 1) {
+                                await slots.nth(1).check();
+                                picked = true;
+                            }
+                        }
+                        await settle();
+                    }
+                    await page.close();
+                    check(`checkout kits (${name}): the quote has an address and a shipping method${scenario.pickDay ? ', a day and a time slot' : ''}`, rates && picked);
+                    // 2. Load and reload, throttled: no shift at all.
+                    const shifts = await ctx.newPage();
+                    watch(shifts, problems);
+                    await observeShifts(shifts);
+                    await throttle(ctx, shifts);
+                    const settleShifts = trackNetwork(shifts);
+                    await openCheckout(shifts);
+                    await settleShifts();
+                    const load = await takeShifts(shifts);
+                    await shifts.reload({ waitUntil: 'load' });
+                    await shifts.waitForSelector('[data-hyperion-place-order] button', { timeout: 45000 });
+                    await settleShifts();
+                    const reload = await takeShifts(shifts);
+                    const facts = await kitFacts(shifts);
+                    await shifts.close();
+                    for (const [title, taken] of [['load', load], ['reload', reload]]) console.log(`  STEP   kits ${name}, ${title}: ${sumShifts(taken.counted).toFixed(4)}${taken.counted.length ? '  ' + shiftSummary(taken.counted).slice(0, 600) : ''}`);
+                    check(`checkout kits (${name}): no layout shift when the checkout loads and reloads (slow network, 4x slower CPU)`, sumShifts(load.counted) === 0 && sumShifts(reload.counted) === 0,
+                        `load ${sumShifts(load.counted).toFixed(4)}, reload ${sumShifts(reload.counted).toFixed(4)}${load.counted.length + reload.counted.length ? '  ' + shiftSummary([...load.counted, ...reload.counted]).slice(0, 300) : ''}`);
+                    check(`checkout kits (${name}): the reloaded checkout shows the kits as set (${scenario.kits.join(', ')})`, JSON.stringify(facts.kits) === JSON.stringify(scenario.kits) && scenario.shows(facts), JSON.stringify(facts));
+                    // 3. The skeleton (entry script blocked), the first frame and the settled application.
+                    const m = await measureCheckoutParity(ctx, problems);
+                    dump.parity[`kits ${name}`] = reportParity(`kits: ${scenario.name}, ${who}`, mobile, m);
+                    check(`checkout kits (${name}): the skeleton prints one placeholder per kit, in the order of the application`, JSON.stringify(m.skeletonKits) === JSON.stringify(scenario.kits), JSON.stringify(m.skeletonKits));
+                    const [sk, first, settled] = [m.skeleton.rects['shipping-extensions'], m.first?.rects['shipping-extensions'], m.settled.rects['shipping-extensions']];
+                    check(`checkout kits (${name}): the kits keep the box of their placeholder from the skeleton through the first frame to the mounted elements`, same(sk, first) && same(first, settled),
+                        `skeleton ${box(sk)} | first frame ${box(first)} | settled ${box(settled)}`);
+                    checkSummaryLines(`checkout kits (${name})`, m);
+                } catch (e) {
+                    check(`checkout kits run completed (${name})`, false, e.message);
+                } finally {
+                    check(`checkout kits: no page errors, no HTTP 5xx (${name})`, problems.length === 0, problems.slice(0, 4).join(' | '));
+                    await ctx?.close();
+                }
+            };
+            for (const scenario of KIT_SCENARIOS) {
+                try {
+                    for (const [configPath, value] of Object.entries(scenario.settings)) runConfig.set(configPath, value);
+                    flushCaches();
+                    for (const who of ['guest', 'customer']) {
+                        for (const mobile of VIEWPORTS) await measureKits(scenario, who, mobile);
+                    }
+                } catch (e) {
+                    check(`checkout kits run completed (${scenario.name})`, false, e.message);
+                } finally {
+                    for (const configPath of Object.keys(scenario.settings)) runConfig.restore(configPath);
+                    flushCaches();
+                }
+            }
+        }
+    }
+
+    // ---- in-store pickup: the delivery mode control and the pickup panel of the skeleton, guest and customer
+    if (want('checkout-pickup')) {
+        const FIXTURE = 'instore-pickup-fixture.php';
+        const fixtureFile = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixtures', FIXTURE);
+        const PICKUP_MODULES = ['Magentofullstackdev_HyperionStorePickup', 'Magento_InventoryInStorePickup', 'Magento_InventoryInStorePickupShipping', 'Magento_InventoryDistanceBasedSourceSelection'];
+        const TITLE = 'checkout pickup: the delivery mode control and the pickup panel of the skeleton';
+        const moduleEnabled = (name) => {
+            try {
+                return compose('php-fpm', `cd /var/www/html && php -r '$c = include "app/etc/config.php"; echo (int) ($c["modules"]["${name}"] ?? 0);'`, 'www-data').trim() === '1';
+            } catch {
+                return false;
+            }
+        };
+        const missing = runConfig && existsSync(fixtureFile) ? PICKUP_MODULES.filter((name) => !moduleEnabled(name)) : [];
+        if (!runConfig) {
+            console.log(`SKIP  ${TITLE}  -- no <slotDir> argument (the part applies the pickup fixture and switches the pickup settings for the run)`);
+        } else if (!existsSync(fixtureFile)) {
+            console.log(`SKIP  ${TITLE}  -- fixtures/${FIXTURE} is not there`);
+        } else if (missing.length > 0) {
+            console.log(`SKIP  ${TITLE}  -- not enabled on this install: ${missing.join(', ')}`);
+        } else {
+            // The store of the check: in Milano, it holds the product of the cart (the other location does not).
+            const STORE = 'hyp_pickup_a';
+            const SEARCH_TERM = '20121';
+            const PICKUP_SETTINGS = {
+                'carriers/instore/active': '1',
+                'hyperion_checkout/store_pickup/enabled': '1',
+                'cataloginventory/source_selection_distance_based/provider': 'offline',
+                'carriers/instore/search_radius': '20000',
+                'hyperion_checkout/store_pickup/name_on_address': 'collector',
+                'hyperion_checkout/store_pickup/map_adapter': 'none',
+            };
+            const COLLECTOR = { firstname: 'Ada', lastname: 'Layout', telephone: '5552293326' };
+            const SEL = {
+                mode: (value) => `delivery-mode input[name="delivery_mode"][value="${value}"]`,
+                search: 'hc-store-pickup [data-point-search-input]',
+                radio: `hc-store-pickup [data-store-pickup-radio="${STORE}"]`,
+                collect: 'hc-store-pickup [data-store-pickup-collect]',
+                selected: 'hc-store-pickup [data-store-pickup-selected]',
+                contact: (field) => `hc-store-pickup [data-store-pickup-contact-field="${field}"]`,
+            };
+            const runFixture = (args) => JSON.parse(compose('php-fpm', `cd /var/www/html && php /tmp/${FIXTURE} /var/www/html ${args}`, 'www-data').trim().split('\n').pop());
+            const customerContext = customerSession('pickup', 'checkout pickup');
+            // A page with the layout shift observer, throttled: the checkout opened, then reloaded.
+            const loadAndReload = async (ctx, problems, facts) => {
+                const page = await ctx.newPage();
+                watch(page, problems);
+                await observeShifts(page);
+                await throttle(ctx, page);
+                const settle = trackNetwork(page);
+                await openCheckout(page);
+                await settle();
+                const load = await takeShifts(page);
+                await page.reload({ waitUntil: 'load' });
+                await page.waitForSelector('[data-hyperion-place-order] button', { timeout: 45000 });
+                await settle();
+                const reload = await takeShifts(page);
+                const seen = await page.evaluate(facts);
+                await page.close();
+                return { load, reload, seen };
+            };
+            const shiftLine = (label, taken) => console.log(`  STEP   pickup ${label}: ${sumShifts(taken.counted).toFixed(4)}${taken.counted.length ? '  ' + shiftSummary(taken.counted).slice(0, 600) : ''}`);
+            const controlInPlace = (label, m) => {
+                const [sk, first, settled] = [m.skeleton.rects['delivery-mode'], m.first?.rects['delivery-mode'], m.settled.rects['delivery-mode']];
+                check(`${label}: the delivery mode control sits where the skeleton printed it, from the first frame on`, !!sk && same(sk, first) && same(first, settled),
+                    `skeleton ${box(sk)} | first frame ${box(first)} | settled ${box(settled)}`);
+            };
+            const measurePickup = async (who, mobile) => {
+                const name = `${who}, ${viewportName(mobile)}`;
+                const problems = [];
+                let ctx;
+                try {
+                    ctx = who === 'guest' ? await checkoutContext(mobile) : await customerContext(mobile);
+                    // 1. A quote that ships while pickup is offered (back to delivery when an earlier run left it in pickup mode).
+                    const page = await ctx.newPage();
+                    watch(page, problems);
+                    const settle = trackNetwork(page);
+                    await addToCart(page);
+                    await openCheckout(page);
+                    const ship = page.locator(SEL.mode('ship'));
+                    await ship.waitFor({ timeout: 30000 }).catch(() => {});
+                    const offered = await ship.count() > 0;
+                    if (offered && !(await ship.isChecked())) {
+                        await ship.check();
+                        await settle();
+                    }
+                    if (who === 'guest') {
+                        await page.locator('#hc-contact-email').fill(`hyperion.pickup.${Date.now()}@example.com`);
+                        await page.locator('#hc-contact-email').blur();
+                    }
+                    const street = page.locator('#hc-shipping-street_0');
+                    if (await street.count() && (await street.inputValue()) === '') await fillAddress(page, ADDRESS_US);
+                    const rates = await waitForRates(page);
+                    await settle();
+                    await page.close();
+                    check(`checkout pickup (${name}): the quote ships with an address and a shipping method, and the checkout offers pickup`, offered && rates);
+
+                    // 2. Ship mode: no shift on a load and a reload; the control where the skeleton printed it.
+                    const shipRun = await loadAndReload(ctx, problems, () => ({
+                        ship: document.querySelector('delivery-mode input[name="delivery_mode"][value="ship"]')?.checked ?? null,
+                        panel: document.querySelectorAll('hc-store-pickup').length,
+                    }));
+                    shiftLine(`ship mode ${name}, load`, shipRun.load);
+                    shiftLine(`ship mode ${name}, reload`, shipRun.reload);
+                    check(`checkout pickup (${name}): a quote that ships loads and reloads without a layout shift while pickup is offered (slow network, 4x slower CPU)`,
+                        sumShifts(shipRun.load.counted) === 0 && sumShifts(shipRun.reload.counted) === 0 && shipRun.seen.ship === true && shipRun.seen.panel === 0,
+                        `load ${sumShifts(shipRun.load.counted).toFixed(4)}, reload ${sumShifts(shipRun.reload.counted).toFixed(4)} ${JSON.stringify(shipRun.seen)}`);
+                    const shipM = await measureCheckoutParity(ctx, problems);
+                    dump.parity[`pickup offered, ship mode ${name}`] = reportParity(`pickup offered, ship mode, ${who}`, mobile, shipM);
+                    controlInPlace(`checkout pickup, ship mode (${name})`, shipM);
+                    checkSummaryLines(`checkout pickup, ship mode (${name})`, shipM);
+
+                    // 3. Collected in store: the store chosen, the collector complete.
+                    const pick = await ctx.newPage();
+                    watch(pick, problems);
+                    const settlePick = trackNetwork(pick);
+                    await openCheckout(pick);
+                    await pick.locator(SEL.mode('pickup')).check();
+                    await pick.waitForSelector(`${SEL.selected}, ${SEL.search}`, { timeout: 30000 });
+                    if (await pick.locator(SEL.selected).count() === 0) {
+                        if (!(await pick.locator(SEL.radio).isVisible().catch(() => false))) {
+                            await pick.locator(SEL.search).fill('');
+                            await pick.locator(SEL.search).pressSequentially(SEARCH_TERM, { delay: 80 });
+                        }
+                        await pick.locator(SEL.radio).waitFor({ timeout: 30000 });
+                        await pick.locator(SEL.radio).check();
+                        await pick.locator(SEL.collect).first().click();
+                        await pick.waitForSelector(SEL.selected, { timeout: 15000 });
+                    }
+                    for (const [field, value] of Object.entries(COLLECTOR)) {
+                        const input = pick.locator(SEL.contact(field));
+                        if (await input.count() && (await input.inputValue()) === '') {
+                            await input.fill(value);
+                            await input.blur();
+                        }
+                    }
+                    await settlePick();
+                    const chosen = await pick.locator(SEL.selected).count() > 0;
+                    await pick.close();
+                    check(`checkout pickup (${name}): the quote is collected in store, the store chosen`, chosen);
+
+                    // 4. Reload in pickup mode: the store restored, its details collapsed, no shift.
+                    const pickRun = await loadAndReload(ctx, problems, () => ({
+                        pickup: document.querySelector('delivery-mode input[name="delivery_mode"][value="pickup"]')?.checked ?? null,
+                        selected: document.querySelectorAll('hc-store-pickup [data-store-pickup-selected]').length,
+                        detailsOpen: [...document.querySelectorAll('hc-store-pickup [data-store-pickup-details]')].map((details) => details.open),
+                        addressForm: document.querySelectorAll('checkout-shipping address-form, checkout-shipping address-selector, shipping-method-list').length,
+                    }));
+                    shiftLine(`pickup mode ${name}, load`, pickRun.load);
+                    shiftLine(`pickup mode ${name}, reload`, pickRun.reload);
+                    check(`checkout pickup (${name}): a quote collected in store loads and reloads with the store, its details collapsed, without a layout shift (slow network, 4x slower CPU)`,
+                        pickRun.seen.pickup === true && pickRun.seen.selected === 1 && pickRun.seen.addressForm === 0 && !pickRun.seen.detailsOpen.includes(true)
+                            && sumShifts(pickRun.load.counted) === 0 && sumShifts(pickRun.reload.counted) === 0,
+                        `load ${sumShifts(pickRun.load.counted).toFixed(4)}, reload ${sumShifts(pickRun.reload.counted).toFixed(4)} ${JSON.stringify(pickRun.seen)}`);
+                    const pickM = await measureCheckoutParity(ctx, problems);
+                    console.log(`  STEP   pickup ${name}: express buttons above the checkout in the skeleton: ${pickM.expressTop ?? 'no slot'}`);
+                    dump.parity[`pickup reload ${name}`] = reportParity(`pickup reload, ${who}`, mobile, pickM);
+                    check(`checkout pickup (${name}): the skeleton prints the control and the pickup panel, no address form, no method list`,
+                        !!pickM.skeleton.rects['delivery-mode'] && !!pickM.skeleton.rects['pickup-panel'] && !pickM.skeleton.rects.address && !pickM.skeleton.rects['shipping-methods']
+                            && JSON.stringify(pickM.skeletonKits) === JSON.stringify(['store-pickup']),
+                        JSON.stringify({ kits: pickM.skeletonKits, address: box(pickM.skeleton.rects.address), methods: box(pickM.skeleton.rects['shipping-methods']) }));
+                    controlInPlace(`checkout pickup, pickup mode (${name})`, pickM);
+                    const [sk, first, settled] = [pickM.skeleton.rects['pickup-panel'], pickM.first?.rects['pickup-panel'], pickM.settled.rects['pickup-panel']];
+                    check(`checkout pickup (${name}): the pickup panel keeps the box of its placeholder from the skeleton through the first frame to the mounted kit`,
+                        same(sk, first) && same(first, settled), `skeleton ${box(sk)} | first frame ${box(first)} | settled ${box(settled)}`);
+                    checkSummaryLines(`checkout pickup, pickup mode (${name})`, pickM);
+                    check(`checkout pickup (${name}): the express buttons above the checkout are hidden from the first byte in pickup mode`, pickM.expressTop === null || pickM.expressTop === 'none', `${pickM.expressTop ?? 'no slot printed'}`);
+                } catch (e) {
+                    check(`checkout pickup run completed (${name})`, false, e.message);
+                } finally {
+                    check(`checkout pickup: no page errors, no HTTP 5xx (${name})`, problems.length === 0, problems.slice(0, 4).join(' | '));
+                    await ctx?.close();
+                }
+            };
+            // The fixture rebinds the stock of the default website: it is removed at the end of the part, and on an interruption.
+            execFileSync('docker', ['compose', '--project-directory', slotDir, 'cp', fixtureFile, `php-fpm:/tmp/${FIXTURE}`], { stdio: 'ignore' });
+            const unregisterFixture = runConfig.onAbort('in-store pickup fixture removed', () => console.log('fixture removed:', JSON.stringify(runFixture('--remove'))));
+            try {
+                const fixture = runFixture('--apply');
+                check('checkout pickup: the fixture binds the website to the pickup stock', String(fixture.channelStockId) === String(fixture.stockId) && !!fixture.sources?.[STORE],
+                    JSON.stringify({ stockId: fixture.stockId, channelStockId: fixture.channelStockId, previousStockId: fixture.previousStockId }));
+                for (const [configPath, value] of Object.entries(PICKUP_SETTINGS)) runConfig.set(configPath, value);
+                flushCaches();
+                for (const who of ['guest', 'customer']) {
+                    for (const mobile of VIEWPORTS) await measurePickup(who, mobile);
+                }
+            } catch (e) {
+                check('checkout pickup run completed', false, e.message);
+            } finally {
+                for (const configPath of Object.keys(PICKUP_SETTINGS)) runConfig.restore(configPath);
+                try {
+                    console.log('fixture removed:', JSON.stringify(runFixture('--remove')));
+                } catch (e) {
+                    check('checkout pickup: the in-store pickup fixture is removed', false, e.message);
+                }
+                unregisterFixture();
+                flushCaches();
+            }
         }
     }
 } catch (e) {

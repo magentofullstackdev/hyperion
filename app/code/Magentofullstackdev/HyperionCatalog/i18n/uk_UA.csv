@@ -29,3 +29,7 @@
 "On sale","Зі знижкою"
 "Hide Reviews on Product Tiles on Phones","Приховати відгуки на плитках товарів на телефонах"
 "Listing tiles hide their rating row on screens below the tablet width (the product page keeps it); saving marks the Page Cache invalid, and the change shows once that cache is refreshed in Cache Management.","Плитки у списках приховують рядок оцінок на екранах, вужчих за планшет (сторінка товару його зберігає); збереження позначає кеш сторінок як недійсний, і зміна з'явиться після оновлення цього кешу в «Керуванні кешем»."
+"Available on backorder","Доступно під замовлення"
+"Preorder: available from %1","Передзамовлення: доступно з %1"
+"Backorder Notice Without Customer Notification","Напис «Доступно під замовлення» без сповіщення клієнта"
+"A product with nothing left in stock whose Backorders setting is Allow Qty Below 0 and Notify Customer always shows Available on backorder on the product page and for the chosen variant. Yes shows it for Allow Qty Below 0 too. Refresh the Blocks HTML output and Page Cache types in Cache Management after changing it.","Товар, якого вже немає на складі і для якого налаштування «Замовлення за відсутності товару» має значення «Дозволити кількість нижче 0 і сповіщати клієнта», завжди показує «Доступно під замовлення» на сторінці товару та для вибраного варіанта. «Так» показує цей напис і для значення «Дозволити кількість нижче 0». Після зміни оновіть типи кешу «Вивід HTML блоків» і «Кеш сторінок» у «Керуванні кешем»."

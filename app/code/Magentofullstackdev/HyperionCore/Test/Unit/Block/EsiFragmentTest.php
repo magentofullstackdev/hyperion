@@ -12,6 +12,7 @@ use Magento\Framework\Event\ManagerInterface as EventManagerInterface;
 use Magento\Framework\Filesystem;
 use Magento\Framework\Filesystem\Directory\ReadInterface;
 use Magento\Framework\ObjectManagerInterface;
+use Magento\Framework\UrlInterface;
 use Magento\Framework\View\Element\BlockInterface;
 use Magento\Framework\View\Element\Template\Context;
 use Magento\Framework\View\Element\Template\File\Resolver;
@@ -128,15 +129,122 @@ class EsiFragmentTest extends TestCase
         self::assertStringContainsString('hx-trigger="load"', $html);
     }
 
+    public function testARouteWithoutParametersResolvesToItsPlainAddress(): void
+    {
+        $calls = [];
+        $block = $this->makeBlock(
+            surrogateCapability: 'varnish="ESI/1.0"',
+            esiUrl: '',
+            childHtml: '<nav>menu</nav>',
+            data: ['fragment_route' => 'hyperion/navigation/menu'],
+            urlBuilder: $this->urlBuilder($calls)
+        );
+
+        self::assertSame('/en_us/hyperion/navigation/menu/', $block->getFragmentUrl());
+        self::assertSame([['hyperion/navigation/menu', []]], $calls, 'the URL builder is asked without parameters');
+        self::assertStringContainsString('<esi:include src="/en_us/hyperion/navigation/menu/"', $block->toHtml());
+    }
+
+    public function testRouteParametersBecomePathSegmentsOfTheAddress(): void
+    {
+        $calls = [];
+        $block = $this->makeBlock(
+            surrogateCapability: 'varnish="ESI/1.0"',
+            esiUrl: '',
+            childHtml: '<nav>menu</nav>',
+            data: [
+                'fragment_route' => 'hyperion/navigation/menu',
+                'fragment_route_params' => ['device' => 'mobile'],
+            ],
+            urlBuilder: $this->urlBuilder($calls)
+        );
+
+        self::assertSame('/en_us/hyperion/navigation/menu/device/mobile/', $block->getFragmentUrl());
+        self::assertSame([['hyperion/navigation/menu', ['device' => 'mobile']]], $calls);
+        self::assertStringContainsString(
+            '<esi:include src="/en_us/hyperion/navigation/menu/device/mobile/" onerror="continue"/>',
+            $block->toHtml()
+        );
+    }
+
+    public function testTheHtmxPlaceholderFetchesTheAddressWithItsParameters(): void
+    {
+        $calls = [];
+        $block = $this->makeBlock(
+            surrogateCapability: '',
+            esiUrl: '',
+            childHtml: null,
+            data: [
+                'fragment_route' => 'hyperion/navigation/menu',
+                'fragment_route_params' => ['device' => 'mobile'],
+            ],
+            urlBuilder: $this->urlBuilder($calls)
+        );
+
+        self::assertStringContainsString('hx-get="/en_us/hyperion/navigation/menu/device/mobile/"', $block->toHtml());
+    }
+
+    public function testOnlyNamedScalarParametersReachTheUrlBuilder(): void
+    {
+        $calls = [];
+        $block = $this->makeBlock(
+            surrogateCapability: '',
+            esiUrl: '',
+            childHtml: '<nav>menu</nav>',
+            data: [
+                'fragment_route' => 'hyperion/navigation/menu',
+                'fragment_route_params' => [
+                    '_current' => true,
+                    '_query' => ['page' => 2],
+                    'device' => 'mobile',
+                    'nested' => ['a' => 'b'],
+                    'empty' => '',
+                    0 => 'positional',
+                ],
+            ],
+            urlBuilder: $this->urlBuilder($calls)
+        );
+
+        self::assertSame('/en_us/hyperion/navigation/menu/device/mobile/', $block->getFragmentUrl());
+        self::assertSame([['hyperion/navigation/menu', ['device' => 'mobile']]], $calls);
+    }
+
+    /**
+     * A URL builder that records every call and answers the store URL of the route, with the
+     * parameters as path segments (as the framework's builder does).
+     *
+     * @param array<int, array{string, array<string, mixed>}> $calls
+     */
+    private function urlBuilder(array &$calls): UrlInterface
+    {
+        $urlBuilder = $this->createStub(UrlInterface::class);
+        $urlBuilder->method('getUrl')->willReturnCallback(
+            static function (?string $route = null, ?array $params = null) use (&$calls): string {
+                $calls[] = [(string) $route, (array) $params];
+                $url = 'https://store.test/en_us/' . trim((string) $route, '/') . '/';
+                foreach ((array) $params as $key => $value) {
+                    $url .= $key . '/' . $value . '/';
+                }
+
+                return $url;
+            }
+        );
+
+        return $urlBuilder;
+    }
+
     /**
      * @param string|null $childHtml Output of the `inline` child, null when no child is declared.
+     * @param array<string, mixed> $data extra layout arguments of the block
      */
     private function makeBlock(
         string $surrogateCapability,
         string $esiUrl,
         ?string $childHtml,
         int $cacheType = PageCacheConfig::VARNISH,
-        bool $cacheEnabled = true
+        bool $cacheEnabled = true,
+        array $data = [],
+        ?UrlInterface $urlBuilder = null
     ): EsiFragment {
         $pageCacheConfig = $this->createStub(PageCacheConfig::class);
         $pageCacheConfig->method('getType')->willReturn($cacheType);
@@ -182,7 +290,7 @@ class EsiFragmentTest extends TestCase
                 ['escaper' => $escaper]
             ));
 
-        $context = $this->templateContext([
+        $dependencies = [
             'escaper' => $escaper,
             'eventManager' => $eventManager,
             'layout' => $layout,
@@ -190,13 +298,17 @@ class EsiFragmentTest extends TestCase
             'resolver' => $resolver,
             'validator' => $validator,
             'enginePool' => $enginePool,
-        ]);
+        ];
+        if ($urlBuilder !== null) {
+            $dependencies['urlBuilder'] = $urlBuilder;
+        }
+        $context = $this->templateContext($dependencies);
 
-        return new EsiFragment($context, $httpRequest, $pageCacheConfig, [
+        return new EsiFragment($context, $httpRequest, $pageCacheConfig, array_merge([
             'template' => self::TEMPLATE,
             'fragment_url' => $esiUrl,
             'element_id' => 'test-esi-fragment',
-        ]);
+        ], $data));
     }
 
     /**

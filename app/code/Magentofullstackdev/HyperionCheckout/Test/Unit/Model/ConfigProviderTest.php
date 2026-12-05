@@ -43,6 +43,7 @@ class ConfigProviderTest extends TestCase
         'STOCK_PHRASES',
         'CAPTCHA_PHRASES',
         'INVALID_FIELD_VALUE_PHRASE',
+        'PICKUP_LOCATION_REFUSALS',
     ];
 
     private RendererInterface $originalRenderer;
@@ -306,6 +307,22 @@ class ConfigProviderTest extends TestCase
         );
     }
 
+    public function testThePickupLocationRefusalsAreEmittedInTheStoreWording(): void
+    {
+        $translations = [
+            'Quote does not have Pickup Location assigned.' => 'Il carrello non ha un punto di ritiro.',
+            'Pickup Location Address does not match Shipping Address for In-Store Pickup Quote.'
+                => 'L\'indirizzo del punto di ritiro non corrisponde all\'indirizzo di spedizione.',
+        ];
+        $renderer = $this->createStub(RendererInterface::class);
+        $renderer->method('render')->willReturnCallback(
+            static fn (array $source, array $arguments): string => $translations[end($source)] ?? (string)end($source)
+        );
+        Phrase::setRenderer($renderer);
+
+        self::assertSame($translations, $this->provider()->getConfig()['hyperion']['errorPhrases']);
+    }
+
     public function testNoTotalsSortWhenTheStoreConfiguresNone(): void
     {
         self::assertArrayNotHasKey('totalsSort', $this->provider()->getConfig()['hyperion']);
@@ -348,7 +365,7 @@ class ConfigProviderTest extends TestCase
             array_values(array_unique(ConfigProvider::ERROR_PHRASES)),
             ConfigProvider::ERROR_PHRASES
         );
-        self::assertCount(24, ConfigProvider::ERROR_PHRASES);
+        self::assertCount(27, ConfigProvider::ERROR_PHRASES);
     }
 
     /**
@@ -371,7 +388,7 @@ class ConfigProviderTest extends TestCase
             }
         }
         if ($source !== '') {
-            self::assertCount(24, $clientPhrases, 'The phrase constants of error-kinds.ts were not all found.');
+            self::assertCount(27, $clientPhrases, 'The phrase constants of error-kinds.ts were not all found.');
         }
 
         self::assertSame([], array_values(array_diff($clientPhrases, ConfigProvider::ERROR_PHRASES)));

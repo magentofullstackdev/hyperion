@@ -28,10 +28,6 @@ tested with this checkout.
   cart container the theme removes, so no shopper reaches it; the nine
   `/multishipping/checkout/*` pages render core markup with dead scripts if
   opened directly. A server-rendered HTMX rebuild is planned.
-- **In-store pickup (MSI).** The native step is Knockout. With the
-  `instore` carrier active the checkout hides the pickup rate, because it
-  has no pickup location step; in-store pickup is planned as an optional
-  module.
 
 ## Should-have features missing for 1.0
 
@@ -84,10 +80,7 @@ The Fixed Product Tax
 (FPT / Weee) lines of a configurable product following the variant picked
 (the product page and the listings show the FPT of the product itself),
 instant purchase, `payflow_express` live verification, PayPal review page without a
-coupon form, search term popularity and result
-counts written only when the results page is rendered by PHP and not on a
-page cache hit (the search terms log block is removed; the autocomplete's
-popular terms follow those counters).
+coupon form.
 
 - **Custom customer and address attributes.** The registration, account
   edit and address forms render the visible, user-defined attributes
@@ -165,6 +158,47 @@ supported: while its options are on it owns Open Graph and the JSON-LD
 structured data, and Hyperion prints neither
 ([Compatibility](./compatibility.md#mage-os-40-seo-module)).
 
+## Delivery and in-store pickup
+
+See [Delivery and in-store pickup](./delivery.md).
+
+- **Pickup is offered in the Lit checkout only.** Multishipping (core
+  markup, see above) and express flows that start outside the checkout (the
+  buttons of the product page, the cart and the mini-cart) never offer the
+  pickup.
+- **Wallets in pickup mode.** PayPal Express and its Payflow edition, with
+  their Pay Later buttons, are hidden while the order is collected in store
+  when the PayPal review step is shown or shipping options are transferred
+  to PayPal (`skip_order_review_step` 0, or `transfer_shipping_options` and
+  `line_items_enabled` both on): their return can write a shipping address
+  or choose another rate over the pickup. The express buttons above the
+  checkout are hidden too. A third-party wallet with the same behavior is
+  added through the `always` argument of `PickupRestrictions`.
+- **The pickup search of SOAP and GraphQL is not rate limited** by
+  Hyperion; only its REST route used by the checkout is
+  ([Varnish](./varnish.md#how-caching-works)).
+- **The delivery estimate is not a quote.** It is a store-wide promise from
+  the dispatch calendar and two transit values: it knows nothing about the
+  shopper's address or the carrier's rates, and its "today" and countdown
+  follow the clock of the visitor's device.
+- **Free shipping thresholds of cart price rules are not detected.** The
+  free shipping line reads its own threshold or the Free Shipping carrier's
+  minimum; a cart rule that grants free shipping above an amount is shown
+  once it applies, but its amount is not read: set the threshold to it.
+- **"Only N left" can be stale** for the lifetime of the cached page: a
+  quantity change inside "in stock" purges nothing, and neither does the
+  passing of a preorder date.
+- **A date or attribute set through core's mass attribute update** (Update
+  Attributes of the product grid) reaches the variant notices of a
+  configurable product only after core's used products cache is renewed (a
+  save of the product).
+- **"Delivery Date Required" is enforced in the checkout only.** Orders
+  created in the admin, by an integration or by a wallet flow that starts
+  outside the checkout are not refused without a date.
+- **No slot capacity and no surcharge.** Time slots have no limit of orders
+  per slot and no price of their own; a date or slot never changes the
+  shipping price.
+
 ## Checkout and cart behavior to know
 
 - **An order placed in another tab** leaves the first tab on the cart page.
@@ -212,6 +246,12 @@ structured data, and Hyperion prints neither
   home delivery rate, the address typed before comes back only from the
   draft of the tab: with `persist_drafts` off the shopper types it again.
   Without a reload nothing is lost.
+- **A delivery date or courier note and a reload in pickup mode.** A
+  shipping save under a rate that offers no delivery options (in-store
+  pickup, a method outside the date's method rows) deletes the stored
+  delivery request. Without a reload the date and the note come back when
+  the shopper returns to a delivery rate; after a reload while In-Store
+  Pickup is selected they are gone and are chosen again.
 - **The purchase order number is required** when the Purchase Order method
   is selected.
 - **The cart estimator lists unavailable carriers as notices** (carrier
@@ -252,10 +292,11 @@ structured data, and Hyperion prints neither
   the `sm` breakpoint; a longer message grows the form and moves the
   content below it.
 - **A checkout order comment that core's validation refuses** (for example
-  one that contains a `<script>` tag) is answered with core's own sentence,
-  which names the internal field (`"hyperion_order_comment" does not
-  contains valid value.`). The order is not placed and the shopper can
-  correct the comment.
+  one that contains a `<script>` tag) is answered with "Your order comment
+  could not be accepted. Remove any code from it and try again." The order
+  is not placed and the shopper can correct the comment. Other text fields
+  the web API refuses for the same reason keep core's sentence, which names
+  the field.
 - **A remembered visitor who selects a payment method.** With Persistent
   Shopping Cart on, a visitor who is only remembered (not signed in) and
   selects a payment method in the checkout makes Magento mark the
@@ -313,8 +354,12 @@ structured data, and Hyperion prints neither
 
 - The rate limiter counts per client address without a lock, so a few requests can pass under heavy concurrency: it bounds a flood, it is not an exact quota. Behind a proxy it needs `hyperion/security/trusted_proxies`; the unconfigured fallback is a best effort (see [Install](./install.md)).
 - A mega menu group is one tree: a store view can override titles, badges, targets and status, not the structure (see [Configuration](./configuration.md)).
+- A mega menu item that names a product SKU or a CMS identifier that does not exist yet cannot carry its cache tag: when the product or page is created, the menu shows it after the next builder save or when the menu fragment expires (an hour).
+- Like core, a stale `X-Magento-Vary` cookie after an expired session can store guest markup in a customer cache bucket of the menu; it can hide personalized items but never leaks them.
+- Search term popularity of a results page served from the page cache is counted by a request of the page's script (`hyperion/search/log`): at most once per client, store and term every 5 minutes, and not for a visitor without JavaScript.
 - Without JavaScript the storefront is readable and navigable (the header
-  renders a plain search form and the category tree inside `<noscript>`,
+  renders a plain search form and a link to the footer's category list
+  inside `<noscript>`,
   the listings, product pages, login and account pages are server rendered),
   but a POST form on an edge cached page cannot succeed: the page carries
   the form key of the visitor it was rendered for, Hyperion repairs it from

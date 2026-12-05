@@ -7,7 +7,6 @@
       xsi:noNamespaceSchemaLocation="urn:magento:framework:View/Layout/etc/page_configuration.xsd">
     <body>
         <referenceBlock name="page.main.title" remove="true"/>
-        <referenceBlock name="order.success.print.link" remove="true"/>
         <!-- Core's guest "Create an Account" offer. The block stays (its toHtml() decides whether the order
              was a guest order whose email is still free and whose addresses validate as customer addresses);
              it moves under checkout.success so success.phtml renders it inside the page card, with Hyperion's

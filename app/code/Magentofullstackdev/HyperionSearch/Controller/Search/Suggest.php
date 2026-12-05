@@ -34,6 +34,9 @@ use Psr\Log\LoggerInterface;
  * An answer computed while the search engine did not respond (the request is
  * marked as degraded) is delivered once: it is not written to the
  * application cache and `CacheHeaders::applyPublic()` sends it private.
+ * An answer without any term, category or product is sent public (Varnish
+ * keeps it) but not written to the application cache: every distinct query
+ * that finds nothing would otherwise hold an entry for the whole lifetime.
  *
  * The block comes from the fragment layout of its handle (FragmentLayoutFactory):
  * no `default`, no page layout.
@@ -82,7 +85,7 @@ class Suggest implements HttpGetActionInterface
             $block = $this->fragmentLayoutFactory->get(self::LAYOUT_HANDLE)->getBlock(self::BLOCK_NAME);
             $html = $block ? (string) $block->toHtml() : '';
             $tags = $this->viewModel->getCacheTags();
-            if (!$this->degradedResponse->isDegraded()) {
+            if (!$this->degradedResponse->isDegraded() && $this->viewModel->hasResults()) {
                 $this->cache->save($key, $html, $tags);
             }
 

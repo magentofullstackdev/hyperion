@@ -10,10 +10,11 @@
 // admin classes, so it follows the admin theme). Drag and drop is native
 // HTML5: a row dropped on the top third of another row goes before it, on
 // the bottom third after it, in the middle inside it (one level deeper);
-// a store view may only reorder siblings.
+// a store view may only reorder siblings. The configuration and the
+// translated labels come from the `data-hmm-config` attribute of the root.
 
-const config = JSON.parse(document.getElementById('hyperion-megamenu-config').textContent);
 const root = document.querySelector('[data-hyperion-megamenu-builder]');
+const config = JSON.parse(root.dataset.hmmConfig);
 const treeHost = root.querySelector('[data-hmm-tree]');
 const inspector = root.querySelector('[data-hmm-inspector]');
 const formTitle = root.querySelector('[data-hmm-form-title]');
@@ -40,17 +41,39 @@ function showMessage(text, type = 'success') {
     if (type !== 'error') setTimeout(() => { if (messages.contains(wrap)) wrap.remove(); }, 4000);
 }
 
+// The admin reads `isAjax` from the query string: with it, an expired
+// session or a stale secret key answers JSON instead of the login page.
+function ajaxUrl(url) {
+    const target = new URL(url, window.location.href);
+    target.searchParams.set('isAjax', 'true');
+    return target.toString();
+}
+
+function isJson(response) {
+    return (response.headers.get('content-type') || '').includes('application/json');
+}
+
+async function readJson(response) {
+    if (!response.ok) throw new Error(config.labels.network);
+    const json = await response.json();
+    if (json && json.ajaxExpired) {
+        if (json.ajaxRedirect) window.location.assign(json.ajaxRedirect);
+        throw new Error(config.labels.expired);
+    }
+    // A stale secret key or form key: `{error: true, message}`.
+    if (json && json.error === true) throw new Error(json.message || config.labels.network);
+    return json;
+}
+
 async function request(url, body) {
     const data = new URLSearchParams();
     data.set('form_key', config.formKey);
-    data.set('isAjax', 'true');
     for (const [key, value] of Object.entries(body || {})) {
         if (Array.isArray(value)) value.forEach((v) => data.append(key + '[]', v));
         else data.set(key, value);
     }
-    const response = await fetch(url, { method: 'POST', body: data, credentials: 'same-origin', headers: { 'X-Requested-With': 'XMLHttpRequest' } });
-    if (!response.ok) throw new Error(config.labels.network);
-    return response.json();
+    const response = await fetch(ajaxUrl(url), { method: 'POST', body: data, credentials: 'same-origin', headers: { 'X-Requested-With': 'XMLHttpRequest' } });
+    return readJson(response);
 }
 
 function index(nodes, parentId = 0) {
@@ -104,7 +127,8 @@ function renderNode(node, level) {
     caret.type = 'button';
     caret.className = 'hmm-caret' + (node.children.length ? '' : ' is-leaf') + (state.collapsed.has(node.id) ? ' is-collapsed' : '');
     caret.innerHTML = ICON_CARET;
-    caret.setAttribute('aria-label', node.children.length ? (state.collapsed.has(node.id) ? 'Expand' : 'Collapse') : '');
+    caret.setAttribute('aria-label', node.children.length ? (state.collapsed.has(node.id) ? config.labels.expand : config.labels.collapse) : '');
+    if (node.children.length) caret.setAttribute('aria-expanded', String(!state.collapsed.has(node.id)));
     caret.addEventListener('click', (e) => { e.stopPropagation(); toggleCollapsed(node.id); });
     row.appendChild(caret);
 
@@ -121,6 +145,12 @@ function renderNode(node, level) {
     const title = document.createElement('span');
     title.className = 'hmm-title';
     title.textContent = node.title;
+    if (!node.title.trim() && node.live_title) {
+        // A category item without a title: the storefront shows the category name of the store view.
+        title.textContent = node.live_title;
+        title.classList.add('is-live');
+        title.title = config.labels.liveTitle;
+    }
     row.appendChild(title);
 
     if (node.badge) {
@@ -276,8 +306,13 @@ async function loadForm(params) {
     const url = new URL(config.urls.form, window.location.href);
     for (const [k, v] of Object.entries(params)) url.searchParams.set(k, String(v));
     inspector.classList.add('is-loading');
+    url.searchParams.set('isAjax', 'true');
     try {
         const response = await fetch(url, { credentials: 'same-origin', headers: { 'X-Requested-With': 'XMLHttpRequest' } });
+        if (isJson(response)) {
+            const json = await readJson(response);
+            throw new Error(json?.message || config.labels.network);
+        }
         if (!response.ok) throw new Error(config.labels.network);
         inspector.innerHTML = await response.text();
         wireForm();
@@ -293,9 +328,18 @@ function wireForm() {
     if (!form) return;
     formTitle.textContent = form.dataset.hmmTitle || config.labels.newItem;
     const typeSelect = form.querySelector('[data-hmm-type]');
+    const titleField = form.querySelector('[data-hmm-title-field]');
+    const titleInput = form.querySelector('input[name="title"]');
     const applyType = () => {
         const type = typeSelect.value;
         form.querySelectorAll('[data-hmm-target]').forEach((field) => { field.hidden = field.dataset.hmmTarget !== type; });
+        // Only a category item may stay without a title (the category name is shown instead).
+        const optional = type === 'category';
+        titleField?.classList.toggle('_required', !optional);
+        if (titleInput) {
+            titleInput.required = !optional;
+            titleInput.placeholder = optional ? (titleInput.dataset.hmmLiveTitle || '') : '';
+        }
     };
     typeSelect.addEventListener('change', applyType);
     applyType();
@@ -368,7 +412,7 @@ root.querySelector('[data-hmm-action="import"]').addEventListener('click', async
 
 // ---- boot --------------------------------------------------------------
 
-fetch(config.urls.tree, { credentials: 'same-origin', headers: { 'X-Requested-With': 'XMLHttpRequest' } })
-    .then((r) => r.json())
+fetch(ajaxUrl(config.urls.tree), { credentials: 'same-origin', headers: { 'X-Requested-With': 'XMLHttpRequest' } })
+    .then(readJson)
     .then((json) => setTree(json.tree))
-    .catch(() => showMessage(config.labels.network, 'error'));
+    .catch((err) => showMessage(err.message || config.labels.network, 'error'));

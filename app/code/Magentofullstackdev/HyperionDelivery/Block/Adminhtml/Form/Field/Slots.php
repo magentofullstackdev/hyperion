@@ -21,8 +21,8 @@ class Slots extends AbstractFieldArray
     {
         $this->addColumn('code', ['label' => __('Code'), 'class' => 'required-entry validate-code']);
         $this->addColumn('label', ['label' => __('Label'), 'class' => 'required-entry']);
-        $this->addColumn('from', ['label' => __('From'), 'size' => 5]);
-        $this->addColumn('to', ['label' => __('To'), 'size' => 5]);
+        $this->addColumn('from', ['label' => __('Start time'), 'size' => 5]);
+        $this->addColumn('to', ['label' => __('End time'), 'size' => 5]);
         $this->addColumn('weekdays', ['label' => __('Weekdays')]);
         $this->addColumn('methods', ['label' => __('Methods')]);
         $this->_addAfter = false;

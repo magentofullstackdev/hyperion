@@ -23,10 +23,10 @@ use Psr\Log\LoggerInterface;
  * `quick_search_container` request the search results page runs (so typo
  * tolerance, SKU weight, promoted SKUs, synonyms and stop words apply), the
  * ids hydrated in one collection load and returned in relevance order as
- * ProductSummary records. An engine failure is logged and yields nothing:
- * the storefront never breaks because the engine is down. It also marks the
- * request as degraded, so "nothing" is shown once and no cache keeps it as
- * the answer for the query.
+ * ProductSummary records. An engine or hydration failure is logged and
+ * yields nothing: the storefront never breaks because the engine or the
+ * database is down. It also marks the request as degraded, so "nothing" is
+ * shown once and no cache keeps it as the answer for the query.
  */
 class ProductProvider
 {
@@ -131,6 +131,7 @@ class ProductProvider
             return $ordered;
         } catch (\Throwable $e) {
             $this->logger->error('Hyperion search: product hydration failed: ' . $e->getMessage());
+            $this->degradedResponse->mark();
             return [];
         }
     }

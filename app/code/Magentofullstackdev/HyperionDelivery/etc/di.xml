@@ -27,4 +27,13 @@
         <plugin name="hyperion_delivery_load_order_delivery"
                 type="Magentofullstackdev\HyperionDelivery\Plugin\Sales\LoadOrderDelivery"/>
     </type>
+    <!--
+        The success page reads the last order of the checkout session; the admin
+        order view builds the same view model and must not start that session.
+    -->
+    <type name="Magentofullstackdev\HyperionDelivery\ViewModel\OrderDelivery">
+        <arguments>
+            <argument name="checkoutSession" xsi:type="object">Magento\Checkout\Model\Session\Proxy</argument>
+        </arguments>
+    </type>
 </config>

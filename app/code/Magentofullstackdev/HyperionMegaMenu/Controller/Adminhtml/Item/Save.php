@@ -35,6 +35,8 @@ class Save extends JsonAction implements HttpPostActionInterface
         $post['group_id'] = $groupId;
         $item = $this->saver->save($post, $storeId);
 
-        return ['message' => (string) __('"%1" has been saved.', $item->getTitle()), 'item_id' => (int) $item->getId()];
+        $label = $this->treeData->getLabel($item, $storeId);
+
+        return ['message' => (string) __('"%1" has been saved.', $label), 'item_id' => (int) $item->getId()];
     }
 }

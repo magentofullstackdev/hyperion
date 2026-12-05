@@ -14,6 +14,7 @@ import { setCheckoutConfig } from '../../bootstrap-config.js';
 import { requestCheckoutValidation } from '../../components/payment-host/pipeline.js';
 import type { RecaptchaConfig } from '../../types/captcha.js';
 import type { CheckoutConfig } from '../../types/config.js';
+import { resetGatesForTests, shippingExtensionsValid } from '../../extension/gates.js';
 import { t } from '../../utils/i18n.js';
 import {
     resetCaptchaStateForTests,
@@ -133,5 +134,31 @@ describe('security checks in the place order hint', () => {
             expect(await requestCheckoutValidation()).toBe(false);
             expect(store.globalError.get()).toBe('Enter the security code before paying.');
         });
+    });
+});
+
+describe('the place order hint while the order is collected in store', () => {
+    const CHOOSE_STORE = 'Choose a store to collect your order.';
+
+    beforeEach(() => {
+        resetCaptchaStateForTests();
+        resetGatesForTests();
+        configure();
+        store = createStore();
+        setStoreForTests(store);
+    });
+
+    it('gives the message of the pickup element while no store gives the address', () => {
+        store.deliveryMode.set('pickup');
+        shippingExtensionsValid.set(CHOOSE_STORE);
+
+        expect(placeOrderBlocker(store, selectorsWith({ shippingAddressValid: false }))).toBe('extension');
+        expect(placeOrderHint(store, selectorsWith({ shippingAddressValid: false }))).toBe(CHOOSE_STORE);
+    });
+
+    it('asks for the shipping address when the order is delivered', () => {
+        shippingExtensionsValid.set(CHOOSE_STORE);
+
+        expect(placeOrderBlocker(store, selectorsWith({ shippingAddressValid: false }))).toBe('shipping-address');
     });
 });

@@ -29,20 +29,24 @@ $useDefault = static function (string $field) use ($block, $storeScope, $escaper
         . '<label class="admin__field-label" for="hmm-use-default-' . $field . '"><span>' . $escaper->escapeHtml(__('Use Default Value')) . '</span></label></div>';
 };
 $storeDisabled = static fn (string $field): string => $storeScope && !$block->isOverridden($field) ? ' disabled' : '';
+$titleOptional = $type === Item::TYPE_CATEGORY;
+$liveTitle = $block->getLiveTitle();
 ?>
 <form class="hmm-form" data-hmm-form method="post" action="#"
       data-hmm-item-id="<?= $item ? (int) $item->getId() : 0 ?>"
-      data-hmm-title="<?= $escaper->escapeHtmlAttr($item ? $item->getTitle() : (string) __('New item')) ?>">
+      data-hmm-title="<?= $escaper->escapeHtmlAttr($item ? $block->getFormTitle() : (string) __('New item')) ?>">
     <input type="hidden" name="item_id" value="<?= $item ? (int) $item->getId() : 0 ?>">
     <input type="hidden" name="parent_id" value="<?= (int) $block->getParentId() ?>">
     <input type="hidden" name="group_id" value="<?= (int) $block->getGroupId() ?>">
 
     <fieldset class="admin__fieldset">
-        <div class="admin__field field-title _required">
+        <div class="admin__field field-title<?= $titleOptional ? '' : ' _required' ?>" data-hmm-title-field>
             <label class="admin__field-label" for="hmm-title"><span><?= $escaper->escapeHtml(__('Title')) ?></span></label>
             <div class="admin__field-control">
-                <input type="text" class="admin__control-text" id="hmm-title" name="title" required
+                <input type="text" class="admin__control-text" id="hmm-title" name="title" maxlength="255"<?= $titleOptional ? '' : ' required' ?>
+                       placeholder="<?= $escaper->escapeHtmlAttr($liveTitle) ?>" data-hmm-live-title="<?= $escaper->escapeHtmlAttr($liveTitle) ?>"
                        value="<?= $escaper->escapeHtmlAttr((string) $block->getValue('title', '')) ?>"<?= /* @noEscape */ $storeDisabled('title') ?>>
+                <div class="admin__field-note" data-hmm-target="category"><?= $escaper->escapeHtml(__('Leave empty to show the category name of each store view.')) ?></div>
                 <?= /* @noEscape */ $useDefault('title') ?>
             </div>
         </div>
@@ -101,7 +105,7 @@ $storeDisabled = static fn (string $field): string => $storeScope && !$block->is
         <div class="admin__field field-target" data-hmm-target="product">
             <label class="admin__field-label" for="hmm-target-product"><span><?= $escaper->escapeHtml(__('Product SKU')) ?></span></label>
             <div class="admin__field-control">
-                <input type="text" class="admin__control-text" id="hmm-target-product" name="target_product"
+                <input type="text" class="admin__control-text" id="hmm-target-product" name="target_product" maxlength="255"
                        value="<?= $type === Item::TYPE_PRODUCT ? $escaper->escapeHtmlAttr($target) : '' ?>"<?= /* @noEscape */ $storeDisabled('item_target_value') ?>>
             </div>
         </div>
@@ -131,7 +135,8 @@ $storeDisabled = static fn (string $field): string => $storeScope && !$block->is
         <div class="admin__field field-target" data-hmm-target="custom">
             <label class="admin__field-label" for="hmm-target-custom"><span><?= $escaper->escapeHtml(__('URL')) ?></span></label>
             <div class="admin__field-control">
-                <input type="text" class="admin__control-text" id="hmm-target-custom" name="target_custom" placeholder="{storeurl}path or https://..."
+                <input type="text" class="admin__control-text" id="hmm-target-custom" name="target_custom" maxlength="255"
+                       placeholder="<?= $escaper->escapeHtmlAttr(__('{storeurl}path or https://...')) ?>"
                        value="<?= $type === Item::TYPE_CUSTOM ? $escaper->escapeHtmlAttr($target) : '' ?>"<?= /* @noEscape */ $storeDisabled('item_target_value') ?>>
                 <div class="admin__field-note"><?= $escaper->escapeHtml(__('{storeurl} is replaced by the store view base URL; a path without a scheme is relative to it.')) ?></div>
             </div>
@@ -140,7 +145,8 @@ $storeDisabled = static fn (string $field): string => $storeScope && !$block->is
         <div class="admin__field field-badge">
             <label class="admin__field-label" for="hmm-badge-text"><span><?= $escaper->escapeHtml(__('Badge')) ?></span></label>
             <div class="admin__field-control hmm-inline-fields">
-                <input type="text" class="admin__control-text" id="hmm-badge-text" name="badge_text" maxlength="64" placeholder="NEW, SALE, -20%"
+                <input type="text" class="admin__control-text" id="hmm-badge-text" name="badge_text" maxlength="64"
+                       placeholder="<?= $escaper->escapeHtmlAttr(__('NEW, SALE, -20%')) ?>"
                        value="<?= $escaper->escapeHtmlAttr((string) $block->getValue('badge_text', '')) ?>"<?= /* @noEscape */ $storeDisabled('badge_text') ?>>
                 <select class="admin__control-select" name="badge_color" aria-label="<?= $escaper->escapeHtmlAttr(__('Badge color')) ?>"<?= /* @noEscape */ $storeDisabled('badge_color') ?>>
                     <?php $color = (string) $block->getValue('badge_color', 'primary'); ?>

@@ -6,6 +6,7 @@ declare(strict_types=1);
 namespace Magentofullstackdev\HyperionSearch\Test\Unit\Plugin\Search;
 
 use Magento\Framework\App\Request\Http as HttpRequest;
+use Magento\Framework\ObjectManager\ResetAfterRequestInterface;
 use Magento\Search\Model\QueryFactory;
 use Magentofullstackdev\HyperionSearch\Model\Config;
 use Magentofullstackdev\HyperionSearch\Model\QueryText;
@@ -36,6 +37,19 @@ class QueryFactoryPluginTest extends TestCase
         $request->expects(self::never())->method('setParam');
 
         $this->plugin($request, ['the'])->beforeGet($this->createStub(QueryFactory::class));
+    }
+
+    public function testTheStopWordsApplyAgainAfterAReset(): void
+    {
+        $request = $this->createMock(HttpRequest::class);
+        $request->method('getParam')->with('q')->willReturn('the bag');
+        $request->expects(self::exactly(2))->method('setParam')->with('q', 'bag');
+        $plugin = $this->plugin($request, ['the']);
+
+        self::assertInstanceOf(ResetAfterRequestInterface::class, $plugin);
+        $plugin->beforeGet($this->createStub(QueryFactory::class));
+        $plugin->_resetState();
+        $plugin->beforeGet($this->createStub(QueryFactory::class));
     }
 
     /**

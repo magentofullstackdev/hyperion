@@ -6,6 +6,7 @@ declare(strict_types=1);
 namespace Magentofullstackdev\HyperionSearch\Plugin\CatalogSearch;
 
 use Magento\CatalogSearch\Model\Indexer\Fulltext;
+use Magentofullstackdev\HyperionSearch\Model\PromotedProductIds;
 use Magentofullstackdev\HyperionSearch\Model\Suggest\Cache as SuggestCache;
 use Psr\Log\LoggerInterface;
 
@@ -15,12 +16,15 @@ use Psr\Log\LoggerInterface;
  * or out of the engine (a save in "Update on Save", the cron in "Update by
  * Schedule", imports, `indexer:reindex`). A cached answer that showed no
  * product carries no product tag, so nothing else would ever refresh it.
+ * The promoted SKU ids are dropped too: a product created with a promoted
+ * SKU is promoted from the run that makes it searchable.
  * The plugin never throws: an index run must not fail on a cache.
  */
 class FulltextIndexerPlugin
 {
     public function __construct(
         private readonly SuggestCache $cache,
+        private readonly PromotedProductIds $promotedIds,
         private readonly LoggerInterface $logger
     ) {
     }
@@ -87,5 +91,6 @@ class FulltextIndexerPlugin
         } catch (\Throwable $e) {
             $this->logger->error('Hyperion search: suggest cache flush after indexing failed: ' . $e->getMessage());
         }
+        $this->promotedIds->flush();
     }
 }

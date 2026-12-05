@@ -11,8 +11,9 @@ npm packages: @magentofullstackdev/hyperion-shared, @magentofullstackdev/hyperio
 ## Start here
 
 - [README](README.md): what you get, requirements, quick install, status, limitations in short
-- [Install](docs/install.md): Composer repository, minimum-stability beta, the modules and the theme, image cache commands, the checkout flag, the production checklist (minification)
-- [Configuration](docs/configuration.md): every Hyperion setting in the admin, languages, images, search, mega menu
+- [Install](docs/install.md): Composer repository, minimum-stability beta, the modules and the theme (ten modules required by the theme, the optional sample data module and the two optional delivery modules), image cache commands, the checkout flag, the production checklist (minification)
+- [Configuration](docs/configuration.md): every Hyperion setting in the admin, languages, images, search, mega menu, in-store pickup, delivery
+- [Delivery and in-store pickup](docs/delivery.md): the optional in-store pickup and delivery modules (prerequisites, settings, rate limiting, payment methods in pickup mode, emails, the product page estimate), the free shipping line, stock wording
 - [How the storefront behaves](docs/storefront.md): listings and loading modes, tiles and quick add, the product page, search, header and cart, motion tokens, performance budgets
 - [Upgrading](docs/upgrading.md): the steps between releases, the upgrade notes of the changelog, a Composer checksum error
 - [Known limitations](docs/known-limitations.md): what the beta does not cover
@@ -24,8 +25,9 @@ npm packages: @magentofullstackdev/hyperion-shared, @magentofullstackdev/hyperio
 - [Child themes](docs/child-themes.md): the `hyperion create Vendor/Theme` CLI, tokens, Tailwind preset, components
 - [Checkout and payment renderers](docs/checkout.md): the Lit checkout, its REST client, renderers, translations
 - [Extending Hyperion](docs/extensions.md): payment renderers, express buttons, shipping extensions, checkout fields and slots, total rows, storefront containers and events, the testing kit
+- [Shipping extensions](docs/shipping-extensions.md): the kits (pickup points with a carrier's JSON endpoint, delivery date, courier note), keepAcrossMethods, map adapters, the reference implementation
 - [PageBuilder](docs/pagebuilder.md): how PageBuilder content renders without RequireJS
-- [Varnish and caching](docs/varnish.md): the VCL, ESI, what is cached, invalidation, the nginx sample, the VCL tests
+- [Varnish and caching](docs/varnish.md): the VCL, ESI, the two menu fragments and the header size, what is cached, invalidation, the nginx sample, the VCL tests
 - [Architecture](ARCHITECTURE.md): the request path, the header state request, HTMX actions, listings, assets, extension points
 
 ## Contribute

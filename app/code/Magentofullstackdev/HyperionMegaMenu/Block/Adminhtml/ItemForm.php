@@ -10,6 +10,7 @@ use Magento\Backend\Block\Template\Context;
 use Magento\Customer\Model\ResourceModel\Group\CollectionFactory as CustomerGroupCollectionFactory;
 use Magento\Store\Model\StoreManagerInterface;
 use Magentofullstackdev\HyperionMegaMenu\Model\Admin\ItemSaver;
+use Magentofullstackdev\HyperionMegaMenu\Model\Admin\TreeData;
 use Magentofullstackdev\HyperionMegaMenu\Model\Item;
 use Magentofullstackdev\HyperionMegaMenu\Model\ResourceModel\ItemStore;
 use Magentofullstackdev\HyperionMegaMenu\Model\Source\BadgeColor;
@@ -43,6 +44,7 @@ class ItemForm extends Template
         private readonly BadgeColor $badgeColor,
         private readonly CustomerGroupCollectionFactory $customerGroupCollectionFactory,
         private readonly StoreManagerInterface $storeManager,
+        private readonly TreeData $treeData,
         array $data = []
     ) {
         parent::__construct($context, $data);
@@ -125,6 +127,29 @@ class ItemForm extends Template
         $item = $this->getItem();
 
         return $item ? $item->getData($field) ?? $default : $default;
+    }
+
+    /**
+     * The heading of the form: the item's title, or the category name of a category item without one.
+     */
+    public function getFormTitle(): string
+    {
+        $item = $this->getItem();
+
+        return $item ? $this->treeData->getLabel($item, $this->getStoreId()) : '';
+    }
+
+    /**
+     * The category name a category item shows in this store view while its title is empty.
+     */
+    public function getLiveTitle(): string
+    {
+        $item = $this->getItem();
+        if ($item === null || $item->getItemType() !== Item::TYPE_CATEGORY) {
+            return '';
+        }
+
+        return $this->treeData->getCategoryName((int) $this->getValue('item_target_value', ''), $this->getStoreId());
     }
 
     /**

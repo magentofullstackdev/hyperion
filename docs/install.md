@@ -53,7 +53,10 @@ disappears with the first stable release.
 <!-- /hyperion-version -->
 
 `magentofullstackdev/theme-hyperion` requires the ten runtime modules, so
-one command installs the suite (11 packages, 12 with the sample data module):
+one command installs the suite: the theme and ten modules (eleven packages).
+The suite has eleven modules with the optional sample data module, and two
+more optional modules add delivery features; each of the three is installed
+on its own:
 
 | Package | Type |
 |---|---|
@@ -68,7 +71,9 @@ one command installs the suite (11 packages, 12 with the sample data module):
 | `magentofullstackdev/module-hyperion-image` | WebP / AVIF generation |
 | `magentofullstackdev/module-hyperion-search` | search engine autocomplete (products, popular terms, categories), typo tolerance, SKU and promoted boosts, stop words, zero-results fallback |
 | `magentofullstackdev/module-hyperion-mega-menu` | admin menu builder (Content > Menu > Menu Management) rendered by the Hyperion navigation; the category tree stays the menu until a group exists |
-| `magentofullstackdev/module-hyperion-sample-data` | optional, demo stores only: moves the Luma sample widgets to Hyperion, adds three test products |
+| `magentofullstackdev/module-hyperion-sample-data` | optional, demo stores only: moves the Luma sample widgets to Hyperion, styles the Luma sample content, adds three test products |
+| `magentofullstackdev/module-hyperion-store-pickup` | optional: in-store pickup of MSI in the Lit checkout ([Optional delivery packages](#optional-delivery-packages)) |
+| `magentofullstackdev/module-hyperion-delivery` | optional: delivery date, time slots and courier note in the checkout, delivery estimate on the product page |
 
 Install `module-hyperion-sample-data` only on a store that has the Luma
 sample data and shows it with Hyperion: it is a demo helper. At
@@ -79,17 +84,22 @@ sample data and shows it with Hyperion: it is a demo helper. At
   layout links from `Magento/luma` to the Hyperion theme; bound to Luma they
   would never render. Other widgets and the custom layout updates of
   categories, products and CMS pages are not touched.
-- It writes its own sample content styles (`view/frontend/web/css/source/luma-sample.css`:
-  the home promo grid, the content headings, the category menus, the sample
-  privacy page) into `pub/media/styles.css` when that file is the Luma sample
-  stylesheet (recognized by its selectors) or a copy it wrote earlier
-  (recognized by its marker comment), and keeps the Luma original as
-  `pub/media/styles.css.luma.bak`. A stylesheet of your own is left alone and
-  reported in the log; a hand edit of the module's copy is overwritten.
-- A data patch, applied once, puts the `{{MEDIA_URL}}styles.css` link back
-  into `design/head/includes` for the Hyperion store views that lack it
-  (earlier versions of the module removed it). A row shared with a store view
-  on another theme stays as it is.
+- Its sample content styles (the home promo grid, the content headings, the
+  category menus, the sample privacy page) are a static view file of the
+  module, `view/frontend/web/css/sample-content.css`, linked through the
+  layout handle `hyperion_sample_content` on the CMS pages (home and 404
+  included) and the category pages of store views that run Hyperion or a
+  child of it. Product, cart, checkout and account pages never load it. In
+  production mode it is published by `setup:static-content:deploy`.
+- On every `setup:upgrade` it takes the `{{MEDIA_URL}}styles.css` link of
+  the Luma sample data out of `design/head/includes` for the Hyperion store
+  views (a row shared with a store view on another theme stays as it is; the
+  value without the link is written for the Hyperion store views that
+  inherit it), and when `pub/media/styles.css` holds the copy an earlier
+  release of the module wrote there, gives the file back: the Luma original
+  from `styles.css.luma.bak`, else a sheet without rules (only while no
+  store view links it). A stylesheet of your own under that name is never
+  changed.
 - It creates the products `HYP-BUNDLE-TRAVEL-KIT`, `HYP-VIRTUAL-GIFT-WRAP`
   and `HYP-CUSTOM-ENGRAVED-BOTTLE` when the Luma catalog is present; a
   failure is logged and never aborts the deploy.
@@ -107,11 +117,34 @@ sample data and shows it with Hyperion: it is a demo helper. At
   those lines and the button.
 
 **Do not install it on a production store, and not on a store that serves
-Luma to customers on another store view.** `pub/media/styles.css` is one
-file for every store view: once replaced, a Luma store view still links it
-but loses the sample content styling (restore `styles.css.luma.bak` and
-disable the module to get it back). A widget instance has one theme: a
-sample widget moved to Hyperion no longer renders on a Luma store view.
+Luma to customers on another store view.** A widget instance has one theme:
+a sample widget moved to Hyperion no longer renders on a Luma store view.
+
+### Optional delivery packages
+
+Two packages the theme suggests in its `composer.json` and does not
+require ([Delivery and in-store pickup](./delivery.md)):
+
+```bash
+composer require magentofullstackdev/module-hyperion-store-pickup
+composer require magentofullstackdev/module-hyperion-delivery
+bin/magento setup:upgrade
+```
+
+- `module-hyperion-store-pickup` (`Magentofullstackdev_HyperionStorePickup`)
+  requires Magento's Multi-Source Inventory with its in-store pickup modules
+  (`magento/module-inventory-in-store-pickup*`) and suggests
+  `magento/module-inventory-distance-based-source-selection` for the search
+  by postcode or city. The pickup shows once core's In-Store Pickup Delivery
+  carrier is enabled and a custom source is a pickup location.
+- `module-hyperion-delivery` (`Magentofullstackdev_HyperionDelivery`) adds
+  the tables `hyperion_delivery_quote` and `hyperion_delivery_order` and the
+  product attribute `hyperion_handling_days`. Its courier note is on as soon
+  as it is installed; the delivery date, the time slots and the product page
+  estimate are off until enabled in Stores > Configuration > Hyperion Theme
+  > Delivery.
+
+Both need the Lit checkout (`hyperion_checkout/general/enabled`).
 
 ## 2. Magento setup
 
@@ -317,8 +350,10 @@ bin/magento setup:static-content:deploy -f
 bin/magento cache:flush
 ```
 
-All twelve packages (eleven modules and the theme) carry the same version and
-require each other with `self.version`, so they always move together. Read the [changelog](../CHANGELOG.md)
+Every Hyperion package (the theme, the eleven suite modules and the two
+optional delivery modules, whichever of them are installed) carries the same
+version and requires the others with `self.version`, so they always move
+together. Read the [changelog](../CHANGELOG.md)
 for the release you upgrade to: a release that needs more than these
 commands has an "Upgrade notes" block (`0.9.0-beta.6` asks for
 `setup:upgrade`, a compile, a cache flush and a look at three new store
@@ -377,18 +412,21 @@ turned on; the autocomplete starts querying the engine right away.
 3. `bin/magento setup:upgrade`, `setup:di:compile`, `cache:flush`.
 
 The Hyperion configuration rows (`hyperion/*`, `hyperion_catalog_mode/*`,
-`hyperion_checkout/*`, `hyperion_image/*`, `hyperion_search/*`), the mega menu
-tables (`hyperion_megamenu_group`, `hyperion_megamenu_item`,
-`hyperion_megamenu_item_store`), the category attribute
-`hyperion_infinite_scroll`, the `terms-and-conditions` CMS page and the
+`hyperion_checkout/*`, `hyperion_image/*`, `hyperion_search/*`,
+`hyperion_delivery/*`), the mega menu tables (`hyperion_megamenu_group`,
+`hyperion_megamenu_item`, `hyperion_megamenu_item_store`), the delivery
+tables (`hyperion_delivery_quote`, `hyperion_delivery_order`), the category
+attribute `hyperion_infinite_scroll`, the product attributes
+`hyperion_available_from` and `hyperion_handling_days`, the
+`terms-and-conditions` CMS page and the
 generated `.webp` / `.avif` files next to the catalog images stay in place; delete them by hand if you want a clean
 database and media directory. Uninstalling was not part of the verified
 test run.
 
 ## What happens to Luma
 
-Installing and enabling the eleven modules does not change a store that still
-runs Luma. On the clean 2.4.8 install the storefront was checked after
+Installing and enabling the suite's modules does not change a store that
+still runs Luma. On the clean 2.4.8 install the storefront was checked after
 `setup:upgrade` and before the theme switch: eight page types answered
 HTTP 200, with no new exceptions and no Hyperion markup or asset on any Luma
 page. You can therefore install, compile and deploy during normal operation

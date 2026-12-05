@@ -86,3 +86,43 @@ describe('<checkout-payment> while a shipping extension asks for a billing addre
         expect(selectors.billingAddressValid.get()).toBe(true);
     });
 });
+
+describe('<checkout-payment> while the order is collected in store', () => {
+    const HINT = 'A billing address is required when you collect in store.';
+    let store: Store;
+
+    beforeEach(() => {
+        setActiveCatalogForTests({ ...(enUS as Record<string, string>), 'Hyperion_Checkout::billing_required_for_pickup': HINT }, 'en_US');
+        setCheckoutConfig(guestFixture as unknown as CheckoutConfig);
+        store = createStore();
+        setStoreForTests(store);
+        store.shippingAddress.set(TYPED);
+    });
+
+    afterEach(() => {
+        document.body.innerHTML = '';
+        setStoreForTests(null);
+    });
+
+    it('asks for a billing address of its own with a line that says why, before a store is chosen too', async () => {
+        const el = document.createElement('checkout-payment');
+        document.body.appendChild(el);
+        await settle(el);
+        expect(el.querySelector('[data-billing-pickup-hint]')).toBeNull();
+
+        // As the switch to pickup mode leaves it.
+        store.deliveryMode.set('pickup');
+        store.billingSameAsShipping.set(false);
+        await settle(el);
+
+        expect(el.querySelector('[data-billing-pickup-hint]')?.textContent?.trim()).toBe(HINT);
+        expect(el.querySelector('hc-checkbox[name="billing_same_as_shipping"]')).toBeNull();
+        expect(el.querySelector('address-form[mode="billing"]')).not.toBeNull();
+
+        store.deliveryMode.set('ship');
+        store.billingSameAsShipping.set(true);
+        await settle(el);
+        expect(el.querySelector('[data-billing-pickup-hint]')).toBeNull();
+        expect(el.querySelector('hc-checkbox[name="billing_same_as_shipping"]')).not.toBeNull();
+    });
+});

@@ -63,6 +63,18 @@ class CopyToOrderTest extends TestCase
         $this->observer(null, $this->createStub(DeliveryOptionsValidator::class), $orderDelivery)->execute($this->event());
     }
 
+    public function testAnOrderPlacedWithANonDeliveryMethodGetsNoRow(): void
+    {
+        $validator = $this->createStub(DeliveryOptionsValidator::class);
+        $validator->method('withoutStaleDate')->willReturnArgument(0);
+        $orderDelivery = $this->createMock(OrderDelivery::class);
+        $orderDelivery->expects(self::never())->method('save');
+        $row = DeliveryRow::normalize(['courier_note' => 'Ring', 'leave_safe' => 1]);
+
+        $this->observer($row, $validator, $orderDelivery)->execute($this->event('instore_pickup'));
+        $this->observer($row, $validator, $orderDelivery)->execute($this->event(''));
+    }
+
     public function testAFailureNeverReachesTheOrder(): void
     {
         $validator = $this->createStub(DeliveryOptionsValidator::class);
@@ -90,12 +102,12 @@ class CopyToOrderTest extends TestCase
         return new CopyToOrder($quoteDelivery, $orderDelivery, $validator, $logger ?? $this->createStub(LoggerInterface::class));
     }
 
-    private function event(): Observer
+    private function event(string $shippingMethod = 'flatrate_flatrate'): Observer
     {
         $order = $this->createStub(Order::class);
         $order->method('getEntityId')->willReturn(100);
         $order->method('getStoreId')->willReturn(1);
-        $order->method('getShippingMethod')->willReturn('flatrate_flatrate');
+        $order->method('getShippingMethod')->willReturn($shippingMethod);
         $quote = $this->createStub(CartInterface::class);
         $quote->method('getId')->willReturn(42);
         return new Observer(['event' => new Event(['order' => $order, 'quote' => $quote])]);

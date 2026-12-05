@@ -9,14 +9,18 @@ use Magentofullstackdev\HyperionNavigation\Block\Footer;
 use Magentofullstackdev\HyperionNavigation\Model\LogoResolver;
 use Magentofullstackdev\HyperionNavigation\Model\StoreBrand;
 use Magento\Catalog\Helper\Category as CategoryHelper;
+use Magento\Catalog\Model\Category;
+use Magento\Catalog\Model\ResourceModel\Category\Collection as CategoryCollection;
 use Magento\Catalog\Model\ResourceModel\Category\CollectionFactory;
 use Magento\Cms\Api\Data\BlockInterface as CmsBlockInterface;
+use Magento\Cms\Api\Data\PageInterface;
+use Magento\Cms\Api\GetPageByIdentifierInterface;
 use Magento\Customer\Block\Account\AuthorizationLink;
 use Magento\Cms\Api\GetBlockByIdentifierInterface;
-use Magento\Cms\Helper\Page as CmsPageHelper;
 use Magento\Cms\Model\Template\Filter as CmsFilter;
 use Magento\Cms\Model\Template\FilterProvider;
 use Magento\Framework\App\Config\ScopeConfigInterface;
+use Magento\Framework\App\Http\Context as HttpContext;
 use Magento\Framework\Exception\NoSuchEntityException;
 use Magento\Framework\Phrase;
 use Magento\Framework\UrlInterface;
@@ -26,12 +30,14 @@ use Magento\Framework\View\Element\Template\Context;
 use Magento\Framework\View\LayoutInterface;
 use Magento\Store\Model\Store;
 use Magento\Store\Model\StoreManagerInterface;
+use Magentofullstackdev\HyperionCore\Model\Cache\DegradedResponse;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
 
 /**
  * The footer lists the links modules add to core's `footer_links` block, prints the
- * merchant's brand and renders the optional about block.
+ * merchant's brand and renders the optional about block; its shop links, identities
+ * and block cache.
  *
  * @covers \Magentofullstackdev\HyperionNavigation\Block\Footer
  */
@@ -152,7 +158,7 @@ class FooterTest extends TestCase
         $footer = $this->makeFooter();
 
         self::assertSame('', $footer->getAboutHtml());
-        self::assertSame(['cms_b_hyperion-footer-about'], $footer->getIdentities());
+        self::assertSame(['cms_b_hyperion-footer-about'], $this->blockTags($footer));
     }
 
     public function testAboutParagraphIsTheFilteredContentOfTheActiveBlock(): void
@@ -160,7 +166,7 @@ class FooterTest extends TestCase
         $footer = $this->makeFooter(aboutBlock: $this->cmsBlock(active: true));
 
         self::assertSame('[filtered]<p>About {{config path="x"}}</p>', $footer->getAboutHtml());
-        self::assertSame(['cms_b_hyperion-footer-about', 'cms_b_7'], $footer->getIdentities());
+        self::assertSame(['cms_b_hyperion-footer-about', 'cms_b_7'], $this->blockTags($footer));
     }
 
     public function testInactiveAboutBlockIsIgnored(): void
@@ -168,7 +174,189 @@ class FooterTest extends TestCase
         $footer = $this->makeFooter(aboutBlock: $this->cmsBlock(active: false));
 
         self::assertSame('', $footer->getAboutHtml());
-        self::assertSame(['cms_b_hyperion-footer-about'], $footer->getIdentities());
+        self::assertSame(['cms_b_hyperion-footer-about'], $this->blockTags($footer));
+    }
+
+    public function testShopLinksReadTheUrlRewritesOfTheStoreInTheSameQuery(): void
+    {
+        $calls = [];
+        $collection = $this->categoryCollection([$this->category(3, 'Women'), $this->category(5, 'Gear')], $calls);
+
+        $links = $this->makeFooter(collection: $collection)->getShopLinks();
+
+        self::assertSame(
+            [
+                ['name' => 'Women', 'url' => self::BASE_URL . 'women.html'],
+                ['name' => 'Gear', 'url' => self::BASE_URL . 'gear.html'],
+            ],
+            $links
+        );
+        self::assertContains('addUrlRewriteToResult', $calls);
+        self::assertLessThan(
+            array_search('addUrlRewriteToResult', $calls, true),
+            array_search('setStoreId', $calls, true),
+            'the rewrite join is built for the store of the collection'
+        );
+    }
+
+    public function testShopLinksAreLoadedOncePerBlock(): void
+    {
+        $calls = [];
+        $collection = $this->categoryCollection([$this->category(3, 'Women')], $calls);
+        $factory = $this->createMock(CollectionFactory::class);
+        $factory->expects(self::once())->method('create')->willReturn($collection);
+
+        $footer = $this->makeFooter(collectionFactory: $factory);
+        $footer->getShopLinks();
+        $footer->getIdentities();
+
+        self::assertCount(1, $footer->getShopLinks());
+    }
+
+    public function testAShopLinkFailureIsLoggedAndMarksTheResponseDegraded(): void
+    {
+        $factory = $this->createStub(CollectionFactory::class);
+        $factory->method('create')->willThrowException(new \RuntimeException('catalog unavailable'));
+        $logger = $this->createMock(LoggerInterface::class);
+        $logger->expects(self::once())->method('error')->with(self::stringContains('catalog unavailable'));
+        $degraded = new DegradedResponse();
+
+        $links = $this->makeFooter(logger: $logger, collectionFactory: $factory, degraded: $degraded)->getShopLinks();
+
+        self::assertSame([], $links);
+        self::assertTrue($degraded->isDegraded(), 'a footer without its categories must not be stored');
+    }
+
+    public function testIdentitiesNameTheLinkedCategoriesAndPages(): void
+    {
+        $calls = [];
+        $collection = $this->categoryCollection([$this->category(3, 'Women'), $this->category(5, 'Gear')], $calls);
+
+        $identities = $this->makeFooter(collection: $collection, termsPage: 'terms')->getIdentities();
+
+        self::assertEqualsCanonicalizing(
+            ['cms_b_hyperion-footer-about', 'cat_c', 'cat_c_3', 'cat_c_5', 'cms_p_21', 'cms_p_22'],
+            $identities,
+            'the bare category tag purges the footer when a top category is added, removed or hidden'
+        );
+    }
+
+    public function testAPageThatDoesNotExistGivesNoLinkAndNoIdentity(): void
+    {
+        $footer = $this->makeFooter(termsPage: 'missing-page');
+
+        self::assertSame('', $footer->getTermsUrl());
+        self::assertSame(['cms_b_hyperion-footer-about', 'cat_c', 'cms_p_21'], $footer->getIdentities());
+    }
+
+    public function testTheBlockIsNotStoredInTheBlockCacheByDefault(): void
+    {
+        $method = new \ReflectionMethod(Footer::class, 'getCacheLifetime');
+
+        self::assertNull(
+            $method->invoke($this->makeFooter(pageCacheable: true)),
+            'the page cache already holds the footer of a page that can be stored'
+        );
+        self::assertNull($method->invoke($this->makeFooter(pageCacheable: false)));
+    }
+
+    public function testAnExplicitLifetimeAppliesOnAPageThatCanBeStoredOnly(): void
+    {
+        $method = new \ReflectionMethod(Footer::class, 'getCacheLifetime');
+        $storable = $this->makeFooter(pageCacheable: true);
+        $storable->setData('cache_lifetime', 600);
+        $private = $this->makeFooter(pageCacheable: false);
+        $private->setData('cache_lifetime', 600);
+
+        self::assertSame(600, $method->invoke($storable));
+        self::assertNull(
+            $method->invoke($private),
+            'a private page renders the forms of the footer with the visitor\'s own form key'
+        );
+    }
+
+    public function testTheCacheKeyHoldsTheStoreTheVaryStringAndTheCurrentPage(): void
+    {
+        $key = $this->makeFooter(vary: 'a9c3e1', currentUrl: self::BASE_URL . 'women.html')->getCacheKeyInfo();
+
+        self::assertContains('store_en_us', $key);
+        self::assertContains('vary=a9c3e1', $key);
+        self::assertContains('url=' . self::BASE_URL . 'women.html', $key, 'the store switcher links return to this page');
+        self::assertNotSame(
+            $key,
+            $this->makeFooter(vary: null, currentUrl: self::BASE_URL . 'women.html')->getCacheKeyInfo()
+        );
+        self::assertNotSame(
+            $key,
+            $this->makeFooter(vary: 'a9c3e1', currentUrl: self::BASE_URL . 'gear.html')->getCacheKeyInfo()
+        );
+    }
+
+    public function testTheBlockCacheEntryCarriesTheBareCmsTagsAModelSaveCleans(): void
+    {
+        $footer = $this->makeFooter();
+
+        $tags = (array) (new \ReflectionMethod(Footer::class, 'getCacheTags'))->invoke($footer);
+
+        foreach (['block_html', 'cms_b_hyperion-footer-about', 'cms_p_21', 'cms_b', 'cms_p'] as $tag) {
+            self::assertContains($tag, $tags);
+        }
+        self::assertSame(count($tags), count(array_unique($tags)));
+        self::assertNotContains('cms_b', $footer->getIdentities(), 'the page tags never carry the bare CMS tags');
+        self::assertNotContains('cms_p', $footer->getIdentities());
+    }
+
+    /**
+     * The CMS block tags among the footer's identities.
+     *
+     * @return string[]
+     */
+    private function blockTags(Footer $footer): array
+    {
+        return array_values(array_filter(
+            $footer->getIdentities(),
+            static fn (string $tag): bool => str_starts_with($tag, 'cms_b_')
+        ));
+    }
+
+    /**
+     * A top level category whose URL comes from the joined rewrite.
+     */
+    private function category(int $id, string $name): Category
+    {
+        $category = $this->createStub(Category::class);
+        $category->method('getId')->willReturn($id);
+        $category->method('getName')->willReturn($name);
+        $category->method('getUrl')->willReturn(self::BASE_URL . strtolower($name) . '.html');
+
+        return $category;
+    }
+
+    /**
+     * A category collection over the given categories that records the names of the methods called on it.
+     *
+     * @param Category[] $categories
+     * @param string[] $calls
+     */
+    private function categoryCollection(array $categories, array &$calls): CategoryCollection
+    {
+        $collection = $this->createStub(CategoryCollection::class);
+        foreach (
+            [
+                'setStoreId', 'addAttributeToSelect', 'addFieldToFilter', 'addAttributeToFilter',
+                'addIsActiveFilter', 'addOrder', 'setPageSize', 'addUrlRewriteToResult',
+            ] as $method
+        ) {
+            $collection->method($method)->willReturnCallback(
+                static function () use (&$calls, $method, $collection): CategoryCollection {
+                    $calls[] = $method;
+                    return $collection;
+                }
+            );
+        }
+        $collection->method('getIterator')->willReturn(new \ArrayIterator($categories));
+
+        return $collection;
     }
 
     /**
@@ -209,6 +397,8 @@ class FooterTest extends TestCase
     }
 
     /**
+     * The footer under test: every constructor argument by name, a stub for those the test does not set.
+     *
      * @param array<string, object> $children child blocks of core's `footer_links`
      */
     private function makeFooter(
@@ -216,20 +406,36 @@ class FooterTest extends TestCase
         ?LayoutInterface $layout = null,
         ?LoggerInterface $logger = null,
         ?CmsBlockInterface $aboutBlock = null,
-        bool $contactEnabled = true
+        bool $contactEnabled = true,
+        ?CategoryCollection $collection = null,
+        ?CollectionFactory $collectionFactory = null,
+        ?DegradedResponse $degraded = null,
+        ?string $termsPage = null,
+        bool $pageCacheable = true,
+        ?string $vary = null,
+        string $currentUrl = self::BASE_URL
     ): Footer {
         if ($layout === null) {
             $layout = $this->createStub(LayoutInterface::class);
             $layout->method('getChildBlocks')
                 ->willReturnCallback(static fn (string $parent): array => $parent === 'footer_links' ? $children : []);
+            $layout->method('isCacheable')->willReturn($pageCacheable);
         }
 
         $urlBuilder = $this->createStub(UrlInterface::class);
         $urlBuilder->method('getUrl')
-            ->willReturnCallback(static fn (?string $route = null): string => self::BASE_URL . $route . '/');
+            ->willReturnCallback(
+                static fn (?string $route = null, ?array $params = null): string => isset($params['_direct'])
+                    ? self::BASE_URL . $params['_direct']
+                    : self::BASE_URL . $route . '/'
+            );
+        $urlBuilder->method('getCurrentUrl')->willReturn($currentUrl);
+        $urlBuilder->method('getBaseUrl')->willReturn(self::BASE_URL);
 
         $store = $this->createStub(Store::class);
         $store->method('getId')->willReturn(1);
+        $store->method('getCode')->willReturn('en_us');
+        $store->method('getRootCategoryId')->willReturn(2);
         $storeManager = $this->createStub(StoreManagerInterface::class);
         $storeManager->method('getStore')->willReturn($store);
 
@@ -237,6 +443,7 @@ class FooterTest extends TestCase
         $scopeConfig->method('getValue')
             ->willReturnCallback(static fn (string $path): ?string => match ($path) {
                 'hyperion/footer/privacy_cms_identifier' => 'privacy-policy',
+                'hyperion/footer/terms_cms_identifier' => $termsPage,
                 default => null,
             });
         $scopeConfig->method('isSetFlag')
@@ -244,9 +451,29 @@ class FooterTest extends TestCase
                 static fn (string $path): bool => $path === 'contact/contact/enabled' && $contactEnabled
             );
 
-        $cmsPageHelper = $this->createStub(CmsPageHelper::class);
-        $cmsPageHelper->method('getPageUrl')
-            ->willReturnCallback(static fn (?string $identifier = null): string => self::BASE_URL . $identifier);
+        $pages = ['privacy-policy' => 21, 'terms' => 22];
+        $getPageByIdentifier = $this->createStub(GetPageByIdentifierInterface::class);
+        $getPageByIdentifier->method('execute')->willReturnCallback(
+            function (string $identifier) use ($pages): PageInterface {
+                if (!isset($pages[$identifier])) {
+                    throw new NoSuchEntityException(new Phrase('No such page.'));
+                }
+                $page = $this->createStub(PageInterface::class);
+                $page->method('getId')->willReturn($pages[$identifier]);
+                $page->method('getIdentifier')->willReturn($identifier);
+
+                return $page;
+            }
+        );
+
+        if ($collectionFactory === null) {
+            $calls = [];
+            $collectionFactory = $this->createStub(CollectionFactory::class);
+            $collectionFactory->method('create')->willReturn($collection ?? $this->categoryCollection([], $calls));
+        }
+        $categoryHelper = $this->createStub(CategoryHelper::class);
+        $categoryHelper->method('getCategoryUrl')
+            ->willReturnCallback(static fn (Category $category): string => (string) $category->getUrl());
 
         $storeBrand = $this->createStub(StoreBrand::class);
         $storeBrand->method('getName')->willReturn('Acme Outdoor');
@@ -265,19 +492,45 @@ class FooterTest extends TestCase
         $filterProvider = $this->createStub(FilterProvider::class);
         $filterProvider->method('getBlockFilter')->willReturn($filter);
 
-        return new Footer(
-            $this->templateContext(['layout' => $layout, 'urlBuilder' => $urlBuilder]),
-            $storeManager,
-            $scopeConfig,
-            $cmsPageHelper,
-            $this->createStub(CollectionFactory::class),
-            $this->createStub(CategoryHelper::class),
-            $this->createStub(LogoResolver::class),
-            $logger ?? $this->createStub(LoggerInterface::class),
-            $storeBrand,
-            $getBlockByIdentifier,
-            $filterProvider
-        );
+        $httpContext = $this->createStub(HttpContext::class);
+        $httpContext->method('getVaryString')->willReturn($vary);
+
+        $own = [
+            'context' => $this->templateContext([
+                'layout' => $layout,
+                'urlBuilder' => $urlBuilder,
+                'storeManager' => $storeManager,
+            ]),
+            'storeManager' => $storeManager,
+            'scopeConfig' => $scopeConfig,
+            'getPageByIdentifier' => $getPageByIdentifier,
+            'collectionFactory' => $collectionFactory,
+            'categoryHelper' => $categoryHelper,
+            'logger' => $logger ?? $this->createStub(LoggerInterface::class),
+            'storeBrand' => $storeBrand,
+            'getBlockByIdentifier' => $getBlockByIdentifier,
+            'filterProvider' => $filterProvider,
+            'httpContext' => $httpContext,
+            'degradedResponse' => $degraded ?? new DegradedResponse(),
+        ];
+        $arguments = [];
+        foreach ((new \ReflectionClass(Footer::class))->getConstructor()?->getParameters() ?? [] as $parameter) {
+            $name = $parameter->getName();
+            $type = $parameter->getType();
+            if (array_key_exists($name, $own)) {
+                $arguments[$name] = $own[$name];
+            } elseif ($type instanceof \ReflectionNamedType && !$type->isBuiltin()) {
+                /** @var class-string $class */
+                $class = $type->getName();
+                $arguments[$name] = $this->createStub($class);
+            } elseif ($parameter->isDefaultValueAvailable()) {
+                $arguments[$name] = $parameter->getDefaultValue();
+            } else {
+                self::fail(sprintf('No argument for the block parameter $%s.', $name));
+            }
+        }
+
+        return new Footer(...$arguments);
     }
 
     /**

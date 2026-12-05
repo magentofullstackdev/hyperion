@@ -29,3 +29,7 @@
 "On sale","In de aanbieding"
 "Hide Reviews on Product Tiles on Phones","Beoordelingen op producttegels verbergen op telefoons"
 "Listing tiles hide their rating row on screens below the tablet width (the product page keeps it); saving marks the Page Cache invalid, and the change shows once that cache is refreshed in Cache Management.","Tegels in overzichten verbergen hun beoordelingsregel op schermen smaller dan een tablet (de productpagina behoudt die); opslaan markeert de paginacache als ongeldig, en de wijziging is zichtbaar zodra die cache is vernieuwd in Cachebeheer."
+"Available on backorder","Beschikbaar via nabestelling"
+"Preorder: available from %1","Voorbestelling: verkrijgbaar vanaf %1"
+"Backorder Notice Without Customer Notification","Melding nabestelling zonder de klant te informeren"
+"A product with nothing left in stock whose Backorders setting is Allow Qty Below 0 and Notify Customer always shows Available on backorder on the product page and for the chosen variant. Yes shows it for Allow Qty Below 0 too. Refresh the Blocks HTML output and Page Cache types in Cache Management after changing it.","Een product zonder resterende voorraad waarvan de instelling Nabestellingen op Hoeveelheid onder 0 toestaan en klant informeren staat, toont altijd Beschikbaar via nabestelling op de productpagina en voor de gekozen variant. Ja toont het ook bij Hoeveelheid onder 0 toestaan. Vernieuw na het wijzigen de cachetypen Blokken HTML-uitvoer en Paginacache in Cachebeheer."

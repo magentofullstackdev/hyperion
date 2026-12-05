@@ -25,6 +25,9 @@ interface SourceInterface
 
     /**
      * Whether this source has a menu for the current store and the device.
+     *
+     * Asked on every render of the Topmenu block, before its block cache is
+     * read: answer it without building the menu.
      */
     public function isApplicable(string $device): bool;
 
@@ -42,12 +45,19 @@ interface SourceInterface
      * that would make it apply (a first group being saved), so the menus
      * cached without it are purged when it starts to apply.
      *
+     * Asked only where the menu is rendered: by the navigation fragment and
+     * by a page that renders the menu inline. A page that includes the menu
+     * through ESI carries none of these tags.
+     *
      * @return string[]
      */
     public function getIdentities(string $device): array;
 
     /**
      * Extra cache key parts (the group id, ...), so two sources never share a block cache entry.
+     *
+     * Asked before the block cache is read, on a cache hit as well: answer it
+     * without building the menu.
      *
      * @return string[]
      */

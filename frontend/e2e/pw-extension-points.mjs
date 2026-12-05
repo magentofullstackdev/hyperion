@@ -23,7 +23,8 @@
 //   checkout-error  a failed rate request (injected) dispatches hyperion:checkout:error with no personal data
 //   consumers       order comment and newsletter opt-in on, guest and customer: the comment is on the order and
 //                   on the storefront order view, the subscriber exists
-//   off             with everything off: no marker on the pages, no extension chunk requested on /checkout/
+//   off             with everything off: no marker on the pages, no extension chunk requested on /checkout/ except
+//                   the shipping extension host and the chunks of the first-party kits the page lists
 //
 // Needs the sample modules (node e2e/install-dev-modules.mjs <slotDir>); the script never installs them. It switches
 // the markers and the features on for the run and puts every setting back as it found it; the test subscribers are
@@ -92,6 +93,11 @@ const EXTENSION_SOURCES = {
     orderComment: ['checkout', 'src/components/extensions/order-comment.ts'],
     newsletterOptin: ['checkout', 'src/components/extensions/newsletter-optin.ts'],
 };
+// First-party shipping kits (`kit` of a `shippingExtensions` entry, with no tag and no module URL): an optional
+// module of the suite may register one with every sample switch off. Each kit is a chunk of its own, loaded by the
+// shipping extension host, so the host chunk and the chunk of a LISTED kit are the only extension chunks allowed then.
+const KIT_SOURCES = Object.fromEntries(['pickup-points', 'delivery-date', 'delivery-note', 'store-pickup']
+    .map((kit) => [kit, ['checkout', `src/components/kits/${kit}.ts`]]));
 const COMMENT = { tag: 'hc-order-comment', text: 'Please leave the parcel at the back door.' };
 const NEWSLETTER = { tag: 'hc-newsletter-optin' };
 const SEL = {
@@ -648,9 +654,26 @@ scenarios.off = async () => {
         const requested = j.requestsSince(mark).map((r) => r.url);
         const forbidden = builtChunkPatterns(EXTENSION_SOURCES);
         check('checkout: the build manifest names every extension chunk', Object.values(forbidden).every(Boolean), Object.entries(forbidden).map(([k, v]) => `${k} ${v}`).join(', '));
-        const patterns = Object.values(forbidden).filter(Boolean);
-        const chunks = requested.filter((url) => patterns.some((re) => re.test(url))).map((url) => url.replace(base, ''));
-        check('checkout: no extension chunk is requested', chunks.length === 0, chunks.join(', '));
+        // A first-party kit entry names a known kit and carries neither a tag nor a module URL; any other entry is
+        // a third-party shipping extension, which must not be registered with every sample switch off.
+        const shippingEntries = Array.isArray(config?.shippingExtensions) ? config.shippingExtensions : [];
+        const isKitEntry = (e) => typeof e?.kit === 'string' && Object.hasOwn(KIT_SOURCES, e.kit) && !e.tag && !e.moduleUrl;
+        const listedKits = [...new Set(shippingEntries.filter(isKitEntry).map((e) => e.kit))];
+        const otherEntries = shippingEntries.filter((e) => !isKitEntry(e)).map((e) => String(e?.id ?? '?'));
+        const kitPatterns = builtChunkPatterns(KIT_SOURCES);
+        const allowed = listedKits.length
+            ? [forbidden.shippingHost, ...listedKits.map((kit) => kitPatterns[kit])].filter(Boolean)
+            : [];
+        const patterns = [...Object.values(forbidden), ...Object.values(kitPatterns)].filter(Boolean);
+        const chunks = requested
+            .filter((url) => patterns.some((re) => re.test(url)) && !allowed.some((re) => re.test(url)))
+            .map((url) => url.replace(base, ''));
+        check(
+            'checkout: no extension chunk is requested',
+            chunks.length === 0 && otherEntries.length === 0 && listedKits.every((kit) => kitPatterns[kit]),
+            `first-party kits [${listedKits.join(', ')}]; other shipping entries [${otherEntries.join(', ')}]; unexpected chunks [${chunks.join(', ')}]`
+                + listedKits.filter((kit) => !kitPatterns[kit]).map((kit) => `; kit ${kit} not in the build manifest`).join(''),
+        );
         const sample = requested.filter((url) => url.includes(`/${MODULE_PATH}/`)).map((url) => url.replace(base, ''));
         check('checkout: no request for any sample module', sample.length === 0, sample.join(', '));
         check('checkout: no slot outlet is visible', await page.evaluate(() => [...document.querySelectorAll('hc-slot-outlet')].every((o) => o.hidden || o.getClientRects().length === 0)));

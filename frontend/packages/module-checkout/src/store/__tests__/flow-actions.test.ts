@@ -43,7 +43,8 @@ vi.mock('../../components/recaptcha-client.js', () => ({
 // (`checkoutKind` on the thrown value) or the thrown value carries what the
 // real classification reads: core's refusal of a shipping method, a 401, a
 // request to place the order that got no answer.
-vi.mock('../../api/error-kinds.js', () => {
+vi.mock('../../api/error-kinds.js', async (importOriginal) => {
+    const { refusesPickupLocation } = await importOriginal<typeof import('../../api/error-kinds.js')>();
     const messageOf = (err: unknown): string => (err instanceof Error ? err.message : String(err));
     const TRANSPORT = ['network', 'timeout', 'offline'];
     return {
@@ -65,6 +66,7 @@ vi.mock('../../api/error-kinds.js', () => {
             return { ...base, kind: 'unexpected' };
         }),
         describeError: vi.fn(messageOf),
+        refusesPickupLocation,
     };
 });
 vi.mock('../../utils/navigate.js', () => ({ navigateTo: vi.fn() }));

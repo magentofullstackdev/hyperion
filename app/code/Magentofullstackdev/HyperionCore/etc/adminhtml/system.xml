@@ -48,9 +48,14 @@
             <group id="design" translate="label" sortOrder="12" showInDefault="1" showInWebsite="1" showInStore="1">
                 <label>Design</label>
                 <field id="header_autohide" translate="label comment" type="select" sortOrder="10" showInDefault="1" showInWebsite="1" showInStore="1">
-                    <label>Hide the header while scrolling down</label>
+                    <label>Hide the header while scrolling down on phones and tablets</label>
                     <source_model>Magento\Config\Model\Config\Source\Yesno</source_model>
-                    <comment>The sticky header slides out of view while the page scrolls down and comes back on the first scroll up. When disabled the header stays visible.</comment>
+                    <comment>Screens narrower than 1024 px. The sticky header slides out of view while the page scrolls down and comes back on the first scroll up. When disabled the header stays visible.</comment>
+                </field>
+                <field id="header_autohide_desktop" translate="label comment" type="select" sortOrder="20" showInDefault="1" showInWebsite="1" showInStore="1">
+                    <label>Hide the header while scrolling down on desktop</label>
+                    <source_model>Magento\Config\Model\Config\Source\Yesno</source_model>
+                    <comment>Screens 1024 px wide or more. The sticky header slides out of view while the page scrolls down and comes back on the first scroll up. When disabled the header stays visible.</comment>
                 </field>
             </group>
             <group id="navigation" translate="label" sortOrder="13" showInDefault="1" showInWebsite="1" showInStore="1">
@@ -83,11 +88,7 @@
                 </field>
                 <field id="return_fees" translate="label comment" type="select" sortOrder="50" showInDefault="1" showInWebsite="1" showInStore="1">
                     <label>Return Fees</label>
-                    <options>
-                        <option label="-- Please Select --"></option>
-                        <option label="Free return">free</option>
-                        <option label="Paid by the customer">customer</option>
-                    </options>
+                    <source_model>Magentofullstackdev\HyperionCore\Model\Config\Source\ReturnFees</source_model>
                     <comment>Who pays for a return, published with the return window above.</comment>
                 </field>
                 <field id="shipping_rate" translate="label comment" type="text" sortOrder="60" showInDefault="1" showInWebsite="1" showInStore="1">
@@ -130,6 +131,12 @@
                     <label>Search Requests per 10 Seconds</label>
                     <validate>validate-zero-or-greater validate-digits</validate>
                     <comment>Budget of one client for the search suggestions (hyperion/search/suggest) and, counted separately, for the search results page. 0 disables the limit.</comment>
+                    <depends><field id="rate_limit_enabled">1</field></depends>
+                </field>
+                <field id="search_log_limit" translate="label comment" type="text" sortOrder="25" showInDefault="1" showInWebsite="1" showInStore="1">
+                    <label>Search Popularity Requests per 10 Seconds</label>
+                    <validate>validate-zero-or-greater validate-digits</validate>
+                    <comment>Budget of one client for the requests that count a search term whose results page came from the page cache (hyperion/search/log, one per results page view). A term is counted once per client and store every 5 minutes. 0 disables the limit.</comment>
                     <depends><field id="rate_limit_enabled">1</field></depends>
                 </field>
                 <field id="catalog_filter_limit" translate="label comment" type="text" sortOrder="30" showInDefault="1" showInWebsite="1" showInStore="1">

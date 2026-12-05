@@ -20,13 +20,22 @@ $resultCount = (int) $block->getResultCount();
         <?= /* @noEscape */ $queryText ?>
     </h1>
 </div>
+<?php
+/* Core counts a term served on its cacheable path only through a request of the browser:
+   the marker gives the theme script the endpoint and the term (nothing of the visitor,
+   so the cached page is the same for everyone). */
+$searchBeacon = $viewModels->optional(\Magentofullstackdev\HyperionSearch\ViewModel\SearchBeacon::class);
+?>
+<?php if ($searchBeacon?->isNeeded()): ?>
+    <span hidden data-hyperion-search-beacon data-url="<?= $escaper->escapeUrl($searchBeacon->getUrl()) ?>" data-q="<?= $escaper->escapeHtmlAttr($searchBeacon->getQuery()) ?>"></span>
+<?php endif; ?>
 
 <?php if ($resultCount): ?>
     <?php /* The one live region of the listing, outside the grid every swap replaces:
              lib/listing.js writes the product count of the new grid into it. */ ?>
     <p class="sr-only" role="status" data-hyperion-listing-status></p>
     <?php foreach ($block->getNoteMessages() as $message): ?>
-        <div class="mb-4 p-3 rounded-lg bg-accent/10 border border-accent/30 text-accent text-sm" role="status">
+        <div class="mb-4 p-3 rounded-lg bg-accent/10 border border-accent/30 text-warning-strong text-sm" role="status">
             <?= /* @noEscape */ $message ?>
         </div>
     <?php endforeach; ?>
@@ -59,7 +68,7 @@ $resultCount = (int) $block->getResultCount();
         <div class="space-y-10" data-hyperion-zero-results>
             <?php if ($similar): ?>
                 <section data-hyperion-zero-results-similar aria-labelledby="hyperion-similar-title">
-                    <div class="mb-4 p-3 rounded-lg bg-accent/10 border border-accent/30 text-accent text-sm" role="status">
+                    <div class="mb-4 p-3 rounded-lg bg-accent/10 border border-accent/30 text-warning-strong text-sm" role="status">
                         <?= $escaper->escapeHtml(__('Showing results for the similar term "%1" instead.', $similar['term'])) ?>
                         <a href="<?= $escaper->escapeUrl($zeroResults->getSearchUrl($similar['term'])) ?>" class="underline ms-1">
                             <?= $escaper->escapeHtml(__('See all')) ?>

@@ -66,7 +66,11 @@ $searchLengthAttributes = ' minlength="2"' . ($searchMax >= 2 ? ' maxlength="' .
 $logoSize = $block->getLogoDimensions();
 // Store configuration flags, declared in Magento_Theme/layout/default.xml as children that exist
 // only while their `ifconfig` path is on: the same markup for every visitor of the store.
-$headerAutohide = $block->getChildBlock('header_autohide') !== false;
+// The widths at which the header hides on a scroll down: phones and tablets, desktop, both or none.
+$headerAutohide = implode(' ', array_keys(array_filter([
+    'mobile' => $block->getChildBlock('header_autohide') !== false,
+    'desktop' => $block->getChildBlock('header_autohide_desktop') !== false,
+])));
 $openCartAfterAdd = $block->getChildBlock('minicart_open_after_add') !== false;
 // The guest account menu: printed in the cached page, so a visitor without a session sees it
 // without any request. On a page render the login link returns to this page.
@@ -76,52 +80,12 @@ $guestRegisterUrl = $customerData?->getRegisterUrl() ?? $block->getRegisterUrl()
 // Typing into the search fields: no automatic capital, correction or spell check, and a
 // Search key on the phone keyboard.
 $searchTypingAttributes = ' enterkeyhint="search" autocapitalize="off" autocorrect="off" spellcheck="false"';
-// The drawer tree is rendered once; the noscript navigation lists its first level only.
-$mobileMenuHtml = (string) $block->getChildHtml('hyperion.topmenu.mobile');
-$flatMenuLinks = [];
-if ($mobileMenuHtml !== '') {
-    try {
-        $menuDom = new \DOMDocument();
-        $menuDom->loadHTML(
-            '<meta http-equiv="Content-Type" content="text/html; charset=utf-8"><div>' . $mobileMenuHtml . '</div>',
-            LIBXML_NOERROR | LIBXML_NOWARNING | LIBXML_NONET
-        );
-        $menuXpath = new \DOMXPath($menuDom);
-        // The paths spell out the descendant axis: the HTML minifier of the store takes two
-        // slashes inside a string for the start of a comment and cuts the line there.
-        foreach ($menuXpath->query('/descendant::*[@data-hyperion-topmenu]/li') as $menuItem) {
-            // The item's page: the link of its row (a leaf, a mega menu branch), else the
-            // "Shop all" link that opens its own list (a category branch, whose row is the
-            // disclosure button). An item with neither (a mega menu container) is left out.
-            $rowLink = $menuXpath->query('./div/a[@href] | ./a[@href]', $menuItem)->item(0);
-            $menuLink = $rowLink ?? $menuXpath->query(
-                './*[@data-hyperion-submenu]/li/a[@href][@data-hyperion-shop-all]',
-                $menuItem
-            )->item(0);
-            if ($menuLink === null) {
-                continue;
-            }
-            // The item's name: the row link, else the branch button.
-            $labelNode = $rowLink
-                ?? $menuXpath->query('./div/*[@data-hyperion-branch-toggle]', $menuItem)->item(0)
-                ?? $menuXpath->query('./div', $menuItem)->item(0)
-                ?? $menuLink;
-            // The visible name only: no screen reader text, no badge ("New", "Sale").
-            $extras = 'descendant::*[contains(concat(" ", @class, " "), " sr-only ") or @data-hyperion-badge]';
-            foreach ($menuXpath->query($extras, $labelNode) as $hidden) {
-                $hidden->parentNode->removeChild($hidden);
-            }
-            $label = trim((string) preg_replace('/\s+/u', ' ', $labelNode->textContent));
-            if ($label !== '') {
-                $flatMenuLinks[] = ['url' => $menuLink->getAttribute('href'), 'label' => $label];
-            }
-        }
-    } catch (\Throwable $e) {
-        $viewModels->require(\Magentofullstackdev\HyperionCore\ViewModel\TemplateLogger::class)
-            ->warning('html/header.phtml: noscript navigation', $e);
-        $flatMenuLinks = [];
-    }
-}
+// Without scripting the drawer never opens: below the desktop width the way to the categories is
+// one link to the category list of the footer (Block\Footer::getShopLinks(), printed for every
+// visitor at every width), left out when the footer lists no category.
+$footerBlock = $block->getLayout()->getBlock('hyperion.footer');
+$hasFooterShopLinks = $footerBlock instanceof \Magentofullstackdev\HyperionNavigation\Block\Footer
+    && $footerBlock->getShopLinks() !== [];
 ?>
 <?php /* First focusable element of the page: keyboard and screen reader users jump past the header. */ ?>
 <a href="#contentarea"
@@ -132,11 +96,12 @@ focus:rounded-lg focus:bg-primary focus:text-on-primary focus:font-semibold focu
 <?php /* Sticky: the classes live on the `header.container` wrapper (Magento_Theme/layout/default.xml),
         the containing block of this element. `relative` anchors the search panel and the mega
         menu panels (full header width, _topmenu.css). */ ?>
-<?php /* `data-hyperion-header-autohide` (store setting): lib/header-scroll.js slides the header out
-        while the shopper scrolls down on phones and tablets, and back on any scroll up. */ ?>
+<?php /* `data-hyperion-header-autohide` (store settings): lib/header-scroll.js slides the header out
+        while the shopper scrolls down and back on any scroll up, at the widths the value lists
+        (`mobile` below the desktop width, `desktop` from it). */ ?>
 <header role="banner"
 class="relative bg-surface border-b border-subtle shadow-sm"
-data-hyperion-header<?= $headerAutohide ? ' data-hyperion-header-autohide' : '' ?>>
+data-hyperion-header<?= /* @noEscape -- fixed words */ $headerAutohide !== '' ? ' data-hyperion-header-autohide="' . $headerAutohide . '"' : '' ?>>
 <div class="container mx-auto px-4 h-16 flex items-center justify-between gap-4">
 <?php /* -- Logo ------------------------------------------- */ ?>
 <?php /*
@@ -338,8 +303,9 @@ autocomplete="off"
 focus:outline-none focus:ring-2 focus:ring-primary focus:border-primary
 placeholder:text-muted">
 </form>
-<?php /* Mobile topmenu -- accordion tree; every branch opens with its "Shop all" link */ ?>
-<?= /* @noEscape -- rendered block */ $mobileMenuHtml ?>
+<?php /* Mobile topmenu -- accordion tree; every branch opens with its "Shop all" link. An edge
+        fragment like the desktop menu: an ESI include behind Varnish, the tree itself elsewhere. */ ?>
+<?= /* @noEscape -- rendered block */ $block->getChildHtml('hyperion.topmenu.mobile') ?>
 <?php /* Quick links for mobile: the bottom border of the last menu row separates them */ ?>
 <div class="flex flex-col gap-1">
 <a href="<?= $escaper->escapeUrl($block->getUrl('customer/account')) ?>"
@@ -366,9 +332,8 @@ hover:bg-primary/10 hover:text-primary transition-colors">
 </div>
 </div>
 <?php /* -- Without scripting: the search toggle, the suggest panel and the burger
-         drawer are dead, so a plain search form and the top level links render
-         inline (the ESI top menu still serves lg+). The block is parsed only when
-         scripting is off; the links are the first level of the tree the drawer prints. */ ?>
+         drawer are dead, so a plain search form renders inline and, below lg, a link
+         to the category list of the footer (the top menu still serves lg+). */ ?>
 <noscript>
 <div class="container mx-auto px-4 pb-4 flex flex-col gap-4" data-hyperion-noscript-nav>
 <form action="<?= /* @noEscape -- escaped above */ $searchUrl ?>"
@@ -388,19 +353,12 @@ class="shrink-0 whitespace-nowrap px-4 py-2 text-sm font-semibold rounded-lg bg-
 <?= $escaper->escapeHtml(__('Search')) ?>
 </button>
 </form>
-<?php if ($flatMenuLinks !== []): ?>
-<nav aria-label="<?= $escaper->escapeHtmlAttr(__('Main navigation')) ?>" class="lg:hidden">
-<ul class="flex flex-wrap gap-x-4 gap-y-1">
-<?php foreach ($flatMenuLinks as $flatLink): ?>
-<li>
-<a href="<?= $escaper->escapeUrl($flatLink['url']) ?>"
-class="inline-block py-3 text-secondary font-medium underline underline-offset-4">
-<?= $escaper->escapeHtml($flatLink['label']) ?>
+<?php if ($hasFooterShopLinks): ?>
+<a href="#hyperion-footer-shop"
+class="lg:hidden self-start inline-block py-3 text-secondary font-medium underline underline-offset-4
+focus:outline-none focus:ring-2 focus:ring-primary rounded">
+<?= $escaper->escapeHtml(__('Shop by category')) ?>
 </a>
-</li>
-<?php endforeach; ?>
-</ul>
-</nav>
 <?php endif; ?>
 </div>
 </noscript>
@@ -467,7 +425,11 @@ hx-params="q">
 class="htmx-indicator pointer-events-none absolute end-4 top-1/2 -mt-2 w-4 h-4
 rounded-full border-2 border-subtle border-t-primary animate-spin"
 aria-hidden="true"></span>
+<?php /* Out of the Tab order: an sr-only button would take an invisible focus stop after
+        the field, and Enter in the field submits the form. It stays in the form for
+        assistive technology that lists form controls. */ ?>
 <button type="submit"
+tabindex="-1"
 aria-label="<?= $escaper->escapeHtmlAttr(__('Search')) ?>"
 class="sr-only">
 <?= $escaper->escapeHtml(__('Search')) ?>

@@ -14,6 +14,9 @@
  * current term. With `geolocation` in `searchBy` a "Use my location"
  * button reports `point-locate`.
  *
+ * `autocomplete` is the autofill token of the field (`off` when empty), for
+ * a caller whose search has one meaning (a postcode).
+ *
  * `error` is the message of the chooser (no point chosen): shown under the
  * field, which carries `aria-invalid` and `aria-describedby` then, so the
  * checkout's "first invalid field" focus lands here. `disabled` makes the
@@ -41,6 +44,8 @@ export class PointSearch extends LitElement {
     @property({ attribute: false }) public pointTypes: readonly PickupPointType[] = [];
     @property({ type: String }) public activeType = '';
     @property({ type: String }) public placeholder = '';
+    /** The autofill token of the field; empty means `off`. */
+    @property({ type: String }) public autocomplete = 'off';
     @property({ type: String }) public buttonLabel = '';
     @property({ type: String }) public locateLabel = '';
     @property({ type: String }) public allLabel = '';
@@ -84,7 +89,7 @@ export class PointSearch extends LitElement {
                     <input
                         id=${id}
                         type="search"
-                        autocomplete="off"
+                        autocomplete=${this.autocomplete || 'off'}
                         enterkeyhint="search"
                         class="min-h-11 min-w-0 flex-1 basis-48 rounded-control border border-subtle bg-surface px-3 text-base text-brand placeholder:text-muted focus:outline-none focus:ring-2 focus:ring-accent"
                         placeholder=${this.placeholder || nothing}

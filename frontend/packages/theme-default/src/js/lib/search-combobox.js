@@ -26,6 +26,9 @@
 //     page, a skeleton holds the place meanwhile);
 //   - the phone sheet: below lg the open panel covers the screen, the body
 //     scroll is locked and the page behind it is inert;
+//   - the keyboard leaving the search: from lg, a focus move from the field,
+//     its form or the panel to another element of the page closes the panel,
+//     so the controls the focus reaches are not hidden under it;
 //   - the close button of the sheet, the outside click, the status line that
 //     announces the number of suggestions after each answer, the
 //     `aria-expanded` states of the toggles and the field, and the field's
@@ -413,6 +416,7 @@ export function installSearchCombobox(doc = document, intent = undefined) {
     let openAtPointer = false;
     function onClickCapture(event) {
         seen.add(event);
+        pressing = false;
         const hit = event.target?.closest?.(TOGGLE_SELECTOR);
         openAtPointer = isOpen() && !!hit;
         if (hit && !isOpen()) opener = hit;
@@ -438,6 +442,32 @@ export function installSearchCombobox(doc = document, intent = undefined) {
         close({ refocus: inside });
     }
 
+    // The keyboard leaving the search closes the panel, without moving the
+    // focus. A pointer press is left to the click handlers (one inside keeps
+    // the panel, one outside or on the toggle closes it on its click), so the
+    // focus move of a press is not acted on until the press ends in a click
+    // or a key is pressed. A focusout that names no element is the window
+    // losing the focus, the focused element going away, or the focus entering
+    // a frame: only the last one closes, once the focus settled. The sheet
+    // below lg keeps its own close path (its button, Escape), with the page
+    // behind it inert.
+    let pressing = false;
+    const inSearch = (node) => panel.contains(node) || list.contains(node) || !!input.form?.contains(node);
+
+    function onFocusOut(event) {
+        if (!isOpen() || sheetLocked || pressing || !inSearch(event.target)) return;
+        const next = event.relatedTarget;
+        if (next instanceof view.Node) {
+            if (!inSearch(next)) close();
+            return;
+        }
+        view.setTimeout(() => {
+            const active = doc.activeElement;
+            if (!isOpen() || sheetLocked || !doc.hasFocus() || !active || active === doc.body || inSearch(active)) return;
+            close();
+        }, 0);
+    }
+
     input.addEventListener('keydown', onKeydown);
     input.addEventListener('input', onInput);
     input.addEventListener('focus', onFocus);
@@ -449,6 +479,9 @@ export function installSearchCombobox(doc = document, intent = undefined) {
     doc.addEventListener('click', onClickCapture, true);
     doc.addEventListener('click', onClick);
     doc.addEventListener('keydown', onDocumentKeydown);
+    for (const type of ['pointerdown', 'mousedown']) doc.addEventListener(type, () => { pressing = true; }, true);
+    doc.addEventListener('keydown', () => { pressing = false; }, true);
+    doc.addEventListener('focusout', onFocusOut);
     sheet?.addEventListener?.('change', syncSheet);
     if (typeof view.MutationObserver === 'function') {
         new view.MutationObserver(sync).observe(panel, { attributes: true, attributeFilter: ['hidden'] });

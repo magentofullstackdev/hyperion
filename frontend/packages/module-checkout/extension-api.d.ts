@@ -283,28 +283,34 @@ export interface ShippingContext extends CheckoutContext {
     readonly extensionId: string;
 }
 
-/**
- * The class of a shipping extension element.
- *
- * `keepAcrossMethods` (optional, default false): false or absent, the
- * checkout creates one element per rate the entry matches, and each element
- * gets only the value reported for its own rate. True, the checkout keeps
- * ONE element for all the rates the entry matches: when the shopper selects
- * another of them, the same element is kept (connected where it was in the
- * `after-methods` and `replaces-address` slots, moved to the row of the new
- * rate in `below-method`) and its `method` is set to the new rate; the
- * value it reported stays the entry's value (validity
- * and summary included) until it reports again, and the next shipping save
- * carries it. The element decides what survives the new `method` (it
- * reports a new value when a choice no longer applies). While a selected
- * rate does not match, the entry is inactive and its element keeps the
- * method it last served; selected again, it gets back the value it last
- * reported. The value is dropped only when no offered rate matches the
- * entry. Read once the element's module has loaded.
- */
+/** The class of a shipping extension element. */
 export interface ShippingExtensionElementClass extends ExtensionElementClass {
     new (): ShippingExtensionElement;
     readonly hyperionApi: string;                      // "1"
+    /**
+     * Optional, default false; part of the shipping extension contract of
+     * API version "1.0-beta" like `hyperionApi`. Read once the element's
+     * module has loaded.
+     *
+     * False or absent: the checkout creates one element per rate the entry
+     * matches, and each element gets only the value reported for its own
+     * rate. True: the checkout keeps ONE element for all the rates the entry
+     * matches. When the shopper selects another of them, the same element is
+     * kept (connected where it was in the `after-methods` and
+     * `replaces-address` slots, moved to the row of the new rate in
+     * `below-method`) and its `method` is set to the new rate; the value it
+     * reported stays the entry's value (validity and summary included) until
+     * it reports again, and the next shipping save carries it. The element
+     * decides what survives the new `method` (it reports a new value when a
+     * choice no longer applies). While a selected rate does not match, the
+     * entry is inactive and its element keeps the method it last served;
+     * selected again, it gets back the value it last reported. The value is
+     * dropped only when no offered rate matches the entry.
+     *
+     * Set it when the choice belongs to the delivery rather than to one rate
+     * (a delivery day, a note for the courier): the built-in `delivery-date`
+     * and `delivery-note` kits declare it.
+     */
     readonly keepAcrossMethods?: boolean;
 }
 

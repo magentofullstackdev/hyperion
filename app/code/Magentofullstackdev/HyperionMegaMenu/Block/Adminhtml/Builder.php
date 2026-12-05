@@ -64,6 +64,9 @@ class Builder extends Template
         return (string) $switcher->toHtml();
     }
 
+    /**
+     * The builder's configuration and translated labels, printed in the `data-hmm-config` attribute.
+     */
     public function getConfigJson(): string
     {
         $group = $this->getGroup();
@@ -96,6 +99,10 @@ class Builder extends Template
                 'disabled' => (string) __('disabled'),
                 'hidden' => (string) __('hidden here'),
                 'newItem' => (string) __('New item'),
+                'expand' => (string) __('Expand sub-items'),
+                'collapse' => (string) __('Collapse sub-items'),
+                'expired' => (string) __('Your admin session has expired. Sign in again.'),
+                'liveTitle' => (string) __('No title: the category name of the store view is shown.'),
             ],
         ]);
     }

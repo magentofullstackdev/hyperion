@@ -30,3 +30,6 @@
 "Clear recent searches","Rensa senaste sökningar"
 "Recently viewed","Nyligen visade"
 "Adding to cart...","Lägger i varukorgen..."
+"Zero Results","Inga resultat"
+"Maximum Fallback Terms","Max antal reservtermer"
+"How many terms the zero results fallback tries, at most, to find similar products: the spelling suggestions of the search engine first, then the longest words of the query. Each term costs one search engine request; the result is cached per query.","Hur många termer reservsökningen vid noll träffar som mest provar för att hitta liknande produkter: först sökmotorns stavningsförslag, sedan de längsta orden i sökfrågan. Varje term kostar en förfrågan till sökmotorn; resultatet cachas per sökfråga."

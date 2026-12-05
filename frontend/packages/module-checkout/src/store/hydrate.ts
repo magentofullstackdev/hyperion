@@ -30,6 +30,12 @@
  *     entered on its own in the same request.
  *   - What the shopper typed and the quote does not carry yet is put back
  *     last (`restoreDraft()`).
+ *   - A quote collected in store (the pickup rate, and the in-store pickup
+ *     entry holds the store it was saved with) starts in pickup mode: its
+ *     shipping address is the STORE's, so it never fills the delivery form,
+ *     which keeps the customer's default address, a restored draft, or
+ *     nothing; that is what a switch to delivery puts back. The entry's
+ *     element shows the store from its value: no request is made for it.
  *   - The values a quote address holds for the address fields the store
  *     declares (`hyperion.addressFields`: custom attributes, extension
  *     attributes) stay on the address; the check of those fields is a chunk
@@ -46,7 +52,8 @@ import type { ShippingMethod } from '../types/shipping.js';
 import { isAddressComplete, isCountryAllowed, regionIdOf, regionTextOf } from '../utils/address-validation.js';
 import { normaliseQuoteAddress } from '../utils/checkout-config.js';
 import { restoreDraft } from './drafts.js';
-import { isPickupRate, reconcilePaymentSelection, type FlowActions } from './flow-actions.js';
+import { applyDeliveryMode, isPickupQuote, isPickupRate, PICKUP_RATE } from './delivery-mode-actions.js';
+import { reconcilePaymentSelection, type FlowActions } from './flow-actions.js';
 import type { Store } from './index.js';
 import { DEFAULT_RATE_FIELDS, rateKey } from './rate-key.js';
 import { expectedAgreements } from './selectors.js';
@@ -81,9 +88,10 @@ export function hydrateStore(store: Store, config: CheckoutConfig): void {
         store.isVirtual.set(isV === 1 || isV === '1');
     }
 
+    const pickup = !store.isVirtual.get() && isPickupQuote(config);
     const match = isAuthenticatedCustomer(config.customerData)
-        ? hydrateCustomer(store, config)
-        : hydrateGuest(store, config);
+        ? hydrateCustomer(store, config, pickup)
+        : hydrateGuest(store, config, pickup);
 
     const method = config.selectedShippingMethod;
     if (!store.isVirtual.get() && method && method.carrier_code && method.method_code) {
@@ -119,6 +127,9 @@ export function hydrateStore(store: Store, config: CheckoutConfig): void {
     // in its place with other rate fields needs its own estimate.
     const fields = config.hyperion.rateFields ?? DEFAULT_RATE_FIELDS;
     const quoteRateKey = rateKey(store.shippingAddress.get(), fields);
+    // Before the draft: a payment method pickup mode does not offer is not put back.
+    applyDeliveryMode(store, pickup ? 'pickup' : 'ship', config);
+    if (pickup) hydratePickupPaymentMethods(store, config, match);
     restoreDraft(store, config);
     if (
         store.estimateState.get() === 'ready'
@@ -126,9 +137,27 @@ export function hydrateStore(store: Store, config: CheckoutConfig): void {
     ) {
         store.estimateState.set('idle');
     }
+    if (pickup) startInPickupMode(store);
 }
 
-function hydrateCustomer(store: Store, config: CheckoutConfig): QuoteMatch {
+/**
+ * The quote is collected in store: the delivery step the store holds after
+ * the draft (never the store's address) is parked for a switch to delivery,
+ * the pickup rate stays the selection, and the billing address is entered
+ * on its own.
+ */
+function startInPickupMode(store: Store): void {
+    store.parkedDelivery.set({
+        address: store.shippingAddress.get(),
+        addressId: store.selectedShippingAddressId.get(),
+        method: null,
+        billingSame: true,
+    });
+    store.selectedShippingMethod.set(PICKUP_RATE);
+    store.billingSameAsShipping.set(false);
+}
+
+function hydrateCustomer(store: Store, config: CheckoutConfig, pickup: boolean): QuoteMatch {
     const match: QuoteMatch = { shipping: false, billing: false };
     if (!isAuthenticatedCustomer(config.customerData)) return match;
     const customer = config.customerData;
@@ -165,7 +194,8 @@ function hydrateCustomer(store: Store, config: CheckoutConfig): QuoteMatch {
     const quote = config.hyperion.initial?.quoteAddresses;
     if (!quote) return match;
     const declared = declaredExtensionCodes(config);
-    if (!store.isVirtual.get()) {
+    // A pickup quote's shipping address is the store's: the default address stays.
+    if (!store.isVirtual.get() && !pickup) {
         const shipping = quoteAddressOf(quote.shipping, findSaved, declared);
         if (shipping) {
             store.selectedShippingAddressId.set(shipping.address.id ?? null);
@@ -271,7 +301,7 @@ function isSameAddress(a: Address, b: Address): boolean {
     return COMPARED_FIELDS.every((field) => fieldText(a[field]) === fieldText(b[field]));
 }
 
-function hydrateGuest(store: Store, config: CheckoutConfig): QuoteMatch {
+function hydrateGuest(store: Store, config: CheckoutConfig, pickup: boolean): QuoteMatch {
     const match: QuoteMatch = { shipping: false, billing: false };
     const guest = config.hyperion.guestQuote;
     if (!guest) return match;
@@ -279,7 +309,8 @@ function hydrateGuest(store: Store, config: CheckoutConfig): QuoteMatch {
         store.email.set(guest.email);
     }
     const declared = declaredExtensionCodes(config);
-    const shipping = store.isVirtual.get() ? null : storeAddressOf(guest.shippingAddress, declared);
+    // A pickup quote's shipping address is the store's: the form stays empty.
+    const shipping = store.isVirtual.get() || pickup ? null : storeAddressOf(guest.shippingAddress, declared);
     const billing = storeAddressOf(guest.billingAddress, declared);
     // A guest address is never saved to an address book: the flag is set
     // explicitly so the address is complete for `<address-form>`, which
@@ -295,6 +326,7 @@ function hydrateGuest(store: Store, config: CheckoutConfig): QuoteMatch {
         // on its own (virtual quote, or different from the shipping one).
         store.billingAddress.set({ ...billing, save_in_address_book: false });
         store.billingSameAsShipping.set(false);
+        match.billing = true;
     }
     return match;
 }
@@ -341,6 +373,27 @@ function hydrateInitialState(store: Store, config: CheckoutConfig, match: QuoteM
     store.shippingDirty.set(false);
     store.billingDirty.set(false);
     store.billingSynced.set(true);
+}
+
+/**
+ * The payment methods of `hyperion.initial` for a quote collected in store,
+ * so the payment section has its size from the first frame (the methods
+ * pickup mode hides are filtered where they are listed). Only when the
+ * quote was saved with the pickup rate and the billing address in the store
+ * is the quote's own, complete one: the methods were evaluated for it. The
+ * shipping step is not taken as confirmed: the element of the entry saves
+ * the store again once it has restored it, and that answer brings the
+ * methods anew.
+ */
+function hydratePickupPaymentMethods(store: Store, config: CheckoutConfig, match: QuoteMatch): void {
+    const initial: InitialStateConfig | null | undefined = config.hyperion.initial;
+    if (!initial || !isPickupRate(initial.appliedShippingMethod)) return;
+    if (!match.billing || store.billingSameAsShipping.get() || !isAddressComplete(store.billingAddress.get())) return;
+    const paymentMethods = initial.paymentMethods ?? [];
+    store.availablePaymentMethods.set(paymentMethods);
+    store.selectedPaymentMethod.set(
+        reconcilePaymentSelection(store.selectedPaymentMethod.get(), paymentMethods, config.totalsData ?? null)
+    );
 }
 
 /** The store shows what the quote confirmed: rates known, the method applied, no form ahead of the quote. */

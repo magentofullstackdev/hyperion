@@ -83,6 +83,21 @@ describe('<hc-point-card>', () => {
         expect(el.querySelector('[data-point-directions]')).toBeNull();
     });
 
+    it('opens directions in a new tab and says so to assistive technology when given the words', async () => {
+        const el = await mount({ directionsUrl: 'https://maps.example/?q=1', directionsLabel: 'Directions' });
+        const link = el.querySelector<HTMLAnchorElement>('[data-point-directions]')!;
+        expect(link.target).toBe('_blank');
+        expect(link.rel).toBe('noopener noreferrer');
+        expect(link.querySelector('.sr-only')).toBeNull();
+        expect(text(link)).toBe('Directions');
+
+        el.newTabLabel = '(opens in a new tab)';
+        await el.updateComplete;
+        const hint = link.querySelector('.sr-only');
+        expect(hint).not.toBeNull();
+        expect(text(link)).toBe('Directions (opens in a new tab)');
+    });
+
     it('moves focus to its heading and disables Change while disabled', async () => {
         const el = await mount({ disabled: true });
         el.focusHeading();

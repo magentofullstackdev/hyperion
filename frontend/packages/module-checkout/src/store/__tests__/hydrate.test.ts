@@ -50,6 +50,7 @@ import { createFlowActions, type FlowActions } from '../flow-actions.js';
 import { hydrateStore, startInitialRequests } from '../hydrate.js';
 import { createStore, setStoreForTests, type Store } from '../index.js';
 import { createSelectors, expectedAgreements } from '../selectors.js';
+import { offeredPaymentMethods } from '../../utils/payment-offer.js';
 
 /** The configuration with the bundle's payment renderer entries, as the server emits them. */
 function withPaymentRenderers(config: CheckoutConfig | null): CheckoutConfig {
@@ -906,5 +907,204 @@ describe('hydration from the state the quote already holds', () => {
 
             expect(store.shippingAddress.get()).not.toHaveProperty('extension_attributes');
         });
+    });
+});
+
+describe('hydration of a quote collected in store', () => {
+    const PICKUP = { carrier_code: 'instore', method_code: 'pickup' };
+    const FLAT = { carrier_code: 'flatrate', method_code: 'flatrate' };
+    /** The quote shipping address of a pickup quote: the store's. */
+    const STORE_ADDRESS = {
+        ...SHIPPING,
+        firstname: 'Anna',
+        lastname: 'Rossi',
+        street: ['Via Dante 7'],
+        city: 'Milano',
+        postcode: '20121',
+        country_id: 'IT',
+        region: 'Milano',
+        region_code: 'MI',
+        region_id: '739',
+    };
+    const OWN_BILLING = { ...SHIPPING, firstname: 'Anna', lastname: 'Rossi' };
+    const VALUE = {
+        address: { pickup_location_code: 'store_milano' },
+        summary: { label: 'Pick up at', lines: ['Milano Store'] },
+        state: { location: { pickup_location_code: 'store_milano', name: 'Milano Store' }, contact: { firstname: 'Anna', lastname: 'Rossi', telephone: '0212345678' } },
+    };
+
+    function pickupEntry(value: unknown): Record<string, unknown> {
+        return {
+            id: 'hyperion_store_pickup',
+            match: { carrier: 'instore', method: 'pickup' },
+            slot: 'replaces-address',
+            tag: null,
+            moduleUrl: null,
+            kit: 'store-pickup',
+            apiVersion: '1',
+            required: true,
+            sortOrder: 10,
+            options: { available: true, blockedPaymentMethods: ['paypal_express'] },
+            phrases: {},
+            value,
+        };
+    }
+
+    const INITIAL = {
+        shippingMethods: [rate('flatrate', 'flatrate'), rate('instore', 'pickup')],
+        paymentMethods: [{ code: 'checkmo', title: 'Check / Money order' }, { code: 'paypal_express', title: 'PayPal' }],
+        appliedShippingMethod: PICKUP,
+        quoteAddresses: null,
+        fingerprint: 'f00d',
+    } as unknown as InitialStateConfig;
+
+    function guestPickup(value: unknown): CheckoutConfig {
+        const config = guestConfig(
+            { email: 'anna@example.com', shippingAddress: STORE_ADDRESS, billingAddress: OWN_BILLING } as unknown as GuestQuoteConfig,
+            { selectedShippingMethod: { ...PICKUP, amount: 0 } }
+        );
+        return { ...config, hyperion: { ...config.hyperion, initial: INITIAL, shippingExtensions: [pickupEntry(value)] } } as unknown as CheckoutConfig;
+    }
+
+    function customerPickup(): CheckoutConfig {
+        const base = customerFixture as unknown as CheckoutConfig;
+        return {
+            ...base,
+            selectedShippingMethod: { ...PICKUP, amount: 0 },
+            hyperion: {
+                ...base.hyperion,
+                guestQuote: null,
+                shippingExtensions: [pickupEntry(VALUE)],
+                initial: {
+                    ...INITIAL,
+                    quoteAddresses: { shipping: STORE_ADDRESS, billing: { ...OWN_BILLING, customer_address_id: 1 }, billingSameAsShipping: false },
+                },
+            },
+        } as unknown as CheckoutConfig;
+    }
+
+    let store: Store;
+
+    function boot(config: CheckoutConfig): FlowActions {
+        setCheckoutConfig(withPaymentRenderers(config));
+        hydrateStore(store, config);
+        setStoreForTests(store);
+        const flow = createFlowActions();
+        startInitialRequests(store, flow, () => undefined);
+        return flow;
+    }
+
+    function expectNoRequest(): void {
+        for (const api of [shippingApi, paymentApi, couponApi]) {
+            for (const fn of Object.values(vi.mocked(api))) expect(fn).not.toHaveBeenCalled();
+        }
+    }
+
+    beforeEach(() => {
+        vi.clearAllMocks();
+        restoreDraftMock.mockReset();
+        vi.mocked(shippingApi.estimateGuestShippingMethods).mockResolvedValue([]);
+        store = createStore();
+        expectedAgreements.set([]);
+    });
+
+    afterEach(() => {
+        setStoreForTests(null);
+    });
+
+    it('starts a guest in pickup mode with the store address never in the delivery form, and asks nothing', async () => {
+        boot(guestPickup(VALUE));
+        await Promise.resolve();
+
+        expect(store.deliveryMode.get()).toBe('pickup');
+        expect(store.selectedShippingMethod.get()).toEqual(PICKUP);
+        expect(store.shippingAddress.get()).toBeNull();
+        expect(store.billingSameAsShipping.get()).toBe(false);
+        expect(store.billingAddress.get()?.city).toBe('Austin');
+        expect(store.parkedDelivery.get()).toEqual({ address: null, addressId: null, method: null, billingSame: true });
+        expectNoRequest();
+    });
+
+    it('starts a customer in pickup mode with the default address parked for delivery, never the store address', async () => {
+        boot(customerPickup());
+        await Promise.resolve();
+
+        expect(store.deliveryMode.get()).toBe('pickup');
+        expect(store.selectedShippingMethod.get()).toEqual(PICKUP);
+        const delivery = store.shippingAddress.get();
+        expect(delivery?.id).toBe('1');
+        expect(delivery?.city).toBe('Calder');
+        expect(store.selectedShippingAddressId.get()).toBe('1');
+        expect(store.parkedDelivery.get()).toMatchObject({ address: delivery, addressId: '1', method: null, billingSame: true });
+        expect(store.billingSameAsShipping.get()).toBe(false);
+        expectNoRequest();
+    });
+
+    it.each([
+        ['guest', () => guestPickup(VALUE)],
+        ['customer', () => {
+            // A billing address typed in the checkout: the store holds the quote's own.
+            const customer = customerPickup();
+            const initial = customer.hyperion.initial!;
+            return { ...customer, hyperion: { ...customer.hyperion, initial: { ...initial, quoteAddresses: { ...initial.quoteAddresses!, billing: OWN_BILLING } } } } as unknown as CheckoutConfig;
+        }],
+    ])('starts a %s pickup quote with the payment methods the quote offers, without those pickup mode hides, before any request', async (_who, config) => {
+        let restoredWith: readonly unknown[] | null = null;
+        restoreDraftMock.mockImplementationOnce((target: Store) => { restoredWith = target.availablePaymentMethods.get(); });
+        boot(config());
+        await Promise.resolve();
+
+        expect(store.availablePaymentMethods.get()).toEqual(INITIAL.paymentMethods);
+        expect(offeredPaymentMethods(store.availablePaymentMethods.get(), store.totals.get()).map((m) => m.code)).toEqual(['checkmo']);
+        expect(store.selectedPaymentMethod.get()).not.toBe('paypal_express');
+        // The draft is put back over the methods, so a method it holds can be selected again.
+        expect(restoredWith).toEqual(INITIAL.paymentMethods);
+        // The store still saves its shipping information: nothing else is taken as confirmed.
+        expect(store.appliedShippingMethod.get()).toBeNull();
+        expectNoRequest();
+    });
+
+    it('leaves the payment methods of a pickup quote to the first save when the billing address is not the quote\'s own or the quote is not saved with the pickup rate', () => {
+        const customer = customerPickup();
+        boot({
+            ...customer,
+            hyperion: { ...customer.hyperion, initial: { ...customer.hyperion.initial!, quoteAddresses: { ...customer.hyperion.initial!.quoteAddresses!, billingSameAsShipping: true } } },
+        } as CheckoutConfig);
+        expect(store.availablePaymentMethods.get()).toEqual([]);
+        setStoreForTests(null);
+
+        store = createStore();
+        const guest = guestPickup(VALUE);
+        boot({ ...guest, hyperion: { ...guest.hyperion, initial: { ...INITIAL, appliedShippingMethod: FLAT } } } as unknown as CheckoutConfig);
+        expect(store.deliveryMode.get()).toBe('pickup');
+        expect(store.availablePaymentMethods.get()).toEqual([]);
+    });
+
+    it('hides the payment methods the pickup entry blocks, and keeps the rest', () => {
+        boot(guestPickup(VALUE));
+        store.availablePaymentMethods.set(INITIAL.paymentMethods);
+        store.selectedPaymentMethod.set(null);
+
+        expect(createSelectors(store).paymentMethodSelected.get()).toBe(false);
+        store.selectedPaymentMethod.set('paypal_express');
+        expect(createSelectors(store).paymentMethodSelected.get()).toBe(false);
+        store.selectedPaymentMethod.set('checkmo');
+        expect(createSelectors(store).paymentMethodSelected.get()).toBe(true);
+    });
+
+    it('hydrates a pickup quote whose entry holds no store as a delivery quote', () => {
+        boot(guestPickup(null));
+
+        expect(store.deliveryMode.get()).toBe('ship');
+        expect(store.parkedDelivery.get()).toBeNull();
+        expect(store.shippingAddress.get()?.city).toBe('Milano');
+    });
+
+    it('a quote with another rate is hydrated as before, whatever the pickup entry holds', () => {
+        const config = guestPickup(VALUE);
+        boot({ ...config, selectedShippingMethod: { ...FLAT, amount: 5 } } as CheckoutConfig);
+
+        expect(store.deliveryMode.get()).toBe('ship');
+        expect(store.shippingAddress.get()?.city).toBe('Milano');
     });
 });

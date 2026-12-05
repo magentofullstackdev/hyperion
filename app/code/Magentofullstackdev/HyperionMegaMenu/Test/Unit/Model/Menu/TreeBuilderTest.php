@@ -9,6 +9,7 @@ use Magento\Framework\UrlInterface;
 use Magento\Store\Api\Data\StoreInterface;
 use Magento\Store\Model\Store;
 use Magento\Store\Model\StoreManagerInterface;
+use Magentofullstackdev\HyperionCore\Model\Cache\DegradedResponse;
 use Magentofullstackdev\HyperionMegaMenu\Model\Group;
 use Magentofullstackdev\HyperionMegaMenu\Model\Menu\TargetResolver;
 use Magentofullstackdev\HyperionMegaMenu\Model\Menu\Targets;
@@ -33,8 +34,11 @@ class TreeBuilderTest extends TestCase
     /** @var Group&Stub */
     private Group $group;
 
+    private DegradedResponse $degraded;
+
     protected function setUp(): void
     {
+        $this->degraded = new DegradedResponse();
         $this->loader = $this->createStub(TreeLoader::class);
         $this->resolver = $this->createStub(TargetResolver::class);
         $this->group = $this->createStub(Group::class);
@@ -145,13 +149,78 @@ class TreeBuilderTest extends TestCase
         self::assertSame(2, $children[0]['children'][1]['level']);
     }
 
-    public function testALoaderFailureYieldsAnEmptyTreeWithTheGroupTags(): void
+    public function testAnEmptyTitleOnACategoryItemRendersTheLiveCategoryName(): void
+    {
+        $this->loader->method('load')->willReturn([
+            1 => $this->row(1, 0, 'category', '20', ['title' => '']),
+            2 => $this->row(2, 0, 'category', '21', ['title' => 'Sale by hand']),
+        ]);
+        $this->resolver->method('resolve')->willReturn(new Targets([
+            20 => $this->category(20, 'Damen', '/damen.html', 2, 1),
+            21 => $this->category(21, 'Angebote', '/angebote.html', 2, 1),
+        ]));
+        $tree = $this->builder()->build($this->group, 3, 0, SourceInterface::DEVICE_DESKTOP);
+
+        self::assertSame(['Damen', 'Sale by hand'], array_column($tree->nodes, 'title'), 'the name of the store view, a typed title wins');
+    }
+
+    public function testATypedSkuFindsItsProductWhateverTheCase(): void
+    {
+        $this->loader->method('load')->willReturn([
+            1 => $this->row(1, 0, 'product', 'ws12'),
+            2 => $this->row(2, 0, 'product', 'WS12'),
+            3 => $this->row(3, 0, 'product', 'MISSING'),
+        ]);
+        $this->resolver->method('resolve')->willReturn(new Targets([], ['ws12' => '/ws12.html'], [], [], ['cat_p_5']));
+        $tree = $this->builder()->build($this->group, 1, 0, SourceInterface::DEVICE_DESKTOP);
+
+        self::assertSame(['i1', 'i2'], array_column($tree->nodes, 'id'));
+        self::assertSame(['/ws12.html', '/ws12.html'], array_column($tree->nodes, 'url'));
+    }
+
+    public function testATypedPageIdentifierFindsItsPageWhateverTheCase(): void
+    {
+        $this->loader->method('load')->willReturn([
+            1 => $this->row(1, 0, 'cms_page', 'About-Us'),
+            2 => $this->row(2, 0, 'cms_page', 'customer-service'),
+            3 => $this->row(3, 0, 'cms_page', '5'),
+            4 => $this->row(4, 0, 'cms_page', 'missing-page'),
+        ]);
+        $this->resolver->method('resolve')->willReturn(new Targets([], [], [
+            'about-us' => 'https://shop.test/about-us',
+            '5' => 'https://shop.test/about-us',
+            'Customer-Service' => 'https://shop.test/Customer-Service',
+        ], [], ['cms_p_5', 'cms_p_6']));
+        $tree = $this->builder()->build($this->group, 1, 0, SourceInterface::DEVICE_DESKTOP);
+
+        self::assertSame(['i1', 'i2', 'i3'], array_column($tree->nodes, 'id'), 'a page that does not resolve still goes');
+        self::assertSame(
+            ['https://shop.test/about-us', 'https://shop.test/Customer-Service', 'https://shop.test/about-us'],
+            array_column($tree->nodes, 'url'),
+            'the link is the one built from the stored identifier'
+        );
+        self::assertSame(['About-Us', 'customer-service', '5'], array_column($tree->nodes, 'target'), 'the item keeps what was typed');
+    }
+
+    public function testALoaderFailureYieldsAnEmptyTreeWithTheGroupTagsAndMarksTheResponseDegraded(): void
     {
         $this->loader->method('load')->willThrowException(new \RuntimeException('db down'));
-        $tree = $this->builder()->build($this->group, 1, 0, SourceInterface::DEVICE_DESKTOP);
+        $logger = $this->createMock(LoggerInterface::class);
+        $logger->expects(self::once())->method('error')->with(self::stringContains('db down'));
+        $tree = $this->builder($logger)->build($this->group, 1, 0, SourceInterface::DEVICE_DESKTOP);
 
         self::assertTrue($tree->isEmpty());
         self::assertSame(['hyperion_megamenu', 'hyperion_megamenu_g_7'], $tree->identities);
+        self::assertTrue($this->degraded->isDegraded(), 'the category tree shown instead is never stored');
+    }
+
+    public function testABuiltTreeLeavesTheResponseUndegraded(): void
+    {
+        $this->loader->method('load')->willReturn([1 => $this->row(1, 0, 'custom', '/a')]);
+        $this->resolver->method('resolve')->willReturn(new Targets());
+        $this->builder()->build($this->group, 1, 0, SourceInterface::DEVICE_DESKTOP);
+
+        self::assertFalse($this->degraded->isDegraded());
     }
 
     /**
@@ -177,7 +246,7 @@ class TreeBuilderTest extends TestCase
         return ['id' => $id, 'name' => $name, 'url' => $url, 'level' => $level, 'parent_id' => $parentId, 'children' => $children];
     }
 
-    private function builder(): TreeBuilder
+    private function builder(?LoggerInterface $logger = null): TreeBuilder
     {
         $url = $this->createStub(UrlInterface::class);
         $url->method('getUrl')->willReturnCallback(static fn (string $route): string => 'https://shop.test/' . $route . '/');
@@ -186,6 +255,13 @@ class TreeBuilderTest extends TestCase
         $storeManager = $this->createStub(StoreManagerInterface::class);
         $storeManager->method('getStore')->willReturn($store);
 
-        return new TreeBuilder($this->loader, $this->resolver, $url, $storeManager, $this->createStub(LoggerInterface::class));
+        return new TreeBuilder(
+            $this->loader,
+            $this->resolver,
+            $url,
+            $storeManager,
+            $logger ?? $this->createStub(LoggerInterface::class),
+            $this->degraded
+        );
     }
 }

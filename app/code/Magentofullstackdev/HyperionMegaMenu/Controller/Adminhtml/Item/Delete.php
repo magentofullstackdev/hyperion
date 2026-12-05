@@ -34,9 +34,9 @@ class Delete extends JsonAction implements HttpPostActionInterface
         if ($item === null || $item->getGroupId() !== $groupId) {
             throw new LocalizedException(__('This item no longer exists.'));
         }
-        $title = $item->getTitle();
+        $label = $this->treeData->getLabel($item, $storeId);
         $this->saver->delete($item, $storeId);
 
-        return ['message' => (string) __('"%1" has been deleted.', $title)];
+        return ['message' => (string) __('"%1" has been deleted.', $label)];
     }
 }

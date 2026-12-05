@@ -9,7 +9,8 @@
  * While a shipping extension's address that asks for a billing address of
  * its own replaces the shipping one (a pickup point), the checkbox is gone
  * and the billing editor is shown; the shopper's choice is kept for when
- * the override goes.
+ * the override goes. So it is while the order is collected in store, with a
+ * line under the billing heading that says why.
  *
  * Virtual cart: no toggle; always renders the billing form at the top,
  * expanded, since there is no shipping step.
@@ -22,6 +23,7 @@ import { SignalWatcher } from '@lit-labs/signals';
 
 import type { Address } from '../types/address.js';
 import { billingFollowsShipping } from '../extension/address-override.js';
+import { isPickupMode } from '../store/delivery-mode-actions.js';
 import { getStore } from '../store/index.js';
 import { flowActions } from '../store/flow-actions.js';
 import { t } from '../utils/i18n.js';
@@ -38,7 +40,8 @@ export class CheckoutPayment extends SignalWatcher(LitElement) {
         const store = getStore();
         const isVirtual = store.isVirtual.get();
         const same = billingFollowsShipping(store);
-        const separate = store.shippingAddressOverride.get()?.separateBilling === true;
+        const pickup = isPickupMode(store);
+        const separate = pickup || store.shippingAddressOverride.get()?.separateBilling === true;
         const billing = store.billingAddress.get();
         const isCustomer = store.customer.get() !== null;
 
@@ -82,6 +85,11 @@ export class CheckoutPayment extends SignalWatcher(LitElement) {
                                         <h3 class="text-base font-semibold text-heading">
                                             ${t('Hyperion_Checkout::billing_address_heading')}
                                         </h3>
+                                        ${pickup
+                                            ? html`<p class="text-sm text-muted" data-billing-pickup-hint>
+                                                  ${t('Hyperion_Checkout::billing_required_for_pickup')}
+                                              </p>`
+                                            : nothing}
                                         ${billingEditor}
                                         <hc-section-status section="billing"></hc-section-status>
                                     </div>

@@ -46,15 +46,21 @@ class ItemType implements OptionSourceInterface
     }
 
     /**
-     * Short label for the tree badge.
+     * Short translated label for the tree badge.
      */
     public function getShortLabel(string $type): string
     {
-        $short = [
-            Item::TYPE_CATEGORY => 'Cat', Item::TYPE_PRODUCT => 'SKU', Item::TYPE_CMS_PAGE => 'Page',
-            Item::TYPE_CMS_BLOCK => 'Block', Item::TYPE_CUSTOM => 'URL', Item::TYPE_HOME => 'Home', Item::TYPE_EMPTY => 'Label',
-        ];
+        $short = match ($type) {
+            Item::TYPE_CATEGORY => __('Category'),
+            Item::TYPE_PRODUCT => __('SKU'),
+            Item::TYPE_CMS_PAGE => __('CMS page'),
+            Item::TYPE_CMS_BLOCK => __('CMS block'),
+            Item::TYPE_CUSTOM => __('URL'),
+            Item::TYPE_HOME => __('Home'),
+            Item::TYPE_EMPTY => __('Label'),
+            default => __('Link'),
+        };
 
-        return $short[$type] ?? 'Link';
+        return (string) $short;
     }
 }

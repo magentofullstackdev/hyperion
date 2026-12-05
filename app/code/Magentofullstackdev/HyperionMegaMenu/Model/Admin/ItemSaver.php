@@ -11,6 +11,7 @@ use Magentofullstackdev\HyperionMegaMenu\Model\Item;
 use Magentofullstackdev\HyperionMegaMenu\Model\ItemFactory;
 use Magentofullstackdev\HyperionMegaMenu\Model\ResourceModel\Item as ItemResource;
 use Magentofullstackdev\HyperionMegaMenu\Model\ResourceModel\ItemStore;
+use Magentofullstackdev\HyperionMegaMenu\Model\ResourceModel\TransactionRunner;
 
 /**
  * The builder's writes with the scope rules:
@@ -20,6 +21,9 @@ use Magentofullstackdev\HyperionMegaMenu\Model\ResourceModel\ItemStore;
  *    target, status, order) behind "Use Default Value" checkboxes, and
  *    owns the items limited to that store alone (full edit); it never
  *    moves a shared item to another parent and never deletes one.
+ * A category item may have an empty title: the storefront then shows the
+ * category name of each store view. Moves and deletes run in one
+ * transaction and clean the menu cache once.
  */
 class ItemSaver
 {
@@ -33,7 +37,8 @@ class ItemSaver
         private readonly ItemFactory $itemFactory,
         private readonly ItemResource $itemResource,
         private readonly ItemStore $itemStore,
-        private readonly Flusher $flusher
+        private readonly Flusher $flusher,
+        private readonly TransactionRunner $transaction
     ) {
     }
 
@@ -114,7 +119,11 @@ class ItemSaver
             }
             $item->setData('item_target_value', $this->targetValue($post, (string) $item->getData('item_type')));
             if (trim((string) $item->getData('title')) === '') {
-                throw new LocalizedException(__('The title is required.'));
+                if ($item->getItemType() !== Item::TYPE_CATEGORY) {
+                    throw new LocalizedException(__('The title is required.'));
+                }
+                // Empty title on a category item: the storefront shows the category name of the store view.
+                $item->setData('title', '');
             }
             $this->itemResource->save($item);
             $this->flusher->flushGroup($item->getGroupId());
@@ -142,6 +151,9 @@ class ItemSaver
     }
 
     /**
+     * Deletes an item and its sub-items in one transaction. A store view
+     * deletes only its own items, and only when every sub-item is its own too.
+     *
      * @throws LocalizedException
      */
     public function delete(Item $item, int $storeId): void
@@ -151,18 +163,26 @@ class ItemSaver
                 __('This item is shared by every store view: disable it for this store view, or delete it from Default Config.')
             );
         }
-        $groupId = $item->getGroupId();
-        foreach (array_reverse($this->itemResource->getSubtreeIds((int) $item->getId())) as $id) {
-            $node = $this->load($id);
-            if ($node !== null) {
-                $this->itemResource->delete($node);
+        $itemId = (int) $item->getId();
+        $ids = $this->itemResource->getSubtreeIds($itemId);
+        if ($storeId > 0) {
+            foreach ($this->itemResource->getStoreIdsOf($ids) as $id => $storeIds) {
+                if ($id !== $itemId && Item::idList($storeIds) !== [$storeId]) {
+                    throw new LocalizedException(
+                        __('Other store views show sub-items of this item: delete it from Default Config.')
+                    );
+                }
             }
         }
-        $this->flusher->flushGroup($groupId);
+        $write = function () use ($ids): void {
+            $this->itemResource->deleteItems($ids);
+        };
+        $this->transaction->run($this->itemResource->getConnection(), $write, 'delete of item ' . $itemId);
+        $this->flusher->flushGroup($item->getGroupId());
     }
 
     /**
-     * Moves an item under a parent at the given sibling order.
+     * Moves an item under a parent at the given sibling order, in one transaction.
      *
      * @param int[] $order sibling ids under the parent, in the new order
      * @throws LocalizedException
@@ -174,6 +194,7 @@ class ItemSaver
         if (!in_array((int) $item->getId(), $order, true)) {
             $order[] = (int) $item->getId();
         }
+        $level = null;
         if ($parentId !== $item->getParentId()) {
             if (!$this->ownsItem($item, $storeId)) {
                 throw new LocalizedException(
@@ -196,11 +217,16 @@ class ItemSaver
             if ($level + $depth > Item::MAX_LEVEL) {
                 throw new LocalizedException(__('A menu is at most %1 levels deep.', Item::MAX_LEVEL + 1));
             }
-            $item->setData('parent_id', $parentId);
-            $this->itemResource->save($item);
-            $this->itemResource->relevelSubtree((int) $item->getId(), $level);
         }
-        $this->itemResource->reorder($item->getGroupId(), $parentId, $order, $storeId, $this->itemStore);
+        $write = function () use ($item, $parentId, $order, $storeId, $level): void {
+            if ($level !== null) {
+                $item->setData('parent_id', $parentId);
+                $this->itemResource->save($item);
+                $this->itemResource->relevelSubtree((int) $item->getId(), $level);
+            }
+            $this->itemResource->reorder($item->getGroupId(), $parentId, $order, $storeId, $this->itemStore);
+        };
+        $this->transaction->run($this->itemResource->getConnection(), $write, 'move of item ' . (int) $item->getId());
         $this->flusher->flushGroup($item->getGroupId());
     }
 

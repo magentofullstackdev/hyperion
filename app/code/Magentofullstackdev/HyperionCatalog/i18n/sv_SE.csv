@@ -29,3 +29,7 @@
 "On sale","På rea"
 "Hide Reviews on Product Tiles on Phones","Dölj recensioner på produktkort på telefoner"
 "Listing tiles hide their rating row on screens below the tablet width (the product page keeps it); saving marks the Page Cache invalid, and the change shows once that cache is refreshed in Cache Management.","Korten i listor döljer betygsraden på skärmar smalare än en surfplatta (produktsidan behåller den); när du sparar markeras sidcachen som ogiltig, och ändringen syns när cachen har uppdaterats i Cachehantering."
+"Available on backorder","Restnoterad, kan beställas"
+"Preorder: available from %1","Förhandsbeställning: tillgänglig från %1"
+"Backorder Notice Without Customer Notification","Restorderinformation utan kundavisering"
+"A product with nothing left in stock whose Backorders setting is Allow Qty Below 0 and Notify Customer always shows Available on backorder on the product page and for the chosen variant. Yes shows it for Allow Qty Below 0 too. Refresh the Blocks HTML output and Page Cache types in Cache Management after changing it.","En produkt som är slut i lager och vars inställning Restorder är Tillåt antal under 0 och meddela kunden visar alltid ""Restnoterad, kan beställas"" på produktsidan och för den valda varianten. Ja visar det även för Tillåt antal under 0. Uppdatera cachetyperna Blockens HTML-utdata och Sidcache i Cachehantering efter ändringen."

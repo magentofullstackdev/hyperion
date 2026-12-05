@@ -14,9 +14,11 @@ use Magentofullstackdev\HyperionNavigation\Model\Menu\SourceInterface;
 /**
  * Markup of a built tree, with the same contract as the category
  * navigation (`[data-hyperion-topmenu]` root, `[data-hyperion-submenu]`
- * flyouts / accordion lists, the mobile toggle button handled by entry.js,
- * the hover rules of _topmenu.css). A root item with a dropdown width of
- * two or more on a `mega-horizontal` group opens a full width panel
+ * flyouts / accordion lists, the submenu toggle button, the hover rules of
+ * _topmenu.css). A root item with children prints its button at every width
+ * (`data-hyperion-root-toggle`); a nested item's button is hidden from `lg`.
+ * A root item with a dropdown width of two or more on a `mega-horizontal`
+ * group opens a full width panel
  * (`[data-hyperion-mega-panel]`, a 12 column grid whose columns are its
  * children, a CMS block child printing its content); every other dropdown
  * is the usual flyout. A CMS block item carries `data-hyperion-mega-block` in
@@ -101,7 +103,7 @@ class Renderer
         $html .= '<div class="flex items-center justify-between">';
         $html .= $this->renderLink($node, 'flex-1 inline-flex items-center gap-1.5 px-4 py-3 lg:py-2 text-secondary font-medium hover:text-primary focus:outline-none focus:ring-2 focus:ring-primary rounded');
         if ($hasChildren) {
-            $html .= $this->renderToggle($node);
+            $html .= $this->renderToggle($node, true);
         }
         $html .= '</div>';
         if ($hasChildren) {
@@ -208,7 +210,7 @@ class Renderer
                 : 'flex-1 inline-flex items-center gap-1.5 px-4 py-3 text-secondary hover:text-primary focus:outline-none focus:ring-2 focus:ring-primary rounded'
         );
         if ($hasChildren) {
-            $html .= $this->renderToggle($node);
+            $html .= $this->renderToggle($node, $depth === 1);
         }
         $html .= '</div>';
         if ($hasChildren) {
@@ -290,14 +292,23 @@ class Renderer
     }
 
     /**
+     * The submenu button after an item's link. A root item's button shows at every width and
+     * carries `data-hyperion-root-toggle` (on the desktop bar it opens the flyout or panel from
+     * the keyboard and by click); a nested item's button is hidden from lg.
+     *
      * @param array<string, mixed> $node
      */
-    private function renderToggle(array $node): string
+    private function renderToggle(array $node, bool $root = false): string
     {
+        $label = ' aria-label="' . $this->escaper->escapeHtmlAttr((string) __('Toggle submenu for %1', (string) $node['title'])) . '"';
+        $chevron = $this->icon->render('chevron-down', 'w-4 h-4 transition-transform');
+        if ($root) {
+            return '<button type="button" class="p-3 text-muted hover:text-primary focus:outline-none focus:ring-2 focus:ring-primary rounded"'
+                . $label . ' aria-expanded="false" data-hyperion-submenu-toggle data-hyperion-root-toggle>' . $chevron . '</button>';
+        }
+
         return '<button type="button" class="lg:hidden p-3 text-muted hover:text-primary focus:outline-none focus:ring-2 focus:ring-primary rounded"'
-            . ' aria-label="' . $this->escaper->escapeHtmlAttr((string) __('Toggle submenu for %1', (string) $node['title'])) . '"'
-            . ' aria-expanded="false" data-hyperion-submenu-toggle>'
-            . $this->icon->render('chevron-down', 'w-4 h-4 transition-transform') . '</button>';
+            . $label . ' aria-expanded="false" data-hyperion-submenu-toggle>' . $chevron . '</button>';
     }
 
     /**

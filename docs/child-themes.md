@@ -403,6 +403,41 @@ item-level selectors need `:not([data-hyperion-mega-panel])` because the
 panel is a `div` child of the item like the link wrapper. The mobile drawer
 renders the same tree as an accordion.
 
+A root item with children prints its toggle button at every width, with
+`data-hyperion-root-toggle` next to `data-hyperion-submenu-toggle` and
+`aria-expanded`; on the desktop bar it is the disclosure of the item's panel
+or flyout. The parent's `_topmenu.css` gives it a fixed 24 px box from the
+first paint (the root link gives it half of its end padding), hides it with
+a mouse until it has the keyboard focus (it stays focusable, never
+`display: none`) and shows it always on a device without hover. A copy of a
+`_topmenu.css` of an earlier release still hides every toggle from `lg`
+(`lg:hidden` is gone from the markup): copy the shipped file again.
+Once `lib/mega-hover.js` runs the menu carries `data-hyperion-hover-intent`
+and a root item opens on its `is-open` class only, not on `:hover` or
+`:focus-within`. The keyboard and touch model the markup must keep working:
+
+| Input | Result |
+|---|---|
+| Tab | root link, its toggle, the next root link: the links of a closed panel are no Tab stops |
+| Enter or Space on the toggle, a tap on it | opens or closes the panel; the focus stays on the toggle |
+| Arrow Down on the root link or the toggle | opens the panel and moves the focus to its first link |
+| Escape inside an open panel | closes it; the focus goes to the toggle (or stays on the root link) |
+| Escape inside a nested flyout of the category tree | closes that flyout only and focuses the link of its item |
+| Tab out of the item, a press outside it | closes the panel |
+| Focus passing over a root link | opens nothing |
+| A tap on a root link | follows the link |
+
+The phone menu is an edge fragment of its own: the block
+`hyperion.topmenu.mobile` is a `HyperionCore\Block\EsiFragment`, and the menu
+inside it is `hyperion.topmenu.mobile.inline` (alias `inline`, argument
+`device=mobile`). A layout that set a template or arguments on
+`hyperion.topmenu.mobile` targets `hyperion.topmenu.mobile.inline`.
+`HyperionNavigation\Block\Topmenu` does not build core's menu markup
+(`getHtml()` of core returns an empty string; the events still run). Without
+JavaScript the header prints one link to the footer's category list
+(`#hyperion-footer-shop`, the `id` of its `<ul>` in `html/footer.phtml`): an
+override of the footer keeps that `id`.
+
 **Search dropdown.** The autocomplete fragment root is
 `[data-hyperion-search-suggest]`; its aside holds a
 `[data-hyperion-recent-searches]` section with a
@@ -474,6 +509,40 @@ on this theme), add to your theme's `Magento_Theme/layout/default.xml`:
 A removal in the `default` handle also removes a block that a page-specific
 handle declares.
 
+### Templates the optional modules print into
+
+The in-store pickup and delivery modules ([Delivery](./delivery.md)) add to
+theme templates without layout changes. An override of one of these files
+merges the parts of the shipped file:
+
+- `Magento_Sales::order/info.phtml` and `Magento_Sales::order/print/details.phtml`:
+  the block at the top of the file (`$pickup`, `$pickupHtml`, `$deliveryHtml`)
+  and its conditional parts print the pickup card in place of the shipping
+  address and the delivery request under the shipping method (markers
+  `data-hyperion-store-pickup`, `data-hyperion-order-delivery`; the request is
+  `Magento_Sales::order/info/delivery.phtml`, data `delivery_lines`). The
+  `<?php if ?>` lines start at column 0, so they print no whitespace.
+- `Magento_Checkout::success.phtml`: the same top block (`$pickup`,
+  `$pickupHtml`, `$pickupMessage`, `$deliveryLine`) prints the pickup card and the delivery line
+  (`data-hyperion-delivery-summary`).
+- `HyperionCheckout::checkout.phtml`: the `shipping-extensions` block of the
+  skeleton (`data-hyperion-skeleton-part="shipping-extensions"`,
+  `data-hyperion-skeleton-extension`, `data-hyperion-skeleton-kit`, rows from
+  `CheckoutSkeleton::getShippingKitRows()`) reserves the space of the
+  first-party kits; without it nothing breaks, the kits move the layout when
+  they mount.
+- `Magento_CatalogSearch::result.phtml`: the `data-hyperion-search-beacon`
+  marker (`HyperionSearch\ViewModel\SearchBeacon`) counts the term of a
+  results page served from the page cache.
+- `Magento_Sales/layout/sales_order_printshipment.xml` keeps the block
+  `hyperion.order.printshipment.private` (`cacheable="false"`): the customer
+  print shipment page shows session data.
+
+A child theme can delete its overrides of `Magento_Catalog::category/header.phtml`,
+`Magento_Catalog::category/wrapper.phtml`, `Magento_Catalog::product/list/related.phtml`,
+`Magento_Cms::html/hero.phtml` and `Magento_LayeredNavigation::layer/view-sidebar.phtml`:
+the theme no longer ships them and nothing renders them.
+
 ### Footer links
 
 The footer's Customer service column lists four designed entries (contact,
@@ -489,6 +558,21 @@ designed pages is dropped as a duplicate.
   block inside `<referenceBlock name="footer_links">`.
 - An override of `Magento_Theme::html/footer.phtml` calls
   `$block->getServiceLinks()` (rows of `label` and `url`) to keep them.
+
+The footer block (`HyperionNavigation\Block\Footer`) is not stored in the
+block cache: the page cache already holds it on a cacheable page. To store
+it, set a lifetime in seconds on the block in your theme's
+`Magento_Theme/layout/default.xml`; it is then cached on pages that can be
+stored, per store, vary string of the HTTP context and page URL, and purged
+with the categories, CMS pages and the about block it shows:
+
+```xml
+<referenceBlock name="hyperion.footer">
+    <arguments>
+        <argument name="cache_lifetime" xsi:type="number">3600</argument>
+    </arguments>
+</referenceBlock>
+```
 
 ### Brand name and footer text
 

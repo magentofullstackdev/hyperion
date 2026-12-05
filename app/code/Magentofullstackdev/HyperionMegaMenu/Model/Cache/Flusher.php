@@ -7,16 +7,15 @@ namespace Magentofullstackdev\HyperionMegaMenu\Model\Cache;
 
 use Magento\Framework\App\Cache\StateInterface;
 use Magento\Framework\App\Cache\Type\FrontendPool;
-use Magento\Framework\DataObject;
-use Magento\Framework\DataObject\IdentityInterface;
 use Magento\Framework\Event\ManagerInterface as EventManager;
 use Magentofullstackdev\HyperionMegaMenu\Model\Group;
 use Psr\Log\LoggerInterface;
 
 /**
  * Cleans what the menu of a group was cached in: the block and page cache
- * types by tag, and Varnish through core's `clean_cache_by_tags` event
- * (the CacheInvalidate observer BANs the tags). Model saves do this on
+ * types by tag (the built trees of `TreeCache` live in the block cache
+ * type and carry the group tags), and Varnish through core's
+ * `clean_cache_by_tags` event (the CacheInvalidate observer BANs the tags). Model saves do this on
  * their own (the models carry identities); the batch writes of the builder
  * (moves, reorders, imports) call it explicitly.
  */
@@ -32,12 +31,17 @@ class Flusher
     ) {
     }
 
+    /**
+     * Cleans every cached menu, built tree and page of a group.
+     */
     public function flushGroup(int $groupId): void
     {
         $this->flushTags([Group::CACHE_TAG, Group::GROUP_CACHE_TAG . '_' . $groupId]);
     }
 
     /**
+     * Cleans the block cache (menus and built trees), the page cache and Varnish by tag.
+     *
      * @param string[] $tags
      */
     public function flushTags(array $tags): void

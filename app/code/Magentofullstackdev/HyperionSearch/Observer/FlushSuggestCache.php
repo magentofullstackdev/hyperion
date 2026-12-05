@@ -7,6 +7,7 @@ namespace Magentofullstackdev\HyperionSearch\Observer;
 
 use Magento\Framework\Event\Observer;
 use Magento\Framework\Event\ObserverInterface;
+use Magentofullstackdev\HyperionSearch\Model\PromotedProductIds;
 use Magentofullstackdev\HyperionSearch\Model\Suggest\Cache as SuggestCache;
 
 /**
@@ -14,12 +15,15 @@ use Magentofullstackdev\HyperionSearch\Model\Suggest\Cache as SuggestCache;
  * cover: a category save or delete (the category section is read from the
  * database, and a new category is in no tag of a cached answer) and a save
  * of the Hyperion Search configuration (the section sizes and the stop words
- * are not part of the cache key). `Cache::flush()` never throws.
+ * are not part of the cache key). The promoted SKU ids go with them.
+ * Neither flush throws.
  */
 class FlushSuggestCache implements ObserverInterface
 {
-    public function __construct(private readonly SuggestCache $cache)
-    {
+    public function __construct(
+        private readonly SuggestCache $cache,
+        private readonly PromotedProductIds $promotedIds
+    ) {
     }
 
     /**
@@ -30,5 +34,6 @@ class FlushSuggestCache implements ObserverInterface
     public function execute(Observer $observer): void
     {
         $this->cache->flush();
+        $this->promotedIds->flush();
     }
 }

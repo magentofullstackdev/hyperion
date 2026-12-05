@@ -30,3 +30,6 @@
 "Clear recent searches","Wyczyść ostatnie wyszukiwania"
 "Recently viewed","Ostatnio oglądane"
 "Adding to cart...","Dodawanie do koszyka..."
+"Zero Results","Brak wyników"
+"Maximum Fallback Terms","Maksymalna liczba haseł zapasowych"
+"How many terms the zero results fallback tries, at most, to find similar products: the spelling suggestions of the search engine first, then the longest words of the query. Each term costs one search engine request; the result is cached per query.","Ile haseł najwyżej sprawdza rozwiązanie awaryjne przy braku wyników, aby znaleźć podobne produkty: najpierw sugestie pisowni wyszukiwarki, potem najdłuższe słowa zapytania. Każde hasło kosztuje jedno żądanie do wyszukiwarki; wynik jest zapisywany w cache dla każdego zapytania."

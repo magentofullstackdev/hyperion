@@ -36,6 +36,13 @@ const contrast = (a, b) => {
 const tint = (rgb, alpha = 0.1, over = token('surface')) => rgb.map((c, i) => Math.round(c * alpha + over[i] * (1 - alpha)));
 
 describe('semantic text tokens', () => {
+    // The notices of the search results page (Magento_CatalogSearch::result.phtml) sit on the
+    // accent tint: the accent itself is no text color there.
+    test('notice text (warning-strong) reaches 4.5:1 on the bg-accent/10 tint', () => {
+        expect(contrast(token('warning-strong'), tint(token('accent')))).toBeGreaterThanOrEqual(4.5);
+        expect(contrast(token('accent'), tint(token('accent')))).toBeLessThan(4.5);
+    });
+
     test('warning text (warning-strong) reaches 4.5:1 on white and on the bg-warning/10 tint', () => {
         const ink = token('warning-strong');
         expect(contrast(ink, token('surface'))).toBeGreaterThanOrEqual(4.5);

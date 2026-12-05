@@ -8,9 +8,12 @@
     Magentofullstackdev\HyperionNavigation\Controller\Navigation\Menu.
 
     Renders the same Topmenu block the header embeds, as a bare fragment:
-    Varnish fetches it through <esi:include src="/hyperion/navigation/menu">
-    and caches it on its own TTL (public, s-maxage from CacheHeaders); HTMX
-    fetches it when the page was not served by an ESI-capable edge.
+    Varnish fetches it through <esi:include src="/hyperion/navigation/menu/">
+    (the desktop tree) or <esi:include src="/hyperion/navigation/menu/device/mobile/">
+    (the drawer tree) and caches each on its own TTL (public, s-maxage from
+    CacheHeaders); HTMX fetches it when the page was not served by an
+    ESI-capable edge. The controller sets the block's `device` from the address
+    before the render, so the block declares none here.
 -->
 <page xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
       xsi:noNamespaceSchemaLocation="urn:magento:framework:View/Layout/etc/page_configuration.xsd">

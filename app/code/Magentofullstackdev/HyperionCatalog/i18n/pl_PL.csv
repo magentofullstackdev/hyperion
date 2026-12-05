@@ -29,3 +29,7 @@
 "On sale","W promocji"
 "Hide Reviews on Product Tiles on Phones","Ukryj opinie na kafelkach produktów na telefonach"
 "Listing tiles hide their rating row on screens below the tablet width (the product page keeps it); saving marks the Page Cache invalid, and the change shows once that cache is refreshed in Cache Management.","Kafelki na listach ukrywają wiersz ocen na ekranach węższych niż tablet (strona produktu go zachowuje); zapisanie oznacza cache stron jako nieważny, a zmiana pojawi się po odświeżeniu tego cache w Zarządzaniu cache."
+"Available on backorder","Dostępny na zamówienie"
+"Preorder: available from %1","Przedsprzedaż: dostępny od %1"
+"Backorder Notice Without Customer Notification","Komunikat o dostępności na zamówienie bez powiadamiania klienta"
+"A product with nothing left in stock whose Backorders setting is Allow Qty Below 0 and Notify Customer always shows Available on backorder on the product page and for the chosen variant. Yes shows it for Allow Qty Below 0 too. Refresh the Blocks HTML output and Page Cache types in Cache Management after changing it.","Produkt, którego nie ma już w magazynie, a którego ustawienie Zamówienia oczekujące ma wartość Zezwalaj na ilość poniżej 0 i powiadamiaj klienta, zawsze pokazuje „Dostępny na zamówienie” na stronie produktu i dla wybranego wariantu. Tak pokazuje ten komunikat także przy wartości Zezwalaj na ilość poniżej 0. Po zmianie odśwież w Zarządzaniu cache typy „Wynik HTML bloków” i „Cache stron”."

@@ -16,7 +16,14 @@
  * `false`, for instance while the merchant is not onboarded): such a
  * method is never offered, and neither is a Braintree method without a
  * client token.
+ *
+ * While the order is collected in store, the methods the in-store pickup
+ * entry lists (`blockedPaymentMethods`: wallets whose own return path would
+ * write a shipping address over the store's) are not offered either
+ * (`deliveryModeHiddenMethods`, written by the delivery mode actions).
  */
+import { Signal } from 'signal-polyfill';
+
 import type { PaymentMethodConfig } from '../types/payment.js';
 import type { Totals } from '../types/totals.js';
 
@@ -54,11 +61,18 @@ export function setPaymentVisibility(payment: Readonly<Record<string, unknown>> 
     hiddenCodes = hidden;
 }
 
+/** The payment methods the delivery mode of the moment does not offer; empty while the order is delivered. */
+export const deliveryModeHiddenMethods = new Signal.State<readonly string[]>([]);
+
+/** Reads signals. */
 export function offeredPaymentMethods(
     methods: readonly PaymentMethodConfig[],
     totals: Pick<Totals, 'grand_total'> | null
 ): readonly PaymentMethodConfig[] {
-    const visible = hiddenCodes.size === 0 ? methods : methods.filter((m) => !hiddenCodes.has(m.code));
+    const byMode = deliveryModeHiddenMethods.get();
+    const visible = hiddenCodes.size === 0 && byMode.length === 0
+        ? methods
+        : methods.filter((m) => !hiddenCodes.has(m.code) && !byMode.includes(m.code));
     if (totals === null || !isZeroAmount(totals.grand_total)) return visible;
     const free = visible.find((m) => m.code === FREE_PAYMENT_METHOD);
     return free === undefined ? visible : [free];

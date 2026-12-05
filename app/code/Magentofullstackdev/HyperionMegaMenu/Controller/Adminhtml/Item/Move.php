@@ -37,6 +37,8 @@ class Move extends JsonAction implements HttpPostActionInterface
         $order = (array) $this->getRequest()->getParam('order', []);
         $this->saver->move($item, (int) $this->getRequest()->getParam('parent_id'), $order, $storeId);
 
-        return ['message' => (string) __('"%1" has been moved.', $item->getTitle()), 'item_id' => (int) $item->getId()];
+        $label = $this->treeData->getLabel($item, $storeId);
+
+        return ['message' => (string) __('"%1" has been moved.', $label), 'item_id' => (int) $item->getId()];
     }
 }

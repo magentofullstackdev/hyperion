@@ -25,11 +25,28 @@ import { selectedRowKey } from '../components/payment-host/payment-rows.js';
 import { rowState } from '../components/payment-host/row-state.js';
 import { billingFollowsShipping, effectiveShippingAddress } from '../extension/address-override.js';
 import { extensionGateMessage } from '../extension/gates.js';
-import { isAddressComplete } from '../utils/address-validation.js';
+import type { Address } from '../types/address.js';
+import { declaredFields, isAddressComplete, missingAddressFields } from '../utils/address-validation.js';
 import { offeredPaymentMethods } from '../utils/payment-offer.js';
 import { EMAIL_SHAPE } from '../validation/rules.js';
 import { antiAbuseBlocker } from './anti-abuse.js';
+import { isPickupSelection } from './delivery-mode-actions.js';
 import type { Store } from './index.js';
+
+/**
+ * Whether `address`, the effective shipping address
+ * (`effectiveShippingAddress()`), can be sent. An address a shipping
+ * extension put in place of the typed one (a pickup point, a store) is the
+ * extension's: the fields the store declares on top of the built-in ones
+ * (`hyperion.addressFields`) belong to the shopper's own address, so they
+ * are neither added to it nor asked of it. Reads signals.
+ */
+export function isShippingAddressComplete(store: Store, address: Address | null): address is Address {
+    if (store.shippingAddressOverride.get() === null) return isAddressComplete(address, undefined, 'shipping');
+    if (address === null) return false;
+    const declared = declaredFields.get()?.missing(address, 'shipping') ?? [];
+    return missingAddressFields(address, undefined, 'shipping').every((field) => declared.includes(field));
+}
 
 /**
  * List of agreement IDs that must be accepted before Place Order
@@ -56,9 +73,11 @@ export function createSelectors(store: Store): {
         return EMAIL_SHAPE.test(store.email.get());
     });
 
+    // The EFFECTIVE address: the one an extension put in place of the typed
+    // one (a store to collect the order from) when there is one.
     const shippingAddressValid = new Signal.Computed<boolean>(() => {
         if (store.isVirtual.get()) return true;
-        return isAddressComplete(effectiveShippingAddress(store), undefined, 'shipping');
+        return isShippingAddressComplete(store, effectiveShippingAddress(store));
     });
 
     const billingAddressValid = new Signal.Computed<boolean>(() => {
@@ -94,12 +113,15 @@ export function createSelectors(store: Store): {
         // The form was edited and no save confirmed the new address yet.
         if (store.shippingDirty.get()) return false;
         if (store.isLoadingShippingMethods.get() || store.isSavingShipping.get()) return false;
+        const selected = store.selectedShippingMethod.get();
+        // In pickup mode the pickup rate is offered by the in-store pickup
+        // entry, never by a list: no rates are read for the store's address.
+        const pickup = isPickupSelection(store, selected);
         // The rates of the address could not be read: the list on screen
         // belongs to another address.
-        if (store.estimateState.get() === 'error') return false;
-        const selected = store.selectedShippingMethod.get();
+        if (!pickup && store.estimateState.get() === 'error') return false;
         if (selected === null) return false;
-        const offered = store.availableShippingMethods.get().some(
+        const offered = pickup || store.availableShippingMethods.get().some(
             (m) => m.available !== false
                 && m.carrier_code === selected.carrier_code
                 && m.method_code === selected.method_code

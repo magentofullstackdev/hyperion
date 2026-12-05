@@ -20,12 +20,15 @@ class Config
     public const XML_PATH_PROMOTED_BOOST = 'hyperion_search/general/promoted_boost';
     public const XML_PATH_STOP_WORDS = 'hyperion_search/general/stop_words';
     public const XML_PATH_ZERO_RESULTS_FALLBACK = 'hyperion_search/general/zero_results_fallback';
+    public const XML_PATH_ZERO_RESULTS_MAX_CANDIDATES = 'hyperion_search/zero_results/max_candidates';
     public const XML_PATH_SUGGEST_PRODUCTS = 'hyperion_search/suggest/products';
     public const XML_PATH_SUGGEST_TERMS = 'hyperion_search/suggest/terms';
     public const XML_PATH_SUGGEST_CATEGORIES = 'hyperion_search/suggest/categories';
 
     public const FUZZINESS_OFF = 'off';
     public const FUZZINESS_AUTO = 'auto';
+
+    public const DEFAULT_ZERO_RESULTS_MAX_CANDIDATES = 4;
 
     public function __construct(
         private readonly ScopeConfigInterface $scopeConfig
@@ -84,6 +87,18 @@ class Config
     public function isZeroResultsFallbackEnabled(?int $storeId = null): bool
     {
         return $this->scopeConfig->isSetFlag(self::XML_PATH_ZERO_RESULTS_FALLBACK, ScopeInterface::SCOPE_STORE, $storeId);
+    }
+
+    /**
+     * The most search terms the zero results fallback tries against the engine
+     * (spelling suggestions first, then the longest words of the query); the
+     * default when the setting holds no positive number.
+     */
+    public function getZeroResultsMaxCandidates(?int $storeId = null): int
+    {
+        $value = (int) $this->value(self::XML_PATH_ZERO_RESULTS_MAX_CANDIDATES, $storeId);
+
+        return $value > 0 ? $value : self::DEFAULT_ZERO_RESULTS_MAX_CANDIDATES;
     }
 
     public function getSuggestProducts(?int $storeId = null): int

@@ -47,6 +47,7 @@ describe('header-scroll', () => {
             <div class="page-header"><header data-hyperion-header data-hyperion-header-autohide><button id="burger">Menu</button>
                 <hyperion-mini-cart id="cart"></hyperion-mini-cart>
                 <hyperion-dropdown id="drawer" placement="drawer"></hyperion-dropdown>
+                <ul data-hyperion-topmenu><li id="root"><a href="#">Root</a></li></ul>
                 <div id="search" data-hyperion-search-panel hidden></div></header></div>
             <main><a id="content" href="#">Content</a><dialog id="dialog"></dialog></main>`;
         vi.spyOn(document.querySelector('.page-header'), 'offsetHeight', 'get').mockReturnValue(65);
@@ -93,7 +94,7 @@ describe('header-scroll', () => {
         expect(hidden()).toBe(false);
     });
 
-    test('never hides while a dialog is open or the focus is in the header', () => {
+    test('never hides while a dialog is open or the keyboard focus is in the header', () => {
         stubMedia();
         uninstall = installHeaderScroll(document);
         document.getElementById('dialog').setAttribute('open', '');
@@ -102,6 +103,29 @@ describe('header-scroll', () => {
         document.getElementById('dialog').removeAttribute('open');
         document.getElementById('burger').focus();
         scrollTo(600);
+        expect(hidden()).toBe(false);
+    });
+
+    test('focus a tap left on a header control does not hold the header', () => {
+        stubMedia();
+        uninstall = installHeaderScroll(document);
+        const burger = document.getElementById('burger');
+        // The toggle of a closed drawer: focused, and not by the keyboard.
+        const matches = burger.matches.bind(burger);
+        burger.matches = (selector) => (selector === ':focus-visible' ? false : matches(selector));
+        burger.focus();
+        scrollTo(300);
+        expect(hidden()).toBe(true);
+        // Focus arriving on it the same way does not bring the header back either.
+        burger.blur();
+        burger.focus();
+        expect(hidden()).toBe(true);
+        // The keyboard reaching the control does.
+        burger.matches = (selector) => (selector === ':focus-visible' ? true : matches(selector));
+        burger.blur();
+        burger.focus();
+        expect(hidden()).toBe(false);
+        scrollTo(900);
         expect(hidden()).toBe(false);
     });
 
@@ -114,7 +138,7 @@ describe('header-scroll', () => {
         expect(hidden()).toBe(false);
     });
 
-    test('does nothing from lg up, under reduced motion, or without the store setting', () => {
+    test('the phone and tablet setting alone does nothing from lg up; nothing runs under reduced motion or without a setting', () => {
         const lists = stubMedia({ narrow: false });
         uninstall = installHeaderScroll(document);
         scrollTo(300);
@@ -133,6 +157,54 @@ describe('header-scroll', () => {
         uninstall = installHeaderScroll(document);
         scrollTo(900);
         expect(hidden()).toBe(false);
+    });
+
+    test.each([
+        ['mobile', true, true],
+        ['mobile', false, false],
+        ['desktop', false, true],
+        ['desktop', true, false],
+        ['mobile desktop', true, true],
+        ['mobile desktop', false, true],
+    ])('the setting "%s" on a narrow page (%s) hides the header: %s', (modes, narrow, hides) => {
+        stubMedia({ narrow });
+        document.querySelector('header').setAttribute('data-hyperion-header-autohide', modes);
+        uninstall = installHeaderScroll(document);
+        scrollTo(300);
+        expect(hidden()).toBe(hides);
+        scrollTo(280);
+        expect(hidden()).toBe(false);
+    });
+
+    test('with the desktop setting alone, a resize below lg while hidden shows the header', () => {
+        const lists = stubMedia({ narrow: false });
+        document.querySelector('header').setAttribute('data-hyperion-header-autohide', 'desktop');
+        uninstall = installHeaderScroll(document);
+        scrollTo(300);
+        expect(hidden()).toBe(true);
+        lists['(max-width: 1023.98px)'].set(true);
+        expect(hidden()).toBe(false);
+        scrollTo(600);
+        expect(hidden()).toBe(false);
+    });
+
+    test.each([
+        ['a panel of the desktop bar', () => document.getElementById('root').classList.add('is-open'), () => document.getElementById('root').classList.remove('is-open')],
+        ['the account menu', () => {
+            document.getElementById('drawer').setAttribute('placement', 'bottom-end');
+            document.getElementById('drawer').setAttribute('open', '');
+        }, () => document.getElementById('drawer').removeAttribute('open')],
+    ])('the header never hides while %s is open, and hides again once it is closed', (_name, open, close) => {
+        stubMedia({ narrow: false });
+        document.querySelector('header').setAttribute('data-hyperion-header-autohide', 'mobile desktop');
+        uninstall = installHeaderScroll(document);
+        open();
+        scrollTo(300);
+        scrollTo(600);
+        expect(hidden()).toBe(false);
+        close();
+        scrollTo(900);
+        expect(hidden()).toBe(true);
     });
 
     test('a resize to lg while hidden shows the header', () => {
@@ -172,7 +244,7 @@ describe('header-scroll', () => {
         expect(hidden()).toBe(false);
     });
 
-    test('an inline dropdown opening in the header does not count as a drawer', async () => {
+    test('an inline dropdown opening in the hidden header does not count as a drawer: only the next scroll shows the header', async () => {
         stubMedia();
         document.getElementById('drawer').setAttribute('placement', 'bottom-end');
         uninstall = installHeaderScroll(document);
@@ -180,6 +252,8 @@ describe('header-scroll', () => {
         document.getElementById('drawer').setAttribute('open', '');
         await new Promise((resolve) => setTimeout(resolve, 0));
         expect(hidden()).toBe(true);
+        scrollTo(400);
+        expect(hidden()).toBe(false);
     });
 });
 
@@ -199,13 +273,21 @@ describe('header styles around the fixed panels', () => {
     };
 
     test('the scroll lock alone, hidden flag or not, takes every containing block property off the header at once', () => {
-        neutral(ruleBody('body[data-hyperion-scroll-locked] .page-header,\n    body[data-hyperion-scroll-locked] [data-hyperion-listing-bar]'));
+        neutral(ruleBody('body[data-hyperion-scroll-locked] .page-header,\nbody[data-hyperion-scroll-locked] [data-hyperion-listing-bar]'));
         // Later than the hidden rule of the same specificity.
         expect(HEADER_CSS.indexOf('body[data-hyperion-scroll-locked] .page-header')).toBeGreaterThan(HEADER_CSS.indexOf('html[data-hyperion-header-hidden] .page-header {'));
     });
 
     test('an open panel of the header neutralizes it without waiting for the lock, in a rule of its own', () => {
         neutral(ruleBody(`.page-header:has(${OPEN_PANELS})`));
+    });
+
+    test('the hidden state is not tied to a width: the script alone decides where the header hides', () => {
+        const rule = HEADER_CSS.indexOf('html[data-hyperion-header-hidden] .page-header {');
+        expect(rule).toBeGreaterThan(0);
+        // Top level: every block opened before the rule is closed before it, so no media query holds it.
+        const before = HEADER_CSS.slice(0, rule);
+        expect(before.split('{').length).toBe(before.split('}').length);
     });
 
     test('the shown header computes translate none: no rule sets another resting translate', () => {

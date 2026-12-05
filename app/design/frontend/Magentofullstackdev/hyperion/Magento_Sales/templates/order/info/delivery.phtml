@@ -1,0 +1,34 @@
+<?php
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 Sergiu Ro -- magentofullstackdev
+declare(strict_types=1);
+/**
+ * The delivery request of an order (date, time slot, courier note, safe
+ * place), printed under the shipping method of the order information:
+ * `order/info.phtml` (order view, its invoice, shipment and refund tabs, the
+ * order print page) and `order/print/details.phtml` (the invoice, shipment
+ * and refund print pages). Rendered by
+ * \Magentofullstackdev\HyperionDelivery\ViewModel\OrderDelivery::getHtml()
+ * with this template; block data `delivery_lines`: labeled plain text values
+ * (the courier note is shopper input).
+ *
+ * A list without a heading and without an id: it belongs to the "Shipping
+ * Method" column, whose heading level differs between the order view and
+ * the print documents, and a print page repeats it once per document.
+ *
+ * @var \Magento\Framework\View\Element\Template $block
+ * @var \Magento\Framework\Escaper $escaper
+ */
+$lines = (array) $block->getData('delivery_lines');
+if ($lines === []) {
+    return;
+}
+?>
+<dl class="mt-2 space-y-2 text-sm" data-hyperion-order-delivery>
+    <?php foreach ($lines as $line): ?>
+        <div>
+            <dt class="text-xs font-medium text-muted"><?= $escaper->escapeHtml((string) ($line['label'] ?? '')) ?></dt>
+            <dd class="text-secondary whitespace-pre-line break-words"><?= $escaper->escapeHtml((string) ($line['value'] ?? '')) ?></dd>
+        </div>
+    <?php endforeach; ?>
+</dl>

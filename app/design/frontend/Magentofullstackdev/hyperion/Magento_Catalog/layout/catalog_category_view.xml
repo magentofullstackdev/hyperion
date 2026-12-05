@@ -34,9 +34,6 @@
         <referenceBlock name="page.main.title" remove="true"/>
         <referenceContainer name="category.view.container" remove="true"/>
 
-        <!-- Drop the old Magentofullstackdev_HyperionCore category wrapper (retired in Phase 3). -->
-        <referenceBlock name="hyperion.category.wrapper" remove="true"/>
-
         <!--
             Mount the Hyperion category-view wrapper inside the native `content`
             container (which itself sits inside `main`). The wrapper renders

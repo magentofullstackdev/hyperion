@@ -29,3 +29,7 @@
 "On sale","En oferta"
 "Hide Reviews on Product Tiles on Phones","Ocultar las opiniones en las fichas de producto en teléfonos"
 "Listing tiles hide their rating row on screens below the tablet width (the product page keeps it); saving marks the Page Cache invalid, and the change shows once that cache is refreshed in Cache Management.","Las fichas de los listados ocultan su fila de valoraciones en pantallas más estrechas que una tableta (la página de producto la mantiene); al guardar, la caché de páginas se marca como no válida y el cambio se muestra cuando esa caché se actualiza en Administración de caché."
+"Available on backorder","Disponible bajo pedido"
+"Preorder: available from %1","Preventa: disponible a partir del %1"
+"Backorder Notice Without Customer Notification","Aviso bajo pedido sin notificación al cliente"
+"A product with nothing left in stock whose Backorders setting is Allow Qty Below 0 and Notify Customer always shows Available on backorder on the product page and for the chosen variant. Yes shows it for Allow Qty Below 0 too. Refresh the Blocks HTML output and Page Cache types in Cache Management after changing it.","Un producto sin existencias cuyo ajuste Pedidos pendientes es Permitir cantidad inferior a 0 y notificar al cliente muestra siempre Disponible bajo pedido en la página del producto y para la variante elegida. Sí lo muestra también con Permitir cantidad inferior a 0. Después de cambiarlo, actualice los tipos Salida HTML de bloques y Caché de página en Administración de caché."

@@ -11,9 +11,20 @@
  * `{ information: { hyperion_courier_note, hyperion_leave_safe } }` when
  * the text area loses focus, `NOTE_DEBOUNCE_MS` after the last keystroke
  * and at once on a click of the checkbox; the host coalesces the saves.
- * The note is optional: the element is valid from the mount on. Restoring
- * from `value` reports nothing but validity. The controls are disabled
- * while the order is placed.
+ * The note is optional: an empty note is valid.
+ *
+ * A note that holds markup (`noteHasMarkup()`, the rule of the server) is
+ * refused at the field: when the pause after the last keystroke ends, on
+ * blur, at mount for a restored draft and in `validate()`, the text area
+ * gets `aria-invalid="true"` and an error line tied to it through
+ * `aria-describedby`, and the element reports `hyperion-shipping:invalid`
+ * instead of the note, so the note last reported stays the one the host
+ * saves. `validate()` answers false and moves the focus to the text area.
+ * Once the markup is gone the error line goes, and the note and the
+ * validity are reported again.
+ *
+ * Restoring from `value` reports nothing but validity. The controls are
+ * disabled while the order is placed.
  */
 import { LitElement, html, nothing, type PropertyValues } from 'lit';
 import { property, state } from 'lit/decorators.js';
@@ -33,6 +44,22 @@ export const DELIVERY_NOTE_TAG = 'hc-delivery-note';
 export const NOTE_DEBOUNCE_MS = 500;
 
 const DEFAULT_MAX_LENGTH = 500;
+
+/**
+ * Markup in the note, as the delivery options validator of the server
+ * refuses it: any `<` followed by a `>` (a tag, closed or not, on any
+ * line), or the start of a `script` or `style` tag without its `>`. The
+ * server applies the same pattern to the trimmed note.
+ */
+export const NOTE_MARKUP_PATTERN = /<[^>]*>|<\s*\/?\s*(script|style)\b/iu;
+
+/** The sentence of a note that holds markup (a phrase of the kit). */
+export const NOTE_MARKUP_MESSAGE = 'The note cannot contain HTML tags. Remove the characters < and > around words.';
+
+/** True when the server would refuse `note` for its markup. */
+export function noteHasMarkup(note: string): boolean {
+    return NOTE_MARKUP_PATTERN.test(note.trim());
+}
 
 export function noteMaxLength(options: Readonly<Record<string, unknown>> | null | undefined): number {
     const max = Number(options?.maxLength);
@@ -69,12 +96,15 @@ export class DeliveryNoteKit extends LitElement implements ShippingExtensionElem
     @state() private _note = '';
     @state() private _leaveSafe = false;
     @state() private _placing = false;
+    /** The note held markup when it was last checked: the error line shows. */
+    @state() private _invalid = false;
 
     private readonly _id = `hc-delivery-note-${++instances}`;
     private _restored = false;
     /** The note last reported (or restored): the same note is not reported again. */
     private _reported = '';
-    private _validReported = false;
+    /** The validity last reported, null when it is due again. */
+    private _validity: 'valid' | 'invalid' | null = null;
     private _timer: ReturnType<typeof setTimeout> | null = null;
     private _unsubscribe: Unsubscribe | null = null;
 
@@ -102,7 +132,20 @@ export class DeliveryNoteKit extends LitElement implements ShippingExtensionElem
                 this._flush();
             }
         }
-        this._reportValid();
+        this._reportValidity();
+    }
+
+    /**
+     * Holds the order while the note holds markup: shows the error, moves
+     * the focus to the text area and answers false. A note typed in the
+     * last pause is checked (and reported when it is clean) first.
+     */
+    public async validate(): Promise<boolean> {
+        this._flush();
+        if (!this._invalid) return true;
+        await this.updateComplete;
+        this.querySelector<HTMLTextAreaElement>('textarea')?.focus();
+        return false;
     }
 
     public override disconnectedCallback(): void {
@@ -114,14 +157,14 @@ export class DeliveryNoteKit extends LitElement implements ShippingExtensionElem
         // Away from the page the element no longer counts for the host (a
         // rate the entry does not match): connected again, it reports its
         // validity again.
-        this._validReported = false;
+        this._validity = null;
     }
 
     protected override willUpdate(changed: PropertyValues<this>): void {
         if (this._restored && this.hasUpdated && changed.has('value') && this._timer === null
             && this._key(restoredNote(this.value, noteMaxLength(this.options))) !== this._reported) {
             this._restore();
-            this._reportValid();
+            this._reportValidity();
         }
     }
 
@@ -143,31 +186,46 @@ export class DeliveryNoteKit extends LitElement implements ShippingExtensionElem
         this._note = restored.note;
         this._leaveSafe = restored.leaveSafe;
         this._reported = this._key(restored);
+        // The server refused such a note, so only a draft can bring one back.
+        this._invalid = noteHasMarkup(restored.note);
     }
 
     private _emit(type: string, detail: unknown): void {
         this.dispatchEvent(new CustomEvent(type, { detail, bubbles: true, composed: true }));
     }
 
-    private _reportValid(): void {
-        if (this._validReported) return;
-        this._validReported = true;
-        this._emit('hyperion-shipping:valid', {});
+    /** Reports the validity of the note checked last, unless it is the one reported last. */
+    private _reportValidity(): void {
+        const validity = this._invalid ? 'invalid' : 'valid';
+        if (validity === this._validity) return;
+        this._validity = validity;
+        if (validity === 'valid') this._emit('hyperion-shipping:valid', {});
+        else this._emit('hyperion-shipping:invalid', { message: this._t(NOTE_MARKUP_MESSAGE) });
     }
 
-    /** Reports the note when it differs from the one last reported, then the validity. */
+    /**
+     * Checks the note: one with markup is reported invalid and never as
+     * data; a clean one is reported when it differs from the one last
+     * reported, then the validity.
+     */
     private _flush(): void {
         if (this._timer !== null) clearTimeout(this._timer);
         this._timer = null;
-        const leaveSafe = isOn(this.options?.leaveSafe) && this._leaveSafe;
-        const key = this._heldKey();
-        if (key === this._reported) return;
-        this._reported = key;
-        this._emit('hyperion-shipping:data', {
-            information: { hyperion_courier_note: this._note.trim(), hyperion_leave_safe: leaveSafe },
-        });
-        this._validReported = false;
-        this._reportValid();
+        this._invalid = noteHasMarkup(this._note);
+        if (!this._invalid) {
+            const key = this._heldKey();
+            if (key !== this._reported) {
+                this._reported = key;
+                this._emit('hyperion-shipping:data', {
+                    information: {
+                        hyperion_courier_note: this._note.trim(),
+                        hyperion_leave_safe: isOn(this.options?.leaveSafe) && this._leaveSafe,
+                    },
+                });
+                this._validity = null;
+            }
+        }
+        this._reportValidity();
     }
 
     private _onInput(event: Event): void {
@@ -187,6 +245,8 @@ export class DeliveryNoteKit extends LitElement implements ShippingExtensionElem
             ? this.options.label
             : this._t('Note for the courier');
         const countId = `${this._id}-count`;
+        const errorId = `${this._id}-error`;
+        // The error line exists only while the note is invalid: a valid note draws the boxes of the server placeholder.
         return html`
             <div class="hc-field" data-delivery-note>
                 <label class="hc-label" for=${this._id}>${label}</label>
@@ -194,9 +254,13 @@ export class DeliveryNoteKit extends LitElement implements ShippingExtensionElem
                           maxlength=${max}
                           .value=${this._note}
                           ?disabled=${this._placing}
-                          aria-describedby=${countId}
+                          aria-invalid=${this._invalid ? 'true' : 'false'}
+                          aria-describedby=${this._invalid ? `${errorId} ${countId}` : countId}
                           @input=${(event: Event) => this._onInput(event)}
                           @blur=${() => this._flush()}></textarea>
+                ${this._invalid
+                    ? html`<p id=${errorId} class="hc-error" data-delivery-note-error>${this._t(NOTE_MARKUP_MESSAGE)}</p>`
+                    : nothing}
                 <p id=${countId} class="hc-hint" data-delivery-note-count>${this._t('{count} characters left',
                     { count: Math.max(0, max - this._note.length) })}</p>
                 ${isOn(this.options?.leaveSafe)

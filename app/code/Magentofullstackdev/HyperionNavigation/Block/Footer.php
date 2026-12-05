@@ -8,14 +8,18 @@ namespace Magentofullstackdev\HyperionNavigation\Block;
 use Magentofullstackdev\HyperionNavigation\Model\LogoResolver;
 use Magentofullstackdev\HyperionNavigation\Model\StoreBrand;
 use Magento\Catalog\Helper\Category as CategoryHelper;
+use Magento\Catalog\Model\Category;
 use Magento\Catalog\Model\ResourceModel\Category\CollectionFactory;
 use Magento\Cms\Api\Data\BlockInterface as CmsBlockInterface;
+use Magento\Cms\Api\Data\PageInterface;
 use Magento\Cms\Api\GetBlockByIdentifierInterface;
-use Magento\Cms\Helper\Page as CmsPageHelper;
+use Magento\Cms\Api\GetPageByIdentifierInterface;
 use Magento\Cms\Model\Block as CmsBlock;
+use Magento\Cms\Model\Page as CmsPage;
 use Magento\Cms\Model\Template\Filter as CmsFilter;
 use Magento\Cms\Model\Template\FilterProvider;
 use Magento\Framework\App\Config\ScopeConfigInterface;
+use Magento\Framework\App\Http\Context as HttpContext;
 use Magento\Framework\Data\Collection;
 use Magento\Framework\DataObject\IdentityInterface;
 use Magento\Framework\Exception\NoSuchEntityException;
@@ -25,8 +29,24 @@ use Magento\Framework\View\Element\Template\Context;
 use Magento\Store\Model\ScopeInterface;
 use Magento\Store\Model\Store;
 use Magento\Store\Model\StoreManagerInterface;
+use Magentofullstackdev\HyperionCore\Model\Cache\DegradedResponse;
 use Psr\Log\LoggerInterface;
 
+/**
+ * The storefront footer: brand, the optional about block, the top level categories, the service
+ * links, the newsletter form and the store and currency switchers.
+ *
+ * The block is not stored in the block cache unless a layout sets `cache_lifetime` on it: on a
+ * page that can be stored the page cache already holds the footer, and the store switcher links
+ * return to the current page, so an entry would serve one URL only. With that argument it is
+ * stored on a page that can be stored, per store, vary string of the HTTP context (currency,
+ * customer group, login state) and page URL; on a page that cannot it renders every time, as
+ * the currency and newsletter forms carry the visitor's own form key there.
+ *
+ * Its identities name the linked categories (and the bare category tag, so a top category added,
+ * removed or hidden purges it), the linked CMS pages and the about block. A failure to load any
+ * of them marks the answer degraded, so an incomplete footer is never stored.
+ */
 class Footer extends Template implements IdentityInterface
 {
     /**
@@ -52,10 +72,31 @@ class Footer extends Template implements IdentityInterface
     private CmsBlockInterface|false|null $aboutBlock = null;
 
     /**
+     * The shop links of this block, null until asked.
+     *
+     * @var array<int, array{name: string, url: string}>|null
+     */
+    private ?array $shopLinks = null;
+
+    /**
+     * Ids of the categories the shop links point to.
+     *
+     * @var int[]
+     */
+    private array $shopCategoryIds = [];
+
+    /**
+     * Active CMS pages of the current store by identifier, false for none.
+     *
+     * @var array<string, PageInterface|false>
+     */
+    private array $cmsPages = [];
+
+    /**
      * @param Context $context
      * @param StoreManagerInterface $storeManager
      * @param ScopeConfigInterface $scopeConfig
-     * @param CmsPageHelper $cmsPageHelper
+     * @param GetPageByIdentifierInterface $getPageByIdentifier
      * @param CollectionFactory $collectionFactory
      * @param CategoryHelper $categoryHelper
      * @param LogoResolver $logoResolver
@@ -63,13 +104,15 @@ class Footer extends Template implements IdentityInterface
      * @param StoreBrand $storeBrand
      * @param GetBlockByIdentifierInterface $getBlockByIdentifier
      * @param FilterProvider $filterProvider
+     * @param HttpContext $httpContext
+     * @param DegradedResponse $degradedResponse
      * @param array $data
      */
     public function __construct(
         Context $context,
         private readonly StoreManagerInterface $storeManager,
         private readonly ScopeConfigInterface $scopeConfig,
-        private readonly CmsPageHelper $cmsPageHelper,
+        private readonly GetPageByIdentifierInterface $getPageByIdentifier,
         private readonly CollectionFactory $collectionFactory,
         private readonly CategoryHelper $categoryHelper,
         private readonly LogoResolver $logoResolver,
@@ -77,6 +120,8 @@ class Footer extends Template implements IdentityInterface
         private readonly StoreBrand $storeBrand,
         private readonly GetBlockByIdentifierInterface $getBlockByIdentifier,
         private readonly FilterProvider $filterProvider,
+        private readonly HttpContext $httpContext,
+        private readonly DegradedResponse $degradedResponse,
         array $data = []
     ) {
         parent::__construct($context, $data);
@@ -127,15 +172,18 @@ class Footer extends Template implements IdentityInterface
             return (string) $filter->filter((string) $block->getContent());
         } catch (\Throwable $e) {
             $this->logger->error('Hyperion Footer: failed to render the about block: ' . $e->getMessage());
+            $this->degradedResponse->mark();
             return '';
         }
     }
 
     /**
-     * Cache tags of the about block.
+     * Cache tags of what the footer prints: the about block, the linked categories and the linked
+     * CMS pages.
      *
-     * The identifier tag is always present, so creating the block later refreshes the pages
-     * that were cached without it.
+     * The about block's identifier tag is always present, so creating the block later refreshes
+     * the pages that were cached without it. The bare category tag is always present too: a
+     * category save sends it when a category is added, removed or leaves the menu.
      *
      * @return string[]
      */
@@ -147,7 +195,20 @@ class Footer extends Template implements IdentityInterface
             $identities[] = CmsBlock::CACHE_TAG . '_' . $block->getId();
         }
 
-        return $identities;
+        $identities[] = Category::CACHE_TAG;
+        $this->getShopLinks();
+        foreach ($this->shopCategoryIds as $categoryId) {
+            $identities[] = Category::CACHE_TAG . '_' . $categoryId;
+        }
+
+        foreach ([self::XML_PATH_PRIVACY, self::XML_PATH_TERMS] as $path) {
+            $page = $this->getConfiguredPage($path);
+            if ($page !== null) {
+                $identities[] = CmsPage::CACHE_TAG . '_' . $page->getId();
+            }
+        }
+
+        return array_values(array_unique($identities));
     }
 
     /**
@@ -213,10 +274,23 @@ class Footer extends Template implements IdentityInterface
     }
 
     /**
+     * The top level categories of the store that are in the menu, at most four, loaded once per block.
+     *
      * @return array<int, array{name: string, url: string}>
      */
     public function getShopLinks(): array
     {
+        return $this->shopLinks ??= $this->loadShopLinks();
+    }
+
+    /**
+     * Loads the shop links with the URL rewrites of the store in the same query.
+     *
+     * @return array<int, array{name: string, url: string}>
+     */
+    private function loadShopLinks(): array
+    {
+        $this->shopCategoryIds = [];
         try {
             $store = $this->storeManager->getStore();
             if (!$store instanceof Store) {
@@ -232,18 +306,23 @@ class Footer extends Template implements IdentityInterface
             $collection->addIsActiveFilter();
             $collection->addOrder('position', Collection::SORT_ORDER_ASC);
             $collection->setPageSize(4);
+            $collection->addUrlRewriteToResult();
 
             $links = [];
+            $categoryIds = [];
             foreach ($collection as $category) {
                 $links[] = [
                     'name' => (string) $category->getName(),
-                    'url' => $this->categoryHelper->getCategoryUrl($category),
+                    'url' => (string) $this->categoryHelper->getCategoryUrl($category),
                 ];
+                $categoryIds[] = (int) $category->getId();
             }
+            $this->shopCategoryIds = $categoryIds;
 
             return $links;
         } catch (\Throwable $e) {
             $this->logger->error('Hyperion Footer: failed to load shop links: ' . $e->getMessage());
+            $this->degradedResponse->mark();
             return [];
         }
     }
@@ -280,21 +359,7 @@ class Footer extends Template implements IdentityInterface
      */
     public function getPrivacyPolicyUrl(): string
     {
-        try {
-            $identifier = (string) $this->scopeConfig->getValue(
-                self::XML_PATH_PRIVACY,
-                ScopeInterface::SCOPE_STORE
-            );
-
-            if ($identifier === '') {
-                return '';
-            }
-
-            return (string) $this->cmsPageHelper->getPageUrl($identifier);
-        } catch (\Throwable $e) {
-            $this->logger->error('Hyperion Footer: failed to get privacy policy URL: ' . $e->getMessage());
-            return '';
-        }
+        return $this->getConfiguredPageUrl(self::XML_PATH_PRIVACY);
     }
 
     /**
@@ -302,21 +367,59 @@ class Footer extends Template implements IdentityInterface
      */
     public function getTermsUrl(): string
     {
+        return $this->getConfiguredPageUrl(self::XML_PATH_TERMS);
+    }
+
+    /**
+     * The URL of the CMS page a configuration path names, empty when none is set or the page is
+     * not active in the current store.
+     *
+     * @param string $path
+     * @return string
+     */
+    private function getConfiguredPageUrl(string $path): string
+    {
+        $page = $this->getConfiguredPage($path);
+
+        return $page === null ? '' : $this->getUrl('', ['_direct' => (string) $page->getIdentifier()]);
+    }
+
+    /**
+     * The active CMS page of the current store a configuration path names, loaded once per block.
+     *
+     * @param string $path
+     * @return PageInterface|null
+     */
+    private function getConfiguredPage(string $path): ?PageInterface
+    {
         try {
-            $identifier = (string) $this->scopeConfig->getValue(
-                self::XML_PATH_TERMS,
-                ScopeInterface::SCOPE_STORE
-            );
-
-            if ($identifier === '') {
-                return '';
-            }
-
-            return (string) $this->cmsPageHelper->getPageUrl($identifier);
+            $identifier = (string) $this->scopeConfig->getValue($path, ScopeInterface::SCOPE_STORE);
         } catch (\Throwable $e) {
-            $this->logger->error('Hyperion Footer: failed to get terms URL: ' . $e->getMessage());
-            return '';
+            $this->logger->error('Hyperion Footer: failed to read ' . $path . ': ' . $e->getMessage());
+            return null;
         }
+        if ($identifier === '') {
+            return null;
+        }
+
+        if (!isset($this->cmsPages[$identifier])) {
+            $this->cmsPages[$identifier] = false;
+            try {
+                $this->cmsPages[$identifier] = $this->getPageByIdentifier->execute(
+                    $identifier,
+                    (int) $this->storeManager->getStore()->getId()
+                );
+            } catch (NoSuchEntityException $e) {
+                // No active page with this identifier in the store: the footer prints no link.
+                $this->logger->debug('Hyperion Footer: no CMS page for ' . $path . ': ' . $e->getMessage());
+            } catch (\Throwable $e) {
+                $this->logger->error('Hyperion Footer: failed to load the CMS page of ' . $path . ': '
+                    . $e->getMessage());
+                $this->degradedResponse->mark();
+            }
+        }
+
+        return $this->cmsPages[$identifier] ?: null;
     }
 
     /**
@@ -421,6 +524,7 @@ class Footer extends Template implements IdentityInterface
                 $this->aboutBlock = false;
             } catch (\Throwable $e) {
                 $this->logger->error('Hyperion Footer: failed to load the about block: ' . $e->getMessage());
+                $this->degradedResponse->mark();
             }
         }
 
@@ -428,12 +532,16 @@ class Footer extends Template implements IdentityInterface
     }
 
     /**
+     * The block cache key: the template's key, the store, the vary string of the HTTP context
+     * (currency, customer group, login state) and the page URL, which the store switcher links
+     * carry as their return address.
+     *
      * @return array
      */
     public function getCacheKeyInfo(): array
     {
         try {
-            $storeCode = $this->storeManager->getStore()->getCode();
+            $storeCode = (string) $this->storeManager->getStore()->getCode();
         } catch (\Throwable $e) {
             $this->logger->error('Hyperion Footer: failed to get store code for cache key: ' . $e->getMessage());
             $storeCode = 'default';
@@ -441,7 +549,57 @@ class Footer extends Template implements IdentityInterface
 
         return array_merge(
             parent::getCacheKeyInfo(),
-            ['store_' . $storeCode]
+            [
+                'store_' . $storeCode,
+                'vary=' . (string) $this->httpContext->getVaryString(),
+                'url=' . $this->_urlBuilder->getCurrentUrl(),
+            ]
         );
+    }
+
+    /**
+     * The `cache_lifetime` a layout sets on the block, on a page that can be stored only: the
+     * currency and newsletter forms print the visitor's own form key on a page that cannot.
+     * Null (not stored) without that argument.
+     *
+     * @return int|null
+     */
+    protected function getCacheLifetime()
+    {
+        $lifetime = parent::getCacheLifetime();
+        if ($lifetime === null) {
+            return null;
+        }
+
+        try {
+            return $this->getLayout()->isCacheable() ? $lifetime : null;
+        } catch (\Throwable $e) {
+            $this->logger->error('Hyperion Footer: failed to read whether the page can be stored: '
+                . $e->getMessage());
+            return null;
+        }
+    }
+
+    /**
+     * The tags of the block cache entry: the identities, plus the bare `cms_b` / `cms_p` tag of
+     * the CMS content the footer prints. A CMS model save cleans only its bare tag in the
+     * application caches (its precise tags go to the page cache). The bare tags never reach the
+     * page tags (getIdentities()).
+     *
+     * @return string[]
+     */
+    protected function getCacheTags()
+    {
+        $tags = (array) parent::getCacheTags();
+        foreach ([CmsBlock::CACHE_TAG, CmsPage::CACHE_TAG] as $bareTag) {
+            foreach ($tags as $tag) {
+                if (str_starts_with((string) $tag, $bareTag . '_')) {
+                    $tags[] = $bareTag;
+                    break;
+                }
+            }
+        }
+
+        return array_values(array_unique($tags));
     }
 }

@@ -1,7 +1,10 @@
 # Configuration
 
 Hyperion adds one tab, "Hyperion Theme", to Stores > Configuration with five
-sections: Hyperion Theme, Catalog Mode, Checkout, Images and Search. Every field is listed below
+sections: Hyperion Theme, Catalog Mode, Checkout, Images and Search, and a
+sixth, Delivery, while the optional `HyperionDelivery` module is installed.
+The optional `HyperionStorePickup` module adds a group to the Checkout
+section and a field to the Anti-Abuse Shield. Every field is listed below
 with its path for `bin/magento config:set <path> <value>`. The second part of
 this page lists the core Magento settings Hyperion reads and that change what
 the storefront shows.
@@ -21,9 +24,16 @@ website, store view.
 | Catalog | Product tile badges | `hyperion/catalog/tile_badges` | `new,sale` | Multiselect, at most two badges per tile: `new` (inside the product's Set Product as New dates), `sale` (the discount in percent), `low_stock` ("Only N left" under `cataloginventory/options/stock_threshold_qty`; it reads the stock of every tile). Empty shows no badge. Flush the page cache after changing it. |
 | Catalog | Hide Reviews on Product Tiles on Phones | `hyperion/catalog/tile_hide_rating_mobile` | 1 | Below 768 px listing tiles leave out their rating row; the product page and the quick add dialog keep it. Refresh the page cache after changing it. |
 | Catalog | Size guide CMS block | `hyperion/catalog/size_guide_block` | `hyperion_size_guide` | Identifier of the CMS block the "Size guide" button of a configurable product page with swatches opens (served by `/hyperion/block/sizeguide`). The button shows only while an enabled block with this identifier exists for the store view; empty hides it. |
+| Catalog | Backorder Notice Without Customer Notification | `hyperion/catalog/show_backorder_notice` | 0 | A product with nothing left on hand whose Backorders setting is "Allow Qty Below 0 and Notify Customer" always shows "Available on backorder" on the product page and for the chosen variant; 1 shows it for "Allow Qty Below 0" too. Not part of the block cache key: refresh the Blocks HTML output and Page Cache types after changing it ([Delivery](./delivery.md#stock-wording-on-the-product-page)). |
 | Cart | Open the mini-cart after adding a product | `hyperion/cart/open_minicart_after_add` | 0 | 1 opens the mini-cart drawer after a successful Add to Cart instead of showing the confirmation toast. |
 | Cart | Show cross-sell products in the mini-cart | `hyperion/cart/minicart_crosssell` | 1 | Up to three cross-sell products of the cart items, rendered when the mini-cart opens (block `hyperion.minicart.crosssell`). |
-| Design | Hide the header while scrolling down | `hyperion/design/header_autohide` | 1 | The sticky header slides out of view while the page scrolls down and comes back on the first scroll up (phones and tablets). 0 keeps it visible. Flush the page cache after changing it. |
+| Cart | Show the free shipping progress | `hyperion/cart/free_shipping_bar` | 0 | Default and website scope. A line with a progress bar in the cart summary and the mini-cart: the amount still missing for free shipping, or that the cart ships free ([Delivery](./delivery.md#free-shipping-line)). |
+| Cart | Free shipping threshold | `hyperion/cart/free_shipping_threshold` | (empty) | Default and website scope. In the base currency. Empty: the minimum order amount of the Free Shipping carrier while that carrier is enabled. Cart price rules that grant free shipping are not read for a threshold. |
+| Cart | Amount compared with the threshold | `hyperion/cart/free_shipping_basis` | `auto` | Default and website scope. `excl` (subtotal after discounts), `incl` (with tax) or `auto` (follows "Include Tax to Amount" of the Free Shipping carrier). |
+| Cart | Apply the cheapest rate of a cart estimate | `hyperion/cart/estimate_autoselect_cheapest` | 0 | Default and website scope. When the shopper estimates shipping in the cart without choosing a method, the cheapest rate is applied, so the totals include it. |
+| Cart | Show the cheapest shipping rate in the cart totals | `hyperion/cart/show_shipping_estimate_row` | 1 | Default and website scope. While no shipping method is chosen, the cart totals show the cheapest rate already estimated as "Shipping from", not added to the total ("Order Total (shipping not included)"). 0: they say that shipping and taxes are calculated at checkout. |
+| Design | Hide the header while scrolling down on phones and tablets | `hyperion/design/header_autohide` | 1 | Below 1024 px the sticky header slides out of view while the page scrolls down and comes back on the first scroll up. 0 keeps it visible. Flush the page cache after changing it. |
+| Design | Hide the header while scrolling down on desktop | `hyperion/design/header_autohide_desktop` | 1 | The same from 1024 px. The header stays while the account menu, the search panel or a panel of the menu is open. 0 keeps it visible. Flush the page cache after changing it. |
 | Navigation | Category Menu Depth | `hyperion/navigation/max_depth` | 4 | Category levels the top menu and the phone menu show, counted from the top level categories; 0 shows every level. A menu built in Content > Menu sets its own depth per item. Replaces core's `catalog/navigation/max_depth`, which Hyperion no longer sets or reads. Flush the page cache and the block cache after changing it. |
 | SEO | Generate a missing meta description | `hyperion/seo/meta_description_fallback` | 1 | A category, product or CMS page (home included) whose meta description is empty, with no store default in Content > Design > Configuration > HTML Head, gets one made from its own text: the category description, the product short description (or description), the CMS content; tags, scripts and `{{...}}` directives removed, entities decoded, cut at a word boundary within 160 characters. A value typed in the admin or the store default is never replaced. The `<title>` needs no fallback: core already builds it from the entity name when the meta title is empty. |
 | SEO | Brand Attribute Code | `hyperion/seo/brand_attribute` | (empty) | Product attribute whose value is the `brand` of the product JSON-LD (for example `manufacturer`). Empty: no brand. |
@@ -37,9 +47,11 @@ website, store view.
 | Performance | Animate the Product Image from Listings to the Product Page | `hyperion/performance/product_transition` | 1 | In browsers with cross-document view transitions the tile image grows into the product gallery on the way to the product page. Nothing moves under reduced motion. |
 | Anti-Abuse Shield | Rate Limit Search and Filter Requests | `hyperion/security/rate_limit_enabled` | 1 | Counts the requests that reach PHP (a Varnish HIT is free) per client address in 10 second windows and answers HTTP 429 with `Retry-After: 10` above the limits below. |
 | Anti-Abuse Shield | Search Requests per 10 Seconds | `hyperion/security/search_suggest_limit` | 30 | Budget of one client for `hyperion/search/suggest` and, counted separately, for the search results page. 0 disables the limit. |
+| Anti-Abuse Shield | Search Popularity Requests per 10 Seconds | `hyperion/security/search_log_limit` | 6 | Budget of one client for the request that counts the term of a search results page served from the page cache (`hyperion/search/log`, one per results page view, the rate limit group `search_log`). A term is counted once per client and store every 5 minutes. 0 disables the limit. |
 | Anti-Abuse Shield | Filter Requests per 10 Seconds | `hyperion/security/catalog_filter_limit` | 25 | Budget of one client for `hyperion/category/filter` and for category pages that carry filter or unknown parameters. 0 disables the limit. |
 | Anti-Abuse Shield | Cart Estimate Requests per 10 Seconds | `hyperion/security/cart_estimate_limit` | 10 | Budget of one client for the shipping estimate of the cart page (`hyperion/cart/estimate`, the rate limit group `cart_estimate`): every estimate asks the carriers. Above it the route answers HTTP 429 with `Retry-After`. 0 disables the limit. The field and its default are declared by `HyperionCheckout`, which owns the route; it shows in this group while "Rate Limit Search and Filter Requests" is on, and that switch governs it too. |
 | Anti-Abuse Shield | Cart Summary Requests per 10 Seconds | `hyperion/security/cart_summary_limit` | 20 | Budget of one client for the cart summary that express buttons read (`hyperion/cart/summary`, the rate limit group `cart_summary`). Above it the route answers HTTP 429 with `Retry-After`. 0 disables the limit. Declared by `HyperionCheckout` like the field above, shown while "Rate Limit Search and Filter Requests" is on, and governed by that switch too. |
+| Anti-Abuse Shield | Pickup Store Searches per 10 Seconds | `hyperion/security/pickup_search_limit` | 30 | Declared by the optional `HyperionStorePickup`, shown while "Rate Limit Search and Filter Requests" is on. Budget of one client for the pickup location search of the checkout (`/V1/inventory/in-store-pickup/pickup-locations`, REST only, the rate limit group `pickup_search`). 0 disables the limit ([Delivery](./delivery.md#the-search-route-and-rate-limiting)). |
 | Anti-Abuse Shield | Review List Requests per 10 Seconds | `hyperion/security/review_list_limit` | 30 | Budget of one client for the review list pages the product page loads (`/hyperion/review_product/listajax`, the rate limit group `review_list`). 0 disables the limit. |
 | Anti-Abuse Shield | Trusted Proxy Addresses | `hyperion/security/trusted_proxies` | (empty) | Default scope only. The reverse proxies in front of PHP (Varnish, the TLS terminator), as addresses or CIDR ranges (`192.0.2.0/24`, `2001:db8::/64`), one per line or comma separated; addresses are compared in binary form (an IPv4 mapped IPv6 address equals its IPv4 address) and a port suffix in `X-Forwarded-For` is ignored. The client address is then the rightmost `X-Forwarded-For` entry that is not a proxy. Leave empty when PHP sees the clients directly (a public peer): the header is then ignored. Left empty behind a proxy on a private network, the budget is keyed by the proxy address plus the forwarded address left after skipping the literal IPs of `http_cache_hosts` and at most one more hop in the proxy's subnet: a best effort that guesses the topology, so set this list in production. IPv6 clients share one budget per /64 network. `bin/magento hyperion:shield:whoami --peer=<REMOTE_ADDR> [--xff="<X-Forwarded-For>"]` prints the client key a request would get (read only). |
 | Anti-Abuse Shield | Cache Debug Token | `hyperion/security/debug_token` | (empty) | Default scope only. A reference value documented next to the `debug` ACL of the Hyperion VCL ([Varnish](./varnish.md#the-vcl)); Varnish decides by that ACL and PHP does not read the value. |
@@ -161,7 +173,8 @@ identical for every visitor.
 | Relevance | Promoted SKUs | `hyperion_search/general/promoted_skus` | (empty) | Comma separated SKUs boosted to the top of the search results they match (never added to results they do not match). |
 | Relevance | Promoted SKU Weight | `hyperion_search/general/promoted_boost` | 100 | Relevance multiplier of the promoted products (selected by product id, so it works whatever the analyzer of the SKU field). |
 | Relevance | Stop Words | `hyperion_search/general/stop_words` | (empty) | Comma or space separated words removed from the query before it runs; the query is left untouched when only stop words remain. Per store view. |
-| Relevance | Fallback on Zero Results | `hyperion_search/general/zero_results_fallback` | 1 | A search with no result shows the products of the engine's spelling suggestion ("did you mean", needs the core "Enable Search Suggestions" setting) or, for a multi-word query, of the longest word that matches; the matching categories; and the top-level categories. |
+| Relevance | Fallback on Zero Results | `hyperion_search/general/zero_results_fallback` | 1 | A search with no result shows the products of the engine's spelling suggestion ("did you mean", needs the core "Enable Search Suggestions" setting) or, for a multi-word query, of the longest word that matches; the matching categories (one query over all the words, shallowest first, at most four); and the top-level categories. |
+| Zero Results | Maximum Fallback Terms | `hyperion_search/zero_results/max_candidates` | 4 | How many terms the fallback tries at most: the spelling suggestions of the engine first (at most two), then the longest words of the query. Each term is one engine request. The fallback is cached in the application cache for an hour per store, vary string and query, under the tag `HYPERION_SEARCH_SUGGEST`. |
 | Autocomplete | Products | `hyperion_search/suggest/products` | 4 | Products in the dropdown (search engine results, best first); four fill one row of the desktop grid. 0 hides the section. |
 | Autocomplete | Popular Search Terms | `hyperion_search/suggest/terms` | 4 | Search terms of the store that start with the query, with their result counts. 0 hides the section. |
 | Autocomplete | Categories | `hyperion_search/suggest/categories` | 3 | Active categories whose name matches the query, with their path. 0 hides the section. |
@@ -174,7 +187,23 @@ products and categories they show. Both also carry the tag
 every time the `catalogsearch_fulltext` indexer runs (a product save in
 "Update on Save", the cron in "Update by Schedule", `indexer:reindex`), when a
 category is saved or deleted, and when this configuration section is saved,
-so a cached answer never outlives the index it was computed from.
+so a cached answer never outlives the index it was computed from. Only an
+answer that shows at least one term, category or product is kept in the
+application cache; an empty one lives at the edge only. The store's stop
+words are removed from the query before the cache key, the engine query,
+the highlight and the View All link. The product ids of the promoted SKUs
+are resolved once and kept in the configuration cache (tag
+`HYPERION_SEARCH_PROMOTED`, cleaned by a save of this section, a category
+save or delete, every fulltext index run and a clean of the configuration
+cache); every id travels in every search query, so keep the list to a few
+hundred SKUs.
+
+Search term popularity: core counts a term when PHP renders its results
+page. A results page served from the page cache sends one
+`POST hyperion/search/log` from its script (marker
+`data-hyperion-search-beacon`), which counts the term once per client, store
+and term every 5 minutes and keeps the result count the page was rendered
+with; its budget is `hyperion/security/search_log_limit` above.
 
 ## Mega Menu (Content > Menu > Menu Management)
 
@@ -193,28 +222,38 @@ argument).
 | Group | Identifier | `main_navigation` is the usual header menu; any identifier works, the header takes the first active group that matches the website and the device (highest priority first). |
 | Group | Menu Type | `Horizontal mega menu` (root items with a dropdown width of 2 or more open a full width 12 column panel), `Horizontal list with dropdowns`, `Vertical list` (for the widget and the footer). |
 | Group | Websites, Devices, Priority | Where the group applies; `Devices` lets one group serve the desktop bar and another the mobile drawer. |
-| Group | Root Category for the import | "Import from Categories" in the builder creates category items from this subtree (the default store's root when empty), keeping the hierarchy; categories already imported are skipped, so it can run again. |
+| Group | Root Category for the import | "Import from Categories" in the builder creates category items from this subtree (the default store's root when empty), keeping the hierarchy, at most four levels deep, in one transaction (a failure keeps nothing). The items get an empty title, so the menu shows each store view's live category name and follows renames (clearing the title of an item imported by an earlier release does the same). A category that already has a category item in the group, imported or added by hand, is skipped and its subcategories go under that item, so it can run again. |
 | Item | Link type | Category, product (SKU), CMS page, CMS block (prints its content as a panel column), custom URL (`{storeurl}path`, a relative path, or an absolute URL), home, a label without link, and the system links (sign in, create an account, my account, cart, wish list, contact). Sign in and create an account are hidden for a signed in customer. |
 | Item | Live subcategories | A category item renders its live subcategories (one to three levels, active and shown in the menu) after the items you add by hand: no import to repeat when the catalog changes. A subcategory you already added by hand is not listed twice: the item keeps its own title, badge and width and gains the live levels below it. |
 | Item | Dropdown | On a root item of a mega menu group, 2 to 12 opens a full width panel whose sub-items are the columns (their own width, 3 of 12 when 0); "Panel in the site container" keeps the panel content as wide as the page container. |
 | Item | Badge, color | `NEW`, `SALE`, `-20%` next to the title in the primary, danger, success, warning or neutral tone of the theme. |
 | Item | Customer groups, Store views | Limit the item to customer groups and to store views (none selected = everybody, everywhere). An item created in a store view scope belongs to that store view. |
-| Item | Open in, nofollow, CSS class | The anchor attributes. |
+| Item | Open in, nofollow, CSS class | The anchor attributes. A save refuses a title or a target longer than 255 characters, a badge longer than 64 and a CSS class longer than 255. |
 | Store view scope | Use Default Value | In a store view the builder edits the title, the badge, the target, the status and the order of a shared item behind "Use Default Value" checkboxes (one row per item and store view, no copies of the tree); the structure is edited in Default Config. |
 
-The rendered menu is cached per store view, customer group and device
-(block cache and the `/hyperion/navigation/menu` fragment at Varnish) and
-tagged with the group, the categories, the products, the pages and the
-blocks it shows: saving any of them, or anything in the builder, purges it.
+The built tree is cached for an hour in the Blocks HTML output cache type
+per group, store view, customer group, device, sign-in state and vary
+string (`HyperionMegaMenu\Model\Cache\TreeCache`); the rendered menu is the
+two menu fragments at Varnish (`/hyperion/navigation/menu` and its
+`device/mobile/` form, [Varnish](./varnish.md#the-two-menu-fragments)). Both
+are tagged with the group, the categories, the products, the pages and the
+blocks the menu shows: saving any of them, or anything in the builder,
+purges them, and only them (the pages that include the menu are not
+purged). A category item whose category lies outside the store view's root
+category is not shown. The SKU of a product item and the identifier of a
+CMS page item are matched without regard to letter case. A menu that failed
+to build is never cached.
 
 ## Checkout (`hyperion_checkout`)
 
 ACL resource `Magentofullstackdev_HyperionCheckout::config`. Scope: default,
 website, store view. Groups: General, Shipping, Payment methods (default
-scope only), Order Comment and Newsletter Opt-in. The module also adds two
-fields to the Anti-Abuse Shield group of the Hyperion Theme section, both
-listed there: `hyperion/security/cart_estimate_limit` and
-`hyperion/security/cart_summary_limit`.
+scope only), Order Comment, Newsletter Opt-in and, with the optional
+`HyperionStorePickup`, In-Store Pickup. The module also adds two fields to
+the Anti-Abuse Shield group of the Hyperion Theme section, both listed
+there: `hyperion/security/cart_estimate_limit` and
+`hyperion/security/cart_summary_limit`, and the five Cart fields of the free
+shipping line and the cart estimate.
 
 | Group | Field | Path | Default | Meaning |
 |---|---|---|---|---|
@@ -227,6 +266,48 @@ listed there: `hyperion/security/cart_estimate_limit` and
 | Order Comment | Maximum Length | `hyperion_checkout/order_comment/max_length` | 500 | 1 to 5000 characters. |
 | Newsletter Opt-in | Offer the Newsletter at Checkout | `hyperion_checkout/newsletter/enabled` | 0 | A newsletter checkbox in the contact step; needs `Magento_Newsletter`. Guests see it only when guest subscription is allowed, subscribed customers never. |
 | Newsletter Opt-in | Ticked by Default | `hyperion_checkout/newsletter/checked_by_default` | 0 | A box ticked in advance is not valid consent under the GDPR. |
+| In-Store Pickup | Offer In-Store Pickup in the Checkout | `hyperion_checkout/store_pickup/enabled` | 1 | Website scope. Shows the choice between delivery and pickup while core's In-Store Pickup Delivery carrier is active (`carriers/instore/active`, off in core). 0 shows no pickup at all. Needs `HyperionStorePickup` ([Delivery](./delivery.md#in-store-pickup)). |
+| In-Store Pickup | Stores per Search | `hyperion_checkout/store_pickup/search_limit` | 20 | Website scope, 1 to 50. |
+| In-Store Pickup | Name on the Pickup Address | `hyperion_checkout/store_pickup/name_on_address` | `collector` | Website scope. `collector`: the name and telephone of the person who collects the order stay on the order's shipping address; `store`: the store's name, as core does. |
+| In-Store Pickup | Show Availability per Store | `hyperion_checkout/store_pickup/show_availability` | 1 | Website scope. Each store says whether it holds every item of the cart. |
+| In-Store Pickup | Map | `hyperion_checkout/store_pickup/map_adapter` | `none` | Website scope. A map adapter registered in `MapAdapterPool` ([Shipping extensions](./shipping-extensions.md#map-adapters)); `none` lists the stores without a map. |
+| In-Store Pickup | Directions Link | `hyperion_checkout/store_pickup/directions_url` | an OpenStreetMap URL | Store view scope. `{lat}` and `{lng}` are replaced; empty hides the link. |
+| In-Store Pickup | Distance Unit | `hyperion_checkout/store_pickup/distance_unit` | `auto` | Store view scope. `auto` (miles for English (United States) and English (United Kingdom), kilometers otherwise), `km`, `mi`. |
+
+## Delivery (`hyperion_delivery`)
+
+Module `Magentofullstackdev_HyperionDelivery` (optional), ACL resource
+`Magentofullstackdev_HyperionDelivery::config`. What each setting does, with
+examples: [Delivery and in-store pickup](./delivery.md#delivery-options).
+
+| Group | Field | Path | Default | Scope |
+|---|---|---|---|---|
+| Dispatch Calendar | Order Cutoff | `hyperion_delivery/calendar/cutoff` | `14:00` | default, website |
+| Dispatch Calendar | Handling Days | `hyperion_delivery/calendar/handling_days` | 1 (0 to 60) | default, website |
+| Dispatch Calendar | Dispatch Weekdays | `hyperion_delivery/calendar/dispatch_weekdays` | `1,2,3,4,5` | default, website |
+| Dispatch Calendar | Delivery Weekdays | `hyperion_delivery/calendar/delivery_weekdays` | `1,2,3,4,5` | default, website |
+| Dispatch Calendar | Holidays | `hyperion_delivery/calendar/holidays` | (empty; `YYYY-MM-DD` or yearly `MM-DD`, one per line) | default, website |
+| Delivery Date in the Checkout | Enable Delivery Date | `hyperion_delivery/date/enabled` | 0 | default, website |
+| Delivery Date in the Checkout | Delivery Date Required | `hyperion_delivery/date/required` | 0 | default, website |
+| Delivery Date in the Checkout | First Selectable Day | `hyperion_delivery/date/first_day_offset` | 1 (0 to 60) | default, website |
+| Delivery Date in the Checkout | Selectable Days | `hyperion_delivery/date/horizon_days` | 14 (1 to 60) | default, website |
+| Delivery Date in the Checkout | Shipping Methods | `hyperion_delivery/date/methods` | (no rows: every method but the in-store pickup) | default, website |
+| Time Slots | Enable Time Slots | `hyperion_delivery/slots/enabled` | 0 | default, website |
+| Time Slots | Slots | `hyperion_delivery/slots/rows` | (no rows) | default, website, store view |
+| Note for the Courier | Enable Courier Note | `hyperion_delivery/note/enabled` | **1** | default, website |
+| Note for the Courier | Maximum Length | `hyperion_delivery/note/max_length` | 250 (1 to 500) | default, website |
+| Note for the Courier | Field Label | `hyperion_delivery/note/label` | (empty: "Note for the courier") | default, website, store view |
+| Note for the Courier | Offer "Leave in a Safe Place" | `hyperion_delivery/note/leave_safe` | 0 | default, website |
+| Delivery Estimate on the Product Page | Enable Delivery Estimate | `hyperion_delivery/estimate/enabled` | 0 | default, website, store view |
+| Delivery Estimate on the Product Page | Fastest Transit | `hyperion_delivery/estimate/transit_min` | 1 | default, website |
+| Delivery Estimate on the Product Page | Slowest Transit | `hyperion_delivery/estimate/transit_max` | 2 | default, website |
+| Delivery Estimate on the Product Page | Show the Order Countdown | `hyperion_delivery/estimate/show_countdown` | 1 | default, website, store view |
+| Delivery Estimate on the Product Page | Extra Handling Days for Backorders | `hyperion_delivery/estimate/backorder_extra_days` | 0 | default, website |
+
+Saving the section purges the product pages (tag `hyperion_delivery_estimate`)
+and cleans the block cache. The product attribute "Handling Days"
+(`hyperion_handling_days`, Hyperion group, global) replaces the calendar's
+handling days for one product.
 
 ## Images (`hyperion_image`)
 

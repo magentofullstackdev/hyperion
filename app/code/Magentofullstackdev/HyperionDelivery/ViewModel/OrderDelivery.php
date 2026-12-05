@@ -5,6 +5,7 @@ declare(strict_types=1);
 
 namespace Magentofullstackdev\HyperionDelivery\ViewModel;
 
+use Magento\Checkout\Model\Session as CheckoutSession;
 use Magento\Framework\Locale\ResolverInterface;
 use Magento\Framework\Registry;
 use Magento\Framework\View\Element\Block\ArgumentInterface;
@@ -35,6 +36,7 @@ class OrderDelivery implements ArgumentInterface
      * @param Registry $registry
      * @param LayoutInterface $layout
      * @param LoggerInterface $logger
+     * @param CheckoutSession $checkoutSession injected as its proxy (etc/di.xml): only the success page reads it
      */
     public function __construct(
         private readonly OrderDeliveryResource $orderDelivery,
@@ -42,7 +44,8 @@ class OrderDelivery implements ArgumentInterface
         private readonly ResolverInterface $localeResolver,
         private readonly Registry $registry,
         private readonly LayoutInterface $layout,
-        private readonly LoggerInterface $logger
+        private readonly LoggerInterface $logger,
+        private readonly CheckoutSession $checkoutSession
     ) {
     }
 
@@ -125,10 +128,44 @@ class OrderDelivery implements ArgumentInterface
             ]);
             return '';
         }
-        if ($row === null || $row['delivery_date'] === null) {
+        if ($row === null) {
             return '';
         }
-        $text = $this->dateFormatter->format($row['delivery_date'], $this->localeResolver->getLocale());
+        return self::summaryOf($row, $this->dateFormatter, $this->localeResolver->getLocale());
+    }
+
+    /**
+     * The summary line of the order the checkout just placed (success page),
+     * empty without such an order or when it has no requested date.
+     *
+     * @return string
+     */
+    public function getLastOrderSummaryLine(): string
+    {
+        try {
+            $order = $this->checkoutSession->getLastRealOrder();
+        } catch (\Throwable $e) {
+            $this->logger->error('Hyperion delivery: the last order could not be read', ['exception' => $e]);
+            return '';
+        }
+        return $order->getEntityId() ? $this->getSummaryLine($order) : '';
+    }
+
+    /**
+     * The requested day and slot of a delivery row as one sentence ("Requested delivery: Thursday
+     * 14 November, 9:00 to 12:00"), empty without a date. Shared by the success page and the order email.
+     *
+     * @param array{delivery_date: string|null, slot_label: string|null} $row
+     * @param DateFormatter $dateFormatter
+     * @param string $locale for the date
+     * @return string
+     */
+    public static function summaryOf(array $row, DateFormatter $dateFormatter, string $locale): string
+    {
+        if ($row['delivery_date'] === null) {
+            return '';
+        }
+        $text = $dateFormatter->format($row['delivery_date'], $locale);
         if ($row['slot_label'] !== null) {
             $text .= ', ' . $row['slot_label'];
         }

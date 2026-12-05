@@ -16,7 +16,9 @@ use Magento\Framework\View\Element\Block\ArgumentInterface;
 use Magento\Quote\Model\Quote;
 use Magento\Store\Model\ScopeInterface;
 use Magentofullstackdev\HyperionCheckout\Model\Checkout\CaptchaConfigProvider;
+use Magentofullstackdev\HyperionCheckout\Model\Extension\EntryRules;
 use Magentofullstackdev\HyperionCheckout\Model\Payment\RendererPool;
+use Magentofullstackdev\HyperionCheckout\Model\Shipping\ExtensionPool;
 use Psr\Log\LoggerInterface;
 
 /**
@@ -64,6 +66,37 @@ class CheckoutSkeleton implements ArgumentInterface
     private const DEFAULT_STREET_LINES = 2;
 
     private const FREE_METHOD = 'free';
+
+    /**
+     * Selectable days the `delivery-date` kit lists as radio rows; above it
+     * the kit draws a date input (`RADIO_LIST_LIMIT` of `kits/delivery-date.ts`).
+     */
+    public const DELIVERY_DATE_LIST_LIMIT = 14;
+
+    /** The in-store pickup rate the application leaves out of the stored rate list (`isPickupRate()`). */
+    private const PICKUP_CARRIER = 'instore';
+    private const PICKUP_METHOD = 'pickup';
+
+    /** The delivery modes of `getDeliveryMode()`: an order delivered to the shopper, or collected in store. */
+    public const DELIVERY_MODE_SHIP = 'ship';
+    public const DELIVERY_MODE_PICKUP = 'pickup';
+
+    /** The name on a pickup address that leaves out the "who collects" fields (`nameOnAddress`). */
+    private const NAME_ON_ADDRESS_STORE = 'store';
+
+    /** `utils/distance.ts`: the units of the distance line of a pickup card. */
+    private const METERS_PER_MILE = 1609.344;
+    private const FEET_PER_METER = 3.280839895;
+
+    /** Control characters the browser drops from a summary text (`plainMessage()`). */
+    private const CONTROL_CHARACTERS = '/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/';
+
+    /** What the browser's `String.prototype.trim()` removes besides the ASCII white space. */
+    private const JS_TRIM = '/^[\s\x{00A0}\x{1680}\x{2000}-\x{200A}\x{2028}\x{2029}\x{202F}\x{205F}\x{3000}\x{FEFF}]+'
+        . '|[\s\x{00A0}\x{1680}\x{2000}-\x{200A}\x{2028}\x{2029}\x{202F}\x{205F}\x{3000}\x{FEFF}]+$/u';
+
+    /** `YYYY-MM-DD`, the civil date of a delivery day; `\z` refuses a trailing line break like the browser's `$`. */
+    private const CIVIL_DATE_PATTERN = '/^(\d{4})-(\d{2})-(\d{2})\z/';
 
     /** Braintree methods that cannot take a payment without a client token. */
     private const CLIENT_TOKEN_METHODS = ['braintree', 'braintree_paypal', 'braintree_googlepay'];
@@ -259,6 +292,14 @@ class CheckoutSkeleton implements ArgumentInterface
      * list for a virtual quote). Empty when the application starts without
      * a list.
      *
+     * A checkout that starts in pickup mode (`getDeliveryMode()`) lists the
+     * initial methods only when the quote confirmed the pickup rate and holds
+     * a billing address of its own (`hydratePickupPaymentMethods()` of
+     * `store/hydrate.ts`), and leaves out the codes the in-store pickup entry
+     * lists in `options.blockedPaymentMethods` (`applyDeliveryMode()`, read
+     * by `offeredPaymentMethods()` of `utils/payment-offer.ts`) before the
+     * other rules.
+     *
      * The same rules as the application: at a zero grand total only `free`
      * is listed when it is offered; a vault method has no row of its own but
      * one per stored token of the customer, ahead of the other methods, when
@@ -278,14 +319,11 @@ class CheckoutSkeleton implements ArgumentInterface
      */
     public function getPaymentRows(array $config): array
     {
-        $initial = $config['hyperion']['initial'] ?? null;
-        $methods = is_array($initial) ? ($initial['paymentMethods'] ?? null) : null;
-        if (!is_array($methods)) {
-            $methods = $config['paymentMethods'] ?? [];
-        }
-        if (!is_array($methods)) {
+        $methods = $this->firstFramePaymentMethods($config);
+        if ($methods === null) {
             return [];
         }
+        $blocked = $this->blockedPaymentMethods($config);
         $renderers = $this->paymentRenderers($config);
         $showUnsupported = $renderers === null
             || ($config['hyperion']['debug']['showUnsupportedPayments'] ?? false) === true;
@@ -295,7 +333,7 @@ class CheckoutSkeleton implements ArgumentInterface
         $free = null;
         foreach ($methods as $method) {
             $code = is_array($method) ? (string) ($method['code'] ?? '') : '';
-            if ($code === '' || !$this->isPresentable($config, $code)) {
+            if ($code === '' || in_array($code, $blocked, true) || !$this->isPresentable($config, $code)) {
                 continue;
             }
             $served = $this->isServed($renderers, $code);
@@ -326,11 +364,85 @@ class CheckoutSkeleton implements ArgumentInterface
     }
 
     /**
+     * The payment methods the application holds at its first frame; null when it holds no list.
+     *
+     * The initial state of the quote, else core's list. In pickup mode the
+     * initial state counts only when the quote confirmed the pickup rate and
+     * holds a billing address of its own; core's list stays otherwise.
+     *
+     * @param array<string, mixed> $config
+     * @return array<mixed>|null
+     */
+    private function firstFramePaymentMethods(array $config): ?array
+    {
+        $initial = $config['hyperion']['initial'] ?? null;
+        $initialMethods = is_array($initial) ? ($initial['paymentMethods'] ?? null) : null;
+        if ($this->getDeliveryMode($config) === self::DELIVERY_MODE_PICKUP) {
+            $seeded = is_array($initial)
+                && $this->isPickupRate($initial['appliedShippingMethod'] ?? null)
+                && $this->hasOwnBillingAddress($config);
+            $methods = $seeded ? ($initialMethods ?? []) : ($config['paymentMethods'] ?? []);
+        } else {
+            $methods = is_array($initialMethods) ? $initialMethods : ($config['paymentMethods'] ?? []);
+        }
+        return is_array($methods) ? $methods : null;
+    }
+
+    /**
+     * Whether the quote holds a billing address entered on its own, as the
+     * application hydrates it (`hydrateCustomer()` / `hydrateGuest()` of
+     * `store/hydrate.ts`): for a customer (`customerData` with an `id`) the
+     * quote addresses of the initial state with a billing address and
+     * `billingSameAsShipping` off, for a guest the billing address of
+     * `hyperion.guestQuote`.
+     *
+     * @param array<string, mixed> $config
+     * @return bool
+     */
+    private function hasOwnBillingAddress(array $config): bool
+    {
+        $customer = $config['customerData'] ?? null;
+        if (is_array($customer) && array_key_exists('id', $customer)) {
+            $initial = $config['hyperion']['initial'] ?? null;
+            $addresses = is_array($initial) ? ($initial['quoteAddresses'] ?? null) : null;
+            $billing = is_array($addresses) ? ($addresses['billing'] ?? null) : null;
+            return is_array($addresses) && empty($addresses['billingSameAsShipping'])
+                && is_array($billing) && $billing !== [];
+        }
+        $guest = $config['hyperion']['guestQuote'] ?? null;
+        $billing = is_array($guest) ? ($guest['billingAddress'] ?? null) : null;
+        return is_array($billing) && $billing !== [];
+    }
+
+    /**
+     * The payment method codes pickup mode does not offer: the strings of the
+     * in-store pickup entry's `options.blockedPaymentMethods` when the
+     * checkout starts in pickup mode, none otherwise.
+     *
+     * @param array<string, mixed> $config
+     * @return string[]
+     */
+    private function blockedPaymentMethods(array $config): array
+    {
+        if ($this->getDeliveryMode($config) !== self::DELIVERY_MODE_PICKUP) {
+            return [];
+        }
+        $options = $this->storePickupEntry($config)['options'] ?? null;
+        $blocked = is_array($options) ? ($options['blockedPaymentMethods'] ?? null) : null;
+        if (!is_array($blocked) || !array_is_list($blocked)) {
+            return [];
+        }
+        return array_values(array_filter($blocked, 'is_string'));
+    }
+
+    /**
      * The entries of the shipping method list at the application's first
      * frame, top to bottom: `rate` for a method row, `heading` for the
      * subheading of a carrier that offers several methods, `text` for the
      * one line shown while the address is not enough for rates, `loading`
      * for a placeholder row while the rates of a known address are asked.
+     * The in-store pickup rate is no row: the application leaves it out of
+     * the stored list (`isPickupRate()` of `store/delivery-mode-actions.ts`).
      *
      * @param array<string, mixed> $config
      * @return array<int, string>
@@ -338,8 +450,11 @@ class CheckoutSkeleton implements ArgumentInterface
     public function getShippingRows(array $config): array
     {
         $initial = $config['hyperion']['initial'] ?? null;
-        $methods = is_array($initial) ? ($initial['shippingMethods'] ?? null) : null;
-        if (!is_array($methods) || $methods === []) {
+        $stored = is_array($initial) ? ($initial['shippingMethods'] ?? null) : null;
+        $methods = is_array($stored)
+            ? array_values(array_filter($stored, fn (mixed $method): bool => !$this->isPickupRate($method)))
+            : [];
+        if ($methods === []) {
             return $this->getSavedAddressCount() > 0 ? ['loading', 'loading'] : ['text'];
         }
         $perCarrier = [];
@@ -360,6 +475,762 @@ class CheckoutSkeleton implements ArgumentInterface
             $rows[] = 'rate';
         }
         return $rows;
+    }
+
+    /**
+     * The first-party kits the checkout draws under the shipping methods for the rate the page starts with,
+     * in the order it draws them.
+     *
+     * The same rules as the shipping extension host of the application
+     * (`shipping-extension-host.ts`): the entries of `hyperion.shippingExtensions`
+     * in `sortOrder` (list order on a tie), of the `after-methods` slot, that
+     * are active for the starting rate (`startingShippingRate()`): an entry
+     * without `match` always, an entry with one when the rate fits it (each
+     * part an exact code, `*`, or a pattern between slashes matching the
+     * whole code). Only the kits `delivery-note` and `delivery-date` have a
+     * record; a malformed entry has none. A virtual quote has no shipping step.
+     *
+     * `delivery-note`: `label` (empty for the kit's own label) and `leaveSafe`.
+     * `delivery-date` (`kits/delivery-date.ts`): `picker` `list` up to
+     * DELIVERY_DATE_LIST_LIMIT selectable days, `input` above; `days` the day
+     * rows of the list (0 for the input); `noPreference` for a date that is
+     * not required; `slots` the labels of the time slots offered for the day
+     * the entry's value holds. A rate with no selectable day has no record,
+     * as the kit renders nothing.
+     *
+     * A checkout that starts in pickup mode (`getDeliveryMode()`) draws no
+     * method list, and no kit under it.
+     *
+     * @param array<string, mixed> $config the decoded checkout configuration (readConfig())
+     * @return array<int, array<string, mixed>>
+     */
+    public function getShippingKitRows(array $config): array
+    {
+        $entries = $config['hyperion']['shippingExtensions'] ?? null;
+        if (!is_array($entries) || $entries === [] || $this->isVirtual()
+            || $this->getDeliveryMode($config) === self::DELIVERY_MODE_PICKUP
+        ) {
+            return [];
+        }
+        $rate = $this->startingShippingRate($config);
+        $rows = [];
+        foreach ($this->sortedShippingEntries($entries) as $entry) {
+            $kit = $entry['kit'] ?? null;
+            if (($entry['slot'] ?? null) !== ExtensionPool::SLOT_AFTER_METHODS
+                || ($kit !== ExtensionPool::KIT_DELIVERY_NOTE && $kit !== ExtensionPool::KIT_DELIVERY_DATE)
+            ) {
+                continue;
+            }
+            $match = $entry['match'] ?? null;
+            $options = $entry['options'] ?? [];
+            if (($match !== null && !$this->isShippingMatch($match)) || !is_array($options)) {
+                continue;
+            }
+            if ($match !== null && ($rate === null || !$this->matchesShippingRate($match, $rate))) {
+                continue;
+            }
+            if ($kit === ExtensionPool::KIT_DELIVERY_NOTE) {
+                $label = $options['label'] ?? null;
+                $rows[] = [
+                    'id' => $entry['id'],
+                    'kit' => $kit,
+                    'label' => is_string($label) ? trim($label) : '',
+                    'leaveSafe' => $this->isOn($options['leaveSafe'] ?? null),
+                ];
+                continue;
+            }
+            // The kit gets no method for an entry without `match`.
+            $code = $match !== null && $rate !== null ? $rate['carrier_code'] . '_' . $rate['method_code'] : null;
+            $row = $this->deliveryDateRow((string) $entry['id'], $options, $entry['value'] ?? null, $code);
+            if ($row !== null) {
+                $rows[] = $row;
+            }
+        }
+        return $rows;
+    }
+
+    /**
+     * The delivery mode the checkout starts in, or null when the page has no delivery mode control.
+     *
+     * The rules of the application: the in-store pickup entry is the first
+     * entry of `hyperion.shippingExtensions` with the kit `store-pickup`
+     * (`storePickupEntry()` of `store/delivery-mode-actions.ts`). The control
+     * is drawn when that entry can serve the cart (`options.available` true,
+     * `availableStorePickup()`) and on a quote already collected in store,
+     * even when the store can no longer serve it (`hasDeliveryModeControl()`
+     * of `components/checkout-shipping.ts`). The checkout starts in pickup
+     * mode when the method core emits for the quote (`selectedShippingMethod`)
+     * is the pickup rate and the entry holds a value (`isPickupQuote()`, read
+     * by `store/hydrate.ts`). A virtual quote has no shipping step.
+     *
+     * @param array<string, mixed> $config
+     * @return string|null 'ship' or 'pickup'
+     */
+    public function getDeliveryMode(array $config): ?string
+    {
+        if ($this->isVirtual()) {
+            return null;
+        }
+        $entry = $this->storePickupEntry($config);
+        if ($entry === null) {
+            return null;
+        }
+        if (($entry['value'] ?? null) !== null && $this->isPickupRate($config['selectedShippingMethod'] ?? null)) {
+            return self::DELIVERY_MODE_PICKUP;
+        }
+        $options = $entry['options'] ?? null;
+
+        return is_array($options) && ($options['available'] ?? null) === true ? self::DELIVERY_MODE_SHIP : null;
+    }
+
+    /**
+     * The pickup panel the checkout draws in the place of the address form when it starts in pickup mode.
+     *
+     * Null unless `getDeliveryMode()` is `pickup` and the entry's value
+     * restores a store: `value.state.location` with a code and a name, as
+     * the kit reads it (`restoredLocation()` and `parseLocation()` of
+     * `components/kits/store-pickup.ts`); a value without one makes the kit
+     * open its search, which has no record here. The record describes the
+     * kit's restored first render, box by box:
+     *
+     *   - `id`, `kit`: the entry id and `store-pickup`;
+     *   - `contact`: the "who collects the order" fields are drawn (every
+     *     `nameOnAddress` but `store`);
+     *   - `card`: the text lines of the selected card under its heading, in
+     *     order (`components/points/point-card.ts`): the name, the address
+     *     line ("street, postcode city", the parts the store has) and the
+     *     distance when the location carries `hyperion_distance_km`, written
+     *     like the kit writes it for an English locale;
+     *   - `phone`: the telephone line of the card, '' without one;
+     *   - `description`: the open "Opening hours and information" details
+     *     (a description that is not blank);
+     *   - `map`: the "Show map" button (`options.map` with a module URL);
+     *   - `directions`: the "Get directions" link of the card
+     *     (`options.directionsUrl` is a web address and the location has
+     *     both coordinates).
+     *
+     * @param array<string, mixed> $config
+     * @return array<string, mixed>|null
+     */
+    public function getPickupPanelRow(array $config): ?array
+    {
+        if ($this->getDeliveryMode($config) !== self::DELIVERY_MODE_PICKUP) {
+            return null;
+        }
+        $entry = $this->storePickupEntry($config) ?? [];
+        $id = $entry['id'] ?? null;
+        $value = $entry['value'] ?? null;
+        $state = $this->isRecord($value) ? ($value['state'] ?? null) : null;
+        $location = $this->isRecord($state) ? ($state['location'] ?? null) : null;
+        if (!is_string($id) || $id === '' || !is_array($location) || !$this->isRecord($location)) {
+            return null;
+        }
+        $name = $this->jsTrim($this->text($location['name'] ?? null));
+        if ($name === '' || $this->jsTrim($this->text($location['pickup_location_code'] ?? null)) === '') {
+            return null;
+        }
+        $options = $entry['options'] ?? null;
+        $options = is_array($options) && $this->isRecord($options) ? $options : [];
+
+        $card = [$name];
+        $address = $this->pickupAddressLine($location);
+        if ($address !== '') {
+            $card[] = $address;
+        }
+        $extension = $location['extension_attributes'] ?? null;
+        $km = is_array($extension) ? $this->finiteNumber($extension['hyperion_distance_km'] ?? null) : null;
+        $distance = $km === null ? '' : $this->distanceText($km, ($options['distanceUnit'] ?? null) === 'mi');
+        if ($distance !== '') {
+            $card[] = $distance;
+        }
+        $description = $location['description'] ?? null;
+        $map = $options['map'] ?? null;
+
+        return [
+            'id' => $id,
+            'kit' => ExtensionPool::KIT_STORE_PICKUP,
+            'contact' => ($options['nameOnAddress'] ?? null) !== self::NAME_ON_ADDRESS_STORE,
+            'card' => $card,
+            'phone' => $this->jsTrim($this->text($location['phone'] ?? null)),
+            'description' => is_string($description) && $this->jsTrim($description) !== '',
+            'map' => is_array($map) && $this->isRecord($map)
+                && $this->jsTrim($this->text($map['moduleUrl'] ?? null)) !== '',
+            'directions' => $this->hasDirections($options['directionsUrl'] ?? null, $location),
+        ];
+    }
+
+    /**
+     * The lines the order summary draws under its shipping row at the first
+     * frame: one per shipping extension entry, of any slot, that is active
+     * for the starting rate and whose value holds a summary.
+     *
+     * The rules of the application (`components/shipping-extension-host.ts`):
+     * the value the server emitted for an entry (`cleanShippingValue()`; a
+     * later entry with the same id takes its place) is the entry's value
+     * while it is active (`activeRateKey()`), and `renderSummaries()` draws
+     * one line for each active value whose `summary` has a label or a line
+     * that is not blank. The starting rate is the pickup rate when the
+     * checkout starts in pickup mode (`getDeliveryMode()`), otherwise the
+     * rate of `getShippingKitRows()`; an entry without `match` is active for
+     * every rate and without one. A virtual quote has no shipping row, a
+     * malformed entry or value has no line.
+     *
+     * @param array<string, mixed> $config the decoded checkout configuration (readConfig())
+     * @return int
+     */
+    public function getShippingSummaryLineCount(array $config): int
+    {
+        $entries = $config['hyperion']['shippingExtensions'] ?? null;
+        if (!is_array($entries) || $entries === [] || $this->isVirtual()) {
+            return 0;
+        }
+        $rate = $this->getDeliveryMode($config) === self::DELIVERY_MODE_PICKUP
+            ? ['carrier_code' => self::PICKUP_CARRIER, 'method_code' => self::PICKUP_METHOD]
+            : $this->startingShippingRate($config);
+        $summaries = [];
+        $active = [];
+        foreach ($this->sortedShippingEntries($entries) as $entry) {
+            $id = (string) $entry['id'];
+            $value = $entry['value'] ?? null;
+            if (is_array($value) && $this->isRecord($value)) {
+                $summaries[$id] = $this->hasSummary($value);
+            }
+            $match = $entry['match'] ?? null;
+            if ($match !== null
+                && (!$this->isShippingMatch($match) || $rate === null || !$this->matchesShippingRate($match, $rate))
+            ) {
+                continue;
+            }
+            $active[$id] = true;
+        }
+        $count = 0;
+        foreach (array_keys($active) as $id) {
+            if ($summaries[$id] ?? false) {
+                $count++;
+            }
+        }
+        return $count;
+    }
+
+    /**
+     * The first entry of kit `store-pickup` of the shipping extension list; null without one.
+     *
+     * @param array<string, mixed> $config
+     * @return array<string, mixed>|null
+     */
+    private function storePickupEntry(array $config): ?array
+    {
+        $entries = $config['hyperion']['shippingExtensions'] ?? null;
+        if (!is_array($entries) || !array_is_list($entries)) {
+            return null;
+        }
+        foreach ($entries as $entry) {
+            if (is_array($entry) && ($entry['kit'] ?? null) === ExtensionPool::KIT_STORE_PICKUP) {
+                return $entry;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Whether a rate is the in-store pickup rate (`isPickupRate()`).
+     *
+     * @param mixed $rate
+     * @return bool
+     */
+    private function isPickupRate(mixed $rate): bool
+    {
+        return is_array($rate)
+            && ($rate['carrier_code'] ?? null) === self::PICKUP_CARRIER
+            && ($rate['method_code'] ?? null) === self::PICKUP_METHOD;
+    }
+
+    /**
+     * Whether an entry value's `summary` gives a line: a label or one line that
+     * is a text with something left once control characters and spaces go
+     * (`plainMessage()` of `extension/public-error.ts`).
+     *
+     * @param array<mixed> $value
+     * @return bool
+     */
+    private function hasSummary(array $value): bool
+    {
+        $summary = $value['summary'] ?? null;
+        if (!is_array($summary) || !$this->isRecord($summary)) {
+            return false;
+        }
+        if ($this->isPlainText($summary['label'] ?? null)) {
+            return true;
+        }
+        $lines = $summary['lines'] ?? null;
+        if (!is_array($lines) || !array_is_list($lines)) {
+            return false;
+        }
+        foreach ($lines as $line) {
+            if ($this->isPlainText($line)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * @param mixed $raw
+     * @return bool
+     */
+    private function isPlainText(mixed $raw): bool
+    {
+        return is_string($raw) && $this->jsTrim((string) preg_replace(self::CONTROL_CHARACTERS, '', $raw)) !== '';
+    }
+
+    /**
+     * A JSON object as decoded into an array; a list is not one (an empty array may be either).
+     *
+     * @param mixed $raw
+     * @return bool
+     */
+    private function isRecord(mixed $raw): bool
+    {
+        return is_array($raw) && ($raw === [] || !array_is_list($raw));
+    }
+
+    /**
+     * The browser's `trim()`: the Unicode spaces and line terminators go too.
+     *
+     * @param string $text
+     * @return string
+     */
+    private function jsTrim(string $text): string
+    {
+        return preg_replace(self::JS_TRIM, '', $text) ?? trim($text);
+    }
+
+    /**
+     * The kit's `text()`: a string as it is, a finite number written out, '' otherwise.
+     *
+     * @param mixed $raw
+     * @return string
+     */
+    private function text(mixed $raw): string
+    {
+        if (is_string($raw)) {
+            return $raw;
+        }
+        if (is_int($raw) || (is_float($raw) && is_finite($raw))) {
+            return (string) $raw;
+        }
+        return '';
+    }
+
+    /**
+     * The kit's `finite()`: a finite number, or a text that is one; null otherwise.
+     *
+     * @param mixed $raw
+     * @return float|null
+     */
+    private function finiteNumber(mixed $raw): ?float
+    {
+        if (is_int($raw) || is_float($raw)) {
+            return is_finite((float) $raw) ? (float) $raw : null;
+        }
+        if (!is_string($raw)) {
+            return null;
+        }
+        $text = $this->jsTrim($raw);
+        return $text !== '' && is_numeric($text) && is_finite((float) $text) ? (float) $text : null;
+    }
+
+    /**
+     * `addressLine()` of `components/points/point-text.ts`: the street as the
+     * store holds it, then "postcode city", the parts that are not empty.
+     *
+     * @param array<mixed> $location
+     * @return string
+     */
+    private function pickupAddressLine(array $location): string
+    {
+        $street = $this->text($location['street'] ?? null);
+        if ($this->jsTrim($street) === '') {
+            $street = '';
+        }
+        $place = implode(' ', array_filter(
+            [$this->text($location['postcode'] ?? null), $this->text($location['city'] ?? null)],
+            static fn (string $part): bool => $part !== ''
+        ));
+        return implode(', ', array_filter([$street, $place], static fn (string $part): bool => $part !== ''));
+    }
+
+    /**
+     * `formatDistance()` of `utils/distance.ts` in English: meters rounded to
+     * 10 below one kilometer, kilometers with one decimal below 10, without
+     * above; feet below a tenth of a mile, miles likewise. '' for a negative
+     * distance.
+     *
+     * @param float $km
+     * @param bool $miles
+     * @return string
+     */
+    private function distanceText(float $km, bool $miles): string
+    {
+        // `Math.round()`: halves go up.
+        $meters = floor($km * 1000 + 0.5);
+        if ($meters < 0) {
+            return '';
+        }
+        if ($miles) {
+            $mi = $meters / self::METERS_PER_MILE;
+            if ($mi < 0.1) {
+                return $this->numberText(floor($meters * self::FEET_PER_METER / 10 + 0.5) * 10, 0) . ' ft';
+            }
+            return $this->numberText($mi, $mi < 9.95 ? 1 : 0) . ' mi';
+        }
+        $rounded = floor($meters / 10 + 0.5) * 10;
+        if ($rounded < 1000) {
+            return $this->numberText($rounded, 0) . ' m';
+        }
+        $kilometers = $meters / 1000;
+        return $this->numberText($kilometers, $kilometers < 9.95 ? 1 : 0) . ' km';
+    }
+
+    /**
+     * A number with at most `$digits` decimals and grouped thousands; a trailing `.0` goes.
+     *
+     * @param float $value
+     * @param int $digits
+     * @return string
+     */
+    private function numberText(float $value, int $digits): string
+    {
+        $text = number_format($value, $digits, '.', ',');
+        return $digits > 0 ? (string) preg_replace('/\.0+$/', '', $text) : $text;
+    }
+
+    /**
+     * Whether the card has its directions link (`_directionsUrl()` of the kit,
+     * `webUrl()` of the card): a template, both coordinates, and an address
+     * that is relative to the page or of the `http` / `https` scheme.
+     *
+     * @param mixed $template
+     * @param array<mixed> $location
+     * @return bool
+     */
+    private function hasDirections(mixed $template, array $location): bool
+    {
+        $url = $this->jsTrim($this->text($template));
+        if ($url === ''
+            || $this->finiteNumber($location['latitude'] ?? null) === null
+            || $this->finiteNumber($location['longitude'] ?? null) === null
+        ) {
+            return false;
+        }
+        if (preg_match('/^([A-Za-z][A-Za-z0-9+.\-]*):/', $url, $scheme) === 1) {
+            return in_array(strtolower($scheme[1]), ['http', 'https'], true);
+        }
+        return true;
+    }
+
+    /**
+     * The shipping rate the application holds at its first frame (`store/hydrate.ts`):
+     * the method the quote confirmed (`hyperion.initial.appliedShippingMethod`),
+     * else the quote's method as core emits it (`selectedShippingMethod`), when
+     * it is a usable rate of the stored list the page starts with; null otherwise.
+     * The in-store pickup rate is not part of that list.
+     *
+     * @param array<string, mixed> $config
+     * @return array{carrier_code: string, method_code: string}|null
+     */
+    private function startingShippingRate(array $config): ?array
+    {
+        $initial = $config['hyperion']['initial'] ?? null;
+        $rates = is_array($initial) ? ($initial['shippingMethods'] ?? null) : null;
+        if (!is_array($rates)) {
+            return null;
+        }
+        $candidates = [is_array($initial) ? ($initial['appliedShippingMethod'] ?? null) : null];
+        $candidates[] = $config['selectedShippingMethod'] ?? null;
+        foreach ($candidates as $candidate) {
+            $carrier = is_array($candidate) ? ($candidate['carrier_code'] ?? null) : null;
+            $method = is_array($candidate) ? ($candidate['method_code'] ?? null) : null;
+            if (!is_string($carrier) || $carrier === '' || !is_string($method) || $method === '') {
+                continue;
+            }
+            if ($this->isPickupRate($candidate)) {
+                continue;
+            }
+            foreach ($rates as $rate) {
+                if ($this->isUsableRate($rate)
+                    && ($rate['carrier_code'] ?? null) === $carrier
+                    && ($rate['method_code'] ?? null) === $method
+                ) {
+                    return ['carrier_code' => $carrier, 'method_code' => $method];
+                }
+            }
+        }
+        return null;
+    }
+
+    /**
+     * The shipping extension entries with an id, lowest `sortOrder` first, list order on a tie.
+     *
+     * @param array<mixed> $entries
+     * @return array<int, array<string, mixed>>
+     */
+    private function sortedShippingEntries(array $entries): array
+    {
+        $kept = [];
+        $index = 0;
+        foreach ($entries as $entry) {
+            if (is_array($entry) && is_string($entry['id'] ?? null) && $entry['id'] !== '') {
+                // `Number(sortOrder) || 0`: a value that is not a number sorts as 0.
+                $order = $this->jsNumber($entry['sortOrder'] ?? null) ?? 0.0;
+                $kept[] = ['order' => $order, 'index' => $index, 'entry' => $entry];
+            }
+            $index++;
+        }
+        usort(
+            $kept,
+            static fn (array $a, array $b): int => [$a['order'], $a['index']] <=> [$b['order'], $b['index']]
+        );
+        return array_column($kept, 'entry');
+    }
+
+    /**
+     * Whether a `match` has the shape the host reads: an object whose `carrier` and `method` are strings or absent.
+     *
+     * @param mixed $match
+     * @return bool
+     */
+    private function isShippingMatch(mixed $match): bool
+    {
+        if (!is_array($match)) {
+            return false;
+        }
+        foreach (['carrier', 'method'] as $part) {
+            $rule = $match[$part] ?? null;
+            if ($rule !== null && !is_string($rule)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /**
+     * Whether the rate fits a well-formed `match` (`extension/match-shipping.ts`).
+     *
+     * @param array<string, mixed> $match
+     * @param array<string, string> $rate `carrier_code` and `method_code` of the rate
+     * @return bool
+     */
+    private function matchesShippingRate(array $match, array $rate): bool
+    {
+        return $this->matchesShippingPart($match['carrier'] ?? null, $rate['carrier_code'])
+            && $this->matchesShippingPart($match['method'] ?? null, $rate['method_code']);
+    }
+
+    /**
+     * One part of a `match`: absent, empty or `*` fits every code, a pattern
+     * between slashes must match the whole code, anything else is an exact code.
+     *
+     * @param string|null $rule
+     * @param string $code
+     * @return bool
+     */
+    private function matchesShippingPart(?string $rule, string $code): bool
+    {
+        if ($rule === null || $rule === '' || $rule === '*') {
+            return true;
+        }
+        if (strlen($rule) > 2 && str_starts_with($rule, '/') && str_ends_with($rule, '/')) {
+            return EntryRules::matchesWhole(substr($rule, 1, -1), $code);
+        }
+        return $rule === $code;
+    }
+
+    /**
+     * The record of a `delivery-date` entry for the method code `<carrier>_<method>`
+     * (null for an entry the kit serves without a method); null when no day is selectable.
+     *
+     * @param string $id
+     * @param array<mixed> $options
+     * @param mixed $value
+     * @param string|null $code
+     * @return array<string, mixed>|null
+     */
+    private function deliveryDateRow(string $id, array $options, mixed $value, ?string $code): ?array
+    {
+        $listed = $options['days'] ?? null;
+        $days = [];
+        $seen = [];
+        foreach (is_array($listed) && array_is_list($listed) ? $listed : [] as $day) {
+            $date = is_array($day) ? ($day['date'] ?? null) : null;
+            if (!is_string($date) || !$this->isCivilDate($date) || isset($seen[$date])) {
+                continue;
+            }
+            // The first entry of a date decides, as in the kit.
+            $seen[$date] = true;
+            if ($this->isOffered($this->stringList($day['methods'] ?? null), $code)) {
+                $days[] = $date;
+            }
+        }
+        if ($days === []) {
+            return null;
+        }
+        $list = count($days) <= self::DELIVERY_DATE_LIST_LIMIT;
+        $information = is_array($value) ? ($value['information'] ?? null) : null;
+        $restored = is_array($information) ? ($information['hyperion_delivery_date'] ?? null) : null;
+        return [
+            'id' => $id,
+            'kit' => ExtensionPool::KIT_DELIVERY_DATE,
+            'picker' => $list ? 'list' : 'input',
+            'days' => $list ? count($days) : 0,
+            'noPreference' => !$this->isOn($options['required'] ?? null),
+            // A restored day the rate does not offer is cleared by the kit, and with it the slot group.
+            'slots' => is_string($restored) && in_array($restored, $days, true)
+                ? $this->slotLabels($options['slots'] ?? null, $restored, $code)
+                : [],
+        ];
+    }
+
+    /**
+     * The labels of the time slots offered on `$date` for the method code, in the order of the options.
+     *
+     * @param mixed $slots
+     * @param string $date a valid civil date
+     * @param string|null $code
+     * @return string[]
+     */
+    private function slotLabels(mixed $slots, string $date, ?string $code): array
+    {
+        if (!is_array($slots) || !array_is_list($slots)) {
+            return [];
+        }
+        $weekday = (int) gmdate('N', (int) gmmktime(
+            0,
+            0,
+            0,
+            (int) substr($date, 5, 2),
+            (int) substr($date, 8, 2),
+            (int) substr($date, 0, 4)
+        ));
+        $labels = [];
+        foreach ($slots as $slot) {
+            $slotCode = is_array($slot) ? ($slot['code'] ?? null) : null;
+            if (!is_string($slotCode) || $slotCode === '') {
+                continue;
+            }
+            if (!$this->isOffered($this->stringList($slot['methods'] ?? null), $code)
+                || !$this->isSlotOnDay($slot['weekdays'] ?? null, $weekday)
+            ) {
+                continue;
+            }
+            $label = $slot['label'] ?? null;
+            $labels[] = is_string($label) && $label !== '' ? $label : $slotCode;
+        }
+        return $labels;
+    }
+
+    /**
+     * Whether a slot is offered on the weekday (1 Monday to 7 Sunday): no
+     * list, or a list without a whole number, is every day; 0 is understood
+     * as Sunday too.
+     *
+     * @param mixed $weekdays
+     * @param int $weekday
+     * @return bool
+     */
+    private function isSlotOnDay(mixed $weekdays, int $weekday): bool
+    {
+        if (!is_array($weekdays) || !array_is_list($weekdays)) {
+            return true;
+        }
+        $days = [];
+        foreach ($weekdays as $raw) {
+            $number = $this->jsNumber($raw);
+            if ($number !== null && floor($number) === $number) {
+                $days[] = (int) $number;
+            }
+        }
+        if ($days === []) {
+            return true;
+        }
+        return in_array($weekday, $days, true) || ($weekday === 7 && in_array(0, $days, true));
+    }
+
+    /**
+     * A `methods` list of the kit options: null (every method) unless it is a list, its strings otherwise.
+     *
+     * @param mixed $raw
+     * @return string[]|null
+     */
+    private function stringList(mixed $raw): ?array
+    {
+        if (!is_array($raw) || !array_is_list($raw)) {
+            return null;
+        }
+        return array_values(array_filter($raw, 'is_string'));
+    }
+
+    /**
+     * @param string[]|null $methods
+     * @param string|null $code
+     * @return bool
+     */
+    private function isOffered(?array $methods, ?string $code): bool
+    {
+        return $methods === null || ($code !== null && in_array($code, $methods, true));
+    }
+
+    /**
+     * A real `YYYY-MM-DD` date; the browser maps the years 0 to 99 to the
+     * twentieth century, so they are not one.
+     *
+     * @param string $date
+     * @return bool
+     */
+    private function isCivilDate(string $date): bool
+    {
+        if (preg_match(self::CIVIL_DATE_PATTERN, $date, $parts) !== 1) {
+            return false;
+        }
+        return (int) $parts[1] >= 100 && checkdate((int) $parts[2], (int) $parts[3], (int) $parts[1]);
+    }
+
+    /**
+     * A flag of the kit options: `true`, or `1` / `"1"` as a configuration value may arrive.
+     *
+     * @param mixed $raw
+     * @return bool
+     */
+    private function isOn(mixed $raw): bool
+    {
+        return $raw === true || $raw === 1 || $raw === 1.0 || $raw === '1';
+    }
+
+    /**
+     * The browser's `Number()` of a decoded configuration value; null where it gives `NaN`.
+     *
+     * @param mixed $raw
+     * @return float|null
+     */
+    private function jsNumber(mixed $raw): ?float
+    {
+        if (is_int($raw) || is_float($raw)) {
+            return (float) $raw;
+        }
+        if (is_bool($raw)) {
+            return $raw ? 1.0 : 0.0;
+        }
+        if ($raw === null) {
+            return 0.0;
+        }
+        if (!is_string($raw)) {
+            return null;
+        }
+        $text = trim($raw);
+        if ($text === '') {
+            return 0.0;
+        }
+        return is_numeric($text) ? (float) $text : null;
     }
 
     /**

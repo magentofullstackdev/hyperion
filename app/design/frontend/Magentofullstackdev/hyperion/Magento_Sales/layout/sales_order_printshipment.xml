@@ -9,5 +9,13 @@
     <body>
         <!-- The print header (Magento_Theme::html/print/header.phtml) owns the heading -->
         <referenceBlock name="page.main.title" remove="true"/>
+        <!-- The page prints a customer's order, so it must not reach the full page
+             cache: core's handle has no uncacheable block, this empty child keeps the
+             page private (a Template block without a template renders nothing). -->
+        <referenceBlock name="sales.order.print.shipment">
+            <block class="Magento\Framework\View\Element\Template"
+                   name="hyperion.order.printshipment.private"
+                   cacheable="false"/>
+        </referenceBlock>
     </body>
 </page>

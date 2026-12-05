@@ -35,13 +35,15 @@ untested.
   so a private fragment may renew the vary cookie. Hyperion's own
   controllers set the store and currency context, so the vary cookie
   survives the header state request.
-- **The top menu is an ESI fragment.** The VCL advertises
+- **The two menus are ESI fragments.** The VCL advertises
   `Surrogate-Capability: varnish=ESI/1.0` to the backend on every request;
   `HyperionCore\Block\EsiFragment` then emits `<esi:include>` for the desktop
-  menu, served by `/hyperion/navigation/menu` with its own TTL (3600 s) and
-  `X-Magento-Tags`. Without Varnish the same block renders the menu inline.
-  The header the client sends is overwritten by the VCL, so a visitor cannot
-  ask the origin for an ESI response.
+  menu (`/hyperion/navigation/menu`) and for the phone menu drawer
+  (`/hyperion/navigation/menu/device/mobile/`), each with its own TTL
+  (3600 s) and `X-Magento-Tags` ([The two menu fragments](#the-two-menu-fragments)).
+  Without Varnish the same blocks render the menus inline. The header the
+  client sends is overwritten by the VCL, so a visitor cannot ask the origin
+  for an ESI response.
 - **Session state is one request.** Cached pages carry the guest header
   and empty placeholders for the wishlist / compare counts, mini-cart count
   and the Login as Customer banner. When a session marker cookie exists
@@ -50,7 +52,7 @@ untested.
   `/hyperion/header/state`, answered `private, no-store`, and every fragment
   comes back as an out-of-band swap; a visitor without one gets no request
   and no session cookie. Nothing session-bound is ever stored in Varnish.
-- **Public fragments** (`/hyperion/navigation/menu`, `/hyperion/category/filter`,
+- **Public fragments** (`/hyperion/navigation/menu` and its `device/mobile/` form, `/hyperion/category/filter`,
   `/hyperion/catalog/search`, `/hyperion/search/suggest`, the quick add
   dialog `/hyperion/product/quickadd` and the size guide
   `/hyperion/block/sizeguide`) contain no session data, are registered in
@@ -73,6 +75,19 @@ untested.
   block cache nor the suggest cache keeps it. The full category or search
   page with the engine fully down still answers the platform's uncached
   error page.
+- **Web API calls are not cached.** `POST` requests are passed, and Magento
+  answers its REST routes uncacheable. This covers core's pickup location
+  search of the in-store pickup checkout
+  (`POST /rest/<store>/V1/inventory/in-store-pickup/pickup-locations/`): its
+  answer depends on the cart, and with core's `google` distance provider a
+  new search term can be a paid call to Google. Hyperion limits that route
+  on its REST path only (rate limit group `pickup_search`,
+  `hyperion/security/pickup_search_limit`, 30 per 10 seconds and client, 0
+  disables it); the same service through SOAP or GraphQL
+  (`pickupLocations`) is not limited by Hyperion. Block or limit those paths
+  at the edge when the store does not use them, and consider an edge limit
+  for the REST route too ([Delivery](./delivery.md#the-search-route-and-rate-limiting)
+  has an nginx example).
 - **ESI parsing** is enabled only for responses flagged `X-Esi: 1`, which
   `EsiMarkerPlugin` sets on every frontend response whose body holds
   `<esi:include` (core's ttl blocks included); stock Magento parses any text
@@ -293,8 +308,68 @@ with a forged prefix. Set the list in production; see
   (`hyperion_image/general/invalidate_on_batch_end`, default 1). Images that
   belong to no product are picked up when the page expires. The cache is
   never flushed as a whole by a background job.
-- The ESI menu fragment carries category tags, so a category save refreshes
-  the menu without touching the pages that include it.
+- The menu tags (categories, the products and CMS content shown in a mega
+  menu, the menu group) are on the two menu fragments only, never on the
+  pages that include them. See [The two menu fragments](#the-two-menu-fragments).
+- Product pages carry `hyperion_delivery_estimate` while `HyperionDelivery`
+  is installed (the estimate under Add to Cart, also while it is off): a save
+  of its configuration section (Hyperion Theme > Delivery) purges the product
+  pages through that tag, because the estimate payload prints the dispatch
+  calendar.
+
+### The two menu fragments
+
+| Fragment | Address | Block of the page | Content |
+|---|---|---|---|
+| desktop menu | `/hyperion/navigation/menu` (or `.../device/desktop/`) | `hyperion.topmenu` | the top bar with its panels and flyouts |
+| phone menu | `/hyperion/navigation/menu/device/mobile/` | `hyperion.topmenu.mobile` (the menu is its child `hyperion.topmenu.mobile.inline`) | the drawer accordion |
+
+The device is a path segment, so it is part of the cache key; any other
+device answers 404, private. Both answer `public, s-maxage=3600` with the
+identities of the tree as `X-Magento-Tags`, and both are registered in
+`PublicRouteRegistry`. A custom VCL or an edge rule that names the menu
+fragment (to pass it, to give it another TTL, to exclude it from a CDN) must
+cover both addresses (earlier releases rendered the phone menu inside every page).
+
+What purges them (through core's `clean_cache_by_tags` path, as for pages):
+
+- a category save, move or delete (`cat_c`, `cat_c_<id>`);
+- a product save of a product shown in a mega menu item (`cat_p_<id>`),
+  whatever changed: the cached pages are not purged by the menu;
+- a save of a CMS block or page shown in the menu;
+- a mega menu save, move, reorder, import or delete in the builder (the
+  group tags; the builder's batch writes clean them explicitly), which also
+  cleans the built trees of `HyperionMegaMenu\Model\Cache\TreeCache` (the
+  `block_html` cache type, one hour, per group, store view, customer group,
+  device, sign-in state and vary string). An item whose target is disabled
+  still tags the menu, so it comes back when its target does. A menu that
+  failed to build is never stored, in Varnish or in the tree cache.
+
+A SKU or a CMS identifier in a menu item that does not exist yet cannot be
+tagged: the menu picks it up at the next builder save or when the fragment
+expires.
+
+**Header size.** Each tag costs about 7 bytes plus the digits of its id
+(11 bytes with four digit ids). Varnish refuses a backend response whose
+headers exceed `http_resp_hdr_len` (8 KB by default): a menu fragment with
+several hundred live subcategories (about 700 tags with four digit ids)
+reaches it and the include fails. Rule of thumb: count one tag per category,
+product and CMS item the menu shows plus a few for the group; above about
+500 start Varnish with larger limits, as the end-to-end stack of the
+repository does:
+
+```
+varnishd ... -p http_resp_hdr_len=65536 -p http_resp_size=98304
+```
+
+`http_resp_size` must stay above `http_resp_hdr_len` (it holds the headers
+and the start of the body). The pages themselves stay well below the
+default (about 5.5 KB of headers) because they no longer carry the menu tags.
+
+**Without Varnish** (the built-in cache, or no full page cache) the two
+menus render inline and their tags are on the page, as in core. The
+fragment routes keep the kernel's cache headers with the built-in cache and
+answer `private, no-store` with the full page cache off.
 
 ## Tests
 

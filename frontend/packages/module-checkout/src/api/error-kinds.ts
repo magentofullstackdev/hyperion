@@ -95,6 +95,21 @@ export const CAPTCHA_PHRASES: readonly string[] = [
 ];
 
 /**
+ * The refusals of an in-store pickup quote whose store is missing or no
+ * longer matches its shipping address (the quote validation rule of
+ * `Magento_InventoryInStorePickupQuote`), or is no longer a pickup location
+ * of the sales channel (`Magento\InventoryInStorePickup\Model\GetPickupLocation`,
+ * a 404 of the order request). Its placeholders, the code of the store and
+ * the type and code of the sales channel, match any text like those of
+ * every phrase here.
+ */
+export const PICKUP_LOCATION_REFUSALS: readonly string[] = [
+    'Quote does not have Pickup Location assigned.',
+    'Pickup Location Address does not match Shipping Address for In-Store Pickup Quote.',
+    'Can not find Pickup Location with code %1 for %2 Sales Channel "%3".',
+];
+
+/**
  * What `Magento\Quote\Model\CouponManagement::set()` puts in front of the
  * reason a coupon code was refused for. Core joins the two before the text
  * becomes a phrase, so the answer has no placeholder and no parameter: the
@@ -234,6 +249,17 @@ function couponRefusalReason(err: MagentoApiError): string | null {
 function refusesOrderComment(err: MagentoApiError): boolean {
     return err.parameters.field_name === ORDER_COMMENT_FIELD
         || (err.message.includes(`"${ORDER_COMMENT_FIELD}"`) && matchesPhrase(err.message, [INVALID_FIELD_VALUE_PHRASE]));
+}
+
+/**
+ * True for a failed request core answered with one of its refusals of the
+ * store of a pickup quote (`PICKUP_LOCATION_REFUSALS`), raw, rendered or in
+ * the store's wording. The caller asks for another store instead of showing
+ * the text.
+ */
+export function refusesPickupLocation(err: unknown): boolean {
+    return err instanceof MagentoApiError
+        && textsOf(err).some((text) => matchesPhrase(text, PICKUP_LOCATION_REFUSALS));
 }
 
 function saysQuoteIsGone(err: MagentoApiError): boolean {

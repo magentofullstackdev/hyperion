@@ -33,21 +33,31 @@
  *     rate is offered (a rate refresh keeps it) and dropped when the rate
  *     disappears. The value of an entry with one element for every rate
  *     belongs to the entry: it applies to every rate the entry matches and
- *     is dropped only when no offered rate matches the entry.
+ *     is dropped only when no offered rate matches the entry. The value of
+ *     the in-store pickup rate, which no list offers (the delivery mode
+ *     selects it), is kept while the order is delivered: the element gets it
+ *     back on the next visit to pickup mode. A refusal of core that names
+ *     the store sets it to null (`clearValue()`, asked by the flow actions).
  *     `store.shippingExtensionData` holds the state of the ACTIVE entries,
  *     in `sortOrder` (the draft and the summary read it).
+ *   - Method. An element gets the selected rate as the list offers it, or,
+ *     for the in-store pickup rate, as its entry's `options.rate` gives it.
  *   - Payload. The host's request filter (registered first) merges, for
  *     every active entry, `value.address` into
  *     `shipping_address.extension_attributes` and `value.information` into
  *     `addressInformation.extension_attributes`. An inactive entry adds
- *     nothing, so its keys leave the quote with the next save. A key two
+ *     nothing, so its keys leave the quote with the next save; neither does
+ *     an entry whose element reported `hyperion-shipping:invalid` and has
+ *     reported neither `valid` nor `data` since (a restored draft value the
+ *     element refuses is not sent). A key two
  *     entries set is logged; the higher `sortOrder` wins.
  *   - Saves. A NEW value (`hyperion-shipping:data` with other content than
  *     the one kept) marks the shipping step as ahead of the quote at once
  *     (Place Order closes) and asks for a shipping save after 300 ms (at
  *     once while a save runs, which the new one replaces); the same value
  *     reported again (a moved or restored element) changes nothing.
- *     `hyperion-shipping:rates-refresh` asks the rates again.
+ *     `hyperion-shipping:rates-refresh` asks the rates again (in pickup
+ *     mode, which has no rate list, the payment information).
  *   - Gate. The first active `required` entry that has not reported
  *     `hyperion-shipping:valid` since its last new value closes Place Order
  *     with its own message (or a generic one); one that could not be loaded
@@ -62,7 +72,9 @@
  *   - Address override. `hyperion-shipping:address-override` puts an
  *     address in place of the typed one (`store.shippingAddressOverride`),
  *     `null` gives it back; the rates and the save follow at once. An
- *     override goes when its entry is no longer active. While an override
+ *     override goes when its entry is no longer active, with no event of
+ *     the element: in the microtask after the selection changed, or at once
+ *     through the view's `sync()` (a switch of the delivery mode). While an override
  *     asks for a separate billing address the requests and the payment step
  *     treat "same as shipping" as off (`billingFollowsShipping()`); the
  *     shopper's own choice is never rewritten.
@@ -76,6 +88,16 @@
  * passes its carrier and method), `after-methods` under the rate list,
  * `replaces-address` in place of the address editor. It is empty (no box,
  * no margin) while it has nothing to show.
+ *
+ * Placeholders. The server skeleton prints a node with the boxes of the
+ * first render of a kit it can draw (`skeletonNode(<entry id>)` of
+ * `shipping-extension-view.ts`, whatever the placement). While the element
+ * of an active entry loads, the host draws that node where the element will
+ * be; the element takes its place in the update that follows the load (the
+ * failure row likewise). A node goes for good once its element is there,
+ * its load failed or its entry is not active (the server drew it for the
+ * rate the page started with); an entry without a node draws nothing while
+ * it loads.
  *
  * Imported, the module starts the controller for the page's entries and
  * installs its view (`shippingExtensionView`): the address step of
@@ -118,15 +140,16 @@ import {
     sliceOf,
     type DraftAddressSlice,
 } from '../store/drafts.js';
+import { isPickupMode, PICKUP_RATE } from '../store/delivery-mode-actions.js';
 import { flowActions } from '../store/flow-actions.js';
 import { getStore } from '../store/index.js';
+import { isShippingAddressComplete } from '../store/selectors.js';
 import { validationRequests } from '../store/validation-request.js';
 import type { Address } from '../types/address.js';
 import type { SelectedShippingMethod, ShippingMethod } from '../types/shipping.js';
 import { peekCheckoutConfig } from '../bootstrap-config.js';
-import { isAddressComplete } from '../utils/address-validation.js';
 import { t } from '../utils/i18n.js';
-import { shippingExtensionView } from './shipping-extension-view.js';
+import { cleanSummary, releaseSkeletons, shippingExtensionView, skeletonNode, summaryLines } from './shipping-extension-view.js';
 import { kitBuiltin, kitTag } from './kits/builtins.js';
 import './address-card.js';
 
@@ -134,8 +157,6 @@ export type ShippingPlacement = ShippingExtensionConfig['slot'];
 
 /** How long the host waits for more values before it asks for a shipping save. */
 export const SHIPPING_EXTENSION_SAVE_DELAY_MS = 300;
-
-const MAX_SUMMARY_LINES = 3;
 
 interface ShippingElement extends HTMLElement {
     context: ShippingContext;
@@ -165,6 +186,8 @@ interface Retained {
     readonly rateKey: string | null;
     readonly valid: boolean;
     readonly message: string | null;
+    /** The element reported `hyperion-shipping:invalid` and neither `valid` nor `data` since: the value is not sent. */
+    readonly refused?: true;
 }
 
 let entries: readonly ShippingExtensionConfig[] = [];
@@ -173,6 +196,7 @@ const retained = new Map<string, Retained>();
 /** The ids of the entries whose element class declares `keepAcrossMethods`, known once a load found it. */
 const keptAcrossMethods = new Set<string>();
 const EVERY_RATE = '*';
+const PICKUP_RATE_KEY = `${PICKUP_RATE.carrier_code}:${PICKUP_RATE.method_code}`;
 /** Bumped whenever an instance changes state: the hosts draw again. */
 const revision = new Signal.State(0);
 let stops: Unsubscribe[] = [];
@@ -225,14 +249,8 @@ export function cleanShippingValue(raw: unknown): ShippingExtensionValue | null 
         const information = detached(raw.information);
         if (information !== undefined) value.information = information;
     }
-    if (isPlainObject(raw.summary)) {
-        const label = plainMessage(raw.summary.label) ?? '';
-        const lines = (Array.isArray(raw.summary.lines) ? raw.summary.lines : [])
-            .map((line) => plainMessage(line))
-            .filter((line): line is string => line !== null)
-            .slice(0, MAX_SUMMARY_LINES);
-        if (label !== '' || lines.length > 0) value.summary = { label, lines };
-    }
+    const summary = cleanSummary(raw.summary);
+    if (summary !== null) value.summary = summary;
     if (raw.state !== undefined) {
         const state = detached(raw.state);
         if (state !== undefined) value.state = state;
@@ -240,9 +258,17 @@ export function cleanShippingValue(raw: unknown): ShippingExtensionValue | null 
     return value;
 }
 
+/** The rate an entry offers itself (`options.rate`, the in-store pickup rate), which no list shows; null otherwise. */
+function ownRate(entry: ShippingExtensionConfig, rateKey: string): ShippingMethod | null {
+    const rate = entry.options?.rate;
+    if (!isPlainObject(rate) || rateKey !== PICKUP_RATE_KEY) return null;
+    return rateKeyOf(rate as unknown as ShippingMethod) === rateKey ? rate as unknown as ShippingMethod : null;
+}
+
 function methodSnapshot(entry: ShippingExtensionConfig, rateKey: string): ShippingMethodSnapshot | null {
     if (entry.match === null || entry.match === undefined || rateKey === '') return null;
-    const rate = getStore().availableShippingMethods.get().find((m) => isUsable(m) && rateKeyOf(m) === rateKey);
+    const rate = getStore().availableShippingMethods.get().find((m) => isUsable(m) && rateKeyOf(m) === rateKey)
+        ?? ownRate(entry, rateKey);
     if (!rate) return null;
     const amount = Number(rate.amount ?? 0);
     const base = Number(rate.base_amount ?? amount);
@@ -393,7 +419,7 @@ function listen(instance: Instance, el: ShippingElement): void {
     });
     on('hyperion-shipping:invalid', (detail) => {
         const message = isPlainObject(detail) ? plainMessage(detail.message) : null;
-        setRetained(id, { value: valueFor(instance)?.value ?? null, rateKey: instance.rateKey, valid: false, message });
+        setRetained(id, { value: valueFor(instance)?.value ?? null, rateKey: instance.rateKey, valid: false, message, refused: true });
         // A required entry now holds its rate: the save running for it is superseded.
         if (instance.entry.required === true && getStore().isSavingShipping.get()) void flowActions().saveShippingAndEstimateTotals();
     });
@@ -414,7 +440,10 @@ function listen(instance: Instance, el: ShippingElement): void {
         });
     });
     on('hyperion-shipping:rates-refresh', () => {
-        void flowActions().estimateShipping();
+        // In pickup mode there is no rate list to read again: the totals and
+        // the payment methods are.
+        if (isPickupMode(getStore())) void flowActions().refreshPaymentInformation();
+        else void flowActions().estimateShipping();
     });
 }
 
@@ -447,6 +476,8 @@ async function load(instance: Instance): Promise<void> {
         : { state: 'load-failed' as const, elementClass: null };
     if (result.state !== 'ready' || source === null) {
         instance.status = 'failed';
+        // The failure row takes the place of the placeholder.
+        releaseSkeletons(entry.id);
         bump();
         sync();
         return;
@@ -467,6 +498,8 @@ async function load(instance: Instance): Promise<void> {
         instance.element = null;
         instance.status = 'failed';
     }
+    // The element (or the failure row) takes the place of the placeholder in the next update of the hosts.
+    releaseSkeletons(entry.id);
     bump();
     sync();
 }
@@ -522,7 +555,9 @@ function sync(): void {
         const usable = store.availableShippingMethods.get().filter(isUsable);
         const offered = new Set(usable.map(rateKeyOf));
         for (const [id, kept] of [...retained]) {
-            if (kept.rateKey === null || kept.rateKey === '') continue;
+            // The pickup rate is never listed: the store chosen is kept for
+            // the next visit to pickup mode.
+            if (kept.rateKey === null || kept.rateKey === '' || kept.rateKey === PICKUP_RATE_KEY) continue;
             const owner = keptAcrossMethods.has(id) ? entries.find((entry) => entry.id === id) : undefined;
             const stale = owner !== undefined
                 ? !usable.some((rate) => matchesShippingMethod(owner.match, rate))
@@ -534,7 +569,11 @@ function sync(): void {
     let gate: string | null = null;
     for (const entry of entries) {
         const rateKey = activeRateKey(entry, selected);
-        if (rateKey === null) continue;
+        if (rateKey === null) {
+            // The server drew the placeholder for another rate: it goes now and does not come back.
+            releaseSkeletons(entry.id);
+            continue;
+        }
         const kept = retained.get(entry.id);
         if (kept !== undefined && kept.rateKey === null) retained.set(entry.id, { ...kept, rateKey });
         const instance = instanceFor(entry, rateKey);
@@ -717,7 +756,11 @@ function holdsSave(selected: SelectedShippingMethod | null): boolean {
     });
 }
 
-/** The values of the active entries, lowest `sortOrder` first. */
+/**
+ * The values of the active entries, lowest `sortOrder` first. A value its
+ * element called invalid (a draft the element refuses) is left out until
+ * the element reports a new value or its validity.
+ */
 function activeValues(): { id: string; value: ShippingExtensionValue }[] {
     const selected = getStore().selectedShippingMethod.get();
     const out: { id: string; value: ShippingExtensionValue }[] = [];
@@ -725,7 +768,7 @@ function activeValues(): { id: string; value: ShippingExtensionValue }[] {
         const rateKey = activeRateKey(entry, selected);
         if (rateKey === null) continue;
         const kept = keptFor(entry, rateKey);
-        if (kept?.value) out.push({ id: entry.id, value: kept.value });
+        if (kept?.value && kept.refused !== true) out.push({ id: entry.id, value: kept.value });
     }
     return out;
 }
@@ -789,12 +832,19 @@ function validateActive(): Promise<boolean> {
                     rateKey: instance.rateKey,
                     valid: ok === true,
                     message: ok === true ? null : kept?.message ?? null,
+                    ...(ok !== true && kept?.refused === true ? { refused: true as const } : {}),
                 });
                 return ok === true;
             },
             () => {
                 const kept = valueFor(instance);
-                setRetained(id, { value: kept?.value ?? null, rateKey: instance.rateKey, valid: false, message: kept?.message ?? null });
+                setRetained(id, {
+                    value: kept?.value ?? null,
+                    rateKey: instance.rateKey,
+                    valid: false,
+                    message: kept?.message ?? null,
+                    ...(kept?.refused === true ? { refused: true as const } : {}),
+                });
                 return false;
             }
         ));
@@ -819,6 +869,16 @@ function onValidationRequest(): void {
         return;
     }
     void validateActive();
+}
+
+/**
+ * The value of the entry `id` goes to null: its element is given
+ * `value = null` and the entry is no longer valid until it reports again.
+ */
+function clearValue(id: string): void {
+    const kept = retained.get(id);
+    if (kept === undefined || kept.value === null) return;
+    setRetained(id, { value: null, rateKey: kept.rateKey, valid: false, message: null });
 }
 
 /** Retry the load of an entry that could not be loaded. */
@@ -875,6 +935,7 @@ export function resetShippingExtensionsForTests(): void {
     typedBeforeReload = null;
     hydratedAddress = null;
     shippingExtensionView.set(null);
+    releaseSkeletons();
     if (saveTimer !== null) clearTimeout(saveTimer);
     saveTimer = null;
     saveAsked = false;
@@ -897,7 +958,7 @@ export function renderAddressStep(editor: unknown): unknown {
     let shown = editor;
     if (entries.some((entry) => entry.slot === 'replaces-address' && activeRateKey(entry, selected) !== null)) {
         shown = html`<shipping-extension-host placement="replaces-address"></shipping-extension-host>`;
-    } else if (override !== null && isAddressComplete(effective)) {
+    } else if (override !== null && isShippingAddressComplete(store, effective)) {
         shown = html`<div class="rounded-control border border-subtle bg-surface p-3" data-shipping-address-replaced>
             <address-card .address=${effective}></address-card>
         </div>`;
@@ -923,17 +984,14 @@ export function renderAfterMethods(): unknown {
  * three lines at most. Nothing without one. Reads signals.
  */
 export function renderSummaries(): unknown {
-    return Object.values(getStore().shippingExtensionData.get()).map(({ value }) => value?.summary
-        ? html`<div class="flex gap-1 text-xs text-muted" data-shipping-extension-summary>
-              <dt class="sr-only">${value.summary.label}</dt>
-              <dd class="min-w-0">${[value.summary.label, ...value.summary.lines].filter(Boolean).join(', ')}</dd>
-          </div>`
-        : nothing);
+    return summaryLines(Object.values(getStore().shippingExtensionData.get()).map(({ value }) => value?.summary));
 }
 
 interface Shown {
     readonly key: string;
     readonly instance: Instance;
+    /** The server's placeholder of the entry, drawn while its element loads. */
+    readonly placeholder: HTMLElement | null;
 }
 
 export class ShippingExtensionHost extends SignalWatcher(LitElement) {
@@ -957,8 +1015,10 @@ export class ShippingExtensionHost extends SignalWatcher(LitElement) {
             const rateKey = activeRateKey(entry, selected);
             if (rateKey === null) continue;
             const instance = instances.get(instanceKey(entry, rateKey));
-            if (instance === undefined || instance.status === 'loading') continue;
-            shown.push({ key: instance.key, instance });
+            if (instance === undefined) continue;
+            const placeholder = instance.status === 'loading' ? skeletonNode(entry.id) : null;
+            if (instance.status === 'loading' && placeholder === null) continue;
+            shown.push({ key: instance.key, instance, placeholder });
         }
         return shown;
     }
@@ -967,9 +1027,14 @@ export class ShippingExtensionHost extends SignalWatcher(LitElement) {
         const shown = this._shown();
         if (shown.length === 0) return nothing;
         const spacing = this.placement === 'below-method' ? 'mt-2' : this.placement === 'after-methods' ? 'mt-4' : '';
+        // An element is drawn in the update that follows its load, and renders
+        // in a microtask once connected: the placeholder leaves in the same
+        // turn, before the browser paints a frame.
         return html`
             <div class="space-y-3 ${spacing}" data-shipping-extensions=${this.placement}>
-                ${repeat(shown, (item) => item.key, ({ instance }) => instance.status === 'ready' && instance.element !== null
+                ${repeat(shown, (item) => item.key, ({ instance, placeholder }) => placeholder !== null
+                    ? html`${placeholder}`
+                    : instance.status === 'ready' && instance.element !== null
                     ? html`${instance.element}`
                     : html`
                           <div class="flex flex-wrap items-center gap-3 text-sm text-danger" data-shipping-extension-failed=${instance.entry.id}>
@@ -1004,6 +1069,8 @@ export function installShippingExtensions(list: readonly ShippingExtensionConfig
         summary: renderSummaries,
         holdsSave,
         validate: validateForOrder,
+        sync,
+        clearValue,
     });
     // Saves held until the chunk arrived go out now when nothing holds them.
     flowActions().flushShippingForm();

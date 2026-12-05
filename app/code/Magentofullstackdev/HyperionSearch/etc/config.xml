@@ -16,6 +16,9 @@
                 <stop_words></stop_words>
                 <zero_results_fallback>1</zero_results_fallback>
             </general>
+            <zero_results>
+                <max_candidates>4</max_candidates>
+            </zero_results>
             <suggest>
                 <products>4</products>
                 <terms>4</terms>

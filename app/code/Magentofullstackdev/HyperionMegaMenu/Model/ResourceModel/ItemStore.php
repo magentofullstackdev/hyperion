@@ -6,7 +6,7 @@ declare(strict_types=1);
 namespace Magentofullstackdev\HyperionMegaMenu\Model\ResourceModel;
 
 use Magento\Framework\App\ResourceConnection;
-use Magentofullstackdev\HyperionMegaMenu\Model\ResourceModel\Item;
+use Magento\Framework\Exception\LocalizedException;
 
 /**
  * The per store view values of the items (`hyperion_megamenu_item_store`):
@@ -19,7 +19,8 @@ class ItemStore
     public const VALUE_COLUMNS = ['title', 'badge_text', 'badge_color', 'item_target_value', 'is_active', 'position'];
 
     public function __construct(
-        private readonly ResourceConnection $resource
+        private readonly ResourceConnection $resource,
+        private readonly TransactionRunner $transaction
     ) {
     }
 
@@ -43,27 +44,55 @@ class ItemStore
     }
 
     /**
-     * Merges the given values into the store row (null clears a value, "use default").
+     * Merges the given values into the store row (null or an empty text clears
+     * a value, "use default"). The values are checked and normalized like the
+     * default values of the item, then the row is written with one statement
+     * (or deleted when no value is left) inside a transaction.
      *
      * @param array<string, mixed> $values
+     * @throws LocalizedException a text longer than its column, or a failed write
      */
     public function saveValues(int $itemId, int $storeId, array $values): void
     {
-        $current = $this->getValues($itemId, $storeId);
-        foreach ($values as $column => $value) {
-            if (in_array($column, self::VALUE_COLUMNS, true)) {
-                $current[$column] = $value === '' ? null : $value;
+        $values = $this->normalize($values);
+        $connection = $this->resource->getConnection();
+        $table = $this->resource->getTableName(self::TABLE);
+        $this->transaction->run($connection, function () use ($connection, $table, $itemId, $storeId, $values): void {
+            $row = array_replace($this->getValues($itemId, $storeId), $values);
+            if (array_filter($row, static fn ($value) => $value !== null) === []) {
+                $connection->delete($table, ['item_id = ?' => $itemId, 'store_id = ?' => $storeId]);
+
+                return;
             }
+            $connection->insertOnDuplicate(
+                $table,
+                array_merge(['item_id' => $itemId, 'store_id' => $storeId], $row),
+                self::VALUE_COLUMNS
+            );
+        }, 'store values of item ' . $itemId);
+    }
+
+    /**
+     * Clears the store view positions of the given items in every store view
+     * (after a Default Config reorder of their parent) and drops the rows left
+     * without any value.
+     *
+     * @param int[] $itemIds
+     */
+    public function clearPositions(array $itemIds): void
+    {
+        $itemIds = array_values(array_unique(array_map('intval', $itemIds)));
+        if ($itemIds === []) {
+            return;
         }
         $connection = $this->resource->getConnection();
         $table = $this->resource->getTableName(self::TABLE);
-        $where = ['item_id = ?' => $itemId, 'store_id = ?' => $storeId];
-        if (array_filter($current, static fn ($v) => $v !== null) === []) {
-            $connection->delete($table, $where);
-            return;
+        $connection->update($table, ['position' => null], ['item_id IN (?)' => $itemIds]);
+        $empty = ['item_id IN (?)' => $itemIds];
+        foreach (self::VALUE_COLUMNS as $column) {
+            $empty[] = $column . ' IS NULL';
         }
-        $connection->delete($table, $where);
-        $connection->insert($table, array_merge(['item_id' => $itemId, 'store_id' => $storeId], $current));
+        $connection->delete($table, $empty);
     }
 
     /**
@@ -85,6 +114,39 @@ class ItemStore
         }
 
         return $rows;
+    }
+
+    /**
+     * Keeps the value columns, with an empty text as null and the rules of the default values.
+     *
+     * @param array<string, mixed> $values
+     * @return array<string, mixed>
+     * @throws LocalizedException a text longer than its column
+     */
+    private function normalize(array $values): array
+    {
+        $normalized = [];
+        foreach ($values as $column => $value) {
+            if (!in_array($column, self::VALUE_COLUMNS, true)) {
+                continue;
+            }
+            if (is_string($value)) {
+                $value = trim($value);
+            }
+            if ($value === null || $value === '') {
+                $normalized[$column] = null;
+                continue;
+            }
+            $normalized[$column] = match ($column) {
+                'is_active' => $value ? 1 : 0,
+                'position' => (int) $value,
+                'badge_color' => ItemValueRules::badgeColor($value),
+                default => (string) $value,
+            };
+        }
+        ItemValueRules::assertLengths($normalized);
+
+        return $normalized;
     }
 
     public function deleteValues(int $itemId, int $storeId): void

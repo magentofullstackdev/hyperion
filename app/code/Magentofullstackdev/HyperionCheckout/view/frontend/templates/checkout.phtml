@@ -7,6 +7,11 @@
  * Rendered by Magentofullstackdev\HyperionCheckout\Block\Checkout on /checkout. The
  * contract between the Magento backend and the Lit frontend:
  *
+ *   0. The express buttons above the checkout (child block
+ *      `express_checkout_top`, express/slot.phtml), printed first. They are
+ *      not offered while the order is collected in store, so a page that
+ *      starts in pickup mode prints them hidden (`start_hidden`); the
+ *      delivery mode control shows them again on a switch to delivery.
  *   1. #checkout-root -- the mount node. The bundle replaces its children
  *      with <checkout-app> in one step. Until then it holds a skeleton with
  *      the geometry of the application's first render (no layout shift, and
@@ -24,6 +29,12 @@
  *
  * The skeleton. Everything outside <checkout-app> is styled by the theme
  * stylesheet, so the classes below are theme utilities, written out literally.
+ * The nodes the application keeps and draws inside <checkout-app> (the
+ * delivery mode control, the pickup panel, the kits under the methods) meet
+ * the checkout stylesheet too, whose utilities are scoped to the app root and
+ * outrank a responsive theme utility it does not generate: on those nodes a
+ * responsive variant never sits beside a base utility of the same property
+ * that the checkout generates (skeleton-kept-classes.test.ts).
  * It is made of the same boxes the application renders, top to bottom:
  *
  *   - the outer grid (one column; from `lg` the sections and a 380px rail);
@@ -37,16 +48,48 @@
  *     (ViewModel\CheckoutSkeleton::getAddressRows(): one, two or three
  *     fields that stack below `md`), another the saved address cards of a
  *     customer who has some;
+ *   - when the order can be collected in store
+ *     (ViewModel\CheckoutSkeleton::getDeliveryMode() is not null), the
+ *     delivery mode control opens the shipping card: two segments of 56px
+ *     side by side, the one of the starting mode checked, 16px above the
+ *     rest. The application draws this node until its control is rendered;
+ *   - a page that starts in pickup mode draws the pickup panel in the place
+ *     of the address and of the method list
+ *     (ViewModel\CheckoutSkeleton::getPickupPanelRow(): the heading, the
+ *     collector's three fields when the store asks for them, the card of
+ *     the chosen store with its lines and the "Change store" button, the
+ *     line of the store's details and the map button when they apply), as
+ *     the store pickup kit draws a store restored from the quote, whose
+ *     details start collapsed: only their summary line is printed.
+ *     One node marked with its entry id, handed to the kit like the nodes
+ *     of the kits under the methods. Without a store to restore the panel
+ *     is left out (the kit opens its search);
  *   - the shipping and the payment method lists draw the rows the page
  *     already carries for the application (the checkout configuration,
  *     decoded once by the view model), so a quote that comes back with its
  *     methods has their height from the start;
+ *   - under the shipping methods, the first-party kits the application
+ *     draws there for the rate the page starts with
+ *     (ViewModel\CheckoutSkeleton::getShippingKitRows()): the courier note
+ *     (a label line, the text area of three rows, 90px: 3 x 24px lines, 16px
+ *     padding, 2px border, the 20px counter line, the safe place checkbox
+ *     row) and the delivery date (the day list or the date input, the time
+ *     slots of the day the quote holds). One node per kit, marked with its
+ *     entry id: the application keeps that node in place until the kit's
+ *     element is mounted, so the node lays out no box of its own
+ *     (`contents`), like the kit element, which is inline;
  *   - the summary has one row per quote item (a 64px image box, the name
- *     line, the option lines, the quantity line), the totals rows and the
+ *     line, the option lines, the quantity line), the totals rows with the
+ *     16px line of each shipping extension that says something about the
+ *     delivery under the shipping row
+ *     (ViewModel\CheckoutSkeleton::getShippingSummaryLineCount()), and the
  *     coupon line.
  *
  * A text whose wrapping decides a height (the billing checkbox label, the
- * waiting lines of the two lists, the payment method titles) is printed for
+ * waiting lines of the two lists, the payment method titles, the labels,
+ * legends and choices of the kits, the segments of the delivery mode
+ * control, the headings, labels, store lines and buttons of the pickup
+ * panel) is printed for
  * real in transparent ink with the classes of the application, so it wraps
  * where the real one does at any width. Those phrases are the checkout's own
  * (`i18n/en_US.csv`), translated the same way for both sides.
@@ -89,6 +132,17 @@ $isLoggedIn = $skeleton->isLoggedIn();
 $config = $skeleton->readConfig($configJson);
 $savedCards = $skeleton->getSavedAddressCards();
 $shippingRows = $skeleton->getShippingRows($config);
+$shippingKitRows = $skeleton->getShippingKitRows($config);
+// Null without the delivery mode control; 'pickup' starts with the pickup panel in the place of the
+// address (no panel when the quote's value restores no store: the kit opens its search).
+$deliveryMode = $isVirtual ? null : $skeleton->getDeliveryMode($config);
+$pickupPanel = $deliveryMode === $skeleton::DELIVERY_MODE_PICKUP ? $skeleton->getPickupPanelRow($config) : null;
+// The express buttons above the checkout (child block `express_checkout_top`, printed first): not
+// offered in pickup mode, so a page that starts in it prints them hidden.
+$expressTop = $block->getChildBlock('express_checkout_top');
+if ($expressTop instanceof \Magento\Framework\View\Element\AbstractBlock) {
+    $expressTop->setData('start_hidden', $deliveryMode === $skeleton::DELIVERY_MODE_PICKUP);
+}
 $paymentRows = $skeleton->getPaymentRows($config);
 // The chunks the application awaits before the mount on a condition of the configuration.
 $bodyPreloads = $block->getSectionPreloadUrls($skeleton->getBodySections($config));
@@ -96,10 +150,26 @@ $crossOrigin = $bodyPreloads !== [] && $block->isStaticCrossOrigin();
 $addressRows = $skeleton->getAddressRows();
 $items = $skeleton->getItems();
 $totalsRows = $skeleton->getTotalsRowCount();
+// The lines of the shipping extensions under the shipping total, and the place of that total among the
+// rows: after the rows the totals sort puts before it (subtotal 10, discount 20, shipping 30, tax 40 by default).
+$summaryLines = $isVirtual ? 0 : $skeleton->getShippingSummaryLineCount($config);
+$totalsSort = is_array($config['hyperion']['totalsSort'] ?? null) ? $config['hyperion']['totalsSort'] : [];
+$totalsData = is_array($config['totalsData'] ?? null) ? $config['totalsData'] : [];
+$shippingTotalIndex = 0;
+foreach (['subtotal' => 10, 'discount' => 20, 'tax' => 40] as $totalCode => $defaultPosition) {
+    $amount = $totalCode === 'subtotal' ? 1.0 : abs((float) ($totalsData[$totalCode . '_amount'] ?? 0));
+    if ($amount > 0.0001
+        && (float) ($totalsSort[$totalCode] ?? $defaultPosition) < (float) ($totalsSort['shipping'] ?? 30)
+    ) {
+        $shippingTotalIndex++;
+    }
+}
+$shippingTotalIndex = min($shippingTotalIndex, $totalsRows - 1);
 // The address is entered in the shipping section, or in the payment section of a virtual quote.
 $cards = $isVirtual ? ['contact', 'payment'] : ['contact', 'shipping', 'payment'];
 $addressCard = $isVirtual ? 'payment' : 'shipping';
 ?>
+<?= /* @noEscape */ $block->getChildHtml('express_checkout_top') ?>
 <?php foreach ($bodyPreloads as $preloadUrl): ?>
 <link rel="modulepreload" href="<?= $escaper->escapeUrl($preloadUrl) ?>"<?= $crossOrigin ? ' crossorigin' : '' ?>>
 <?php endforeach; ?>
@@ -170,7 +240,90 @@ $addressCard = $isVirtual ? 'payment' : 'shipping';
                                 </div>
                             <?php endif; ?>
 
-                            <?php if ($card === $addressCard): ?>
+                            <?php if ($card === 'shipping' && $deliveryMode !== null): ?>
+                                <?php /* The delivery mode control (components/delivery-mode.ts): two segments of 56px in one row, 8px apart, 16px above what follows; the label wraps like the real one, the pickup segment has its price line. */ ?>
+                                <div class="mb-4" data-hyperion-skeleton-part="delivery-mode" aria-hidden="true">
+                                    <div class="grid grid-cols-2 gap-2">
+                                        <span class="flex min-h-14 min-w-0 items-center gap-2 rounded-control border px-3 py-2 <?= $escaper->escapeHtmlAttr($deliveryMode === 'ship' ? 'border-accent bg-accent/5' : 'border-subtle bg-surface') ?>">
+                                            <span class="block h-4 w-4 shrink-0 rounded-full <?= $escaper->escapeHtmlAttr($deliveryMode === 'ship' ? 'border-4 border-accent' : 'border border-subtle') ?>"></span>
+                                            <span class="flex min-w-0 flex-col">
+                                                <span class="text-sm font-medium leading-5 text-transparent select-none"><?= $escaper->escapeHtml(__('Ship it')) ?></span>
+                                            </span>
+                                        </span>
+                                        <span class="flex min-h-14 min-w-0 items-center gap-2 rounded-control border px-3 py-2 <?= $escaper->escapeHtmlAttr($deliveryMode === 'pickup' ? 'border-accent bg-accent/5' : 'border-subtle bg-surface') ?>">
+                                            <span class="block h-4 w-4 shrink-0 rounded-full <?= $escaper->escapeHtmlAttr($deliveryMode === 'pickup' ? 'border-4 border-accent' : 'border border-subtle') ?>"></span>
+                                            <span class="flex min-w-0 flex-col">
+                                                <span class="text-sm font-medium leading-5 text-transparent select-none"><?= $escaper->escapeHtml(__('Pick up in store')) ?></span>
+                                                <span class="truncate text-xs leading-4"><span class="inline-block h-2.5 w-12 rounded bg-surface-raised align-middle animate-pulse"></span></span>
+                                            </span>
+                                        </span>
+                                    </div>
+                                </div>
+                            <?php endif; ?>
+
+                            <?php if ($card === 'shipping' && $pickupPanel !== null): ?>
+                                <?php /* The pickup panel of a quote collected in store, as the kit (kits/store-pickup.ts) restores it: the heading, the collector's fields, the card of the store with its Change button, the summary line of the store's description (its text is not printed: a reload grows by its height and the 8px above it), the map button. */ ?>
+                                <div aria-hidden="true"
+                                     data-hyperion-skeleton-extension="<?= $escaper->escapeHtmlAttr($pickupPanel['id']) ?>"
+                                     data-hyperion-skeleton-kit="<?= $escaper->escapeHtmlAttr($pickupPanel['kit']) ?>">
+                                    <div class="space-y-4" aria-hidden="true">
+                                        <div class="text-base font-semibold text-transparent select-none"><?= $escaper->escapeHtml(__('Pick up in store')) ?></div>
+                                        <?php if ($pickupPanel['contact']): ?>
+                                            <?php /* "Who collects the order": the legend line, 8px, three fields that stack below md. The grid has no base column count: one implicit column is the same layout, and the checkout stylesheet, which outranks the theme on this node once it is drawn inside the application, would keep its own one column count over the theme's md variant. */ ?>
+                                            <div>
+                                                <span class="block min-h-5 text-sm font-medium text-transparent select-none"><?= $escaper->escapeHtml(__('Who collects the order')) ?></span>
+                                                <div class="mt-2 grid md:grid-cols-3 gap-4">
+                                                    <?php foreach ([__('First Name'), __('Last Name'), __('Phone Number')] as $contactLabel): ?>
+                                                        <div>
+                                                            <span class="block min-h-5 text-sm font-medium text-transparent select-none"><?= $escaper->escapeHtml($contactLabel) ?></span>
+                                                            <div class="mt-1.5 h-[2.625rem] rounded-lg border border-subtle bg-surface"></div>
+                                                            <div class="mt-1 min-h-5 text-sm"></div>
+                                                        </div>
+                                                    <?php endforeach; ?>
+                                                </div>
+                                            </div>
+                                        <?php endif; ?>
+                                        <div class="space-y-3">
+                                            <?php /* The card: 12px padding inside a 2px border; the heading, the name 4px under it, the address lines, the telephone; the 44px Change button wraps under them on a narrow card. */ ?>
+                                            <div>
+                                                <div class="flex flex-wrap items-start justify-between gap-3 rounded-control border-2 border-accent bg-surface p-3">
+                                                    <div class="min-w-0 flex-1">
+                                                        <div class="text-sm font-semibold text-transparent select-none"><?= $escaper->escapeHtml(__('Pick up at')) ?></div>
+                                                        <?php foreach ($pickupPanel['card'] as $cardIndex => $cardLine): ?>
+                                                            <?php if ($cardIndex === 0): ?>
+                                                                <div class="mt-1 text-sm font-medium break-words text-transparent select-none"><?= $escaper->escapeHtml($cardLine) ?></div>
+                                                            <?php else: ?>
+                                                                <div class="text-sm break-words text-transparent select-none"><?= $escaper->escapeHtml($cardLine) ?></div>
+                                                            <?php endif; ?>
+                                                        <?php endforeach; ?>
+                                                        <?php if ($pickupPanel['phone'] !== ''): ?>
+                                                            <div class="text-sm text-transparent select-none"><?= $escaper->escapeHtml($pickupPanel['phone']) ?></div>
+                                                        <?php endif; ?>
+                                                        <?php if ($pickupPanel['directions'] ?? false): ?>
+                                                            <div class="mt-2 text-sm text-transparent select-none"><?= $escaper->escapeHtml(__('Get directions')) ?></div>
+                                                        <?php endif; ?>
+                                                    </div>
+                                                    <span class="inline-flex min-h-11 shrink-0 items-center justify-center rounded-control border border-subtle bg-surface px-4 text-sm font-semibold text-transparent select-none"><?= $escaper->escapeHtml(__('Change store')) ?></span>
+                                                </div>
+                                            </div>
+                                            <?php if ($pickupPanel['description']): ?>
+                                                <div class="text-sm">
+                                                    <span class="inline-flex min-h-6 items-center font-medium text-transparent select-none"><?= $escaper->escapeHtml(__('Opening hours and information')) ?></span>
+                                                </div>
+                                            <?php endif; ?>
+                                            <?php if ($pickupPanel['map']): ?>
+                                                <div>
+                                                    <div>
+                                                        <span class="inline-flex min-h-11 items-center justify-center rounded-control border border-subtle bg-surface px-4 text-sm font-semibold text-transparent select-none"><?= $escaper->escapeHtml(__('Show map')) ?></span>
+                                                    </div>
+                                                </div>
+                                            <?php endif; ?>
+                                        </div>
+                                    </div>
+                                </div>
+                            <?php endif; ?>
+
+                            <?php if ($card === $addressCard && $deliveryMode !== 'pickup'): ?>
                                 <div data-hyperion-skeleton-part="address">
                                     <?php /* Address heading: one 24px line, 16px above the form (12px in the payment section). */ ?>
                                     <div class="flex h-6 items-center <?= $escaper->escapeHtmlAttr($isVirtual ? 'mb-3' : 'mb-4') ?>">
@@ -231,7 +384,16 @@ $addressCard = $isVirtual ? 'payment' : 'shipping';
                                 </div>
                             <?php endif; ?>
 
-                            <?php if ($card === 'shipping'): ?>
+                            <?php if ($card === 'shipping' && $deliveryMode === 'pickup'): ?>
+                                <?php /* Collected in store: no method list, only the shipping policy line under the panel. */ ?>
+                                <?php if ($skeleton->hasShippingPolicy($config)): ?>
+                                    <div class="pt-3">
+                                        <div class="flex h-6 items-center">
+                                            <span class="block h-3 w-40 rounded bg-surface-raised animate-pulse"></span>
+                                        </div>
+                                    </div>
+                                <?php endif; ?>
+                            <?php elseif ($card === 'shipping'): ?>
                                 <?php /* Shipping methods, 16px under the address: a divider, the 24px heading, a list that keeps the height of two 46px rows 8px apart. */ ?>
                                 <div class="mt-4 pt-2 border-t border-subtle" data-hyperion-skeleton-part="shipping-methods">
                                     <div class="mb-2 flex h-6 items-center">
@@ -255,6 +417,79 @@ $addressCard = $isVirtual ? 'payment' : 'shipping';
                                             <?php endif; ?>
                                         <?php endforeach; ?>
                                     </div>
+                                    <?php if ($shippingKitRows !== []): ?>
+                                        <?php /* The kits, 16px under the list, in the order of the application (kits/delivery-note.ts, kits/delivery-date.ts). */ ?>
+                                        <div class="mt-4 space-y-3" data-hyperion-skeleton-part="shipping-extensions" aria-hidden="true">
+                                            <?php foreach ($shippingKitRows as $kitRow): ?>
+                                                <div class="contents" aria-hidden="true"
+                                                     data-hyperion-skeleton-extension="<?= $escaper->escapeHtmlAttr($kitRow['id']) ?>"
+                                                     data-hyperion-skeleton-kit="<?= $escaper->escapeHtmlAttr($kitRow['kit']) ?>">
+                                                    <?php if ($kitRow['kit'] === 'delivery-note'): ?>
+                                                        <?php /* The label (it wraps like the real one), the 90px text area 6px under it, 4px, the 20px counter line; the safe place row 8px under it. */ ?>
+                                                        <div aria-hidden="true">
+                                                            <span class="block min-h-5 text-sm font-medium text-transparent select-none"><?= $escaper->escapeHtml($kitRow['label'] !== '' ? $kitRow['label'] : __('Note for the courier')) ?></span>
+                                                            <div class="mt-1.5 h-[5.625rem] rounded-lg border border-subtle bg-surface"></div>
+                                                            <div class="mt-1 flex min-h-5 items-center text-sm">
+                                                                <span class="block h-3 w-32 rounded bg-surface-raised animate-pulse"></span>
+                                                            </div>
+                                                            <?php if ($kitRow['leaveSafe']): ?>
+                                                                <span class="mt-2 inline-flex min-h-6 items-center gap-2 text-sm">
+                                                                    <span class="block h-4 w-4 rounded border border-subtle"></span>
+                                                                    <span class="text-transparent select-none"><?= $escaper->escapeHtml(__('Leave in a safe place if nobody is home')) ?></span>
+                                                                </span>
+                                                            <?php endif; ?>
+                                                        </div>
+                                                    <?php else: ?>
+                                                        <?php /* The day picker, then 12px and the time slots of the day the quote holds: a legend line, 6px, 24px rows 4px apart. */ ?>
+                                                        <div class="space-y-3" aria-hidden="true">
+                                                            <?php if ($kitRow['picker'] === 'list'): ?>
+                                                                <div>
+                                                                    <span class="block min-h-5 text-sm font-medium text-transparent select-none"><?= $escaper->escapeHtml(__('Choose a delivery day')) ?></span>
+                                                                    <div class="mt-1.5 space-y-1">
+                                                                        <?php if ($kitRow['noPreference']): ?>
+                                                                            <div class="flex min-h-6 items-center gap-2 text-sm">
+                                                                                <span class="block h-4 w-4 shrink-0 rounded-full border border-subtle"></span>
+                                                                                <span class="text-transparent select-none"><?= $escaper->escapeHtml(__('No preference')) ?></span>
+                                                                            </div>
+                                                                        <?php endif; ?>
+                                                                        <?php for ($i = 0; $i < $kitRow['days']; $i++): ?>
+                                                                            <div class="flex min-h-6 items-center gap-2 text-sm">
+                                                                                <span class="block h-4 w-4 shrink-0 rounded-full border border-subtle"></span>
+                                                                                <span class="block h-3 w-40 rounded bg-surface-raised animate-pulse"></span>
+                                                                            </div>
+                                                                        <?php endfor; ?>
+                                                                    </div>
+                                                                </div>
+                                                            <?php else: ?>
+                                                                <?php /* Above the list limit: the label and the 42px date input, 6px under it. */ ?>
+                                                                <div>
+                                                                    <span class="block min-h-5 text-sm font-medium text-transparent select-none"><?= $escaper->escapeHtml(__('Choose a delivery day')) ?></span>
+                                                                    <div class="mt-1.5 h-[2.625rem] rounded-lg border border-subtle bg-surface"></div>
+                                                                </div>
+                                                            <?php endif; ?>
+                                                            <?php if ($kitRow['slots'] !== []): ?>
+                                                                <div>
+                                                                    <span class="block min-h-5 text-sm font-medium text-transparent select-none"><?= $escaper->escapeHtml(__('Time slot')) ?></span>
+                                                                    <div class="mt-1.5 space-y-1">
+                                                                        <div class="flex min-h-6 items-center gap-2 text-sm">
+                                                                            <span class="block h-4 w-4 shrink-0 rounded-full border border-subtle"></span>
+                                                                            <span class="text-transparent select-none"><?= $escaper->escapeHtml(__('No preference')) ?></span>
+                                                                        </div>
+                                                                        <?php foreach ($kitRow['slots'] as $slotLabel): ?>
+                                                                            <div class="flex min-h-6 items-center gap-2 text-sm">
+                                                                                <span class="block h-4 w-4 shrink-0 rounded-full border border-subtle"></span>
+                                                                                <span class="text-transparent select-none"><?= $escaper->escapeHtml($slotLabel) ?></span>
+                                                                            </div>
+                                                                        <?php endforeach; ?>
+                                                                    </div>
+                                                                </div>
+                                                            <?php endif; ?>
+                                                        </div>
+                                                    <?php endif; ?>
+                                                </div>
+                                            <?php endforeach; ?>
+                                        </div>
+                                    <?php endif; ?>
                                     <?php if ($skeleton->hasShippingPolicy($config)): ?>
                                         <?php /* The shipping policy link: 12px, one 24px line. */ ?>
                                         <div class="pt-3">
@@ -353,7 +588,7 @@ $addressCard = $isVirtual ? 'payment' : 'shipping';
                         </div>
                     <?php endforeach; ?>
                 </div>
-                <?php /* Totals: 20px rows 6px apart in a list that keeps room for the subtotal, shipping and tax rows; the 24px grand total under its divider sits at the bottom. */ ?>
+                <?php /* Totals: 20px rows 6px apart in a list that keeps room for the subtotal, shipping and tax rows; the 24px grand total under its divider sits at the bottom. Under the shipping row, one 16px line per summary of a shipping extension (`summaryLine()`, never wrapped). */ ?>
                 <div class="border-t border-subtle pt-3" data-hyperion-skeleton-part="totals">
                     <div class="flex flex-col gap-1.5 <?= $escaper->escapeHtmlAttr($isVirtual ? 'min-h-[5.3125rem]' : 'min-h-[6.9375rem]') ?>">
                         <?php for ($i = 0; $i < $totalsRows; $i++): ?>
@@ -361,6 +596,13 @@ $addressCard = $isVirtual ? 'payment' : 'shipping';
                                 <span class="block h-3 w-20 rounded bg-subtle animate-pulse"></span>
                                 <span class="block h-3 w-14 rounded bg-subtle animate-pulse"></span>
                             </div>
+                            <?php if ($i === $shippingTotalIndex): ?>
+                                <?php for ($line = 0; $line < $summaryLines; $line++): ?>
+                                    <div class="flex h-4 items-center" data-hyperion-skeleton-summary-line>
+                                        <span class="block h-2.5 w-40 max-w-full rounded bg-subtle animate-pulse"></span>
+                                    </div>
+                                <?php endfor; ?>
+                            <?php endif; ?>
                         <?php endfor; ?>
                         <div class="mt-auto flex h-6 items-center justify-between border-t border-subtle pt-2 box-content">
                             <span class="block h-4 w-24 rounded bg-subtle animate-pulse"></span>

@@ -13,10 +13,10 @@ class Targets
     /**
      * @param array<int, array{id: int, name: string, url: string, level: int, parent_id: int, children: int[]}> $categories
      *        by category id (the items' categories and their live descendants)
-     * @param array<string, string> $products URL by SKU
+     * @param array<string, string> $products URL by lower-case SKU
      * @param array<string, string> $pages URL by identifier (or page id as a string)
      * @param array<string, string> $blocks rendered HTML by block identifier
-     * @param string[] $identities cache tags of everything resolved
+     * @param string[] $identities cache tags of everything resolved, and of what the items asked for and did not resolve
      */
     public function __construct(
         public readonly array $categories = [],

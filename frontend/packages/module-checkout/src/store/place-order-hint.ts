@@ -13,6 +13,7 @@ import { rowState } from '../components/payment-host/row-state.js';
 import { extensionGateMessage, shippingExtensionsValid } from '../extension/gates.js';
 import { t } from '../utils/i18n.js';
 import { antiAbuseBlocker } from './anti-abuse.js';
+import { isPickupMode } from './delivery-mode-actions.js';
 import type { Store } from './index.js';
 import type { createSelectors } from './selectors.js';
 
@@ -65,7 +66,12 @@ export function placeOrderBlocker(
     options: PlaceOrderHintOptions = {}
 ): PlaceOrderBlocker | null {
     if (!selectors.emailValid.get()) return 'email';
-    if (!selectors.shippingAddressValid.get()) return 'shipping-address';
+    if (!selectors.shippingAddressValid.get()) {
+        // In pickup mode the address is the store's, which the in-store
+        // pickup entry sets once a store is chosen: its own message says
+        // what is missing.
+        return isPickupMode(store) && shippingExtensionsValid.get() !== null ? 'extension' : 'shipping-address';
+    }
     const busy = store.quoteWritesPending.get() > 0 || store.isSettlingTotals.get();
     if (!selectors.shippingMethodSelected.get()) {
         // The rates are on their way: there is nothing to select yet.

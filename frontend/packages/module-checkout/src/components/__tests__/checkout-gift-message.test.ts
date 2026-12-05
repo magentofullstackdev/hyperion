@@ -9,11 +9,13 @@ vi.mock('../../api/payment.js', async (importOriginal) => ({
     getCustomerPaymentInformation: vi.fn(),
 }));
 // The taxonomy has its own tests: here a failure keeps the message it was thrown with.
-vi.mock('../../api/error-kinds.js', () => {
+vi.mock('../../api/error-kinds.js', async (importOriginal) => {
+    const { refusesPickupLocation } = await importOriginal<typeof import('../../api/error-kinds.js')>();
     const messageOf = (err: unknown): string => (err instanceof Error ? err.message : String(err));
     return {
         classifyError: vi.fn((err: unknown) => ({ kind: 'unexpected', message: messageOf(err) })),
         describeError: vi.fn(messageOf),
+        refusesPickupLocation,
     };
 });
 vi.mock('../../api/gift-message.js', () => ({

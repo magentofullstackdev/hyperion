@@ -215,5 +215,10 @@
     "Hyperion_Checkout::summary_updated": "Order summary updated. {total}",
     "Hyperion_Checkout::address_country_not_shipped": "We don't deliver to this country.",
     "Hyperion_Checkout::address_country_not_billed": "This country can't be used for billing.",
-    "Hyperion_Checkout::order_comment_refused": "Your order comment could not be accepted. Remove any code from it and try again."
+    "Hyperion_Checkout::order_comment_refused": "Your order comment could not be accepted. Remove any code from it and try again.",
+    "Hyperion_Checkout::delivery_mode_legend": "Delivery method",
+    "Hyperion_Checkout::delivery_mode_ship": "Ship it",
+    "Hyperion_Checkout::delivery_mode_pickup": "Pick up in store",
+    "Hyperion_Checkout::delivery_mode_pickup_selected": "Pick up in store selected. Search for a store.",
+    "Hyperion_Checkout::billing_required_for_pickup": "A billing address is required when you collect in store."
 }

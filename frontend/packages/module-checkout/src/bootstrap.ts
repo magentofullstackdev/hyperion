@@ -45,6 +45,7 @@ import { loadLocale, t } from './utils/i18n.js';
 import { minimumOrderError } from './utils/minimum-order.js';
 import { setCheckoutConfig } from './bootstrap-config.js';
 import { startExtensions } from './extension/boot.js';
+import { holdExtensionSkeletons } from './components/shipping-extension-view.js';
 
 const CONFIG_ELEMENT_ID = 'checkout-config';
 const ROOT_ELEMENT_ID = 'checkout-root';
@@ -183,6 +184,9 @@ async function mountCheckoutApp(config: CheckoutConfig): Promise<{
     // where the checkout stylesheet applies, and outside what the app
     // renders: Lit appends its own content after an existing child.
     el.appendChild(document.createElement('hc-session-expired'));
+    // The placeholders of the shipping extensions outlive the skeleton: the
+    // first frame draws them where the elements will be.
+    holdExtensionSkeletons(root);
     root.replaceChildren(el);
     return { el, app };
 }

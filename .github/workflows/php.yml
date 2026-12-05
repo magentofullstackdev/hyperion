@@ -115,7 +115,7 @@ jobs:
           composer config repositories.hyperion-theme '{"type":"path","url":"../hyperion/app/design/frontend/Magentofullstackdev/*","options":{"symlink":false}}'
           composer config minimum-stability beta
           composer config prefer-stable true
-          composer require "magentofullstackdev/theme-hyperion:*" "magentofullstackdev/module-hyperion-sample-data:*" --no-interaction --no-progress
+          composer require "magentofullstackdev/theme-hyperion:*" "magentofullstackdev/module-hyperion-sample-data:*" "magentofullstackdev/module-hyperion-store-pickup:*" "magentofullstackdev/module-hyperion-delivery:*" --no-interaction --no-progress
       - name: Install Magento and compile
         working-directory: magento
         run: |
@@ -129,10 +129,6 @@ jobs:
         run: php ../hyperion/.github/scripts/check-plugin-targets.php "$PWD" "$PWD/../hyperion"
       - name: Theme contract (overrides have an upstream file, referenced blocks exist)
         if: matrix.label == 'gate' || matrix.label == 'canary' || matrix.label == 'tier-2'
-        # Reported, not blocking yet: the theme still carries unused templates and
-        # removals of blocks no module declares, which this step lists. It becomes
-        # blocking once they are gone.
-        continue-on-error: true
         working-directory: magento
         run: node ../hyperion/frontend/build/contract-check.mjs "$PWD" "$PWD/../hyperion"
       - name: phpcs (Magento2 standard, errors only)

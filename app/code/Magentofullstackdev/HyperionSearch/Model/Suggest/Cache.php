@@ -57,6 +57,10 @@ class Cache
         try {
             $data = $this->serializer->unserialize($raw);
         } catch (\Throwable $e) {
+            $this->logger->warning(
+                'Hyperion search: a suggest cache entry could not be decoded, the query is answered again',
+                ['key' => $key, 'exception' => $e]
+            );
             return null;
         }
         if (!is_array($data) || !isset($data['html']) || !is_string($data['html'])) {

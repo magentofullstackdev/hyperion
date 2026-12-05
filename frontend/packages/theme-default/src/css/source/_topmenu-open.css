@@ -9,14 +9,18 @@
  * Imported by entry.css right after _topmenu.css (the closed state, the
  * geometry and the exit transition live there), so the cascade is the one
  * of a single file. The critical sheets leave this file out: every rule
- * keys on a hover, a focus or the `is-open` class of lib/mega-hover.js, or
- * draws an invisible bridge only a hover uses.
+ * keys on a hover, a focus, the `is-open` class or the expanded toggle of
+ * lib/mega-hover.js, or draws an invisible bridge only a hover uses.
  */
 @media (min-width: 1024px) {
-    /* Open: visible, at its place, entering on the base token. */
+    /* Open: visible, at its place, entering on the base token. A root item
+       opens on `:hover` and `:focus-within` only until lib/mega-hover.js
+       marks its menu; from then on on its `is-open` class alone, so a panel
+       never opens because the focus passes over its root link, and its
+       links are Tab stops only while it is open. */
     [data-hyperion-topmenu]:not([data-hyperion-hover-intent]) > li:hover > [data-hyperion-submenu],
+    [data-hyperion-topmenu]:not([data-hyperion-hover-intent]) > li:focus-within > [data-hyperion-submenu],
     [data-hyperion-topmenu] > li.is-open > [data-hyperion-submenu],
-    [data-hyperion-topmenu] > li:focus-within:not(.is-closed) > [data-hyperion-submenu],
     [data-hyperion-submenu] li:hover > [data-hyperion-submenu],
     [data-hyperion-submenu] li:focus-within:not(.is-closed) > [data-hyperion-submenu] {
         display: block;
@@ -30,8 +34,8 @@
 
     @starting-style {
         [data-hyperion-topmenu]:not([data-hyperion-hover-intent]) > li:hover > [data-hyperion-submenu],
+        [data-hyperion-topmenu]:not([data-hyperion-hover-intent]) > li:focus-within > [data-hyperion-submenu],
         [data-hyperion-topmenu] > li.is-open > [data-hyperion-submenu],
-        [data-hyperion-topmenu] > li:focus-within:not(.is-closed) > [data-hyperion-submenu],
         [data-hyperion-submenu] li:hover > [data-hyperion-submenu],
         [data-hyperion-submenu] li:focus-within:not(.is-closed) > [data-hyperion-submenu] {
             opacity: 0;
@@ -84,5 +88,12 @@
         inset-inline-end: 0;
         top: 100%;
         height: var(--hyperion-mega-gap, 1.5rem);
+    }
+
+    /* The expanded state of a root toggle is its chevron turned over: a
+       shape, so it survives forced colors. The `rotate` property is not
+       among the transitioned ones, so it turns at once. */
+    [data-hyperion-hover-intent] [data-hyperion-root-toggle][aria-expanded="true"] > svg {
+        rotate: 180deg;
     }
 }

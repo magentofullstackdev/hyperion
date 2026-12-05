@@ -12,6 +12,8 @@
  *                                     [data-hyperion-mega-panel]
  *   [data-hyperion-mega-block]     -- a CMS block inside a panel or a flyout
  *   [data-hyperion-submenu-toggle] -- the accordion button of the drawer
+ *   [data-hyperion-root-toggle]    -- on the toggle of a root item: the
+ *                                     disclosure of its panel on desktop
  *   Root rows are `li > div > a` (the link wrapper of a mega item is a div
  *   like its panel, hence the `:not([data-hyperion-mega-panel])`).
  *
@@ -24,8 +26,12 @@
  *     inside (`:focus-within`). Nested rules use the `>` combinator so
  *     hovering a grandchild does not re-open its grandparent menu. Once
  *     lib/mega-hover.js runs, a root item opens on its `is-open` class
- *     instead of `:hover` (hover intent: the menu carries
- *     `data-hyperion-hover-intent`).
+ *     only (the menu carries `data-hyperion-hover-intent`): hover intent
+ *     for the mouse, the root toggle and the down arrow for the keyboard
+ *     and for touch. Without the script the root items keep `:hover` and
+ *     `:focus-within`, so a panel is never out of reach.
+ *   * The toggle of a root item keeps the same box on every device: shown
+ *     where there is no hover, painted on keyboard focus elsewhere.
  *   * Opening fades and rises in (base duration), closing fades out at the
  *     next shorter token; a closed submenu is `display: none`, so it is out
  *     of the tab order, the accessibility tree and the scrollable overflow
@@ -92,10 +98,11 @@
     }
 
     /* Closed by default; revealed on parent :hover / :focus-within / .is-open
-       (_topmenu-open.css). `.is-closed` is set by lib/mega-hover.js when Escape closes a submenu
-       the keyboard opened: the focus is back on the item's link, so
-       :focus-within alone would reopen it; the class goes when the focus
-       leaves the item. The closed rule carries the exit transition. */
+       (_topmenu-open.css). `.is-closed` is set by lib/mega-hover.js when
+       Escape closes a nested flyout the keyboard opened: the focus is back
+       on the item's link, so :focus-within alone would reopen it; the class
+       goes when the focus leaves the item. The closed rule carries the exit
+       transition. */
     [data-hyperion-topmenu] [data-hyperion-submenu] {
         display: none;
         position: absolute;
@@ -146,9 +153,67 @@
         inset-inline-end: 100%;
     }
 
-    /* On desktop the mobile chevron button is purely decorative. */
-    [data-hyperion-topmenu] [data-hyperion-submenu-toggle] {
+    /* The toggles of the nested levels belong to the drawer: their flyouts
+       open on hover and focus. */
+    [data-hyperion-topmenu] [data-hyperion-submenu-toggle]:not([data-hyperion-root-toggle]) {
         display: none;
+    }
+
+    /* The toggle of a root item is the disclosure of its panel
+       (lib/mega-hover.js), 24 px wide and as tall as the root link. Its box
+       and its place are fixed here, in the first paint half: nothing moves
+       when the toggle shows, when the theme stylesheet arrives or when the
+       script runs. */
+    [data-hyperion-topmenu] [data-hyperion-root-toggle] {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        flex: none;
+        inline-size: 1.5rem;
+        block-size: 2.5rem;
+        padding: 0;
+        margin: 0;
+    }
+
+    [data-hyperion-topmenu] [data-hyperion-root-toggle] > svg {
+        inline-size: 1rem;
+        block-size: 1rem;
+    }
+}
+
+/* Without hover the toggle is always shown, in the flow after its link,
+   which gives half of its end padding to it. */
+@media (min-width: 1024px) and (hover: none) {
+    [data-hyperion-topmenu] :has(+ [data-hyperion-root-toggle]) {
+        padding-inline-end: 0.5rem;
+    }
+}
+
+/* With a mouse the toggle takes no room: the bar keeps the geometry of a
+   menu without toggles. It sits on the end edge of its item, in the gap
+   between the link texts (the 1rem end padding of the link and the 1rem
+   start padding of the next one), so with its 2px focus ring it covers
+   neither text; the last item's toggle reaches half its width past the
+   menu, into the gap before the action bar. Nothing is positioned for it:
+   it is placed against the root item (already `position: relative`, the
+   anchor of its flyout), or for a mega item against the link's wrapper
+   (already positioned for the hover bridge); both have the box of the
+   row, so no panel and no row moves. It is not painted
+   and lets the presses through until it has the keyboard focus; it stays
+   focusable (never `display: none` or `visibility: hidden`), and the
+   focus order stays the source order: link, toggle, next link. */
+@media (min-width: 1024px) and (hover: hover) {
+    [data-hyperion-topmenu] [data-hyperion-root-toggle] {
+        position: absolute;
+        inset-block: 0;
+        inset-inline-end: -0.75rem;
+        margin-block: auto;
+        z-index: 1;
+    }
+
+    [data-hyperion-topmenu] [data-hyperion-root-toggle]:not(:focus-visible) {
+        opacity: 0;
+        pointer-events: none;
     }
 }
 

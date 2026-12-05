@@ -59,6 +59,19 @@ class CacheTest extends TestCase
         self::assertNull($this->cache($backend)->load('k'));
     }
 
+    public function testAnEntryThatCannotBeDecodedIsLoggedAsAWarning(): void
+    {
+        $backend = $this->createStub(CacheInterface::class);
+        $backend->method('load')->willReturn('not json {');
+        $logger = $this->createMock(LoggerInterface::class);
+        $logger->expects(self::once())->method('warning')->with(
+            self::stringContains('suggest cache entry'),
+            self::callback(static fn (array $context): bool => ($context['exception'] ?? null) instanceof \Throwable)
+        );
+
+        self::assertNull($this->cache($backend, null, $logger)->load('k'));
+    }
+
     public function testFlushCleansTheModuleTagInTheAppCacheAndDispatchesItForTheEdge(): void
     {
         $backend = $this->createMock(CacheInterface::class);

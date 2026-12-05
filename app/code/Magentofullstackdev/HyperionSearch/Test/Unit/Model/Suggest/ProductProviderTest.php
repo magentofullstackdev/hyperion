@@ -100,6 +100,26 @@ class ProductProviderTest extends TestCase
         self::assertTrue($this->degradedResponse->isDegraded());
     }
 
+    public function testAHydrationFailureIsLoggedAndMarksTheRequestAsDegraded(): void
+    {
+        $collections = $this->createStub(ProductCollectionFactory::class);
+        $collections->method('create')->willThrowException(new \RuntimeException('catalog_product_entity unreadable'));
+        $logger = $this->createMock(LoggerInterface::class);
+        $logger->expects(self::once())->method('error')->with(self::stringContains('catalog_product_entity unreadable'));
+
+        self::assertSame([], $this->provider(null, null, $logger, $collections)->load([3, 1], 1));
+        self::assertTrue($this->degradedResponse->isDegraded());
+    }
+
+    public function testNoIdsToHydrateIsNotAFailure(): void
+    {
+        $collections = $this->createMock(ProductCollectionFactory::class);
+        $collections->expects(self::never())->method('create');
+
+        self::assertSame([], $this->provider(null, null, null, $collections)->load([], 1));
+        self::assertFalse($this->degradedResponse->isDegraded());
+    }
+
     /**
      * @param int[] $ids
      * @return SearchResultInterface&Stub
@@ -132,13 +152,14 @@ class ProductProviderTest extends TestCase
     }
 
     /**
-     * The engine, the criteria builder and the logger are stubs unless the
-     * test hands in a mock whose calls it verifies.
+     * The engine, the criteria builder, the logger and the product collections
+     * are stubs unless the test hands in a double of its own.
      */
     private function provider(
         ?SearchInterface $search = null,
         ?SearchCriteriaBuilder $builder = null,
-        ?LoggerInterface $logger = null
+        ?LoggerInterface $logger = null,
+        ?ProductCollectionFactory $collections = null
     ): ProductProvider {
         $builderFactory = $this->createStub(SearchCriteriaBuilderFactory::class);
         $builderFactory->method('create')->willReturn($builder ?? $this->builder);
@@ -151,7 +172,7 @@ class ProductProviderTest extends TestCase
             $search ?? $this->search,
             $builderFactory,
             $filterBuilder,
-            $this->createStub(ProductCollectionFactory::class),
+            $collections ?? $this->createStub(ProductCollectionFactory::class),
             $this->createStub(CatalogConfig::class),
             $this->createStub(ProductSummary::class),
             $logger ?? $this->createStub(LoggerInterface::class),

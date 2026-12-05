@@ -159,6 +159,7 @@ const ON_PRESENCE = {
         .then((m) => whenIdle(() => m.recordCurrentProductView(document))),
     // The results page records the query of its landing.
     'body.catalogsearch-result-index': () => import('./lib/search-history.js').then((m) => m.initSearchHistory(document)),
+    '[data-hyperion-search-beacon]': () => import('./lib/search-beacon.js').then((m) => m.installSearchBeacon(document)),
 };
 
 // An intent loader receives the event that requested it, or the last click
@@ -509,11 +510,11 @@ function onHtmxConfirm(event) {
 //
 // The server-rendered navigation tree (Hyperion\Navigation\Block\Topmenu)
 // emits a <button data-hyperion-submenu-toggle> next to every <a> that has
-// a sibling <ul data-hyperion-submenu>. Desktop (md:+) shows submenus via
-// pure CSS :hover; this handler drives the mobile tap-to-expand accordion.
+// a sibling <ul data-hyperion-submenu>. This handler drives the accordion of
+// the drawer; the root toggles of the desktop bar belong to lib/mega-hover.js.
 function onSubmenuToggleClick(event) {
     const btn = event.target.closest('[data-hyperion-submenu-toggle]');
-    if (!btn) return;
+    if (!btn || (btn.hasAttribute('data-hyperion-root-toggle') && !btn.closest('hyperion-dropdown'))) return;
     const row = btn.parentElement;
     const submenu = row?.nextElementSibling;
     if (!submenu || !submenu.matches('[data-hyperion-submenu]')) return;

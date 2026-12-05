@@ -23,16 +23,26 @@ use Magento\Framework\UrlInterface;
 use Magento\Store\Model\ScopeInterface;
 use Magento\Store\Model\Store;
 use Magento\Store\Model\StoreManagerInterface;
+use Magentofullstackdev\HyperionCore\Model\Cache\DegradedResponse;
 use Magentofullstackdev\HyperionMegaMenu\Model\Item;
 use Psr\Log\LoggerInterface;
 
 /**
  * Resolves the targets of a whole tree in batch: one category collection
- * (plus one for the live subcategories of items with a children depth),
- * one product collection by SKU, one CMS page collection, one CMS block
- * collection rendered through the block filter. Every collection carries
- * the store's URL rewrites, so no model is loaded one by one. A failure of
- * one batch is logged and its items disappear from the menu.
+ * limited to the store's root (plus one for the live subcategories of items
+ * with a children depth), one product collection by SKU (compared without
+ * regard to case), one CMS page collection, one CMS block collection
+ * rendered through the block filter. Every collection carries the store's
+ * URL rewrites, so no model is loaded one by one. A failure of one batch is
+ * logged, its items disappear from the menu and the response is marked
+ * degraded (never stored).
+ *
+ * Identities: what resolved, and also what the items asked for and did not
+ * resolve (a disabled category or one outside the root, a disabled or
+ * invisible product, an inactive CMS page or block), tagged the way the
+ * entity's own save tags it, so the menu is purged when it becomes
+ * available. An item with live subcategories adds the bare category tag,
+ * which a new or deleted category and an `include_in_menu` change carry.
  */
 class TargetResolver
 {
@@ -45,12 +55,15 @@ class TargetResolver
         private readonly UrlInterface $urlBuilder,
         private readonly StoreManagerInterface $storeManager,
         private readonly ScopeConfigInterface $scopeConfig,
-        private readonly LoggerInterface $logger
+        private readonly LoggerInterface $logger,
+        private readonly DegradedResponse $degradedResponse
     ) {
     }
 
     /**
      * @param array<int, array<string, mixed>> $rows the loader rows
+     * @param int $storeId
+     * @return Targets
      */
     public function resolve(array $rows, int $storeId): Targets
     {
@@ -66,13 +79,16 @@ class TargetResolver
             }
             switch ((string) $row['item_type']) {
                 case Item::TYPE_CATEGORY:
+                    if ((int) $value <= 0) {
+                        break;
+                    }
                     $categoryIds[(int) $value] = (int) $value;
                     if ((int) ($row['children_depth'] ?? 0) > 0) {
                         $liveRoots[(int) $value] = max($liveRoots[(int) $value] ?? 0, (int) $row['children_depth']);
                     }
                     break;
                 case Item::TYPE_PRODUCT:
-                    $skus[$value] = $value;
+                    $skus[mb_strtolower($value)] = $value;
                     break;
                 case Item::TYPE_CMS_PAGE:
                     $pageKeys[$value] = $value;
@@ -85,8 +101,14 @@ class TargetResolver
             }
         }
         $identities = [];
+        foreach ($categoryIds as $id) {
+            $identities[] = Category::CACHE_TAG . '_' . $id;
+        }
+        if ($liveRoots !== []) {
+            $identities[] = Category::CACHE_TAG;
+        }
         $categories = $this->resolveCategories(array_values($categoryIds), $liveRoots, $storeId, $identities);
-        $products = $this->resolveProducts(array_values($skus), $storeId, $identities);
+        $products = $this->resolveProducts($skus, $storeId, $identities);
         $pages = $this->resolvePages(array_values($pageKeys), $storeId, $identities);
         $blocks = $this->resolveBlocks(array_values($blockIds), $storeId, $identities);
 
@@ -94,6 +116,9 @@ class TargetResolver
     }
 
     /**
+     * The categories of the items, active and under the store's root (the root itself excluded:
+     * core answers 404 for it and for a category of another root), with their live subcategories.
+     *
      * @param int[] $ids
      * @param array<int, int> $liveRoots category id => depth of live children
      * @param string[] $identities
@@ -111,13 +136,14 @@ class TargetResolver
                 ->addIsActiveFilter()
                 ->addIdFilter($ids)
                 ->addUrlRewriteToResult();
+            // Not chained: the EAV collection declares `$this|AbstractDb` as the return of addFieldToFilter().
+            $collection->addFieldToFilter('path', ['like' => '1/' . $this->rootCategoryId($storeId) . '/%']);
             $found = [];
             $paths = [];
             foreach ($collection->getItems() as $category) {
                 /** @var Category $category */
                 $id = (int) $category->getId();
                 $found[$id] = $this->categoryRecord($category);
-                $identities[] = Category::CACHE_TAG . '_' . $id;
                 if (isset($liveRoots[$id])) {
                     $paths[$id] = ['path' => (string) $category->getPath(), 'level' => (int) $category->getLevel(), 'depth' => $liveRoots[$id]];
                 }
@@ -129,8 +155,20 @@ class TargetResolver
             return $found;
         } catch (\Throwable $e) {
             $this->logger->error('Hyperion mega menu: categories could not be resolved: ' . $e->getMessage());
+            $this->degradedResponse->mark();
             return [];
         }
+    }
+
+    private function rootCategoryId(int $storeId): int
+    {
+        $store = $this->storeManager->getStore($storeId);
+        $rootId = $store instanceof Store ? (int) $store->getRootCategoryId() : 0;
+        if ($rootId <= 0) {
+            throw new \RuntimeException('store ' . $storeId . ' has no root category');
+        }
+
+        return $rootId;
     }
 
     /**
@@ -192,35 +230,60 @@ class TargetResolver
     }
 
     /**
-     * @param string[] $skus
+     * @param array<string, string> $skus typed SKU by lower-case SKU
      * @param string[] $identities
-     * @return array<string, string>
+     * @return array<string, string> URL by lower-case SKU
      */
     private function resolveProducts(array $skus, int $storeId, array &$identities): array
     {
         if ($skus === []) {
             return [];
         }
+        $urls = [];
         try {
             $collection = $this->productCollectionFactory->create();
             $collection->setStoreId($storeId)
                 ->addAttributeToSelect(['name', 'url_key'])
-                ->addAttributeToFilter('sku', ['in' => $skus])
+                ->addAttributeToFilter('sku', ['in' => array_values($skus)])
                 ->addAttributeToFilter('status', ['eq' => Status::STATUS_ENABLED])
                 ->setVisibility([Visibility::VISIBILITY_IN_CATALOG, Visibility::VISIBILITY_IN_SEARCH, Visibility::VISIBILITY_BOTH])
                 ->addStoreFilter($storeId)
                 ->addUrlRewrite();
-            $urls = [];
             foreach ($collection->getItems() as $product) {
                 /** @var Product $product */
-                $urls[(string) $product->getSku()] = (string) $product->getProductUrl();
+                $urls[mb_strtolower((string) $product->getSku())] = (string) $product->getProductUrl();
                 $identities[] = Product::CACHE_TAG . '_' . (int) $product->getId();
             }
-
-            return $urls;
         } catch (\Throwable $e) {
             $this->logger->error('Hyperion mega menu: products could not be resolved: ' . $e->getMessage());
+            $this->degradedResponse->mark();
             return [];
+        }
+        $missing = array_values(array_diff_key($skus, $urls));
+        if ($missing !== []) {
+            $this->tagUnresolvedProducts($missing, $identities);
+        }
+
+        return $urls;
+    }
+
+    /**
+     * The ids of the products the items name that are not shown (disabled, invisible, not in the website).
+     *
+     * @param string[] $skus
+     * @param string[] $identities
+     */
+    private function tagUnresolvedProducts(array $skus, array &$identities): void
+    {
+        try {
+            $collection = $this->productCollectionFactory->create();
+            $collection->addAttributeToFilter('sku', ['in' => $skus]);
+            foreach ($collection->getAllIds() as $id) {
+                $identities[] = Product::CACHE_TAG . '_' . (int) $id;
+            }
+        } catch (\Throwable $e) {
+            $this->logger->error('Hyperion mega menu: unresolved products could not be tagged: ' . $e->getMessage());
+            $this->degradedResponse->mark();
         }
     }
 
@@ -234,6 +297,7 @@ class TargetResolver
         if ($keys === []) {
             return [];
         }
+        $urls = [];
         try {
             $ids = array_values(array_filter($keys, 'is_numeric'));
             $identifiers = array_values(array_filter($keys, static fn (string $k): bool => !is_numeric($k)));
@@ -251,7 +315,6 @@ class TargetResolver
             }
             $collection->addFieldToFilter($fields, $conditions);
             $homeIdentifier = (string) $this->scopeConfig->getValue(PageHelper::XML_PATH_HOME_PAGE, ScopeInterface::SCOPE_STORE, $storeId);
-            $urls = [];
             foreach ($collection->getItems() as $page) {
                 /** @var Page $page */
                 $identifier = (string) $page->getIdentifier();
@@ -262,11 +325,48 @@ class TargetResolver
                 $urls[(string) $page->getId()] = $url;
                 $identities[] = Page::CACHE_TAG . '_' . (int) $page->getId();
             }
-
-            return $urls;
         } catch (\Throwable $e) {
             $this->logger->error('Hyperion mega menu: CMS pages could not be resolved: ' . $e->getMessage());
+            $this->degradedResponse->mark();
             return [];
+        }
+        $missing = array_values(array_filter($keys, static fn (string $key): bool => !isset($urls[$key])));
+        if ($missing !== []) {
+            $this->tagUnresolvedPages($missing, $identities);
+        }
+
+        return $urls;
+    }
+
+    /**
+     * The pages the items name that are not shown (inactive, not in the store view): an id is
+     * tagged as it is, an identifier through its page ids.
+     *
+     * @param string[] $keys
+     * @param string[] $identities
+     */
+    private function tagUnresolvedPages(array $keys, array &$identities): void
+    {
+        $identifiers = [];
+        foreach ($keys as $key) {
+            if (is_numeric($key)) {
+                $identities[] = Page::CACHE_TAG . '_' . (int) $key;
+            } else {
+                $identifiers[] = $key;
+            }
+        }
+        if ($identifiers === []) {
+            return;
+        }
+        try {
+            $collection = $this->pageCollectionFactory->create();
+            $collection->addFieldToFilter('identifier', ['in' => $identifiers]);
+            foreach ($collection->getAllIds() as $id) {
+                $identities[] = Page::CACHE_TAG . '_' . (int) $id;
+            }
+        } catch (\Throwable $e) {
+            $this->logger->error('Hyperion mega menu: unresolved CMS pages could not be tagged: ' . $e->getMessage());
+            $this->degradedResponse->mark();
         }
     }
 
@@ -287,6 +387,7 @@ class TargetResolver
         if ($identifiers === []) {
             return [];
         }
+        $html = [];
         try {
             $collection = $this->blockCollectionFactory->create();
             $collection->addStoreFilter($storeId)
@@ -296,17 +397,23 @@ class TargetResolver
             if ($filter instanceof CmsFilter) {
                 $filter->setStoreId($storeId);
             }
-            $html = [];
             foreach ($collection->getItems() as $block) {
                 /** @var Block $block */
                 $html[(string) $block->getIdentifier()] = (string) $filter->filter((string) $block->getContent());
                 $identities[] = Block::CACHE_TAG . '_' . (int) $block->getId();
             }
-
-            return $html;
         } catch (\Throwable $e) {
             $this->logger->error('Hyperion mega menu: CMS blocks could not be rendered: ' . $e->getMessage());
+            $this->degradedResponse->mark();
             return [];
         }
+        // A block's save carries its identifier tag too: an inactive block purges the menu when it is enabled.
+        foreach ($identifiers as $identifier) {
+            if (!isset($html[$identifier])) {
+                $identities[] = Block::CACHE_TAG . '_' . $identifier;
+            }
+        }
+
+        return $html;
     }
 }

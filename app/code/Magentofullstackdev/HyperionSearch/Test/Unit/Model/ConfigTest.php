@@ -58,6 +58,30 @@ class ConfigTest extends TestCase
     }
 
     /**
+     * @return array<string, array{string|null, int}>
+     */
+    public static function maxCandidatesProvider(): array
+    {
+        return [
+            'configured' => ['2', 2],
+            'above the default' => ['6', 6],
+            'unset' => [null, 4],
+            'zero' => ['0', 4],
+            'negative' => ['-1', 4],
+            'garbage' => ['many', 4],
+        ];
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('maxCandidatesProvider')]
+    public function testZeroResultsCandidatesFallBackToFourWithoutAPositiveValue(?string $raw, int $expected): void
+    {
+        self::assertSame(
+            $expected,
+            $this->config([Config::XML_PATH_ZERO_RESULTS_MAX_CANDIDATES => $raw])->getZeroResultsMaxCandidates()
+        );
+    }
+
+    /**
      * @param array<string, string|null> $values
      */
     private function config(array $values): Config

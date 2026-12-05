@@ -77,7 +77,6 @@ describe('product image boxes outside the tile', () => {
     // [template, start of its map, the box variable, the image class pair of the fallback]
     const TEMPLATES = [
         ['Magento_Catalog/templates/product/list/items.phtml', '$ratioClasses = [', '$ratioClass', "$ratioClass === '' ? 'h-auto' : 'h-full'"],
-        ['Magento_Catalog/templates/product/list/related.phtml', '$ratioClasses = [', '$ratioClass', "$ratioClass === '' ? 'h-auto' : 'h-full'"],
         ['Magento_Checkout/templates/cart/crosssell.phtml', '$ratioClasses = [', '$ratioClass', "$ratioClass === '' ? 'h-auto' : 'h-full'"],
         ['Magento_Checkout/templates/cart/item/default.phtml', '$ratioClasses = [', '$ratioClass', "$ratioClass === '' ? 'h-auto' : 'h-full'"],
         ['Magento_Wishlist/templates/item/column/image.phtml', '$ratioClasses = [', '$ratioClass', "$ratioClass === '' ? 'h-auto' : 'h-full'"],

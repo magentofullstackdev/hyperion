@@ -7,7 +7,14 @@ declare(strict_types=1);
  * The express buttons of one placement (`<hyperion-express-slot>`).
  *
  * Block data:
- *   placement  `product` | `cart` | `minicart` | `checkout-top`
+ *   placement     `product` | `cart` | `minicart` | `checkout-top`
+ *   start_hidden  `checkout-top` only: the checkout starts in pickup mode,
+ *                 where these buttons are not offered. The slot is printed
+ *                 hidden from the first byte (no shift on the reload of a
+ *                 pickup quote) and marked `data-hyperion-hidden-for-pickup`;
+ *                 `delivery-mode.ts` of the checkout shows a slot so marked
+ *                 again when the shopper switches back to delivery, without
+ *                 a reload.
  *
  * The buttons come from Model\Payment\ExpressButtonPool through
  * ViewModel\ExpressButtons, which also applies the purchase rules: with no
@@ -51,10 +58,12 @@ if ($slot['buttons'] === []) {
     return;
 }
 $skeletonLabel = (string) __('Express checkout');
+$startHidden = $placement === 'checkout-top' && $block->getData('start_hidden') === true;
 ?>
 <hyperion-express-slot class="block mt-3 space-y-2"
     placement="<?= $escaper->escapeHtmlAttr($placement) ?>"
-    style="min-height: <?= (int) $slot['reservedHeight'] ?>px"
+    style="min-height: <?= (int) $slot['reservedHeight'] ?>px<?= $startHidden ? '; display: none' : '' ?>"<?php if ($startHidden): ?>
+    data-hyperion-hidden-for-pickup<?php endif; ?>
     data-hyperion-express="<?= $escaper->escapeHtmlAttr($slot['json']) ?>"
     base-url="<?= $escaper->escapeUrl($block->getBaseUrl()) ?>"
     options-message="<?= $escaper->escapeHtmlAttr(__('You need to choose options for your item.')) ?>"

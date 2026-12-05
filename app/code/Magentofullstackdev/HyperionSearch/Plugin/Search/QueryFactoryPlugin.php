@@ -6,6 +6,7 @@ declare(strict_types=1);
 namespace Magentofullstackdev\HyperionSearch\Plugin\Search;
 
 use Magento\Framework\App\Request\Http as HttpRequest;
+use Magento\Framework\ObjectManager\ResetAfterRequestInterface;
 use Magento\Search\Model\QueryFactory;
 use Magentofullstackdev\HyperionSearch\Model\QueryText;
 use Psr\Log\LoggerInterface;
@@ -17,7 +18,7 @@ use Psr\Log\LoggerInterface;
  * Rewriting the request (instead of the loaded term) keeps the search term
  * table consistent: the term that is saved is the term that was searched.
  */
-class QueryFactoryPlugin
+class QueryFactoryPlugin implements ResetAfterRequestInterface
 {
     private bool $applied = false;
 
@@ -26,6 +27,16 @@ class QueryFactoryPlugin
         private readonly QueryText $queryText,
         private readonly LoggerInterface $logger
     ) {
+    }
+
+    /**
+     * The next request's query is rewritten again.
+     *
+     * @return void
+     */
+    public function _resetState(): void
+    {
+        $this->applied = false;
     }
 
     /**

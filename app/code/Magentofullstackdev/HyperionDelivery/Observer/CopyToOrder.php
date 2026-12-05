@@ -11,6 +11,7 @@ use Magento\Quote\Api\Data\CartInterface;
 use Magento\Sales\Model\Order;
 use Magentofullstackdev\HyperionDelivery\Model\DeliveryOptionsValidator;
 use Magentofullstackdev\HyperionDelivery\Model\DeliveryRow;
+use Magentofullstackdev\HyperionDelivery\Model\MethodMatcher;
 use Magentofullstackdev\HyperionDelivery\Model\ResourceModel\OrderDelivery;
 use Magentofullstackdev\HyperionDelivery\Model\ResourceModel\QuoteDelivery;
 use Psr\Log\LoggerInterface;
@@ -22,7 +23,8 @@ use Psr\Log\LoggerInterface;
  *
  * A date that can no longer be chosen (the quote sat past it) is dropped
  * with its slot and logged at info level; the order never fails for it.
- * Never throws.
+ * An order placed with a method that is not a delivery to an address
+ * (in-store pickup, a virtual order) gets no row. Never throws.
  */
 class CopyToOrder implements ObserverInterface
 {
@@ -55,11 +57,14 @@ class CopyToOrder implements ObserverInterface
                 return;
             }
             $orderId = (int) $order->getEntityId();
-            $row = $this->quoteDelivery->load((int) $quote->getId());
-            if ($orderId <= 0 || $row === null) {
+            $method = (string) $order->getShippingMethod();
+            if ($orderId <= 0 || !MethodMatcher::isDelivery($method)) {
                 return;
             }
-            $method = (string) $order->getShippingMethod();
+            $row = $this->quoteDelivery->load((int) $quote->getId());
+            if ($row === null) {
+                return;
+            }
             $storeId = (int) $order->getStoreId();
             $kept = $this->validator->withoutStaleDate($row, $method, $storeId);
             if ($kept['delivery_date'] !== $row['delivery_date']) {

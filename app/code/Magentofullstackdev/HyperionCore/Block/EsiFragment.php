@@ -27,12 +27,21 @@ use Magento\PageCache\Model\Config as PageCacheConfig;
  *      the fragment endpoint after parse.
  *
  * Layout arguments:
- *   fragment_route  Magento route path, e.g. `hyperion/navigation/menu`
- *                   (preferred: resolves store codes and base paths)
- *   fragment_url    literal URL or path, used when fragment_route is absent
- *   element_id      id of the wrapper span
- *   placeholder     HTML shown until HTMX swaps (mode 3 only)
- *   hx_trigger      HTMX trigger for mode 3 (default `load`)
+ *   fragment_route         Magento route path, e.g. `hyperion/navigation/menu`
+ *                          (preferred: resolves store codes and base paths)
+ *   fragment_route_params  optional array of route parameters, printed as path
+ *                          segments of the address (`device` => `mobile` gives
+ *                          `.../hyperion/navigation/menu/device/mobile/`), so
+ *                          each value is a cache object of its own at the edge.
+ *                          Only named, non-empty scalar values are passed; keys
+ *                          starting with `_` (URL builder options such as
+ *                          `_current` or `_query`) are ignored, so the address
+ *                          never depends on the page that prints it. Without it
+ *                          the address is the route alone.
+ *   fragment_url           literal URL or path, used when fragment_route is absent
+ *   element_id             id of the wrapper span
+ *   placeholder            HTML shown until HTMX swaps (mode 3 only)
+ *   hx_trigger             HTMX trigger for mode 3 (default `load`)
  *
  * The layout arguments above are the public contract of the block.
  *
@@ -58,12 +67,35 @@ class EsiFragment extends Template
     {
         $route = trim((string) $this->getData('fragment_route'));
         if ($route !== '') {
-            $url = $this->getUrl($route);
+            $params = $this->getRouteParams();
+            $url = $params === [] ? $this->getUrl($route) : $this->getUrl($route, $params);
             $path = (string) (parse_url($url, PHP_URL_PATH) ?? '');
             $query = (string) (parse_url($url, PHP_URL_QUERY) ?? '');
             return $path !== '' ? $path . ($query !== '' ? '?' . $query : '') : $url;
         }
         return (string) $this->getData('fragment_url');
+    }
+
+    /**
+     * The route parameters of the `fragment_route_params` argument that become path segments:
+     * named, non-empty scalar values, never a URL builder option (a key starting with `_`).
+     *
+     * @return array<string, string>
+     */
+    private function getRouteParams(): array
+    {
+        $params = [];
+        foreach ((array) $this->getData('fragment_route_params') as $key => $value) {
+            if (!is_string($key) || $key === '' || $key[0] === '_' || !is_scalar($value)) {
+                continue;
+            }
+            $value = (string) $value;
+            if ($value !== '') {
+                $params[$key] = $value;
+            }
+        }
+
+        return $params;
     }
 
     public function getPlaceholder(): string

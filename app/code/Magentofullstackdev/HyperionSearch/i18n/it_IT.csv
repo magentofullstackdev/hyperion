@@ -30,3 +30,6 @@
 "Clear recent searches","Cancella le ricerche recenti"
 "Recently viewed","Visti di recente"
 "Adding to cart...","Aggiunta al carrello..."
+"Zero Results","Nessun risultato"
+"Maximum Fallback Terms","Numero massimo di termini alternativi"
+"How many terms the zero results fallback tries, at most, to find similar products: the spelling suggestions of the search engine first, then the longest words of the query. Each term costs one search engine request; the result is cached per query.","Quanti termini prova al massimo l'alternativa in assenza di risultati per trovare prodotti simili: prima i suggerimenti ortografici del motore di ricerca, poi le parole più lunghe della query. Ogni termine costa una richiesta al motore di ricerca; il risultato viene memorizzato nella cache per ogni query."

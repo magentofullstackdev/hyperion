@@ -735,8 +735,9 @@ try {
                     headerTop: Math.round(box?.top ?? -1),
                     headerBottom: Math.round(box?.bottom ?? -1),
                     barBottom: Math.round(document.querySelector('[data-hyperion-notice="demo"]')?.getBoundingClientRect().bottom ?? 1),
-                    // Below lg a header with the store's autohide setting leaves the screen on a scroll down.
-                    autohide: !!document.querySelector('[data-hyperion-header-autohide]') && matchMedia('(max-width: 1023.98px)').matches,
+                    // A header with the store's autohide setting for this width (`mobile` below lg, `desktop` from it) leaves the screen on a scroll down.
+                    autohide: (document.querySelector('[data-hyperion-header-autohide]')?.getAttribute('data-hyperion-header-autohide') ?? '').split(' ')
+                        .includes(matchMedia('(max-width: 1023.98px)').matches ? 'mobile' : 'desktop'),
                     hiddenFlag: document.documentElement.hasAttribute('data-hyperion-header-hidden'),
                 };
             });

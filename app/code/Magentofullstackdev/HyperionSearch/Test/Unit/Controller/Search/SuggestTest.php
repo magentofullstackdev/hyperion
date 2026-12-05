@@ -66,6 +66,20 @@ class SuggestTest extends TestCase
         self::assertArrayNotHasKey('X-Hyperion-Public-Cache', $this->headers);
     }
 
+    public function testAnAnswerWithoutAnySuggestionIsSentPublicButNotStoredInTheApplicationCache(): void
+    {
+        $cache = $this->createMock(SuggestCache::class);
+        $cache->method('key')->willReturn('key');
+        $cache->expects(self::once())->method('load')->with('key')->willReturn(null);
+        $cache->expects(self::never())->method('save');
+
+        $this->controller($cache, false, 'zzzz', [], null, false)->execute();
+
+        self::assertSame('<ul>suggestions</ul>', $this->contents, 'the empty state is still delivered');
+        self::assertSame('public, max-age=3600, s-maxage=3600', $this->headers['Cache-Control']);
+        self::assertSame(SuggestCache::TAG, $this->headers['X-Magento-Tags']);
+    }
+
     public function testAnEmptyQueryAnswersTheInstantPanelPublicAndTagged(): void
     {
         $cache = $this->createMock(SuggestCache::class);
@@ -98,13 +112,15 @@ class SuggestTest extends TestCase
      * @param string $query the normalized query of the request
      * @param string[] $tags cache tags of what the block rendered
      * @param FragmentLayoutFactory|null $layouts a mock when the test verifies the layout calls
+     * @param bool $hasResults the rendered answer holds at least one term, category or product
      */
     private function controller(
         SuggestCache $cache,
         bool $engineFails,
         string $query = 'bag',
         array $tags = ['cat_p_7'],
-        ?FragmentLayoutFactory $layouts = null
+        ?FragmentLayoutFactory $layouts = null,
+        bool $hasResults = true
     ): Suggest {
         $raw = $this->createStub(Raw::class);
         $raw->method('setHeader')->willReturnCallback(function (string $name, string $value) use ($raw): Raw {
@@ -141,6 +157,7 @@ class SuggestTest extends TestCase
         $viewModel->method('isQueryLongEnough')->willReturn(mb_strlen($query) >= SuggestViewModel::MIN_QUERY_LENGTH);
         $viewModel->method('getQuery')->willReturn($query);
         $viewModel->method('getCacheTags')->willReturn($tags);
+        $viewModel->method('hasResults')->willReturn($hasResults);
         $httpContext = $this->createStub(HttpContext::class);
         $httpContext->method('getVaryString')->willReturn('vary');
         $store = $this->createStub(StoreInterface::class);

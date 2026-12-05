@@ -274,8 +274,23 @@ const cartLines = (page) => page.evaluate(() => [...document.querySelectorAll('[
     const text = (selector) => (li.querySelector(selector)?.textContent ?? '').replace(/\s+/g, ' ').trim();
     return { id: li.getAttribute('data-item-id') ?? '', qtyName: input?.getAttribute('name') ?? '', qty: input?.value ?? '', price: text('[data-hyperion-cart-item-price]'), rowTotal: text('[data-hyperion-cart-item-row-total]') };
 }));
+// The path of the store's base URL as the page resolved it: '' at the root of the host, `/<code>` when the store code
+// is part of the URL. Read from the header state request, which the server builds with the store's URL builder, so the
+// value follows `web/url/use_store` and the base URL of the store without a literal in the script.
+const storePathOf = (page) => page.evaluate(() => {
+    const url = document.querySelector('[hx-trigger="hyperion:header-state"][hx-get]')?.getAttribute('hx-get') ?? '';
+    const path = url ? new URL(url, location.href).pathname : '';
+    const at = path.indexOf('/hyperion/header/state');
+    return at > 0 ? path.slice(0, at) : '';
+});
+// A pathname relative to the store's base path, or null when it lies outside the store (a link without the store
+// code on a store that prints it fails every comparison made with the result).
+const storeRelative = (pathname, storePath) => {
+    if (storePath === '') return pathname;
+    return pathname.startsWith(`${storePath}/`) ? pathname.slice(storePath.length) : null;
+};
 // The checkout affordances of the cart page: the status box, the link of the summary card and the link of the phone bar.
-const checkoutState = (page) => page.evaluate(() => {
+const checkoutState = async (page) => page.evaluate((storePath) => {
     const link = (selector) => {
         const a = document.querySelector(selector);
         return a ? { href: a.getAttribute('href') ?? '', disabled: a.getAttribute('aria-disabled') ?? '', describedBy: a.getAttribute('aria-describedby') ?? '', tabindex: a.getAttribute('tabindex') ?? '' } : null;
@@ -289,11 +304,16 @@ const checkoutState = (page) => page.evaluate(() => {
         boxVisible: !!box && box.getBoundingClientRect().height > 0,
         card: link('[data-hyperion-cart-totals] [data-hyperion-checkout-link]'),
         bar: link('[data-hyperion-checkout-bar] [data-hyperion-checkout-bar-link]'),
-        // Any other live link to the checkout inside the cart (the configure links of the lines are cart URLs).
-        liveLinks: [...document.querySelectorAll('#hyperion-cart-items a[href]')].filter((a) => /^\/checkout(\/index(\/index)?)?\/?$/.test(new URL(a.href).pathname)).length,
+        // Any other live link to the checkout inside the cart (the configure links of the lines are cart URLs), with or
+        // without the store's base path in front of it.
+        liveLinks: [...document.querySelectorAll('#hyperion-cart-items a[href]')].filter((a) => {
+            const pathname = new URL(a.href).pathname;
+            const relative = storePath !== '' && pathname.startsWith(`${storePath}/`) ? pathname.slice(storePath.length) : pathname;
+            return /^\/checkout(\/index(\/index)?)?\/?$/.test(relative);
+        }).length,
         expressButtons: document.querySelectorAll('[data-hyperion-cart-totals] hyperion-express-slot, [data-hyperion-cart-totals] hyperion-paypal-buttons').length,
     };
-});
+}, await storePathOf(page));
 // The checkout affordances of the opened mini-cart drawer.
 async function miniCartState(page) {
     await page.evaluate(() => document.querySelector('hyperion-mini-cart')?.openPanel?.());
@@ -853,12 +873,14 @@ try {
                 unlinked: li.querySelectorAll('[data-hyperion-cart-item-unlinked]').length,
                 edit: li.querySelectorAll('[data-hyperion-cart-edit]').length,
             })));
+            const storePath = await storePathOf(page);
             const groupedPath = u(GROUPED.path);
-            const child = lineLinks.find((l) => l.hrefs.some((href) => new URL(href).pathname === groupedPath));
+            const linksToGrouped = (href) => storeRelative(new URL(href).pathname, storePath) === groupedPath;
+            const child = lineLinks.find((l) => l.hrefs.some(linksToGrouped));
             check(
                 'grouped child line: the thumbnail and the name link to the page of the grouped product',
-                !!child && child.hrefs.length === 2 && child.hrefs.every((href) => new URL(href).pathname === groupedPath) && child.unlinked === 0,
-                JSON.stringify(lineLinks)
+                !!child && child.hrefs.length === 2 && child.hrefs.every(linksToGrouped) && child.unlinked === 0,
+                JSON.stringify({ storePath, lineLinks })
             );
             const statuses = [];
             for (const href of new Set(lineLinks.flatMap((l) => l.hrefs))) statuses.push({ href: href.replace(base, ''), status: (await j.ctx.request.get(href)).status() });
@@ -874,7 +896,7 @@ try {
             });
             const drawerStatuses = [];
             for (const href of new Set(drawerLinks)) drawerStatuses.push({ href: href.replace(base, ''), status: (await j.ctx.request.get(href)).status() });
-            check('mini-cart lines: every thumbnail and name link answers 200, the grouped child links to its parent', drawerStatuses.length > 0 && drawerStatuses.every((s) => s.status === 200) && drawerLinks.some((href) => new URL(href).pathname === groupedPath), JSON.stringify(drawerStatuses));
+            check('mini-cart lines: every thumbnail and name link answers 200, the grouped child links to its parent', drawerStatuses.length > 0 && drawerStatuses.every((s) => s.status === 200) && drawerLinks.some(linksToGrouped), JSON.stringify(drawerStatuses));
         }
 
         // A configurable product: its options print as label / value pairs.
@@ -1479,8 +1501,10 @@ try {
                 const a = n?.querySelector('a[data-hyperion-notification-action]');
                 return { tone: n?.getAttribute('data-tone') ?? '', autoClose: n?.getAttribute('auto-close') ?? '', text: a?.textContent.trim() ?? '', href: a ? new URL(a.href).pathname : '' };
             });
+            const toastStorePath = await storePathOf(page);
             check('toast action: the success toast carries a "View cart" link to the cart and stays 6 s',
-                shown.tone === 'success' && shown.text === 'View cart' && /^\/checkout\/cart\/?$/.test(shown.href) && shown.autoClose === '6000', JSON.stringify(shown));
+                shown.tone === 'success' && shown.text === 'View cart' && /^\/checkout\/cart\/?$/.test(storeRelative(shown.href, toastStorePath) ?? '') && shown.autoClose === '6000',
+                JSON.stringify({ ...shown, storePath: toastStorePath }));
             // A configurable without its options: refused, no trigger, no action link.
             await page.goto(base + productPath(CONFIGURABLE_SKU), { waitUntil: 'networkidle' });
             const refused = await page.evaluate(async () => {

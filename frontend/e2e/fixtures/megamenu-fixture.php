@@ -71,10 +71,16 @@ $itemFactory = $om->get(\Magentofullstackdev\HyperionMegaMenu\Model\ItemFactory:
 $itemStore = $om->get(\Magentofullstackdev\HyperionMegaMenu\Model\ResourceModel\ItemStore::class);
 $items = $om->get(\Magentofullstackdev\HyperionMegaMenu\Model\ResourceModel\Item\CollectionFactory::class)->create()
     ->addGroupFilter($groupId)->getItems();
+// An imported category item has an empty title (the menu shows the live category name): key it by that name.
+$categoryRepo = $om->get(\Magento\Catalog\Api\CategoryRepositoryInterface::class);
 $byTitle = [];
 foreach ($items as $item) {
     if ((int) $item->getParentId() === 0) {
-        $byTitle[$item->getTitle()] = $item;
+        $title = (string) $item->getTitle();
+        if ($title === '' && $item->getItemType() === 'category') {
+            $title = (string) $categoryRepo->get((int) $item->getItemTargetValue(), 0)->getName();
+        }
+        $byTitle[$title] = $item;
     }
 }
 $save = static function (array $data) use ($itemFactory, $itemResource, $groupId): int {

@@ -15,7 +15,21 @@
  * chunk of their own (`shipping-extension-host.ts`), imported only when the
  * list is not empty; once it arrived, it draws the address step around the
  * editor and its host under the rates (`shippingExtensionView`). Until then,
- * and without extensions, the step is the editor alone.
+ * and without extensions, the step is the editor alone, and the place of
+ * the host holds the placeholders the server skeleton printed for the kits
+ * (`skeletonPart()`), so the card has its final height from the first frame.
+ *
+ * When the order can be collected in store (the in-store pickup entry with
+ * `options.available`), `<delivery-mode>` sits above the address step, a
+ * chunk of its own imported under that same condition; until it is defined
+ * and has rendered, the placeholder the server printed for it
+ * (`skeletonPart('delivery-mode')`) is drawn in its place, and the two
+ * change places in one turn. In pickup mode the
+ * address step is the entry's element (`replaces-address`, drawn by the
+ * view; until the chunk arrived, the placeholder the server printed for the
+ * entry, if any), and the rate list goes with the placements under it
+ * (`below-method` is inside its rows, `after-methods` under it): the status
+ * of the shipping save stays.
  */
 import { LitElement, html, nothing } from 'lit';
 import { unsafeHTML } from 'lit/directives/unsafe-html.js';
@@ -33,7 +47,24 @@ import './address-selector.js';
 import './section-status.js';
 import './shipping-method-list.js';
 import './ui/button.js';
-import { shippingExtensionsUnavailable, shippingExtensionView } from './shipping-extension-view.js';
+import {
+    releaseSkeletonPart,
+    shippingExtensionsUnavailable,
+    shippingExtensionView,
+    skeletonNode,
+    skeletonPart,
+} from './shipping-extension-view.js';
+import { availableStorePickup, isPickupMode, storePickupEntry } from '../store/delivery-mode-actions.js';
+
+/**
+ * `<delivery-mode>` is drawn when the order can be collected in store, and
+ * on a quote already collected in store (to give the delivery back). Reads
+ * signals.
+ */
+function hasDeliveryModeControl(): boolean {
+    const store = getStore();
+    return !store.isVirtual.get() && (availableStorePickup() !== null || isPickupMode(store));
+}
 
 export class CheckoutShipping extends SignalWatcher(LitElement) {
     public override createRenderRoot(): HTMLElement { return this; }
@@ -50,29 +81,72 @@ export class CheckoutShipping extends SignalWatcher(LitElement) {
                 .catch((err: unknown) => {
                     console.error('[hyperion-checkout] the shipping extensions could not be loaded', err);
                     shippingExtensionsUnavailable();
+                    // The placeholders were released: they leave with this render.
+                    this.requestUpdate();
                 });
         }
+        if (hasDeliveryModeControl()) {
+            void import('./delivery-mode.js')
+                .then(() => this.querySelector('delivery-mode')?.updateComplete)
+                .catch((err: unknown) => {
+                    console.error('[hyperion-checkout] the delivery mode control could not be loaded', err);
+                })
+                .finally(() => this._releaseControlPlaceholder());
+        } else {
+            releaseSkeletonPart('delivery-mode');
+        }
+    }
+
+    /**
+     * The control rendered (or could not be loaded): its placeholder leaves
+     * with the next render, in the same turn, before a frame is painted.
+     */
+    private _releaseControlPlaceholder(): void {
+        if (skeletonPart('delivery-mode') === null) return;
+        releaseSkeletonPart('delivery-mode');
+        this.requestUpdate();
     }
 
     public override render(): unknown {
         const store = getStore();
         if (store.isVirtual.get()) return null;
-        const editor = this._renderEditor();
         const view = shippingExtensionView.get();
+        const pickup = isPickupMode(store);
+        let step: unknown;
+        if (view !== null) {
+            step = view.address(pickup ? nothing : this._renderEditor());
+        } else if (pickup) {
+            const entry = storePickupEntry();
+            step = entry === null ? nothing : skeletonNode(entry.id) ?? nothing;
+        } else {
+            step = this._renderEditor();
+        }
+        // In pickup mode the entry's element brings its own heading, and the
+        // rate list, the placements under it and their heading go: the status
+        // of the shipping save stays.
         return html`
             <div>
-                <h3 class="mb-4 text-base font-semibold text-brand">
-                    ${t('Hyperion_Checkout::shipping_address_heading')}
-                </h3>
-                ${view === null ? editor : view.address(editor)}
+                ${hasDeliveryModeControl()
+                    ? html`${skeletonPart('delivery-mode') ?? nothing}<delivery-mode class="contents"></delivery-mode>`
+                    : nothing}
+                ${pickup
+                    ? nothing
+                    : html`<h3 class="mb-4 text-base font-semibold text-brand">
+                          ${t('Hyperion_Checkout::shipping_address_heading')}
+                      </h3>`}
+                ${step}
                 <hc-section-status section="shipping-address"></hc-section-status>
                 <hc-slot-outlet name="after-shipping-address"></hc-slot-outlet>
-                <div class="mt-4 pt-2 border-t border-subtle">
-                    <h3 class="text-base font-semibold text-brand mb-2">
-                        ${t('Hyperion_Checkout::shipping_method_heading')}
-                    </h3>
-                    <shipping-method-list></shipping-method-list>
-                    ${view?.afterMethods() ?? nothing}
+                <div class=${pickup ? '' : 'mt-4 pt-2 border-t border-subtle'}>
+                    ${pickup
+                        ? html`<hc-section-status section="shipping-methods"></hc-section-status>`
+                        : html`
+                              <h3 class="text-base font-semibold text-brand mb-2">
+                                  ${t('Hyperion_Checkout::shipping_method_heading')}
+                              </h3>
+                              <shipping-method-list></shipping-method-list>
+                              ${view?.afterMethods() ?? skeletonPart('shipping-extensions') ?? nothing}
+                          `}
                     <hc-slot-outlet name="after-shipping-methods"></hc-slot-outlet>
                     ${this._renderShippingPolicy()}
                 </div>

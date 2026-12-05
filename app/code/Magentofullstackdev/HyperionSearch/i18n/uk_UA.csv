@@ -30,3 +30,6 @@
 "Clear recent searches","Очистити останні пошукові запити"
 "Recently viewed","Нещодавно переглянуті"
 "Adding to cart...","Додавання в кошик..."
+"Zero Results","Немає результатів"
+"Maximum Fallback Terms","Максимальна кількість запасних термінів"
+"How many terms the zero results fallback tries, at most, to find similar products: the spelling suggestions of the search engine first, then the longest words of the query. Each term costs one search engine request; the result is cached per query.","Скільки термінів щонайбільше перевіряє запасний варіант за нульових результатів, щоб знайти схожі товари: спочатку підказки правопису пошукової системи, потім найдовші слова запиту. Кожен термін коштує один запит до пошукової системи; результат кешується для кожного запиту."

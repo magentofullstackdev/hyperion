@@ -21,7 +21,10 @@
  * all the room the amount leaves. The shipping row that carries a text
  * instead of an amount is a row of its own, replaced as a whole when the
  * amount is known: a long text giving way to a short amount is a new
- * element, not a cell that jumps to the end of the row.
+ * element, not a cell that jumps to the end of the row. Under the shipping
+ * row, each shipping extension that says something about the delivery has
+ * one line that never wraps (`summaryLine()`), drawn from the first frame,
+ * which the server skeleton reserves with a bar of the same height.
  *
  * While no shipping method is confirmed the shipping row says so and the
  * grand total is marked provisional; so is it while a change is on its way
@@ -40,7 +43,7 @@ import { getPriceFormat, getCheckoutConfig } from '../bootstrap-config.js';
 import { formatMoney } from '../utils/currency.js';
 import { getIntlLocale, t } from '../utils/i18n.js';
 import { buildTotalsRows, type TotalsLabels, type TotalsRow } from '../utils/totals-rows.js';
-import { shippingExtensionView } from './shipping-extension-view.js';
+import { configSummaryLines, shippingExtensionView } from './shipping-extension-view.js';
 
 export interface GrandTotalView {
     /** The title of the grand total as the store names it. */
@@ -168,7 +171,7 @@ export class SummaryTotals extends SignalWatcher(LitElement) {
                                 ${row.text ?? formatMoney(row.value, fmt)}
                             </dd>
                         </div>
-                        ${row.code === 'shipping' ? shippingExtensionView.get()?.summary() : nothing}
+                        ${row.code === 'shipping' ? this._shippingSummaries(store) : nothing}
                     `;
                 })}
             </dl>
@@ -180,6 +183,19 @@ export class SummaryTotals extends SignalWatcher(LitElement) {
                  class="sr-only"
                  data-hyperion-grand-total-live>${this._announcement}</div>
         `;
+    }
+
+    /**
+     * What the shipping extensions say about the delivery, under the
+     * shipping row. Their chunk draws it once its view is installed (the
+     * values it holds now); until then the values the quote holds give the
+     * same lines, so the reserve the server printed for them is filled from
+     * the first frame and the lines stay in place when the view takes over.
+     */
+    private _shippingSummaries(store: Store): unknown {
+        const view = shippingExtensionView.get();
+        if (view !== null) return view.summary();
+        return store.isVirtual.get() ? nothing : configSummaryLines(store.selectedShippingMethod.get());
     }
 
     /**

@@ -1,30 +1,45 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Sergiu Ro -- magentofullstackdev
 
-// Hover intent, keyboard dismissal and the current item of the desktop menu
+// Open model, keyboard dismissal and the current item of the desktop menu
 // (the category tree of HyperionNavigation and the mega menu of
 // Magentofullstackdev_HyperionMegaMenu).
 //
-// Pointer: once this module runs, the root items of a menu open on the
-// `is-open` class instead of `:hover` (the menu gets
-// `data-hyperion-hover-intent`, which `_topmenu.css` reads). An item opens at
-// once when no other one is open. While one is open, entering another root
-// item switches only after `switchDelay` ms, and leaving that item first
-// cancels the switch: a diagonal move from "Women" across "Men" towards the
-// Women panel keeps the Women panel. A mega panel anchors to the header and
-// spans its full width, so there is a strip of header between the link and
-// the panel where the pointer is over neither; the item stays open for
-// `delay` ms after the pointer left it and its panel, long enough to cross
-// the strip, also diagonally.
+// Once this module runs, the root items of a menu outside the drawer open on
+// the `is-open` class alone (the menu gets `data-hyperion-hover-intent`,
+// which `_topmenu-open.css` reads instead of `:hover` and `:focus-within`).
+// The `aria-expanded` of the item's root toggle (`data-hyperion-root-toggle`)
+// follows the class, whatever opened it.
 //
-// Keyboard: a flyout or panel opens through `:focus-within` when the focus
-// enters its item. Escape inside an open submenu closes that submenu (the
-// innermost one holding the focus) and moves the focus to the link of its
-// item: the item gets the `is-closed` class, which the `:focus-within` rules
-// exclude, until the focus leaves the item or the pointer enters it. Escape
-// with the focus elsewhere closes a panel the pointer opened; it stays closed
-// until the pointer leaves its item. The mobile drawer (a `hyperion-dropdown`)
-// owns its own Escape and is left alone.
+// Mouse: hover intent. An item opens at once when no other one is open.
+// While one is open, entering another root item switches only after
+// `switchDelay` ms, and leaving that item first cancels the switch: a
+// diagonal move from "Women" across "Men" towards the Women panel keeps the
+// Women panel. A mega panel anchors to the header and spans its full width,
+// so there is a strip of header between the link and the panel where the
+// pointer is over neither; the item stays open for `delay` ms after the
+// pointer left it and its panel, long enough to cross the strip, also
+// diagonally. The mouse events a touch screen emulates after a tap are
+// ignored: a tap on a root link follows the link.
+//
+// Keyboard and touch: the root toggle opens and closes the panel (a click:
+// Enter and Space on the button, a tap); the down arrow on the root link or
+// on the toggle opens it and moves the focus to its first link. The focus
+// passing over a root link opens nothing, so the links of a closed panel are
+// no Tab stops. A panel opened that way stays open while the focus is inside
+// its item and closes when the focus leaves the item, on a press outside it,
+// when the toggle is activated again or another panel opens.
+//
+// Escape inside an open root item closes it: the focus goes to the toggle,
+// or stays on the root link when it was there. Inside a nested flyout of the
+// category tree it closes that flyout only (the innermost one holding the
+// focus) and moves the focus to the link of its item: the item gets the
+// `is-closed` class, which the `:focus-within` rules of the flyouts exclude,
+// until the focus leaves the item or the pointer enters it. Escape with the
+// focus elsewhere closes a panel the pointer opened. A panel closed under
+// the pointer stays closed until the pointer leaves its item. The mobile
+// drawer (a `hyperion-dropdown`) owns its toggles and its Escape and is
+// left alone.
 //
 // Current item: the menu is a fragment shared by every page, so the server
 // cannot mark the item of the page. At install and after every htmx swap the
@@ -43,6 +58,7 @@ const CLOSED_CLASS = 'is-closed';
 const MENU_SELECTOR = '[data-hyperion-topmenu]';
 const ROOT_ITEM_SELECTOR = `${MENU_SELECTOR} > li`;
 const SUBMENU_SELECTOR = '[data-hyperion-submenu]';
+const TOGGLE_SELECTOR = '[data-hyperion-root-toggle]';
 const INTENT_ATTRIBUTE = 'data-hyperion-hover-intent';
 const BRANCH_ATTRIBUTE = 'data-hyperion-current-branch';
 // The link of a root item: the one of its row (desktop trees, drawer leaves, a
@@ -52,13 +68,15 @@ const BRANCH_ATTRIBUTE = 'data-hyperion-current-branch';
 const ROW_LINK_SELECTOR = ':scope > a[href], :scope > div:not([data-hyperion-mega-panel]) > a[href]';
 const SHOP_ALL_SELECTOR = ':scope > [data-hyperion-submenu] > li > a[href][data-hyperion-shop-all]';
 const rootLink = (item) => item.querySelector(ROW_LINK_SELECTOR) ?? item.querySelector(SHOP_ALL_SELECTOR);
+// The toggle printed right after the link of a root item, in its row.
+const rootToggle = (item) => item.querySelector(`:scope > div > ${TOGGLE_SELECTOR}`);
 
 const installs = new WeakMap();
 
 const inDrawer = (el) => el.closest('hyperion-dropdown') !== null;
 
 /** The root item with a submenu that holds `target`, outside the drawer. */
-function pointerItem(target) {
+function rootItem(target) {
     const item = target?.closest?.(ROOT_ITEM_SELECTOR);
     if (!item || inDrawer(item) || !item.querySelector(`:scope > ${SUBMENU_SELECTOR}`)) return null;
     return item;
@@ -122,8 +140,20 @@ export function installMegaHover(root = document, { delay = 250, switchDelay = 1
     const closeTimers = new Map();
     let switchTimer = null;
     let candidate = null;
-    // An item Escape closed under the pointer: it reopens once the pointer left it.
+    // An item closed under the pointer: it reopens once the pointer left it.
     let dismissed = null;
+    // The root item under the mouse pointer.
+    let hovered = null;
+    // Items the toggle or the down arrow opened: the pointer leaving them
+    // does not close them, the focus leaving them does.
+    const held = new Set();
+    // The last pointer was a finger: the mouse events emulated after a tap
+    // are not hover.
+    let touch = false;
+    // The root item of a press in progress (a press on something that takes
+    // no focus moves the focus to the body).
+    let pressed = null;
+    let pressTimer = null;
 
     const clearClose = (item) => {
         clearTimeout(closeTimers.get(item));
@@ -136,24 +166,40 @@ export function installMegaHover(root = document, { delay = 250, switchDelay = 1
         candidate = null;
     };
 
-    const openItems = () => [...root.querySelectorAll(`${ROOT_ITEM_SELECTOR}.${OPEN_CLASS}`)];
+    const setOpen = (item, open) => {
+        item.classList.toggle(OPEN_CLASS, open);
+        if (!open) held.delete(item);
+        rootToggle(item)?.setAttribute('aria-expanded', open ? 'true' : 'false');
+    };
 
-    const openNow = (item) => {
+    const close = (item) => {
+        clearClose(item);
+        setOpen(item, false);
+    };
+
+    // Closed under the pointer: the next mouseover inside it must not reopen it.
+    const dismiss = (item) => {
+        if (hovered === item) dismissed = item;
+        close(item);
+    };
+
+    const openItems = () => [...root.querySelectorAll(`${ROOT_ITEM_SELECTOR}.${OPEN_CLASS}`)].filter((item) => !inDrawer(item));
+
+    const openNow = (item, hold = false) => {
         cancelSwitch();
         clearClose(item);
         for (const other of openItems()) {
-            if (other === item) continue;
-            clearClose(other);
-            other.classList.remove(OPEN_CLASS);
+            if (other !== item) close(other);
         }
-        item.classList.add(OPEN_CLASS);
+        setOpen(item, true);
+        if (hold) held.add(item);
     };
 
     const scheduleClose = (item) => {
         clearClose(item);
         closeTimers.set(item, setTimeout(() => {
             closeTimers.delete(item);
-            item.classList.remove(OPEN_CLASS);
+            setOpen(item, false);
         }, delay));
     };
 
@@ -163,10 +209,16 @@ export function installMegaHover(root = document, { delay = 250, switchDelay = 1
         }
     };
 
+    const onPointer = (event) => {
+        touch = event.pointerType === 'touch';
+    };
+
     const onOver = (event) => {
-        const item = pointerItem(event.target);
+        if (touch) return;
+        const item = rootItem(event.target);
+        hovered = item;
         if (item && item === dismissed) return;
-        // The pointer reopens an item the keyboard closed.
+        // The pointer reopens a flyout the keyboard closed.
         event.target.closest?.(`${MENU_SELECTOR} li.${CLOSED_CLASS}`)?.classList.remove(CLOSED_CLASS);
         if (!item) return;
         clearClose(item);
@@ -181,56 +233,106 @@ export function installMegaHover(root = document, { delay = 250, switchDelay = 1
     };
 
     const onOut = (event) => {
-        const item = pointerItem(event.target);
+        if (touch) return;
+        const item = rootItem(event.target);
         if (!item) return;
         const next = event.relatedTarget;
         if (next && item.contains(next)) return;
+        if (hovered === item) hovered = null;
         if (dismissed === item) dismissed = null;
         if (candidate === item) cancelSwitch();
-        if (item.classList.contains(OPEN_CLASS)) scheduleClose(item);
+        if (item.classList.contains(OPEN_CLASS) && !held.has(item)) scheduleClose(item);
+    };
+
+    const onClick = (event) => {
+        const toggle = event.target.closest?.(TOGGLE_SELECTOR);
+        const item = toggle ? rootItem(toggle) : null;
+        if (!item || rootToggle(item) !== toggle) return;
+        event.preventDefault();
+        if (item.classList.contains(OPEN_CLASS)) dismiss(item);
+        else openNow(item, true);
+    };
+
+    // A press outside every open panel closes them.
+    const onPress = (event) => {
+        onPointer(event);
+        const item = rootItem(event.target);
+        pressed = item;
+        clearTimeout(pressTimer);
+        pressTimer = setTimeout(() => {
+            pressed = null;
+        }, 0);
+        for (const other of openItems()) {
+            if (other !== item) close(other);
+        }
     };
 
     // The link of a menu item: a direct child, or inside the wrapper div of a
     // mega root item.
     const itemLink = (item) => item.querySelector(':scope > a, :scope > div:not([data-hyperion-mega-panel]) a');
 
+    const onArrowDown = (event) => {
+        if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+        const focused = event.target;
+        const item = focused instanceof Element ? rootItem(focused) : null;
+        if (!item || (focused !== rootLink(item) && focused !== rootToggle(item))) return;
+        event.preventDefault();
+        openNow(item, true);
+        item.querySelector(`:scope > ${SUBMENU_SELECTOR} a[href]`)?.focus({ preventScroll: true });
+    };
+
     const onKeydown = (event) => {
-        if (event.key !== 'Escape' || event.defaultPrevented) return;
+        if (event.defaultPrevented) return;
+        if (event.key === 'ArrowDown') {
+            onArrowDown(event);
+            return;
+        }
+        if (event.key !== 'Escape') return;
         const focused = event.target;
         if (!(focused instanceof Element)) return;
         if (focused.closest('hyperion-dropdown')) return;
-        // The innermost open submenu holding the focus and its item.
+        // The innermost open nested flyout holding the focus and its item.
         const submenu = focused.closest(MENU_SELECTOR) ? focused.closest(SUBMENU_SELECTOR) : null;
-        const item = submenu?.parentElement?.closest('li');
-        if (submenu && item) {
+        const owner = submenu?.parentElement?.closest('li');
+        if (submenu && owner && !owner.matches(ROOT_ITEM_SELECTOR)) {
             event.preventDefault();
-            item.classList.add(CLOSED_CLASS);
-            if (item.classList.contains(OPEN_CLASS)) {
-                clearClose(item);
-                item.classList.remove(OPEN_CLASS);
-            }
-            itemLink(item)?.focus();
+            owner.classList.add(CLOSED_CLASS);
+            itemLink(owner)?.focus();
+            return;
+        }
+        // An open root item holding the focus. The focus moves before the
+        // panel closes: the focused link would disappear under it.
+        const item = rootItem(focused);
+        if (item?.classList.contains(OPEN_CLASS)) {
+            event.preventDefault();
+            cancelSwitch();
+            const link = rootLink(item);
+            if (focused !== link) (rootToggle(item) ?? link)?.focus({ preventScroll: true });
+            dismiss(item);
             return;
         }
         // A panel the pointer opened, with the focus outside it.
-        const open = openItems().filter((other) => !inDrawer(other));
+        const open = openItems();
         if (open.length === 0) return;
         event.preventDefault();
         cancelSwitch();
-        for (const other of open) {
-            clearClose(other);
-            other.classList.remove(OPEN_CLASS);
-            if (other.contains(document.activeElement)) other.classList.add(CLOSED_CLASS);
-            dismissed = other;
-        }
+        for (const other of open) dismiss(other);
     };
 
     const onFocusOut = (event) => {
-        const item = event.target.closest?.(`${MENU_SELECTOR} li.${CLOSED_CLASS}`);
-        if (!item) return;
         const next = event.relatedTarget;
+        const closed = event.target.closest?.(`${MENU_SELECTOR} li.${CLOSED_CLASS}`);
+        if (closed && !(next && closed.contains(next))) closed.classList.remove(CLOSED_CLASS);
+        const item = rootItem(event.target);
+        if (!item?.classList.contains(OPEN_CLASS)) return;
         if (next && item.contains(next)) return;
-        item.classList.remove(CLOSED_CLASS);
+        if (!next && pressed === item) return;
+        // Under the mouse pointer the item stays open as a hovered one.
+        if (hovered === item) {
+            held.delete(item);
+            return;
+        }
+        close(item);
     };
 
     const onSwap = () => {
@@ -238,21 +340,28 @@ export function installMegaHover(root = document, { delay = 250, switchDelay = 1
         markCurrentItem(root);
     };
 
+    root.addEventListener('pointerover', onPointer);
+    root.addEventListener('pointerdown', onPress);
     root.addEventListener('mouseover', onOver);
     root.addEventListener('mouseout', onOut);
+    root.addEventListener('click', onClick);
     root.addEventListener('keydown', onKeydown);
     root.addEventListener('focusout', onFocusOut);
     root.addEventListener('htmx:afterSwap', onSwap);
     onSwap();
 
     const uninstall = () => {
+        root.removeEventListener('pointerover', onPointer);
+        root.removeEventListener('pointerdown', onPress);
         root.removeEventListener('mouseover', onOver);
         root.removeEventListener('mouseout', onOut);
+        root.removeEventListener('click', onClick);
         root.removeEventListener('keydown', onKeydown);
         root.removeEventListener('focusout', onFocusOut);
         root.removeEventListener('htmx:afterSwap', onSwap);
         for (const timer of closeTimers.values()) clearTimeout(timer);
         closeTimers.clear();
+        clearTimeout(pressTimer);
         cancelSwitch();
         for (const menu of root.querySelectorAll(`[${INTENT_ATTRIBUTE}]`)) menu.removeAttribute(INTENT_ATTRIBUTE);
         installs.delete(root);

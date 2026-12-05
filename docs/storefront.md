@@ -133,6 +133,22 @@ cached `/hyperion/block/sizeguide`. An enabled CMS block with the identifier
 `hyperion_pdp_buybox` shows under the Add to Cart button of every product
 page. Saving either block purges the product pages.
 
+**Availability.** The stock pill of the product page and the notice of the
+chosen variant say "In Stock", "Only N left" (within
+`cataloginventory/options/stock_threshold_qty`), "Available on backorder",
+"Preorder: available from <date>" (product attribute "Available From",
+`hyperion_available_from`, a date after today in the store's time zone) or
+"Out of stock". With MSI the count is the salable quantity, reservations of
+open orders included. The quantity field follows a product sold in decimal
+quantities (step "any" or the quantity increment, a decimal keypad on
+phones). Details and cache behavior: [Delivery](./delivery.md#stock-wording-on-the-product-page).
+
+**Delivery estimate.** With the optional `HyperionDelivery` module and
+`hyperion_delivery/estimate/enabled` on, a line under Add to Cart says
+"Order within 2 h 15 min for delivery between ... and ...", computed in the
+store's time zone from rules printed into the cached page; before its
+script runs it shows a sentence without dates ([Delivery](./delivery.md#delivery-estimate-on-the-product-page)).
+
 **Tabs.** The detail tabs are tabs from 768 px and an accordion below
 (`<hyperion-tabs accordion-below="md">`); closed panels are
 `hidden="until-found"`, so find in page and anchor links reach their content.
@@ -185,10 +201,16 @@ boosts, stop words, zero results) is in [Configuration](./configuration.md).
 
 ## Header, navigation and cart
 
-**Autohide.** Below 1024 px the header slides away while the page scrolls down
-and comes back on any scroll up (`hyperion/design/header_autohide`, Yes). It
-never hides while a drawer or the search sheet is open, while the focus is in
-the header or under reduced motion.
+**Autohide.** The header slides away while the page scrolls down and comes
+back on any scroll up. Two settings, both Yes by default: phones and tablets,
+below 1024 px (`hyperion/design/header_autohide`), and desktop, from 1024 px
+(`hyperion/design/header_autohide_desktop`). The header carries
+`data-hyperion-header-autohide` with the widths that are on (`mobile`,
+`desktop` or both). It never hides while a drawer, the search panel, the
+account menu or a panel of the desktop menu is open, while a control of the
+header holds the keyboard focus (`:focus-visible`) or under reduced motion.
+Focus that a tap left on a control, like the toggle of a drawer that was
+closed, does not hold it.
 
 **Drawers.** The phone menu, the filter drawer and the mini-cart have a title
 and a close button, move the focus to their first control (never a text
@@ -198,11 +220,23 @@ The focus returns to the control that opened them.
 
 **Menu.** The desktop menu (category tree or mega menu) opens with hover
 intent: moving to another root item waits a moment, and an open panel stays
-for 250 ms after the pointer leaves, so a diagonal move reaches it. Escape
-closes a panel. The root item of the current page, or of the category above
-it, is underlined. CMS block items of a mega menu panel (a promotional image)
+for 250 ms after the pointer leaves, so a diagonal move reaches it. On
+keyboard and touch a root item with children opens from the small toggle
+button next to its link (shown when it has the focus, and always on a device
+without hover): Tab goes from a root link to its toggle and on to the next
+root link, Enter or Space on the toggle opens or closes the panel and keeps
+the focus there, Arrow Down opens it and moves to its first link, Escape
+inside the panel closes it and returns the focus to the toggle (inside a
+nested flyout it closes only that flyout), and Tab out of the panel closes
+it. The focus alone opens nothing. On a touch screen a tap on a root link
+follows the link, a tap on the toggle opens the panel. The root item of the
+current page, or of the category above it, is underlined. CMS block items of a mega menu panel (a promotional image)
 show their images in a 4:3 frame, loaded lazily. In the phone menu a
 category with children opens with a "Shop all" link to the category itself.
+The phone menu and the desktop menu are two edge cached fragments
+([Varnish](./varnish.md#the-two-menu-fragments)); a menu item whose category
+lies outside the store view's root category is not shown. Without
+JavaScript the header links to the category list of the footer.
 
 **Mini-cart.** The drawer fetches its content when the shopper hovers or
 opens it (the express buttons inside load only once it is open), shows up to three

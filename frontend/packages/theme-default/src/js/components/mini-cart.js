@@ -588,7 +588,9 @@ export class HyperionMiniCart extends LitElement {
         this._syncCountFromBadge();
     }
 
-    _syncCountFromBadge() {
+    // `markStale` false: the change is already read by the request about to
+    // leave (`_takeBadgeChanges()`).
+    _syncCountFromBadge(markStale = true) {
         const badge = this.querySelector('#hyperion-mini-cart-count');
         if (!badge) return;
         const text = (badge.textContent || '').trim();
@@ -596,7 +598,17 @@ export class HyperionMiniCart extends LitElement {
         const next = parseInt(text, 10) || 0;
         if (next === this.count) return;
         this.count = next;
-        this._markStale();
+        if (markStale) this._markStale();
+    }
+
+    // A badge swapped in by an answer that already arrived and whose observer
+    // has not run yet (it runs after the task that swapped it, the task that
+    // also dispatched `hyperion:cart-changed` for the same answer) tells of a
+    // change the fragment request about to leave reads anyway: its count is
+    // taken now, and it asks for no second request. A badge swapped in after
+    // the request left still queues one.
+    _takeBadgeChanges() {
+        if (this._badgeObserver?.takeRecords().length) this._syncCountFromBadge(false);
     }
 
     // The name of the trigger button. The slotted badge shows the count as
@@ -1066,6 +1078,7 @@ export class HyperionMiniCart extends LitElement {
             this._refetchQueued = true;
             return this._fetching;
         }
+        this._takeBadgeChanges();
         if (!this._hasSession()) {
             // No cart without a session: the empty state, no request.
             this._parts = null;

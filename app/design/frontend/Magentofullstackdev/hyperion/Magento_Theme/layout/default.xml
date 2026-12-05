@@ -18,10 +18,11 @@
 
       2. Header / footer / topmenu block wiring:
          - Mount Magentofullstackdev\HyperionNavigation\Block\Header inside header.container.
-         - Mount two Magentofullstackdev\HyperionNavigation\Block\Topmenu children (desktop +
-           mobile) as children of the Header block so the header template
-           can call $block->getChildHtml('hyperion.topmenu') and
-           $block->getChildHtml('hyperion.topmenu.mobile').
+         - Mount two edge fragments (Magentofullstackdev\HyperionCore\Block\EsiFragment),
+           the desktop and the drawer navigation tree, as children of the Header
+           block so the header template can call $block->getChildHtml('hyperion.topmenu')
+           and $block->getChildHtml('hyperion.topmenu.mobile'); each holds a
+           Magentofullstackdev\HyperionNavigation\Block\Topmenu as its `inline` child.
          - Mount Magentofullstackdev\HyperionNavigation\Block\Footer inside footer-container.
          - Remove unused Luma header/footer child blocks.
 -->
@@ -121,9 +122,7 @@
              RequireJS / Knockout the payloads do nothing, but we strip them
              anyway so curl inspection and Lighthouse audits show a fully
              clean checkout page with zero legacy scaffolding. -->
-        <referenceBlock name="cookie-status" remove="true"/>
         <referenceBlock name="frontend-storage-manager" remove="true"/>
-        <referenceBlock name="cookie" remove="true"/>
         <referenceBlock name="cookie_config" remove="true"/>
         <!-- cookie_notices stays: the theme's Magento_Cookie::html/notices.phtml
              renders the cookie restriction banner without RequireJS. -->
@@ -261,9 +260,9 @@
 
         <!-- ===========================================================
              Header - Magentofullstackdev\HyperionNavigation\Block\Header replaces the Luma
-             header assembly. Two Topmenu child blocks are declared here so
-             the header template can render both a desktop (inline) and a
-             mobile (drawer) navigation tree via getChildHtml().
+             header assembly. Two navigation fragments are declared here so
+             the header template can render both a desktop and a mobile
+             (drawer) navigation tree via getChildHtml().
              Unused Luma header children are removed to prevent stray output.
              =========================================================== -->
         <!-- Core renders this container as <header class="page-header">; the theme template inside
@@ -297,25 +296,46 @@
                 </block>
                 <!-- Store settings the header prints for every visitor (Magento_Theme::html/header.phtml
                      asks whether the child exists): `data-hyperion-header-autohide` on the header,
-                     read by lib/header-scroll.js, and `data-open-after-add` on the mini-cart. A
-                     child exists only while its configuration flag is on; it renders nothing. -->
+                     read by lib/header-scroll.js (one setting for phones and tablets, one for
+                     desktop), and `data-open-after-add` on the mini-cart. A child exists only
+                     while its configuration flag is on; it renders nothing. -->
                 <block class="Magento\Framework\View\Element\Text"
                        name="hyperion.header.autohide"
                        as="header_autohide"
                        ifconfig="hyperion/design/header_autohide"/>
                 <block class="Magento\Framework\View\Element\Text"
+                       name="hyperion.header.autohide_desktop"
+                       as="header_autohide_desktop"
+                       ifconfig="hyperion/design/header_autohide_desktop"/>
+                <block class="Magento\Framework\View\Element\Text"
                        name="hyperion.header.minicart_open_after_add"
                        as="minicart_open_after_add"
                        ifconfig="hyperion/cart/open_minicart_after_add"/>
-                <!-- Mobile drawer navigation tree -->
-                <block class="Magentofullstackdev\HyperionNavigation\Block\Topmenu"
+                <!-- Mobile drawer navigation tree, edge-composed like the desktop one: behind an
+                     ESI-capable Varnish the page carries only
+                     <esi:include src="/hyperion/navigation/menu/device/mobile/">, a cache object
+                     of its own (the device is a path segment of the address, so it is part of the
+                     edge cache key); elsewhere the `inline` child renders the tree in place. -->
+                <block class="Magentofullstackdev\HyperionCore\Block\EsiFragment"
                        name="hyperion.topmenu.mobile"
                        as="hyperion.topmenu.mobile"
-                       template="Magento_Theme::html/topmenu.phtml">
+                       template="Magentofullstackdev_HyperionCore::esi/fragment.phtml">
                     <arguments>
-                        <!-- A navigation source (mega menu) renders its accordion variant here. -->
-                        <argument name="device" xsi:type="string">mobile</argument>
+                        <argument name="fragment_route" xsi:type="string">hyperion/navigation/menu</argument>
+                        <argument name="fragment_route_params" xsi:type="array">
+                            <item name="device" xsi:type="string">mobile</item>
+                        </argument>
+                        <argument name="element_id" xsi:type="string">hyperion-topmenu-mobile</argument>
                     </arguments>
+                    <block class="Magentofullstackdev\HyperionNavigation\Block\Topmenu"
+                           name="hyperion.topmenu.mobile.inline"
+                           as="inline"
+                           template="Magento_Theme::html/topmenu.phtml">
+                        <arguments>
+                            <!-- A navigation source (mega menu) renders its accordion variant here. -->
+                            <argument name="device" xsi:type="string">mobile</argument>
+                        </arguments>
+                    </block>
                 </block>
             </block>
 
@@ -425,7 +445,6 @@
             <!-- Luma footer children superseded by hyperion.footer. -->
             <referenceBlock name="copyright" remove="true"/>
             <referenceBlock name="report.bugs" remove="true"/>
-            <referenceBlock name="form.subscribe.info" remove="true"/>
         </referenceContainer>
         <!-- Core's `footer_links` block stays in the layout, so the links other modules add to it
              (search terms, advanced search, RSS) reach the footer, which lists them itself. It

@@ -21,6 +21,19 @@ the date of the run.
 | Varnish | Varnish 7.4 to 8.x tested; the VCL is `vcl 4.1` and uses only `std`; 6.0 LTS untested |
 | Node.js | `>= 22` (child themes and development only) |
 
+The two optional delivery modules add requirements of their own, met by
+every Open Source and Mage-OS install that keeps Magento's Multi-Source
+Inventory: `module-hyperion-store-pickup` requires the MSI inventory and
+in-store pickup modules (`magento/module-inventory-api`,
+`module-inventory-in-store-pickup`, `-api`, `-quote`, `-shipping-api`,
+`-sales-api`, `module-inventory-sales-api`,
+`module-inventory-configuration-api`) and suggests
+`magento/module-inventory-distance-based-source-selection`; a store that
+removed MSI cannot install it. `module-hyperion-delivery` requires only
+core modules (catalog, checkout, quote, sales, shipping and their
+neighbors). Neither module is part of the runs recorded in the matrix
+below, which predate them.
+
 What the framework constraint means in practice: Magento 2.4.8 and 2.4.9
 resolve, and so do Mage-OS 3.6 and 4.0 (both replace `magento/framework`
 103.0.9, Composer cannot tell them apart). What it means for the dropped
@@ -195,7 +208,7 @@ because Google's widget did not confirm the tick for the headless browser
 
 Frontend unit tests (Vitest) on the release tree: theme 1390, checkout 1477,
 the checkout testing kit 87.
-PHPUnit: all eleven modules have tests; the count in the matrix is what
+PHPUnit: every module of the suite has tests; the count in the matrix is what
 the PHPUnit version of the platform reports.
 
 Lighthouse 12, run locally against the first row's install on 2026-11-29

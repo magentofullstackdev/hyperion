@@ -113,7 +113,8 @@ class ConfigProvider implements ConfigProviderInterface
     /**
      * The core refusals the checkout bundle classifies by their text. Keep
      * in sync with `CART_LOCKED_PHRASE`, `SHIPPING_METHOD_REJECTED_PHRASES`,
-     * `STOCK_PHRASES` and `CAPTCHA_PHRASES` of
+     * `STOCK_PHRASES`, `CAPTCHA_PHRASES`, `INVALID_FIELD_VALUE_PHRASE` and
+     * `PICKUP_LOCATION_REFUSALS` of
      * `frontend/packages/module-checkout/src/api/error-kinds.ts`: a phrase
      * missing here is not recognized on a store whose language pack
      * translates it.
@@ -143,6 +144,9 @@ class ConfigProvider implements ConfigProviderInterface
         'Please provide CAPTCHA code and try again',
         'Too many coupon code requests, please try again later.',
         '"%field_name" does not contains valid value.',
+        'Quote does not have Pickup Location assigned.',
+        'Pickup Location Address does not match Shipping Address for In-Store Pickup Quote.',
+        'Can not find Pickup Location with code %1 for %2 Sales Channel "%3".',
     ];
 
     private const GUEST_CHECKOUT_LOGIN_PATH = 'checkout/options/enable_guest_checkout_login';

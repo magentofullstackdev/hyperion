@@ -19,7 +19,6 @@
     <body>
         <referenceBlock name="braintree.credit" remove="true"/>
         <referenceBlock name="product.info.addtocart.paypalButton" remove="true"/>
-        <referenceBlock name="product.info.addtocart.additional.paypalButton" remove="true"/>
         <referenceBlock name="product.info.addtocart.paylater" remove="true"/>
         <referenceBlock name="product.info.addtocart.additional.paylater" remove="true"/>
 

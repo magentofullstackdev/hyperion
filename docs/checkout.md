@@ -65,11 +65,19 @@ One page, in this order:
    A carrier's error rate is listed as a disabled notice (carrier
    title and message) and never selected; when the shopper has not chosen a
    method, a single offered rate is selected and among several the one
-   `hyperion_checkout/shipping/preselect` names (the cheapest by default);
-   the in-store pickup rate
-   (`instore` / `pickup`) is not listed, because the checkout has no pickup
-   location step. The whole section is skipped for virtual quotes
-   (downloadable and virtual products only).
+   `hyperion_checkout/shipping/preselect` names (the cheapest by default).
+   The in-store pickup rate (`instore` / `pickup`) is never listed among the
+   methods: with the optional `HyperionStorePickup` module a "Ship it" /
+   "Pick up in store" choice above the address selects it and replaces the
+   address with a store search ([In-store pickup](#in-store-pickup));
+   without the module there is no pickup. A saved address in a country the
+   store does not ship to (`general/country/allow`) is listed disabled with
+   "We don't deliver to this country." and never preselected. A typed
+   address sends its empty optional fields as empty strings. Shipping
+   extensions (a pickup point, a delivery date, a courier note) show under
+   the selected rate or under the list, and the page skeleton reserves the
+   space of the first-party kits. The whole section is skipped for virtual
+   quotes (downloadable and virtual products only).
 3. Payment methods, billing address, checkout agreements, the security
    checks of the order when the store requires one, and the Place Order
    button, whose label carries the amount once the totals are settled.
@@ -88,6 +96,35 @@ offers its own gift message editor (see Gift messages) and no coupon form on
 the PayPal review page. When the merchant enables the shipping policy
 (`shipping/shipping_policy/*`) the shipping step shows a "See our shipping
 policy" button that opens the text in a dialog.
+
+## In-store pickup
+
+With `Magentofullstackdev_HyperionStorePickup` installed, core's In-Store
+Pickup Delivery carrier active and a pickup location the cart can be served
+from, the shipping step opens with a choice between "Ship it" and "Pick up
+in store" (with the pickup price). Pickup mode parks the delivery address,
+the saved address, the rate and "same as shipping", selects
+`instore` / `pickup`, hides the address form and the rate list and shows the
+store search: the stores come from core's anonymous web API route
+`POST /V1/inventory/in-store-pickup/pickup-locations/` with the cart's SKUs
+and quantities, rate limited on that REST path
+(`hyperion/security/pickup_search_limit`). The shipping save carries the
+store's address with `extension_attributes.pickup_location_code`, and the
+name and telephone of the person who collects the order unless
+`hyperion_checkout/store_pickup/name_on_address` is `store`. The billing
+address is always entered on its own, the express buttons above the
+checkout are hidden, and PayPal Express and its Payflow edition can be
+hidden for the order (see [Delivery](./delivery.md#payment-methods-in-pickup-mode)).
+
+Back to "Ship it", the parked address, rate and billing choice come back
+and the rates are estimated again; an incomplete parked address is not
+saved, so the cart stays a pickup cart on the server until the address is
+complete. A reload of a pickup cart starts in pickup mode with the chosen
+store and asks for no rate and no store. When core refuses the store at the
+shipping save or at the order (it can no longer serve the cart), the search
+opens again with that sentence, in any store view language. The delivery
+date and courier note kits are not offered in pickup mode. Settings,
+prerequisites and the order pages: [Delivery and in-store pickup](./delivery.md#in-store-pickup).
 
 ## Order safety
 
@@ -356,7 +393,13 @@ The application talks to Magento's own web API from the browser:
 `carts/mine/*` for customers and `guest-carts/<masked id>/*` for guests
 (`estimate-shipping-methods`, `shipping-information`, `set-payment-information`,
 `payment-information`, `totals`, `coupons`). No custom endpoints are added
-for the order flow.
+for the order flow. Saved addresses are estimated through
+`estimate-shipping-methods` with the full address and its
+`customer_address_id`; `estimate-shipping-methods-by-address-id` is never
+called, so a module that plugs only
+`ShippingMethodManagementInterface::estimateByAddressId()` is not reached by
+the checkout: plug `estimateByExtendedAddress()` too. In-store pickup adds
+core's `POST /V1/inventory/in-store-pickup/pickup-locations/`.
 
 Every call sends `X-Requested-With: XMLHttpRequest`. Core only honors the
 storefront session cookie on web API requests that declare themselves AJAX;
@@ -384,7 +427,9 @@ slot, like every other placement
 
 The page itself is server rendered first: `checkout.phtml` prints a skeleton
 with the geometry of the application (the contact card, the shipping card,
-the payment card, the summary), the head preloads the entry module and its
+the payment card, the summary, and the rows of the first-party shipping
+kits the quote will show: `data-hyperion-skeleton-part="shipping-extensions"`,
+from `CheckoutSkeleton::getShippingKitRows()`), the head preloads the entry module and its
 application chunk (`modulepreload`) and links the stylesheet, and messages
 have a reserved line under their field, so mounting the application and
 showing an error do not move the page. Without JavaScript a `<noscript>`
@@ -734,6 +779,30 @@ cart has no estimator. The route is rate limited per client
 (`hyperion/security/cart_estimate_limit`, 10 requests per 10 seconds by
 default, HTTP 429 with `Retry-After` above it), because every estimate asks
 the carriers.
+
+A change of the country or the region, a changed postcode (600 ms after its
+change) and a picked rate post by themselves; the Estimate button is the
+path without JavaScript. Rates of a carrier with several methods are
+grouped under its title and a rate that costs nothing reads "Free". The
+in-store pickup rate is not offered there, a country the store view does
+not allow is refused, and an estimate for another destination than the
+saved address a signed-in customer chose in the checkout is a preview that
+saves nothing (one sentence says so). After an estimate that found rates,
+the destination (country, region, postcode, nothing else) is kept in the
+browser's `localStorage` under `hyperion_estimate_dest:<store code>` and
+filled back, without a request, into an estimator that shows no destination
+and was not edited. `data-hyperion-estimate-outcome` on the panel says what
+the estimate it shows found: `rates`, `empty` or `none`.
+
+While no method is applied, the totals show the cheapest rate already
+estimated as "Shipping from" and the total as "Order Total (shipping not
+included)" (`hyperion/cart/show_shipping_estimate_row`, Yes), or say that
+shipping and taxes are calculated at checkout; with
+`hyperion/cart/estimate_autoselect_cheapest` the cheapest rate of an
+estimate is applied. The free shipping line of the summary and the
+mini-cart is described in [Delivery](./delivery.md#free-shipping-line).
+After each answer that swaps the cart or its totals the page dispatches
+`hyperion:cart-changed` on `document`; an open mini-cart follows it.
 
 ## Name fields
 

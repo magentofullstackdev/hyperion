@@ -34,7 +34,6 @@ const TEMPLATES = [
     'Magento_Catalog/templates/product/view/options/type/text.phtml',
     'Magento_Catalog/templates/product/swatches/skeleton.phtml',
     'Magento_Catalog/templates/product/list/items.phtml',
-    'Magento_Catalog/templates/product/list/related.phtml',
     'Magento_Theme/templates/html/breadcrumbs.phtml',
     'Magento_Review/templates/view.phtml',
     'Magento_Review/templates/form.phtml',

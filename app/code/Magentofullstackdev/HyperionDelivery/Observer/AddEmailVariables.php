@@ -31,14 +31,27 @@ use Psr\Log\LoggerInterface;
  * and `hyperion_delivery_html` (`templates/email/delivery.phtml`, an empty
  * string when there is nothing). Core's templates print none of them.
  *
+ * For the order confirmation only, the request also goes into core's own
+ * `shipping_msg` as one plain text line, which the stock `order_new` and
+ * `order_new_guest` templates print (escaped) under the shipping method; a
+ * value another module set is kept and the line follows it. Core's shipment
+ * template prints no such variable, so the shipment email gets none.
+ *
  * The order confirmation can be sent in the same request that places the
  * order, before the order row is written: the quote's row is read then,
  * without a date that can no longer be chosen (the copy drops it the same
- * way). Never throws.
+ * way). Never throws: a failure is logged and the email goes out without the
+ * preferences that were not added yet.
  */
 class AddEmailVariables implements ObserverInterface
 {
     public const TEMPLATE = 'Magentofullstackdev_HyperionDelivery::email/delivery.phtml';
+
+    /** The event of the order confirmation; the shipment email dispatches its own. */
+    private const ORDER_EVENT = 'email_order_set_template_vars_before';
+
+    /** Core's variable printed under the shipping method of the order confirmation. */
+    private const SHIPPING_MESSAGE = 'shipping_msg';
 
     /**
      * @param OrderDelivery $orderDelivery
@@ -99,8 +112,16 @@ class AddEmailVariables implements ObserverInterface
                 'hyperion_delivery_slot' => (string) $row['slot_label'],
                 'hyperion_courier_note' => (string) $row['courier_note'],
                 'hyperion_leave_safe' => $row['leave_safe'] === 1,
-                'hyperion_delivery_html' => $this->html($row, $locale, $storeId),
             ]);
+            $this->appEmulation->startEnvironmentEmulation($storeId, Area::AREA_FRONTEND, true);
+            try {
+                $transport->setData('hyperion_delivery_html', $this->html($row, $locale));
+                if ($observer->getEvent()->getName() === self::ORDER_EVENT) {
+                    $this->appendShippingMessage($transport, $this->shippingMessage($row, $locale));
+                }
+            } finally {
+                $this->appEmulation->stopEnvironmentEmulation();
+            }
         } catch (\Throwable $e) {
             $this->logger->error('Hyperion delivery: the delivery preferences were not added to an email', [
                 'exception' => $e,
@@ -133,21 +154,69 @@ class AddEmailVariables implements ObserverInterface
     }
 
     /**
-     * The email partial, an empty string when it cannot be rendered.
-     *
-     * Rendered in the order's store view (its translations and storefront
-     * templates), whatever the area and store of the request that sends the
-     * email: an admin shipment, a REST order, the asynchronous sending.
+     * The request as plain text on one line: the requested day and slot, the
+     * courier note, the safe place choice, each as a short sentence. Called
+     * inside the emulation of the order's store view, so the phrases render
+     * in its language.
      *
      * @param array{delivery_date: string|null, slot_code: string|null, slot_label: string|null,
      *     courier_note: string|null, leave_safe: int} $row
      * @param string $locale
-     * @param int $storeId
      * @return string
      */
-    private function html(array $row, string $locale, int $storeId): string
+    private function shippingMessage(array $row, string $locale): string
     {
-        $this->appEmulation->startEnvironmentEmulation($storeId, Area::AREA_FRONTEND, true);
+        $sentences = [OrderDeliveryViewModel::summaryOf($row, $this->dateFormatter, $locale)];
+        if ($row['courier_note'] !== null) {
+            $note = trim((string) preg_replace('/\s*\R\s*/u', ' ', $row['courier_note']));
+            if ($note !== '') {
+                $sentences[] = (string) __('Note for the courier: %1', $note);
+            }
+        }
+        if ($row['leave_safe'] === 1) {
+            $sentences[] = (string) __('The package can be left in a safe place.');
+        }
+        $sentences = array_filter($sentences, static fn (string $sentence): bool => $sentence !== '');
+        return implode(' ', array_map(
+            static fn (string $sentence): string => preg_match('/[.!?…]$/u', $sentence) === 1
+                ? $sentence
+                : $sentence . '.',
+            $sentences
+        ));
+    }
+
+    /**
+     * Put the line into core's `shipping_msg`, after a value another module set.
+     *
+     * @param DataObject $transport
+     * @param string $line
+     * @return void
+     */
+    private function appendShippingMessage(DataObject $transport, string $line): void
+    {
+        if ($line === '') {
+            return;
+        }
+        $current = $transport->getData(self::SHIPPING_MESSAGE);
+        $current = is_scalar($current) || $current instanceof \Stringable ? rtrim((string) $current) : '';
+        $transport->setData(self::SHIPPING_MESSAGE, $current === '' ? $line : $current . ' ' . $line);
+    }
+
+    /**
+     * The email partial, an empty string when it cannot be rendered.
+     *
+     * Called inside the emulation of the order's store view (its translations
+     * and storefront templates), whatever the area and store of the request
+     * that sends the email: an admin shipment, a REST order, the asynchronous
+     * sending.
+     *
+     * @param array{delivery_date: string|null, slot_code: string|null, slot_label: string|null,
+     *     courier_note: string|null, leave_safe: int} $row
+     * @param string $locale
+     * @return string
+     */
+    private function html(array $row, string $locale): string
+    {
         try {
             $lines = OrderDeliveryViewModel::linesOf($row, $this->dateFormatter, $locale);
             if ($lines === []) {
@@ -166,8 +235,6 @@ class AddEmailVariables implements ObserverInterface
                 'exception' => $e,
             ]);
             return '';
-        } finally {
-            $this->appEmulation->stopEnvironmentEmulation();
         }
     }
 }
