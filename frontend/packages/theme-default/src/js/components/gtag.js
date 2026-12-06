@@ -2,44 +2,86 @@
 // Copyright (c) 2026 Sergiu Ro -- magentofullstackdev
 
 /**
- * <hyperion-gtag> -- Google Analytics 4 and Google Ads without RequireJS.
+ * <hyperion-gtag> -- Google Analytics 4, Google Ads or a Google Tag Manager
+ * container, without RequireJS.
  *
  * Rendered on every page by Magentofullstackdev_HyperionCore::html/gtag.phtml
- * while `google/gtag/*` is configured. It owns `window.dataLayer` /
- * `window.gtag` from the moment it upgrades, so every event is queued
- * even before gtag.js arrives, and loads gtag.js lazily: after the first
- * interaction (pointer, key, scroll) or when the browser is idle. With
- * `consent-required` (cookie restriction mode) the script waits until the
- * `user_allowed_save_cookie` cookie names `website-id`, i.e. until the
- * cookie notice's `hyperion:cookie-consent` event; events keep queueing
- * locally meanwhile and are sent then.
+ * while analytics is configured. It owns `window.dataLayer` and
+ * `window.gtag` from the moment the page is activated, so every event is
+ * queued before Google's script arrives, and a consent platform of the
+ * merchant can call `window.gtag('consent', ...)` at any time.
+ *
+ * Two modes:
+ * - direct (`measurement-id` G-..., `ads-id` AW-..., `ads-label`): gtag.js
+ *   from https://www.googletagmanager.com, a `config` entry per id, events
+ *   as `gtag('event', name, payload)`; a `purchase` also sends the Google
+ *   Ads `conversion` when `ads-id` and `ads-label` are set.
+ * - container (`container-id` GTM-..., optional `script-origin`, an https
+ *   origin that serves the container instead of googletagmanager.com):
+ *   no `js` or `config` entry, `{'gtm.start', event: 'gtm.js'}` and then
+ *   `<origin>/gtm.js?id=<container>` when the script loads; ecommerce events
+ *   as `{ecommerce: null}` followed by `{event, ecommerce: payload}`, and
+ *   `login`, `sign_up`, `search` as `{event, ...payload}`.
+ *
+ * Loading (`load-policy`): `interaction` (the default) loads on the first
+ * sign of the shopper (`whenEngaged`) or on the idle path, whichever comes
+ * first; `idle` only on the idle path: the window `load` event, then
+ * IDLE_DELAY, then an idle slot (`whenPageIdle`); `immediate` at once. The
+ * component chunk itself is lazy, so the script is never render blocking.
+ *
+ * Consent (`consent-required` is printed while cookie restriction mode is
+ * on; `consent-mode`): with `basic` (the default) and `off` the script
+ * waits until the `user_allowed_save_cookie` cookie names `website-id`,
+ * i.e. until the cookie notice's `hyperion:cookie-consent` event, and then
+ * loads at once; with `advanced` it loads per the load policy. Except in
+ * `off`, the first entry the component pushes is the Consent Mode default
+ * with the four signals denied, followed by the update to granted once the
+ * cookie names the website (at start, or on the event). A declined notice
+ * leaves the defaults denied and loads nothing. An event that finds the
+ * cookie no longer naming the website after a grant of this page view pushes
+ * one update to denied; a script already on the page stays until the next
+ * page view, governed by the signals.
  *
  * Events come from the page as elements carrying
  * `data-hyperion-gtag-event="NAME"` and `data-hyperion-gtag-payload` (the
- * JSON params) for view_item, view_item_list, begin_checkout and purchase,
- * and from HTMX responses swapped into `#hyperion-gtag-events`
- * (add_to_cart). Attributes rather than JSON `<script>` blocks because
- * htmx strips script elements from swapped content while
- * `allowScriptTags` is off. Each record is pushed once. A
- * `purchase` also sends the Google Ads `conversion` when `ads-id` and
- * `ads-label` are set.
+ * JSON params), printed in the page or swapped in by htmx (out of band
+ * into `#hyperion-gtag-events`). Attributes rather than JSON `<script>`
+ * blocks because htmx strips script elements from swapped content while
+ * `allowScriptTags` is off. Each record is pushed once; a record with an
+ * empty payload is skipped. A client module sends an event with a
+ * `hyperion:gtag` CustomEvent on `document` (`detail: {name, payload}`).
+ * A click on a link of a product tile (an element with
+ * `data-hyperion-product-meta` that is not the product page root, which
+ * carries `data-hyperion-product-view`) sends `select_item`, with the list
+ * id and name of the `view_item_list` record of the product grid that holds
+ * the tile.
  *
  * A page the browser prerenders or prefetches is not a page view yet:
  * nothing is queued, pushed or loaded until the page is activated
  * (`whenActivated`, lib/page-lifecycle.js).
  *
- * Attributes: measurement-id (G-...), ads-id (AW-...), ads-label,
- * website-id, consent-required.
+ * Attributes: measurement-id, ads-id, ads-label, container-id,
+ * script-origin, load-policy (interaction | idle | immediate), consent-mode
+ * (off | basic | advanced), website-id, consent-required.
  */
 import { nothing } from 'lit';
 import { HyperionLightElement } from '@magentofullstackdev/hyperion-shared/lit';
 import { whenActivated } from '../lib/page-lifecycle.js';
+import { whenEngaged, whenPageIdle } from '../lib/engagement.js';
 
 export const EVENT_SELECTOR = '[data-hyperion-gtag-event][data-hyperion-gtag-payload]';
 export const CONSENT_COOKIE = 'user_allowed_save_cookie';
 const PROCESSED = 'data-hyperion-gtag-processed';
 const IDLE_DELAY = 4000;
-const INTERACTION_EVENTS = ['pointerdown', 'keydown', 'touchstart', 'scroll'];
+const DEFAULT_ORIGIN = 'https://www.googletagmanager.com';
+const CONTAINER_ID = /^GTM-[A-Z0-9]{4,}$/;
+const LOAD_POLICIES = ['interaction', 'idle', 'immediate'];
+const CONSENT_MODES = ['off', 'basic', 'advanced'];
+const CONSENT_SIGNALS = ['ad_storage', 'ad_user_data', 'ad_personalization', 'analytics_storage'];
+// Events a container receives flat, without the `ecommerce` object.
+const FLAT_EVENTS = ['login', 'sign_up', 'search'];
+const META = 'data-hyperion-product-meta';
+const LIST_RECORD = '[data-hyperion-gtag-event="view_item_list"][data-hyperion-gtag-payload]';
 
 export function readConsentCookie(name = CONSENT_COOKIE) {
     for (const piece of document.cookie.split(';')) {
@@ -55,11 +97,33 @@ export function readConsentCookie(name = CONSENT_COOKIE) {
     return null;
 }
 
+const isPlainObject = (value) => {
+    if (!value || typeof value !== 'object') return false;
+    const proto = Object.getPrototypeOf(value);
+    return proto === Object.prototype || proto === null;
+};
+
+const parseJson = (text) => {
+    if (!text) return null;
+    try {
+        const value = JSON.parse(text);
+        return isPlainObject(value) ? value : null;
+    } catch {
+        return null;
+    }
+};
+
+const signals = (state) => Object.fromEntries(CONSENT_SIGNALS.map((name) => [name, state]));
+
 export class HyperionGtag extends HyperionLightElement {
     static properties = {
         measurementId: { type: String, attribute: 'measurement-id' },
         adsId: { type: String, attribute: 'ads-id' },
         adsLabel: { type: String, attribute: 'ads-label' },
+        containerId: { type: String, attribute: 'container-id' },
+        scriptOrigin: { type: String, attribute: 'script-origin' },
+        loadPolicy: { type: String, attribute: 'load-policy' },
+        consentMode: { type: String, attribute: 'consent-mode' },
         websiteId: { type: String, attribute: 'website-id' },
         consentRequired: { type: Boolean, attribute: 'consent-required' },
     };
@@ -69,14 +133,26 @@ export class HyperionGtag extends HyperionLightElement {
         this.measurementId = '';
         this.adsId = '';
         this.adsLabel = '';
+        this.containerId = '';
+        this.scriptOrigin = '';
+        this.loadPolicy = '';
+        this.consentMode = '';
         this.websiteId = '';
         this.consentRequired = false;
         this.loaded = false;
-        this._armed = false;
         this._started = false;
+        this._granted = false;
+        // Bumped when the loader is released: a wait that resolves later finds another value and does nothing.
+        this._arming = 0;
         this._onSwap = () => this.processEvents();
-        this._onInteraction = () => this.load();
-        this._onConsent = () => this.load();
+        this._onConsent = () => this.consentGiven();
+        this._onClick = (event) => this.selectItem(event);
+        this._onBridge = (event) => {
+            const detail = event.detail;
+            if (detail && typeof detail.name === 'string' && detail.name !== '' && isPlainObject(detail.payload)) {
+                this.send(detail.name, detail.payload);
+            }
+        };
     }
 
     render() {
@@ -91,6 +167,32 @@ export class HyperionGtag extends HyperionLightElement {
         });
     }
 
+    /** Whether a valid container id puts the element in container mode. */
+    get containerMode() {
+        return CONTAINER_ID.test(this.containerId || '');
+    }
+
+    /** The load policy, `interaction` when the attribute is missing or unknown. */
+    get policy() {
+        return LOAD_POLICIES.includes(this.loadPolicy) ? this.loadPolicy : 'interaction';
+    }
+
+    /** The consent mode, `basic` when the attribute is missing or unknown. */
+    get consent() {
+        return CONSENT_MODES.includes(this.consentMode) ? this.consentMode : 'basic';
+    }
+
+    /** The origin of the container script: `script-origin` when it is an https URL, else Google's. */
+    get origin() {
+        try {
+            const url = new URL(this.scriptOrigin || '');
+            if (url.protocol === 'https:') return url.origin;
+        } catch {
+            // Not a URL: Google's origin.
+        }
+        return DEFAULT_ORIGIN;
+    }
+
     /** Begin the analytics of an activated page. */
     start() {
         this._started = true;
@@ -99,6 +201,8 @@ export class HyperionGtag extends HyperionLightElement {
         document.body.addEventListener('htmx:afterSettle', this._onSwap);
         document.body.addEventListener('htmx:oobAfterSwap', this._onSwap);
         document.addEventListener('hyperion:cookie-consent', this._onConsent);
+        document.addEventListener('hyperion:gtag', this._onBridge);
+        document.addEventListener('click', this._onClick, { capture: true, passive: true });
         this.arm();
     }
 
@@ -109,10 +213,16 @@ export class HyperionGtag extends HyperionLightElement {
         document.body.removeEventListener('htmx:afterSettle', this._onSwap);
         document.body.removeEventListener('htmx:oobAfterSwap', this._onSwap);
         document.removeEventListener('hyperion:cookie-consent', this._onConsent);
+        document.removeEventListener('hyperion:gtag', this._onBridge);
+        document.removeEventListener('click', this._onClick, { capture: true });
         this.disarm();
     }
 
-    /** `window.gtag` queues into the dataLayer exactly like Google's snippet. */
+    /**
+     * `window.gtag` queues into the dataLayer exactly like Google's snippet. The
+     * consent default comes first, then the update when consent is already given,
+     * then (direct mode only) the `js` and `config` entries.
+     */
     initDataLayer() {
         window.dataLayer = window.dataLayer || [];
         if (typeof window.gtag !== 'function') {
@@ -122,8 +232,13 @@ export class HyperionGtag extends HyperionLightElement {
         }
         if (this._configured) return;
         this._configured = true;
+        if (this.consentRequired && this.consent !== 'off') {
+            window.gtag('consent', 'default', { ...signals('denied'), wait_for_update: 500 });
+            if (this.hasConsent()) this.grant();
+        }
+        if (this.containerMode) return;
         window.gtag('js', new Date());
-        if (this.measurementId) window.gtag('config', this.measurementId, { anonymize_ip: true });
+        if (this.measurementId) window.gtag('config', this.measurementId);
         if (this.adsId) window.gtag('config', this.adsId);
     }
 
@@ -134,32 +249,75 @@ export class HyperionGtag extends HyperionLightElement {
         return !!(accepted && this.websiteId && Number(accepted[this.websiteId]) === 1);
     }
 
+    /** Push the Consent Mode update to granted, once per page. */
+    grant() {
+        if (this._granted || !this.consentRequired || this.consent === 'off') return;
+        this._granted = true;
+        window.gtag('consent', 'update', signals('granted'));
+    }
+
+    /**
+     * Push the Consent Mode update to denied when a grant pushed in this page
+     * view is withdrawn; a later grant pushes the granted update again.
+     */
+    withdraw() {
+        if (!this._granted) return;
+        this._granted = false;
+        window.gtag('consent', 'update', signals('denied'));
+    }
+
+    /**
+     * The cookie notice answered: with consent for this website, update and
+     * load at once; without it, withdraw a grant of this page view.
+     */
+    consentGiven() {
+        if (!this.consentRequired) return;
+        if (!this.hasConsent()) {
+            this.withdraw();
+            return;
+        }
+        this.grant();
+        this.load();
+    }
+
+    /** Arm the loader of the load policy. */
     arm() {
-        if (this._armed || this.loaded) return;
-        this._armed = true;
-        for (const name of INTERACTION_EVENTS) {
-            window.addEventListener(name, this._onInteraction, { once: true, passive: true });
+        if (this.loaded) return;
+        const token = ++this._arming;
+        const fire = () => {
+            if (token === this._arming) this.load();
+        };
+        const policy = this.policy;
+        if (policy === 'immediate') {
+            this.load();
+            return;
         }
-        const idle = window.requestIdleCallback || ((fn) => setTimeout(fn, IDLE_DELAY));
-        this._idleHandle = idle(() => this.load(), { timeout: IDLE_DELAY });
+        if (policy === 'interaction') whenEngaged().then(fire);
+        whenPageIdle(IDLE_DELAY).then(fire);
     }
 
+    /** Release the loader: a pending wait no longer loads anything. */
     disarm() {
-        this._armed = false;
-        for (const name of INTERACTION_EVENTS) {
-            window.removeEventListener(name, this._onInteraction);
-        }
+        this._arming++;
     }
 
-    /** Inject gtag.js once, only with consent. Returns whether the script is (now) present. */
+    /** The script URL of the mode, or '' without an id to load. */
+    scriptUrl() {
+        if (this.containerMode) return this.origin + '/gtm.js?id=' + encodeURIComponent(this.containerId);
+        const id = this.measurementId || this.adsId;
+        return id ? DEFAULT_ORIGIN + '/gtag/js?id=' + encodeURIComponent(id) : '';
+    }
+
+    /** Inject Google's script once, when consent allows it. Returns whether the script is (now) present. */
     load() {
         if (this.loaded) return true;
-        if (!this.hasConsent()) return false;
-        const id = this.measurementId || this.adsId;
-        if (!id) return false;
+        if (this.consent !== 'advanced' && !this.hasConsent()) return false;
+        const src = this.scriptUrl();
+        if (!src) return false;
+        if (this.containerMode) window.dataLayer.push({ 'gtm.start': Date.now(), event: 'gtm.js' });
         const script = document.createElement('script');
         script.async = true;
-        script.src = 'https://www.googletagmanager.com/gtag/js?id=' + encodeURIComponent(id);
+        script.src = src;
         script.setAttribute('data-hyperion-gtag-script', '');
         document.head.appendChild(script);
         this.loaded = true;
@@ -174,9 +332,11 @@ export class HyperionGtag extends HyperionLightElement {
         for (const block of blocks) {
             block.setAttribute(PROCESSED, '');
             const name = block.getAttribute('data-hyperion-gtag-event');
+            const raw = block.getAttribute('data-hyperion-gtag-payload');
+            if (!raw) continue;
             let payload;
             try {
-                payload = JSON.parse(block.getAttribute('data-hyperion-gtag-payload') || '{}');
+                payload = JSON.parse(raw);
             } catch {
                 continue;
             }
@@ -187,7 +347,49 @@ export class HyperionGtag extends HyperionLightElement {
         return pushed;
     }
 
+    /** `select_item` for a click on a link of a product tile. */
+    selectItem(event) {
+        const target = event.target;
+        const link = target instanceof Element ? target.closest('a[href]') : null;
+        const tile = link?.closest('[' + META + ']');
+        if (!tile || tile.hasAttribute('data-hyperion-product-view')) return;
+        const meta = parseJson(tile.getAttribute(META));
+        const sku = meta && typeof meta.sku === 'string' ? meta.sku : '';
+        if (!sku) return;
+        let item = { item_id: sku, item_name: String(meta.name ?? ''), quantity: 1 };
+        if (typeof meta.price === 'number' && Number.isFinite(meta.price)) item.price = meta.price;
+        let list = null;
+        const grid = tile.closest('[data-hyperion-product-grid]');
+        for (const record of grid ? grid.querySelectorAll(LIST_RECORD) : []) {
+            const payload = parseJson(record.getAttribute('data-hyperion-gtag-payload'));
+            if (!payload) continue;
+            const entry = Array.isArray(payload.items)
+                ? payload.items.find((candidate) => isPlainObject(candidate) && candidate.item_id === sku)
+                : null;
+            if (entry) {
+                list = payload;
+                item = { quantity: 1, ...entry };
+                break;
+            }
+            list = list || payload;
+        }
+        const params = {};
+        for (const key of ['item_list_id', 'item_list_name']) {
+            if (list && list[key] !== undefined) params[key] = list[key];
+        }
+        this.send('select_item', { ...params, items: [item] });
+    }
+
     send(name, payload) {
+        if (this.containerMode) {
+            if (FLAT_EVENTS.includes(name)) {
+                window.dataLayer.push({ ...payload, event: name });
+            } else {
+                window.dataLayer.push({ ecommerce: null });
+                window.dataLayer.push({ event: name, ecommerce: payload });
+            }
+            return;
+        }
         window.gtag('event', name, payload);
         if (name === 'purchase' && this.adsId && this.adsLabel) {
             window.gtag('event', 'conversion', {

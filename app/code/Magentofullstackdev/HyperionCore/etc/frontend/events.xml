@@ -10,6 +10,11 @@
         <observer name="hyperion_core_normalize_toolbar_vary"
                   instance="Magentofullstackdev\HyperionCore\Observer\NormalizeToolbarVary"/>
     </event>
+    <!-- Analytics events queued by redirect answers (Model\Gtm\PendingEvents), delivered with the header state. -->
+    <event name="hyperion_header_state_render_after">
+        <observer name="hyperion_core_append_pending_gtag_events"
+                  instance="Magentofullstackdev\HyperionCore\Observer\Gtm\AppendPendingEvents"/>
+    </event>
     <event name="layout_generate_blocks_after">
         <observer name="hyperion_core_populate_breadcrumbs"
                   instance="Magentofullstackdev\HyperionCore\Observer\PopulateBreadcrumbs"/>

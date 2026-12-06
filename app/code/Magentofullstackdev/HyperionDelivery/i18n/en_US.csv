@@ -28,7 +28,6 @@
 "Order now for delivery between %1 and %2","Order now for delivery between %1 and %2"
 "%1 h %2 min","%1 h %2 min"
 "%1 min","%1 min"
-"Delivery in %1 working day(s) after dispatch","Delivery in %1 working day(s) after dispatch"
 "Delivery in %1 to %2 working days after dispatch","Delivery in %1 to %2 working days after dispatch"
 "Requested delivery: %1","Requested delivery: %1"
 "Time slot","Time slot"
@@ -84,3 +83,5 @@
 "The package can be left in a safe place.","The package can be left in a safe place."
 "Start time","Start time"
 "End time","End time"
+"Delivery in 1 working day after dispatch","Delivery in 1 working day after dispatch"
+"Delivery in %1 working days after dispatch","Delivery in %1 working days after dispatch"

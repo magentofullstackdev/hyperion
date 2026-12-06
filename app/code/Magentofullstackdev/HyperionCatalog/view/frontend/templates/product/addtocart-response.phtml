@@ -8,7 +8,8 @@
  * Magentofullstackdev\HyperionCore\Plugin\Checkout\Controller\Cart\AddPlugin on
  * HTMX add-to-cart POSTs.
  *
- * Returns two atoms in a single response body:
+ * Returns two atoms in a single response body (three when a successful add
+ * carries its analytics record, see `gtag_record_html`):
  *   1. In-target success / error notification that REPLACES
  *      `#hyperion-notification` via `hx-swap="outerHTML"`. The PDP template
  *      ships a hidden placeholder with this id so HTMX can locate the
@@ -26,9 +27,10 @@
  *                       with `is_error`, builds the toast only when
  *                       `notification_html` is absent
  *   - `is_error`     -- true when any message is an error, warning or notice
- *   - `gtag_event_json` -- GA4 `add_to_cart` payload (empty when tracking is
- *     off); shipped out-of-band into `#hyperion-gtag-events`, which the
- *     `<hyperion-gtag>` element renders on every page while tracking is on.
+ *   - `gtag_record_html` -- the GA4 `add_to_cart` record of a successful add,
+ *     rendered by Magentofullstackdev\HyperionCore\Model\Gtm\EventRecord as an
+ *     out-of-band part appended to `#hyperion-gtag-events` (empty when tracking
+ *     is off or the add failed); printed as is
  *   - `checkout_session` -- optional Magento\Checkout\Model\Session\Proxy
  *     forwarded through layout XML; when absent we still render a count of
  *     0 and the next hx-trigger="load" on `<hyperion-mini-cart>` reconciles.
@@ -133,9 +135,7 @@ if ($itemCount <= 0) {
       hx-swap-oob="true"
       aria-label="<?= $escaper->escapeHtmlAttr(__('%1 items in cart', $itemCount)) ?>"
       class="<?= $escaper->escapeHtmlAttr($countBadgeClasses) ?>"><?= $itemCount > 0 ? (int) $itemCount : '' ?></span>
-<?php $gtagJson = (string) $block->getData('gtag_event_json'); ?>
-<?php if ($gtagJson !== ''): ?>
-<div id="hyperion-gtag-events" hx-swap-oob="innerHTML" hidden>
-    <span data-hyperion-gtag-event="add_to_cart" data-hyperion-gtag-payload="<?= $escaper->escapeHtmlAttr($gtagJson) ?>" hidden></span>
-</div>
+<?php $gtagRecordHtml = $isError ? '' : (string) $block->getData('gtag_record_html'); ?>
+<?php if ($gtagRecordHtml !== ''): ?>
+<?= /* @noEscape built by EventRecord from escaped attribute values */ $gtagRecordHtml ?>
 <?php endif; ?>

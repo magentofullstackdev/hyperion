@@ -39,6 +39,7 @@
 @import './_forced-colors.css';
 @import './_motion-patterns.css';
 @import './_checkout-link.css';
+@import './_tooltip.css';
 @import './_print.css';
 
 @tailwind base;

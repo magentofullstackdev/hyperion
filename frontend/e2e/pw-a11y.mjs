@@ -58,10 +58,29 @@
 // GraphQL `availableStores` and REST `directory/currency`, not from the page
 // under test), the quick add when it is off, a page the store does not have,
 // a store view without reviews, an order the customer does not have.
-// node e2e/pw-a11y.mjs <baseUrl> [--only=<parts>] [--store=<code>] [--baseline=<file>] [--coupon=<code>:<product path>] [--skip-order] [--dump=<file>] [--shots=<dir>]
+// The text labels of the order actions (`tooltips`, signed in as the sample
+// customer): on the dashboard and the order list, at both viewports and in the
+// forced colors emulation, each label opened by keyboard focus, axe with the
+// View label open, the contrast of the label's text on its background (4.5:1)
+// and of its background against the row behind it (3:1) computed from the
+// computed colors (axe does not judge a box that is hidden from the
+// accessibility tree), and in forced colors a visible border.
+// The cookie notice (`consent`, needs <slotDir>: the cookie restriction mode is
+// switched on for the part and put back as found): on the home page, a
+// category and a product page in a fresh session, at both viewports, the
+// notice shows with its two buttons, is a region exposed once with its name,
+// and axe passes; Decline and Allow Cookies have the same visual weight (height,
+// padding, font size and weight, background, text color, border); in the forced
+// colors emulation axe again, and both buttons keep an edge at rest (border or
+// outline) and a visible focus outline that differs from a resting outline in
+// width or offset; after Decline and after Allow Cookies (separate sessions) the next
+// load of the home page shows no notice and passes axe.
+// node e2e/pw-a11y.mjs <baseUrl> [<slotDir>] [--only=<parts>] [--store=<code>] [--baseline=<file>] [--coupon=<code>:<product path>] [--skip-order] [--dump=<file>] [--shots=<dir>]
+//   <slotDir>   the Magento install directory (Docker Compose project): the consent part needs it, and is one
+//               SKIP line without it
 //   --only      comma separated: pages, states, no-reviews, customer-lists, cart,
 //               checkout, customer, store-views, forced-colors, reduced-motion,
-//               targets (default: all of them)
+//               targets, tooltips, consent (default: all of them)
 //   --store     the store view code for the listing without reviews (default:
 //               the first store view of the switcher whose listing has no review)
 //   --baseline  a JSON file of known violations (rule, page, node target; see
@@ -77,21 +96,34 @@
 //               belongs to (page, state, viewport, customer or guest, store view) to a JSON file
 //   --shots     saves the screenshots of the forced colors pass into that directory
 // Options take `--name=value` or `--name value`.
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 // PW_HOST_RESOLVER="MAP shop.example 10.0.0.4" resolves an install's host that is
 // not in /etc/hosts.
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { makeUrl, resolveUrlSuffix } from './lib/url-suffix.mjs';
-import { ON_INTENT_ELEMENTS } from './lib/page-probes.mjs';
+import {
+    COOKIE_NOTICE, COOKIE_NOTICE_PAGES, ON_INTENT_ELEMENTS, ORDER_TOOLTIPS, describeNotice, describeTooltip, installShell, noticeWait,
+    orderActionControls, tooltipWait, withCookieRestriction,
+} from './lib/page-probes.mjs';
+import { keyboardFocus } from './lib/keyboard-probes.mjs';
+import { makeRunConfig } from './lib/run-config.mjs';
 import { QUICK_ADD_DIALOG, QUICK_ADD_LINK, openQuickAddFromTile, quickAddFacts, quickAddLoaded as quickAddShown } from './lib/quick-add.mjs';
-import { RUN_TAGS, WCAG_TAGS, axeRulesInPage, createBaseline, isWcagRule, pageKey, parseBaseline, runAxeInPage, targetString } from './lib/a11y-axe.mjs';
+import {
+    RUN_TAGS, WCAG_TAGS, axeRulesInPage, contrastRatio, createBaseline, flattenBackgrounds, isWcagRule, pageKey, parseBaseline, runAxeInPage, targetString,
+} from './lib/a11y-axe.mjs';
 
 const require = createRequire(import.meta.url);
 const { chromium } = require('@playwright/test');
-const base = (process.argv[2] || '').replace(/\/$/, '');
-if (!/^https?:\/\//.test(base)) {
-    console.error('usage: node ' + process.argv[1].split('/').pop() + ' <baseUrl> [--only=<parts>] [--store=<code>] [--baseline=<file>] [--coupon=<code>:<product path>] [--skip-order] [--dump=<file>] [--shots=<dir>]');
+// The arguments that are neither an option nor the value of one: the base URL, then the install directory.
+const VALUED = ['--only', '--store', '--baseline', '--coupon', '--dump', '--shots'];
+const argv = process.argv.slice(2);
+const positional = argv.filter((a, i) => !a.startsWith('--') && !VALUED.includes(argv[i - 1]));
+const base = (positional.find((a) => /^https?:\/\//.test(a)) ?? '').replace(/\/$/, '');
+const slotArg = positional.find((a) => !/^https?:\/\//.test(a)) ?? '';
+const slotDir = slotArg ? path.resolve(slotArg) : '';
+if (!/^https?:\/\//.test(base) || (slotDir !== '' && !existsSync(slotDir))) {
+    console.error('usage: node ' + process.argv[1].split('/').pop() + ' <baseUrl> [<slotDir>] [--only=<parts>] [--store=<code>] [--baseline=<file>] [--coupon=<code>:<product path>] [--skip-order] [--dump=<file>] [--shots=<dir>]');
     process.exit(2);
 }
 const u = makeUrl(await resolveUrlSuffix(base));
@@ -111,13 +143,16 @@ const option = (name) => {
     const at = process.argv.indexOf(name);
     return at > 2 && process.argv[at + 1] && !process.argv[at + 1].startsWith('--') ? process.argv[at + 1] : '';
 };
-const PARTS = ['pages', 'states', 'no-reviews', 'customer-lists', 'cart', 'checkout', 'customer', 'store-views', 'forced-colors', 'reduced-motion', 'targets'];
+const PARTS = ['pages', 'states', 'no-reviews', 'customer-lists', 'cart', 'checkout', 'customer', 'store-views', 'forced-colors', 'reduced-motion', 'targets', 'tooltips', 'consent'];
 const only = option('--only') ? option('--only').split(',').map((p) => p.trim()).filter(Boolean) : PARTS;
 if (only.some((p) => !PARTS.includes(p))) {
     console.error('--only takes: ' + PARTS.join(', '));
     process.exit(2);
 }
 const want = (part) => only.includes(part);
+// The install's shell and the settings of the run, only for a part that switches a setting.
+const shell = slotDir && want('consent') ? installShell(slotDir) : null;
+const runConfig = shell ? makeRunConfig(shell.sql, shell.flushCaches) : null;
 const dumpFile = option('--dump');
 const shotsDir = option('--shots') ? path.resolve(option('--shots')) : '';
 if (shotsDir) mkdirSync(shotsDir, { recursive: true });
@@ -1175,10 +1210,181 @@ try {
         }
         await p.close();
     }
+
+    // ---- the text labels of the order actions, each opened by keyboard focus (signed in as the sample customer)
+    if (want('tooltips')) {
+        const FORCED = { forcedColors: 'active' };
+        let cookies = null;
+        for (const [viewport, extra] of [['desktop', {}], ['phone', {}], ['desktop', FORCED], ['phone', FORCED]]) {
+            const forced = extra.forcedColors === 'active';
+            const tag = `${viewport}${forced ? ', forced colors' : ''}`;
+            const p = await openPage(viewport, { who: 'customer', extra });
+            const { page } = p;
+            try {
+                if (cookies) await p.ctx.addCookies(cookies);
+                else if (await p.signIn()) cookies = await p.ctx.cookies();
+                else {
+                    check('tooltips: the sample customer is signed in', false, page.url().replace(base, ''));
+                    break;
+                }
+                for (const [label, pagePath] of ORDER_TOOLTIPS.pages) {
+                    const status = await p.visit(pagePath);
+                    const c = await page.evaluate(orderActionControls, ORDER_TOOLTIPS.table);
+                    if (!c.table || c.rows === 0) {
+                        skip(`tooltips ${label} [${tag}]`, 'the customer has no order in this list');
+                        continue;
+                    }
+                    for (const kind of ORDER_TOOLTIPS.kinds) {
+                        const name = `tooltips ${label} [${tag}] ${ORDER_TOOLTIPS.names[kind]}`;
+                        const control = c.preferred[kind]?.selector;
+                        if (!control) {
+                            if (kind === 'view') check(`${name}: the list prints the View action`, false, `${c.rows} rows`);
+                            else skip(name, kind === 'cancel' ? 'no order of the list can be canceled (sales/cancellation/enabled off, or no open order)' : 'no order of the list offers Reorder');
+                            continue;
+                        }
+                        const focus = await keyboardFocus(page, control);
+                        const w = await tooltipWait(page, control, 'shown', 2000);
+                        const f = w.facts;
+                        if (!check(`${name}: keyboard focus opens the label`, focus.focused && w.ok, `${focus.why ? focus.why + ' | ' : ''}${describeTooltip(f)}`)) continue;
+                        if (forced) {
+                            check(`${name}: the label keeps a visible border in forced colors`, parseFloat(f.border) >= 1 && !/\b(none|hidden)\b/.test(f.border) && (f.rgba.border?.[3] ?? 0) > 0, `border ${f.border}, color ${JSON.stringify(f.rgba.border)}`);
+                        } else {
+                            // The colors as painted: the label's background over what is behind the control, its text over both.
+                            const behind = flattenBackgrounds(f.rgba.behind);
+                            const background = flattenBackgrounds([f.rgba.background, ...f.rgba.behind]);
+                            const text = flattenBackgrounds([f.rgba.text, f.rgba.background, ...f.rgba.behind]);
+                            const textRatio = contrastRatio(text, background);
+                            const edgeRatio = contrastRatio(background, behind);
+                            check(`${name}: the label's text has 4.5:1 on its background and the label 3:1 against the row behind it`, textRatio >= 4.5 && edgeRatio >= 3,
+                                `text ${textRatio}:1 (rgb ${text.join(',')} on ${background.join(',')}), label against the row ${edgeRatio}:1 (rgb ${background.join(',')} on ${behind.join(',')})`);
+                        }
+                        if (kind === 'view') await p.scan(`order actions, View label open (${label})`, pagePath, status, { state: 'View label open', disabled: forced ? ['color-contrast'] : [] });
+                    }
+                    await page.evaluate(() => document.activeElement?.blur?.());
+                }
+            } catch (e) {
+                check(`tooltips [${tag}]: completed`, false, brief(e));
+            } finally {
+                await p.close();
+            }
+        }
+    }
+
+    // ---- the cookie notice with its two buttons (the cookie restriction mode switched on for the part)
+    if (want('consent')) {
+        if (!runConfig) skip('consent', 'needs the install directory');
+        else {
+            try {
+                await withCookieRestriction(runConfig, shell, async () => {
+                    const FORCED = { forcedColors: 'active' };
+                    const WEIGHT = ['height', 'padding', 'fontSize', 'fontWeight', 'backgroundColor', 'color', 'border', 'borderRadius'];
+                    for (const [viewport, extra] of [['desktop', {}], ['phone', {}], ['desktop', FORCED], ['phone', FORCED]]) {
+                        const forced = extra.forcedColors === 'active';
+                        const tag = `${viewport}${forced ? ', forced colors' : ''}`;
+                        for (const [label, pagePath] of COOKIE_NOTICE_PAGES) {
+                            const name = `consent ${label} [${tag}]`;
+                            // A fresh session: no consent cookie and no declined cookie.
+                            const p = await openPage(viewport, { extra });
+                            try {
+                                const status = await p.visit(u(pagePath));
+                                const { facts: f } = await noticeWait(p.page, true, 10000);
+                                // The checks below are about the notice with its two buttons: without them they do not run.
+                                if (!check(`${name}: the cookie notice shows with the Decline and Allow Cookies buttons, both native buttons`, f.shown && f.decline?.tag === 'button' && f.allow?.tag === 'button', describeNotice(f))) continue;
+                                if (!forced) check(`${name}: the notice is a region exposed once with its name`, f.role === 'region' && f.name !== '' && f.regions === 1, `role ${f.role || 'none'}, name "${f.name}", ${f.regions} rendered region(s) with that name`);
+                                if (!forced && label === 'home') {
+                                    const diffs = f.allow && f.decline
+                                        ? WEIGHT.filter((k) => f.allow.style[k] !== f.decline.style[k]).map((k) => `${k}: Decline ${f.decline.style[k]} / Allow Cookies ${f.allow.style[k]}`)
+                                        : ['a button is missing'];
+                                    check(`consent [${viewport}]: Decline and Allow Cookies have the same visual weight (height, padding, font size and weight, background, text color, border)`, diffs.length === 0, diffs.join('; '));
+                                }
+                                if (forced && label === 'home') {
+                                    // In forced colors a filled button loses its fill, so its resting edge is a
+                                    // border or an outline (_forced-colors.css draws an outline). Read at rest
+                                    // (no focus, no pointer over it), then focused with the keyboard: the focus
+                                    // outline must be visible and, when the resting edge is an outline too,
+                                    // differ from it in width or offset.
+                                    const buttons = [COOKIE_NOTICE.decline, COOKIE_NOTICE.allow].map((b) => `${COOKIE_NOTICE.notice} ${b}`);
+                                    const visibleLine = (l) => !!l && l.width > 0 && l.style !== 'none' && l.style !== 'hidden';
+                                    await p.page.mouse.move(0, 0);
+                                    await p.page.evaluate(() => document.activeElement?.blur?.());
+                                    const resting = await p.page.evaluate((list) => list.map((sel) => {
+                                        const el = document.querySelector(sel);
+                                        if (!el) return null;
+                                        const cs = getComputedStyle(el);
+                                        return {
+                                            focused: el.matches(':focus'),
+                                            border: { width: parseFloat(cs.borderTopWidth), style: cs.borderTopStyle, color: cs.borderTopColor },
+                                            outline: { width: parseFloat(cs.outlineWidth), style: cs.outlineStyle, offset: parseFloat(cs.outlineOffset), color: cs.outlineColor },
+                                        };
+                                    }), buttons);
+                                    const focusedLines = [];
+                                    for (const sel of buttons) {
+                                        const kf = await keyboardFocus(p.page, sel);
+                                        focusedLines.push(kf.focused ? await p.page.evaluate(() => {
+                                            const el = document.activeElement;
+                                            const cs = getComputedStyle(el);
+                                            return { focusVisible: el.matches(':focus-visible'), width: parseFloat(cs.outlineWidth), style: cs.outlineStyle, offset: parseFloat(cs.outlineOffset), color: cs.outlineColor };
+                                        }) : { missing: kf.why || 'not focused' });
+                                    }
+                                    await p.page.evaluate(() => document.activeElement?.blur?.());
+                                    const verdicts = buttons.map((sel, i) => {
+                                        const r = resting[i];
+                                        const f = focusedLines[i];
+                                        const edge = !!r && !r.focused && (visibleLine(r.border) || visibleLine(r.outline));
+                                        const focusVisible = !!f && !f.missing && visibleLine(f);
+                                        // A resting border with a focus outline is told apart by the outline itself;
+                                        // two outlines must differ in width or offset.
+                                        const restingIsOutline = !!r && visibleLine(r.outline) && !visibleLine(r.border);
+                                        const distinct = !restingIsOutline || (focusVisible && (f.width > r.outline.width || f.offset !== r.outline.offset));
+                                        return { button: sel, edge, focusVisible, distinct, resting: r, focused: f };
+                                    });
+                                    check(`${name}: both buttons keep a visible edge at rest (border or outline) and a visible focus outline that differs from the resting outline`,
+                                        verdicts.every((v) => v.edge && v.focusVisible && v.distinct),
+                                        JSON.stringify(verdicts));
+                                }
+                                await p.scan(`cookie notice shown (${label})`, u(pagePath), status, { state: 'cookie notice shown', disabled: forced ? ['color-contrast'] : [] });
+                            } catch (e) {
+                                check(`${name}: completed`, false, brief(e));
+                            } finally {
+                                await p.close();
+                            }
+                        }
+                    }
+                    // Each answer in a session of its own, then the next load of the home page.
+                    for (const [button, selector] of [['Decline', COOKIE_NOTICE.decline], ['Allow Cookies', COOKIE_NOTICE.allow]]) {
+                        const name = `consent after ${button} [desktop]`;
+                        const p = await openPage('desktop');
+                        try {
+                            await p.visit('/');
+                            const { facts: f } = await noticeWait(p.page, true, 10000);
+                            const target = p.page.locator(`${COOKIE_NOTICE.notice} ${selector}`);
+                            if (!check(`${name}: the cookie notice shows with the Decline and Allow Cookies buttons`, f.shown && !!f.decline && !!f.allow && (await target.count()) > 0, describeNotice(f))) continue;
+                            await target.click();
+                            const gone = await noticeWait(p.page, false, 5000);
+                            const status = await p.visit('/');
+                            const again = await noticeWait(p.page, true, 3000);
+                            check(`${name}: the notice goes and the next load of the home page shows none`, gone.ok && !again.ok, `after the press ${gone.ok ? 'gone' : 'still shown'}; next load ${again.ok ? 'shows it again' : 'shows none'}`);
+                            await p.scan(`home after ${button}`, '/', status, { state: `cookie notice answered with ${button}` });
+                        } catch (e) {
+                            check(`${name}: completed`, false, brief(e));
+                        } finally {
+                            await p.close();
+                        }
+                    }
+                });
+            } catch (e) {
+                check('consent: the cookie restriction mode was switched for the part and put back', false, brief(e));
+            }
+        }
+    }
 } catch (e) {
     check('script completed', false, e.message);
 } finally {
     await browser.close();
+    if (runConfig) {
+        const notRestored = runConfig.restoreAll();
+        if (notRestored.length) check('restore: settings of the run put back', false, notRestored.join(', '));
+    }
 }
 const { stale, unjudged } = baseline.report();
 for (const entry of stale) console.log(`STALE  baseline entry no longer found: ${entry.rule} ${entry.page} ${entry.target}${entry.state ? ' (' + entry.state + ')' : ''}: remove it from the file`);

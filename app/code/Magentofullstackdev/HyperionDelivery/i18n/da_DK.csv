@@ -28,7 +28,6 @@
 "Order now for delivery between %1 and %2","Bestil nu for levering mellem %1 og %2"
 "%1 h %2 min","%1 t. %2 min."
 "%1 min","%1 min."
-"Delivery in %1 working day(s) after dispatch","Levering på %1 hverdag(e) efter afsendelse"
 "Delivery in %1 to %2 working days after dispatch","Levering på %1 til %2 hverdage efter afsendelse"
 "Requested delivery: %1","Ønsket levering: %1"
 "Time slot","Tidsinterval"
@@ -84,3 +83,5 @@
 "The package can be left in a safe place.","Pakken må stilles et sikkert sted."
 "Start time","Starttid"
 "End time","Sluttid"
+"Delivery in 1 working day after dispatch","Levering på 1 hverdag efter afsendelse"
+"Delivery in %1 working days after dispatch","Levering på %1 hverdage efter afsendelse"

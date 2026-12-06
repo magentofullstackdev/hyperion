@@ -28,7 +28,6 @@
 "Order now for delivery between %1 and %2","Bestel nu voor bezorging tussen %1 en %2"
 "%1 h %2 min","%1 u %2 min"
 "%1 min","%1 min"
-"Delivery in %1 working day(s) after dispatch","Bezorging binnen %1 werkdag(en) na verzending"
 "Delivery in %1 to %2 working days after dispatch","Bezorging binnen %1 tot %2 werkdagen na verzending"
 "Requested delivery: %1","Gewenste bezorging: %1"
 "Time slot","Tijdvak"
@@ -84,3 +83,5 @@
 "The package can be left in a safe place.","Het pakket mag op een veilige plek worden achtergelaten."
 "Start time","Begintijd"
 "End time","Eindtijd"
+"Delivery in 1 working day after dispatch","Bezorging binnen 1 werkdag na verzending"
+"Delivery in %1 working days after dispatch","Bezorging binnen %1 werkdagen na verzending"

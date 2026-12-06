@@ -162,6 +162,8 @@ const ON_PRESENCE = {
     // The results page records the query of its landing.
     'body.catalogsearch-result-index': () => import('./lib/search-history.js').then((m) => m.initSearchHistory(document)),
     '[data-hyperion-search-beacon]': () => import('./lib/search-beacon.js').then((m) => m.installSearchBeacon(document)),
+    // Visible labels of icon-only controls: Escape dismisses them.
+    '[data-hyperion-tooltip]': () => import('./lib/tooltip.js').then((m) => m.installTooltips(document)),
 };
 
 // An intent loader receives the event that requested it, or the last click

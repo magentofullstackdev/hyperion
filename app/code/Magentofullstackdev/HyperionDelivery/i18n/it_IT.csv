@@ -28,7 +28,6 @@
 "Order now for delivery between %1 and %2","Ordina ora per riceverlo tra %1 e %2"
 "%1 h %2 min","%1 h %2 min"
 "%1 min","%1 min"
-"Delivery in %1 working day(s) after dispatch","Consegna in %1 giorno/i lavorativo/i dalla spedizione"
 "Delivery in %1 to %2 working days after dispatch","Consegna in %1-%2 giorni lavorativi dalla spedizione"
 "Requested delivery: %1","Consegna richiesta: %1"
 "Time slot","Fascia oraria"
@@ -84,3 +83,5 @@
 "The package can be left in a safe place.","Il pacco può essere lasciato in un luogo sicuro."
 "Start time","Ora di inizio"
 "End time","Ora di fine"
+"Delivery in 1 working day after dispatch","Consegna in 1 giorno lavorativo dalla spedizione"
+"Delivery in %1 working days after dispatch","Consegna in %1 giorni lavorativi dalla spedizione"

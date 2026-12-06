@@ -60,15 +60,25 @@
 // control and the pickup panel in place of the address and the method list
 // (the store's details collapsed, as the skeleton prints them), without a
 // shift.
+// The text labels of the order actions (`tooltips`, signed in as the sample
+// customer): on the dashboard and the order list, at 1366 px (table) and at
+// 1024 px (cards), opening and closing the label of each action by keyboard
+// focus and by hover records no layout shift.
+// The cookie notice (`consent`, with the Magento install directory: the cookie
+// restriction mode is switched on for the part and put back as found): the
+// nine page types keep CLS 0 while the notice and its two buttons appear, in a
+// fresh session each, desktop and phone, throttled; and the notice going after
+// Decline and after Allow Cookies records no layout shift at all.
 // node e2e/pw-cls.mjs <baseUrl> [<slotDir>] [--only=<parts>] [--viewport=desktop|phone] [--dump=<file>] [--customer=<email>:<password>] [--coupon=<code>:<product path>]
 //   <slotDir>   the Magento install directory (Docker Compose project): the
 //               prepend part, the tiles part with the rating row shown, the
-//               checkout-kits and the checkout-pickup parts need it (they
-//               switch settings for the run); skipped without it
+//               checkout-kits, the checkout-pickup and the consent parts need it
+//               (they switch settings for the run); skipped without it
 //   --only      comma separated: pages, skeletons, motion, coupon, interactions,
 //               tiles, quick-add, transition, drawers, overflow, prepend,
 //               checkout-flow, checkout-parity, checkout-customer,
-//               checkout-kits, checkout-pickup (default: all of them)
+//               checkout-kits, checkout-pickup, tooltips, consent (default: all
+//               of them)
 //   --coupon    a valid coupon code and the product its rule applies to
 //               (default: the Luma sample data coupon H20 on the Affirm Water
 //               Bottle, /affirm-water-bottle.html)
@@ -85,7 +95,11 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { makeUrl, resolveUrlSuffix } from './lib/url-suffix.mjs';
 import { makeRunConfig } from './lib/run-config.mjs';
-import { drawerPanels, horizontalOverflow, noSidewaysScroll } from './lib/page-probes.mjs';
+import {
+    COOKIE_NOTICE, ORDER_TOOLTIPS, describeNotice, drawerPanels, horizontalOverflow, noSidewaysScroll, noticeWait, orderActionControls, tooltipWait,
+    waitForEagerComponents, withCookieRestriction,
+} from './lib/page-probes.mjs';
+import { CUSTOMER as SAMPLE_CUSTOMER, keyboardFocus } from './lib/keyboard-probes.mjs';
 import { builtChunkPatterns } from './lib/harness.mjs';
 import { QUICK_ADD_DIALOG, openQuickAddFromTile, quickAddBar, quickAddFacts, quickAddLoaded, rankQuickAddProducts, settled as dialogSettled } from './lib/quick-add.mjs';
 
@@ -99,7 +113,7 @@ if (!/^https?:\/\//.test(base)) {
 }
 // Options are written --name=value.
 const option = (name) => (process.argv.find((a) => a.startsWith(name + '=')) ?? '').slice(name.length + 1);
-const PARTS = ['pages', 'skeletons', 'motion', 'coupon', 'interactions', 'tiles', 'quick-add', 'transition', 'drawers', 'overflow', 'prepend', 'checkout-flow', 'checkout-parity', 'checkout-customer', 'checkout-kits', 'checkout-pickup'];
+const PARTS = ['pages', 'skeletons', 'motion', 'coupon', 'interactions', 'tiles', 'quick-add', 'transition', 'drawers', 'overflow', 'prepend', 'checkout-flow', 'checkout-parity', 'checkout-customer', 'checkout-kits', 'checkout-pickup', 'tooltips', 'consent'];
 // The install, for the parts that switch a setting.
 const slotArg = process.argv.slice(3).find((a) => !a.startsWith('--'));
 const slotDir = slotArg ? path.resolve(slotArg) : '';
@@ -125,6 +139,12 @@ const results = [];
 const check = (name, ok, detail = '') => {
     results.push({ name, ok: !!ok });
     console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? '  -- ' + String(detail).slice(0, 260) : ''}`);
+    return !!ok;
+};
+// A check the install cannot run: printed with its reason and counted apart (never as passed).
+const skip = (name, reason) => {
+    results.push({ name, ok: true, skipped: true });
+    console.log(`SKIP  ${name}  -- ${reason}`);
 };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const PAGES = ['/', u('/women/tops-women.html'), u('/women/tops-women.html?product_list_mode=list'), u('/radiant-tee.html'), u('/push-it-messenger-bag.html'), '/catalogsearch/result/?q=jacket', u('/women.html'), '/checkout/cart/', '/contact/'];
@@ -2129,6 +2149,138 @@ try {
             }
         }
     }
+
+    if (want('tooltips')) {
+        // The sample customer and its orders: one sign in, its cookies in every context.
+        let cookies = [];
+        const signCtx = await context(false);
+        try {
+            const page = await signCtx.newPage();
+            await page.goto(base + '/customer/account/login/', { waitUntil: 'domcontentloaded' });
+            await page.fill('input[name="login[username]"]', SAMPLE_CUSTOMER.email);
+            await page.fill('input[name="login[password]"]', SAMPLE_CUSTOMER.password);
+            const signedIn = /customer\/account\/?(index\/)?(\?.*)?$/;
+            await Promise.all([page.waitForURL(signedIn, { timeout: 30000 }).catch(() => {}), page.click('form[action*="loginPost"] button[type="submit"]')]);
+            if (signedIn.test(page.url())) cookies = await signCtx.cookies();
+            else check('tooltips: the sample customer is signed in', false, page.url().replace(base, ''));
+        } catch (e) {
+            check('tooltips: the sample customer is signed in', false, e.message);
+        } finally {
+            await signCtx.close();
+        }
+        for (const [layout, viewport] of cookies.length ? [['1366 table', { width: 1366, height: 900 }], ['1024 cards', { width: 1024, height: 768 }]] : []) {
+            for (const [label, pagePath] of ORDER_TOOLTIPS.pages) {
+                const name = `tooltips ${label} (${layout}): opening and closing the labels by keyboard focus and by hover records no layout shift`;
+                const ctx = await browser.newContext({ ignoreHTTPSErrors: true, viewport });
+                try {
+                    await ctx.addCookies(cookies);
+                    const page = await ctx.newPage();
+                    await observeShifts(page);
+                    await page.goto(base + pagePath, { waitUntil: 'networkidle' });
+                    await waitForEagerComponents(page, 15000);
+                    const c = await page.evaluate(orderActionControls, ORDER_TOOLTIPS.table);
+                    if (!c.table || c.rows === 0) {
+                        skip(`tooltips ${label} (${layout})`, 'the customer has no order in this list');
+                        continue;
+                    }
+                    if (!c.preferred.cancel) skip(`tooltips ${label} (${layout}) Cancel`, 'no order of the list can be canceled (sales/cancellation/enabled off, or no open order)');
+                    await takeShifts(page);
+                    const steps = [];
+                    let ok = true;
+                    for (const kind of ORDER_TOOLTIPS.kinds) {
+                        const control = c.preferred[kind]?.selector;
+                        if (!control) continue;
+                        const focus = await keyboardFocus(page, control);
+                        const byFocus = focus.focused && (await tooltipWait(page, control, 'shown', 2000)).ok;
+                        await page.keyboard.press('Tab');
+                        const focusGone = (await tooltipWait(page, control, 'hidden', 2000)).ok;
+                        await page.evaluate(() => document.activeElement?.blur?.());
+                        await page.hover(control);
+                        const byHover = (await tooltipWait(page, control, 'shown', 2000)).ok;
+                        await page.mouse.move(0, 0);
+                        const hoverGone = (await tooltipWait(page, control, 'hidden', 2000)).ok;
+                        ok = ok && byFocus && focusGone && byHover && hoverGone;
+                        steps.push(`${ORDER_TOOLTIPS.names[kind]}: focus ${byFocus ? 'opened' : 'did not open'} it${byFocus ? (focusGone ? ', Tab closed it' : ', Tab left it open') : ''}, hover ${byHover ? 'opened' : 'did not open'} it${byHover ? (hoverGone ? ', leaving closed it' : ', leaving left it open') : ''}`);
+                    }
+                    // Two frames for a shift of the last closing to be reported.
+                    await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+                    const taken = await takeShifts(page);
+                    const all = [...taken.counted, ...taken.input];
+                    check(name, ok && steps.length > 0 && all.length === 0, `${steps.join('; ')}${all.length ? ' | shifts ' + shiftSummary(all) : ''}`);
+                } catch (e) {
+                    check(name, false, e.message);
+                } finally {
+                    await ctx.close();
+                }
+            }
+        }
+    }
+
+    if (want('consent')) {
+        if (!runConfig) skip('consent', 'needs the install directory');
+        else {
+            try {
+                await withCookieRestriction(runConfig, { sql, flushCaches }, async () => {
+                    // The notice appearing on every page type, throttled, each page in a fresh session.
+                    for (const mobile of [false, true]) {
+                        const ctx = await context(mobile);
+                        const page = await ctx.newPage();
+                        await throttle(ctx, page);
+                        await observeShifts(page);
+                        const report = [];
+                        const missing = [];
+                        let worst = 0;
+                        for (const p of PAGES) {
+                            await ctx.clearCookies();
+                            await page.goto('about:blank');
+                            await page.goto(base + p, { waitUntil: 'load' });
+                            const { facts: f } = await noticeWait(page, true, 20000);
+                            if (!(f.shown && f.decline && f.allow)) missing.push(`${p}: ${describeNotice(f)}`);
+                            // The observation window of the pages part, counted from the notice's arrival.
+                            await sleep(3000);
+                            const shifts = await page.evaluate(() => window.__shifts);
+                            const cls = sumShifts(shifts);
+                            worst = Math.max(worst, cls);
+                            if (cls > 0) report.push(`${p} ${cls.toFixed(4)} (${shifts.map((s) => s.sources.join('|')).join('; ').slice(0, 120)})`);
+                        }
+                        check(`consent: no layout shift on ${PAGES.length} page types while the cookie notice and its two buttons appear (${viewportName(mobile)}, slow network, 4x slower CPU)`, missing.length === 0 && worst === 0,
+                            [missing.length ? `the notice did not show its two buttons on ${missing.join(' | ')}` : '', report.length ? report.join(' || ') : 'every page 0'].filter(Boolean).join('; '));
+                        await ctx.close();
+                    }
+                    // The notice going after each button, every shift counted (also within 500 ms of the press).
+                    for (const mobile of [false, true]) {
+                        for (const [button, selector] of [['Decline', COOKIE_NOTICE.decline], ['Allow Cookies', COOKIE_NOTICE.allow]]) {
+                            const name = `consent: the cookie notice goes after ${button} without any layout shift (${viewportName(mobile)}, slow network, 4x slower CPU)`;
+                            const ctx = await context(mobile);
+                            try {
+                                const page = await ctx.newPage();
+                                await throttle(ctx, page);
+                                await observeShifts(page);
+                                await page.goto(base + '/', { waitUntil: 'load' });
+                                const { facts: f } = await noticeWait(page, true, 20000);
+                                if (!check(`${name}: the notice shows with its two buttons`, f.shown && !!f.decline && !!f.allow, describeNotice(f))) continue;
+                                await sleep(3000);
+                                await takeShifts(page);
+                                await page.click(`${COOKIE_NOTICE.notice} ${selector}`);
+                                const gone = await noticeWait(page, false, 10000);
+                                // The window in which the page answers the closed notice (the room it reserved goes).
+                                await sleep(1500);
+                                const taken = await takeShifts(page);
+                                const all = [...taken.counted, ...taken.input];
+                                check(name, gone.ok && all.length === 0, `${gone.ok ? 'gone' : 'still shown'}${all.length ? '; ' + shiftSummary(all) : ''}`);
+                            } catch (e) {
+                                check(name, false, e.message);
+                            } finally {
+                                await ctx.close();
+                            }
+                        }
+                    }
+                });
+            } catch (e) {
+                check('consent: the cookie restriction mode was switched for the part and put back', false, e.message);
+            }
+        }
+    }
 } catch (e) {
     check('script completed', false, e.message);
 } finally {
@@ -2143,5 +2295,6 @@ if (dumpFile) {
     console.log(`measurements written to ${dumpFile}`);
 }
 const failed = results.filter((r) => !r.ok).map((r) => r.name);
-console.log(JSON.stringify({ base, total: results.length, passed: results.length - failed.length, failed }, null, 2));
+const skipped = results.filter((r) => r.skipped).length;
+console.log(JSON.stringify({ base, total: results.length, passed: results.length - failed.length - skipped, skipped, failed }, null, 2));
 process.exit(failed.length ? 1 : 0);

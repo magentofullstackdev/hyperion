@@ -7,6 +7,7 @@ namespace Magentofullstackdev\HyperionCore\ViewModel;
 
 use Magento\Catalog\Model\Product;
 use Magento\Framework\App\Config\ScopeConfigInterface;
+use Magento\Framework\ObjectManager\ResetAfterRequestInterface;
 use Magento\Framework\View\Element\Block\ArgumentInterface;
 use Magento\Quote\Model\Quote;
 use Magento\Quote\Model\Quote\Item as QuoteItem;
@@ -14,22 +15,37 @@ use Magento\Sales\Model\Order;
 use Magento\Store\Model\ScopeInterface;
 use Magento\Store\Model\Store;
 use Magento\Store\Model\StoreManagerInterface;
+use Magentofullstackdev\HyperionCore\Model\Catalog\MapPriceGate;
+use Magentofullstackdev\HyperionCore\Model\Config\Source\GtmConsentMode;
+use Magentofullstackdev\HyperionCore\Model\Config\Source\GtmLoadPolicy;
+use Magentofullstackdev\HyperionCore\Model\Gtm\Config\Backend\ContainerId;
+use Magentofullstackdev\HyperionCore\Model\Gtm\Config\Backend\ScriptOrigin;
 use Magentofullstackdev\HyperionCore\ViewModel\Catalog\ProductSummary;
 use Psr\Log\LoggerInterface;
 
 /**
- * Google Analytics 4 and Google Ads configuration plus the GA4 ecommerce
- * event payloads for the `<hyperion-gtag>` element.
+ * Google Analytics 4, Google Ads and Google Tag Manager configuration plus the
+ * GA4 ecommerce event payloads for the `<hyperion-gtag>` element.
  *
- * Reads the configuration paths of Magento_GoogleGtag (whose own blocks
- * are RequireJS only; the theme removes them by name) without depending
- * on that module: the paths simply read as empty when it is absent.
+ * Two modes. The direct Google tag reads the configuration paths of
+ * Magento_GoogleGtag (whose own blocks are RequireJS only; the theme removes
+ * them by name) without depending on that module: the paths simply read as
+ * empty when it is absent. The container mode (`hyperion/gtm/*`) loads a Tag
+ * Manager container instead and wins over the direct tag: the mount template
+ * then prints no measurement or Ads id, the GA4 tag is configured inside the
+ * container. The load policy and the consent mode apply to both modes.
+ *
+ * A stored container id or script origin is checked again on every read
+ * (`ContainerId::normalize()`, `ScriptOrigin::normalize()`): a value that
+ * fails is treated as not configured and logged once per request.
+ *
  * Templates print the payloads as `data-hyperion-gtag-event` /
- * `data-hyperion-gtag-payload` attributes; the element pushes them to the
- * dataLayer and loads gtag.js lazily, after consent when the cookie
- * restriction mode is on.
+ * `data-hyperion-gtag-payload` attributes (`Model\Gtm\EventRecord`). A
+ * product whose page hides its price behind the MSRP (`MapPriceGate`) is
+ * described without `price`, and its single item events without `value`;
+ * events built from the visitor's own quote or order keep their prices.
  */
-class GoogleGtag implements ArgumentInterface
+class GoogleGtag implements ArgumentInterface, ResetAfterRequestInterface
 {
     public const XML_PATH_GA4_ACTIVE = 'google/gtag/analytics4/active';
     public const XML_PATH_GA4_MEASUREMENT_ID = 'google/gtag/analytics4/measurement_id';
@@ -37,27 +53,135 @@ class GoogleGtag implements ArgumentInterface
     public const XML_PATH_ADS_CONVERSION_ID = 'google/gtag/adwords/conversion_id';
     public const XML_PATH_ADS_CONVERSION_LABEL = 'google/gtag/adwords/conversion_label';
     public const XML_PATH_COOKIE_RESTRICTION = 'web/cookie/cookie_restriction';
+    public const XML_PATH_GTM_ENABLED = 'hyperion/gtm/enabled';
+    public const XML_PATH_GTM_CONTAINER_ID = 'hyperion/gtm/container_id';
+    public const XML_PATH_GTM_SCRIPT_ORIGIN = 'hyperion/gtm/script_origin';
+    public const XML_PATH_GTM_LOAD_POLICY = 'hyperion/gtm/load_policy';
+    public const XML_PATH_GTM_CONSENT_MODE = 'hyperion/gtm/consent_mode';
+    public const XML_PATH_GTM_NOSCRIPT_IFRAME = 'hyperion/gtm/noscript_iframe';
+
+    /**
+     * Configuration paths whose invalid stored value was already logged in this request.
+     *
+     * @var array<string, true>
+     */
+    private array $warned = [];
 
     /**
      * @param ScopeConfigInterface $scopeConfig
      * @param StoreManagerInterface $storeManager
      * @param ProductSummary $productSummary
      * @param LoggerInterface $logger
+     * @param MapPriceGate $mapPriceGate
      */
     public function __construct(
         private readonly ScopeConfigInterface $scopeConfig,
         private readonly StoreManagerInterface $storeManager,
         private readonly ProductSummary $productSummary,
-        private readonly LoggerInterface $logger
+        private readonly LoggerInterface $logger,
+        private readonly MapPriceGate $mapPriceGate
     ) {
     }
 
     /**
+     * Whether any Google tag runs on the storefront: the direct GA4 or Ads tag, or the container.
+     *
      * @return bool
      */
     public function isEnabled(): bool
     {
-        return $this->isAnalyticsEnabled() || $this->isAdsEnabled();
+        return $this->isAnalyticsEnabled() || $this->isAdsEnabled() || $this->isContainerEnabled();
+    }
+
+    /**
+     * The container mode: `hyperion/gtm/enabled` and a valid container id.
+     *
+     * @return bool
+     */
+    public function isContainerEnabled(): bool
+    {
+        return $this->getContainerId() !== '';
+    }
+
+    /**
+     * The container id, `''` while the container mode is off or the stored id is not valid.
+     *
+     * @return string
+     */
+    public function getContainerId(): string
+    {
+        if (!$this->flag(self::XML_PATH_GTM_ENABLED)) {
+            return '';
+        }
+        $stored = $this->value(self::XML_PATH_GTM_CONTAINER_ID);
+        $id = ContainerId::normalize($stored);
+        if ($id === null) {
+            $this->warnOnce(
+                self::XML_PATH_GTM_CONTAINER_ID,
+                'is not a Tag Manager container id, the container mode is off'
+            );
+
+            return '';
+        }
+
+        return $id;
+    }
+
+    /**
+     * The origin of the container script, without a trailing slash; the default when empty or not valid.
+     *
+     * @return string
+     */
+    public function getScriptOrigin(): string
+    {
+        $origin = ScriptOrigin::normalize($this->value(self::XML_PATH_GTM_SCRIPT_ORIGIN));
+        if ($origin === null) {
+            $this->warnOnce(
+                self::XML_PATH_GTM_SCRIPT_ORIGIN,
+                'is not an https origin, ' . ScriptOrigin::DEFAULT_ORIGIN . ' is used'
+            );
+
+            return ScriptOrigin::DEFAULT_ORIGIN;
+        }
+
+        return $origin === '' ? ScriptOrigin::DEFAULT_ORIGIN : $origin;
+    }
+
+    /**
+     * When the Google script is requested: `interaction` (also for an unknown value), `idle` or `immediate`.
+     *
+     * @return string
+     */
+    public function getLoadPolicy(): string
+    {
+        $policy = $this->value(self::XML_PATH_GTM_LOAD_POLICY);
+
+        return in_array($policy, GtmLoadPolicy::VALUES, true) ? $policy : GtmLoadPolicy::INTERACTION;
+    }
+
+    /**
+     * The consent mode: `off`, `basic` (also for an unknown value) or `advanced`.
+     *
+     * @return string
+     */
+    public function getConsentMode(): string
+    {
+        $mode = $this->value(self::XML_PATH_GTM_CONSENT_MODE);
+
+        return in_array($mode, GtmConsentMode::VALUES, true) ? $mode : GtmConsentMode::BASIC;
+    }
+
+    /**
+     * The `<noscript>` container frame: the setting, the container mode, and the cookie restriction mode off
+     * (a frame that loads without consent cannot honor it).
+     *
+     * @return bool
+     */
+    public function isNoscriptIframeEnabled(): bool
+    {
+        return $this->flag(self::XML_PATH_GTM_NOSCRIPT_IFRAME)
+            && $this->isContainerEnabled()
+            && !$this->isCookieRestrictionEnabled();
     }
 
     /**
@@ -146,9 +270,29 @@ class GoogleGtag implements ArgumentInterface
      */
     public function viewItem(Product $product): array
     {
-        $item = $this->productItem($product);
+        return $this->singleProductPayload($product);
+    }
 
-        return ['currency' => $this->getCurrencyCode(), 'value' => $item['price'], 'items' => [$item]];
+    /**
+     * `add_to_wishlist` for a product added to the wish list.
+     *
+     * @param Product $product
+     * @return array<string, mixed>
+     */
+    public function addToWishlist(Product $product): array
+    {
+        return $this->singleProductPayload($product);
+    }
+
+    /**
+     * `search` for a search results page.
+     *
+     * @param string $term
+     * @return array<string, mixed>
+     */
+    public function search(string $term): array
+    {
+        return ['search_term' => trim($term)];
     }
 
     /**
@@ -182,9 +326,52 @@ class GoogleGtag implements ArgumentInterface
      */
     public function addToCart(QuoteItem $item, float $qty): array
     {
-        $line = $this->quoteItem($item, $qty);
+        return $this->addToCartLines([['item' => $item, 'qty' => $qty]]);
+    }
 
-        return ['currency' => $this->getCurrencyCode(), 'value' => round($line['price'] * $qty, 2), 'items' => [$line]];
+    /**
+     * `add_to_cart` for every quote line one Add to Cart request created or increased (a grouped product adds several).
+     *
+     * The items keep the order of `$lines`; `value` is the sum of price times
+     * quantity over them. One line gives exactly the payload of `addToCart()`.
+     *
+     * @param array<int, array{item: QuoteItem, qty: float}> $lines each with the quantity of this request
+     * @return array<string, mixed>
+     */
+    public function addToCartLines(array $lines): array
+    {
+        $items = [];
+        $value = 0.0;
+        foreach ($lines as $line) {
+            $item = $this->quoteItem($line['item'], $line['qty']);
+            $value += $item['price'] * $line['qty'];
+            $items[] = $item;
+        }
+
+        return ['currency' => $this->getCurrencyCode(), 'value' => round($value, 2), 'items' => $items];
+    }
+
+    /**
+     * `remove_from_cart` for a quote item removed or decreased (same shape as `add_to_cart`).
+     *
+     * @param QuoteItem $item
+     * @param float $qty the quantity removed, not the line total
+     * @return array<string, mixed>
+     */
+    public function removeFromCart(QuoteItem $item, float $qty): array
+    {
+        return $this->addToCart($item, $qty);
+    }
+
+    /**
+     * `view_cart` for the cart page.
+     *
+     * @param Quote $quote
+     * @return array<string, mixed>
+     */
+    public function viewCart(Quote $quote): array
+    {
+        return $this->quotePayload($quote);
     }
 
     /**
@@ -194,6 +381,17 @@ class GoogleGtag implements ArgumentInterface
      * @return array<string, mixed>
      */
     public function beginCheckout(Quote $quote): array
+    {
+        return $this->quotePayload($quote);
+    }
+
+    /**
+     * The quote as a GA4 cart: currency, grand total, visible lines, and the coupon when there is one.
+     *
+     * @param Quote $quote
+     * @return array<string, mixed>
+     */
+    private function quotePayload(Quote $quote): array
     {
         $items = [];
         foreach ($quote->getAllVisibleItems() as $item) {
@@ -244,6 +442,8 @@ class GoogleGtag implements ArgumentInterface
     }
 
     /**
+     * The payload as JSON for a `data-hyperion-gtag-payload` attribute; `''` when it cannot be encoded (logged).
+     *
      * @param array<string, mixed> $payload
      * @return string
      */
@@ -253,18 +453,48 @@ class GoogleGtag implements ArgumentInterface
     }
 
     /**
+     * @inheritDoc
+     */
+    public function _resetState(): void
+    {
+        $this->warned = [];
+    }
+
+    /**
+     * One product with its price as `value`; neither when the page hides the price.
+     *
+     * @param Product $product
+     * @return array<string, mixed>
+     */
+    private function singleProductPayload(Product $product): array
+    {
+        $item = $this->productItem($product);
+        $payload = ['currency' => $this->getCurrencyCode()];
+        if (array_key_exists('price', $item)) {
+            $payload['value'] = $item['price'];
+        }
+        $payload['items'] = [$item];
+
+        return $payload;
+    }
+
+    /**
      * @param Product $product
      * @param float $quantity
      * @return array<string, mixed>
      */
     private function productItem(Product $product, float $quantity = 1): array
     {
-        return [
+        $item = [
             'item_id' => (string) $product->getSku(),
             'item_name' => (string) $product->getName(),
-            'price' => $this->productSummary->getFinalPrice($product),
-            'quantity' => $quantity,
         ];
+        if (!$this->mapPriceGate->isPriceHidden($product)) {
+            $item['price'] = $this->productSummary->getFinalPrice($product);
+        }
+        $item['quantity'] = $quantity;
+
+        return $item;
     }
 
     /**
@@ -298,5 +528,21 @@ class GoogleGtag implements ArgumentInterface
     private function value(string $path): string
     {
         return trim((string) $this->scopeConfig->getValue($path, ScopeInterface::SCOPE_STORE));
+    }
+
+    /**
+     * Log an invalid stored value of a path once per request (the value itself is not logged).
+     *
+     * @param string $path
+     * @param string $consequence
+     * @return void
+     */
+    private function warnOnce(string $path, string $consequence): void
+    {
+        if (isset($this->warned[$path])) {
+            return;
+        }
+        $this->warned[$path] = true;
+        $this->logger->warning(sprintf('Hyperion Google tag: the stored value of %s %s.', $path, $consequence));
     }
 }

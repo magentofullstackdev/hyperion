@@ -136,7 +136,37 @@ class DeliveryEstimateTest extends TestCase
         $viewModel = $this->viewModel();
 
         self::assertSame('Delivery in 1 to 2 working days after dispatch', $viewModel->getStaticSentence(['min' => 1, 'max' => 2]));
-        self::assertSame('Delivery in 2 working day(s) after dispatch', $viewModel->getStaticSentence(['min' => 2, 'max' => 2]));
+    }
+
+    /**
+     * One day reads in the singular, any other single number in the plural.
+     *
+     * @param int $days
+     * @param string $sentence
+     */
+    #[\PHPUnit\Framework\Attributes\DataProvider('singleNumberSentences')]
+    public function testASingleNumberOfDaysHasItsOwnSentence(int $days, string $sentence): void
+    {
+        self::assertSame($sentence, $this->viewModel()->getStaticSentence(['min' => $days, 'max' => $days]));
+    }
+
+    /**
+     * @return array<string, array{0: int, 1: string}>
+     */
+    public static function singleNumberSentences(): array
+    {
+        return [
+            'one day' => [1, 'Delivery in 1 working day after dispatch'],
+            'two days' => [2, 'Delivery in 2 working days after dispatch'],
+        ];
+    }
+
+    public function testABackorderOfOneDayStillAddsItsExtraDays(): void
+    {
+        self::assertSame(
+            'Delivery in 4 working days after dispatch',
+            $this->viewModel(backorderExtra: 3)->getStaticSentence(['min' => 1, 'max' => 1, 'state' => 'backorder'])
+        );
     }
 
     public function testThePhrasesKeepTheirPlaceholders(): void

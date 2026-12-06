@@ -6,6 +6,7 @@
  *
  * @var \Magento\CatalogSearch\Block\Result $block
  * @var \Magento\Framework\Escaper $escaper
+ * @var \Magentofullstackdev\HyperionCore\Model\ViewModelRegistry $viewModels
  */
 $productList = $block->getProductListHtml();
 $queryText = $block->getSearchQueryText();
@@ -28,6 +29,23 @@ $searchBeacon = $viewModels->optional(\Magentofullstackdev\HyperionSearch\ViewMo
 ?>
 <?php if ($searchBeacon?->isNeeded()): ?>
     <span hidden data-hyperion-search-beacon data-url="<?= $escaper->escapeUrl($searchBeacon->getUrl()) ?>" data-q="<?= $escaper->escapeHtmlAttr($searchBeacon->getQuery()) ?>"></span>
+<?php endif; ?>
+<?php
+/* The GA4 `search` record, with or without results. The term is the query parameter of the
+   request (the heading text above is escaped HTML), so the record depends on the URL only and
+   the cached page stays the same for every visitor. The grid fragments render the product
+   list block alone and do not print it. No `view_search_results` record: a GA4 stream sends
+   that event by itself (enhanced measurement, "Site search") from the `q` parameter. */
+$gtag = $viewModels->require(\Magentofullstackdev\HyperionCore\ViewModel\GoogleGtag::class);
+$searchJson = '';
+if ($gtag->isEnabled()) {
+    $rawQuery = $block->getRequest()->getParam(\Magento\Search\Model\QueryFactory::QUERY_VAR_NAME);
+    $searchTerm = is_string($rawQuery) ? mb_substr(trim($rawQuery), 0, 100) : '';
+    $searchJson = $searchTerm !== '' ? $gtag->toJson($gtag->search($searchTerm)) : '';
+}
+?>
+<?php if ($searchJson !== ''): ?>
+    <span data-hyperion-gtag-event="search" data-hyperion-gtag-payload="<?= $escaper->escapeHtmlAttr($searchJson) ?>" hidden></span>
 <?php endif; ?>
 
 <?php if ($resultCount): ?>

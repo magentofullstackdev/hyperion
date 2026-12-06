@@ -4,7 +4,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const savePaymentMethod = vi.fn();
-vi.mock('../../store/flow-actions.js', () => ({
+// The analytics report of a choice is the real one.
+vi.mock('../../store/flow-actions.js', async (importOriginal) => ({
+    ...await importOriginal<typeof import('../../store/flow-actions.js')>(),
     flowActions: () => ({ savePaymentMethod }),
 }));
 
@@ -15,6 +17,7 @@ import paymentRenderers from '../../fixtures/payment-renderers.json' with { type
 import { createStore, setStoreForTests, type Store } from '../../store/index.js';
 import type { CheckoutConfig } from '../../types/config.js';
 import type { Totals } from '../../types/totals.js';
+import { resetAnalyticsForTests } from '../../utils/analytics.js';
 import { setActiveCatalogForTests, t } from '../../utils/i18n.js';
 import { setPaymentVisibility } from '../../utils/payment-offer.js';
 import { resetHostedForTests } from '../payment-host/element-registry.js';
@@ -372,6 +375,126 @@ describe('<payment-method-list>', () => {
 
         rows[0]!.dispatchEvent(new CustomEvent('payment-select', { detail: { code: 'checkmo', publicHash: 'hash-1' } }));
         expect(savePaymentMethod).toHaveBeenCalledTimes(1);
+    });
+
+    it('a choice in the list reports add_payment_info once per method, a stored token row with the method code of its row', async () => {
+        const span = document.createElement('span');
+        span.setAttribute('data-hyperion-gtag-event', 'begin_checkout');
+        span.setAttribute('data-hyperion-gtag-payload', JSON.stringify({ currency: 'USD', value: 52, items: [] }));
+        document.body.append(span);
+        resetAnalyticsForTests();
+        const reported: unknown[] = [];
+        const listener = (event: Event): void => {
+            const detail = (event as CustomEvent<{ name: string; payload: Record<string, unknown> }>).detail;
+            if (detail.name === 'add_payment_info') reported.push(detail.payload['payment_type']);
+        };
+        document.addEventListener('hyperion:gtag', listener);
+        try {
+            store.availablePaymentMethods.set([{ code: 'checkmo', title: 'Check' }, { code: 'banktransfer', title: 'Bank Transfer' }]);
+            const el = await mount();
+            const rows = el.querySelectorAll('payment-method-row');
+            const choose = (row: Element, detail: { code: string; publicHash?: string }): void => {
+                row.dispatchEvent(new CustomEvent('payment-select', { detail }));
+            };
+
+            choose(rows[1]!, { code: 'banktransfer' });
+            choose(rows[1]!, { code: 'banktransfer' });
+            choose(rows[0]!, { code: 'checkmo' });
+            choose(rows[1]!, { code: 'banktransfer' });
+            // A stored token row: its event carries the method code of the row.
+            choose(rows[0]!, { code: 'cashondelivery', publicHash: 'hash-1' });
+            choose(rows[0]!, { code: 'cashondelivery', publicHash: 'hash-2' });
+        } finally {
+            document.removeEventListener('hyperion:gtag', listener);
+            resetAnalyticsForTests();
+        }
+
+        expect(reported).toEqual(['banktransfer', 'checkmo', 'cashondelivery']);
+    });
+
+    describe('a choice in the list on a quote that may hold its shipping method', () => {
+        let events: { name: string; payload: Record<string, unknown> }[];
+        const listener = (event: Event): void => {
+            const detail = (event as CustomEvent<{ name: string; payload: Record<string, unknown> }>).detail;
+            events.push({ name: detail.name, payload: detail.payload });
+        };
+        const steps = (): string[] => events.map((event) => {
+            const field = event.payload['shipping_tier'] ?? event.payload['payment_type'];
+            return `${event.name}: ${String(field)}`;
+        });
+
+        beforeEach(() => {
+            events = [];
+            const span = document.createElement('span');
+            span.setAttribute('data-hyperion-gtag-event', 'begin_checkout');
+            span.setAttribute('data-hyperion-gtag-payload', JSON.stringify({ currency: 'USD', value: 52, items: [] }));
+            document.body.append(span);
+            resetAnalyticsForTests();
+            document.addEventListener('hyperion:gtag', listener);
+            store.availableShippingMethods.set([{
+                carrier_code: 'flatrate', method_code: 'flatrate', carrier_title: 'Flat Rate', method_title: 'Fixed',
+                amount: 5, base_amount: 5, available: true, error_message: '', price_excl_tax: 5, price_incl_tax: 5,
+            }]);
+            store.selectedShippingMethod.set(FLATRATE);
+            store.appliedShippingMethod.set(FLATRATE);
+            store.availablePaymentMethods.set([{ code: 'checkmo', title: 'Check' }, { code: 'banktransfer', title: 'Bank Transfer' }]);
+        });
+
+        afterEach(() => {
+            document.removeEventListener('hyperion:gtag', listener);
+            resetAnalyticsForTests();
+        });
+
+        function choose(el: PaymentMethodList, index: number, detail: { code: string; publicHash?: string }): void {
+            el.querySelectorAll('payment-method-row')[index]!.dispatchEvent(new CustomEvent('payment-select', { detail }));
+        }
+
+        it('a hand-picked method on a returning quote reports the shipping method the quote holds first', async () => {
+            const el = await mount();
+
+            choose(el, 1, { code: 'banktransfer' });
+
+            expect(steps()).toEqual(['add_shipping_info: Flat Rate - Fixed', 'add_payment_info: banktransfer']);
+        });
+
+        it('a stored token row on a returning quote reports the shipping method the quote holds first', async () => {
+            const el = await mount();
+
+            choose(el, 0, { code: 'checkmo', publicHash: 'hash-1' });
+
+            expect(steps()).toEqual(['add_shipping_info: Flat Rate - Fixed', 'add_payment_info: checkmo']);
+        });
+
+        it('a second choice of another method adds one add_payment_info and no shipping event', async () => {
+            const el = await mount();
+
+            choose(el, 1, { code: 'banktransfer' });
+            choose(el, 0, { code: 'checkmo' });
+
+            expect(steps()).toEqual([
+                'add_shipping_info: Flat Rate - Fixed',
+                'add_payment_info: banktransfer',
+                'add_payment_info: checkmo',
+            ]);
+        });
+
+        it('a choice on a virtual quote reports the payment method alone', async () => {
+            store.isVirtual.set(true);
+            const el = await mount();
+
+            choose(el, 1, { code: 'banktransfer' });
+
+            expect(steps()).toEqual(['add_payment_info: banktransfer']);
+        });
+
+        it('a choice while the quote holds no shipping method reports the payment method alone', async () => {
+            store.appliedShippingMethod.set(null);
+            const el = await mount();
+
+            choose(el, 1, { code: 'banktransfer' });
+
+            expect(steps()).toEqual(['add_payment_info: banktransfer']);
+        });
     });
 
     it('a list change above the selected gateway row neither tears down nor recreates its fields; removing the method does', async () => {

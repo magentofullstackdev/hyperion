@@ -7,13 +7,15 @@ namespace Magentofullstackdev\HyperionCheckout\ViewModel;
 
 use Magento\Checkout\Model\Session as CheckoutSession;
 use Magento\Framework\View\Element\Block\ArgumentInterface;
+use Magento\Quote\Model\Quote;
 use Magentofullstackdev\HyperionCore\ViewModel\GoogleGtag;
 use Psr\Log\LoggerInterface;
 
 /**
- * GA4 payloads of the checkout page (`begin_checkout`, the current quote)
- * and of the success page (`purchase`, the last real order of the session).
- * Both pages render a `cacheable="false"` block, so the session data is live.
+ * GA4 payloads of the cart page (`view_cart`) and of the checkout page
+ * (`begin_checkout`), both from the current quote, and of the success page
+ * (`purchase`, the last real order of the session). The three pages render a
+ * `cacheable="false"` block, so the session data is live.
  */
 class GtagCheckout implements ArgumentInterface
 {
@@ -30,11 +32,34 @@ class GtagCheckout implements ArgumentInterface
     }
 
     /**
+     * JSON of the `view_cart` event, empty when tracking is off or the quote has no item.
+     *
+     * @return string
+     */
+    public function getViewCartJson(): string
+    {
+        return $this->quoteJson(__FUNCTION__, fn (Quote $quote): array => $this->gtag->viewCart($quote));
+    }
+
+    /**
      * JSON of the `begin_checkout` event, empty when tracking is off or the quote has no item.
      *
      * @return string
      */
     public function getBeginCheckoutJson(): string
+    {
+        return $this->quoteJson(__FUNCTION__, fn (Quote $quote): array => $this->gtag->beginCheckout($quote));
+    }
+
+    /**
+     * The payload built from the session quote as JSON; `''` when tracking is off, the quote has no item
+     * or anything throws (logged under the name of the calling getter).
+     *
+     * @param string $getter
+     * @param callable(Quote): array<string, mixed> $build
+     * @return string
+     */
+    private function quoteJson(string $getter, callable $build): string
     {
         if (!$this->gtag->isEnabled()) {
             return '';
@@ -45,9 +70,9 @@ class GtagCheckout implements ArgumentInterface
                 return '';
             }
 
-            return $this->gtag->toJson($this->gtag->beginCheckout($quote));
+            return $this->gtag->toJson($build($quote));
         } catch (\Throwable $e) {
-            $this->logger->error('GtagCheckout::getBeginCheckoutJson -- ' . $e->getMessage());
+            $this->logger->error('GtagCheckout::' . $getter . ' -- ' . $e->getMessage());
 
             return '';
         }

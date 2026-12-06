@@ -179,8 +179,17 @@ hyperion-coupon-form:defined > [data-hyperion-coupon-skeleton] {
     opacity: 0.6;
 }
 
+/* The rates slot of the estimator (printed in every state, empty included)
+   is the hx-indicator of the estimator form: dimmed while an estimate runs.
+   The radios stay enabled and focusable; a newer choice replaces the request
+   in flight. */
+[data-hyperion-cart-estimate-rates-slot].htmx-request {
+    opacity: 0.6;
+}
+
 @media (prefers-reduced-motion: no-preference) {
-    [data-hyperion-cart-lines] {
+    [data-hyperion-cart-lines],
+    [data-hyperion-cart-estimate-rates-slot] {
         transition: opacity var(--hyperion-motion-fast) var(--hyperion-ease-out);
     }
 }

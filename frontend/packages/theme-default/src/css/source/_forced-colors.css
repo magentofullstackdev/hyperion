@@ -30,15 +30,18 @@
     /* Every filled button: the classes, the Add to Cart buttons that carry
        utilities instead (`data-hyperion-atc`, the product page button by its
        id also on the cart line edit page, the phone add bar) and the
-       checkout link of the cart's phone bar. Attribute selectors only, so the
-       focus outline below still wins. `.btn-secondary` has a border and
-       `.btn-link` an underline of their own. */
+       checkout link of the cart's phone bar, the two buttons of the cookie
+       notice. Attribute selectors only, so the focus outline below still
+       wins. `.btn-secondary` has a border and `.btn-link` an underline of
+       their own. */
     .btn-primary,
     .btn-icon,
     [data-hyperion-tile-cart],
     [data-hyperion-atc],
     [id='product-addtocart-button'],
-    [data-hyperion-checkout-bar-link] {
+    [data-hyperion-checkout-bar-link],
+    [data-hyperion-cookie-allow],
+    [data-hyperion-cookie-decline] {
         outline: 1px solid ButtonText;
         outline-offset: -1px;
     }

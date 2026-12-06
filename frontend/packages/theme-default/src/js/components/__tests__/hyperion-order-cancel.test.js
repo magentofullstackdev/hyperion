@@ -5,7 +5,8 @@
 //
 // The component is a trigger + native <dialog> around an HTMX form. The
 // tests cover the contract the PHP side relies on (hidden fields, reason
-// options, hx attributes), the open / close behaviour and the theming rules.
+// options, hx attributes), the open / close behavior, the visible label of the icon trigger and the
+// theming rules.
 
 import { describe, test, expect, afterEach, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
@@ -68,6 +69,37 @@ describe('hyperion-order-cancel -- rendering contract', () => {
         const trigger = el.querySelector('[data-hyperion-order-cancel-trigger]');
         expect(trigger.getAttribute('aria-label')).toBe('Cancel Order');
         expect(trigger.textContent.trim()).toBe('');
+    });
+
+    test('icon variant prints the visible label as the last child of its trigger, hidden from the accessibility tree', async () => {
+        const el = await createElement({
+            context: 'list',
+            variant: 'icon',
+            'trigger-label': 'Cancel order 000000003',
+            'tooltip-label': 'Cancel Order',
+        });
+        const trigger = el.querySelector('[data-hyperion-order-cancel-trigger]');
+        const label = trigger.lastElementChild;
+        expect(label.matches('span[data-hyperion-tooltip="end"]')).toBe(true);
+        expect(label.getAttribute('aria-hidden')).toBe('true');
+        expect(label.textContent.trim()).toBe('Cancel Order');
+        expect(trigger.hasAttribute('title')).toBe(false);
+        expect(trigger.hasAttribute('aria-describedby')).toBe(false);
+        expect(trigger.getAttribute('aria-label')).toBe('Cancel order 000000003');
+        expect(trigger.getAttribute('aria-label').toLowerCase()).toContain(label.textContent.trim().toLowerCase());
+    });
+
+    test('icon variant without a tooltip label prints no label and no title', async () => {
+        const el = await createElement({ variant: 'icon', 'trigger-label': 'Cancel order 000000003' });
+        const trigger = el.querySelector('[data-hyperion-order-cancel-trigger]');
+        expect(trigger.querySelector('[data-hyperion-tooltip]')).toBeNull();
+        expect(trigger.hasAttribute('title')).toBe(false);
+        expect(trigger.getAttribute('aria-label')).toBe('Cancel order 000000003');
+    });
+
+    test('button variant ignores the tooltip label', async () => {
+        const el = await createElement({ variant: 'button', 'tooltip-label': 'Cancel Order' });
+        expect(el.querySelector('[data-hyperion-tooltip]')).toBeNull();
     });
 
     test('button variant shows the trigger label as text', async () => {

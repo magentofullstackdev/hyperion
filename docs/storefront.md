@@ -325,7 +325,9 @@ are bundled into four chunk groups (`header`, `lists`, `express`,
 and express buttons off) requests 7 scripts on the home page, 11 on a
 category, 14 on a product page and 5 on an empty cart. Third-party scripts
 (PayPal, reCAPTCHA, Braintree, Google Maps, gtag.js) never load with the
-page: they wait for a first interaction, an idle moment (gtag.js) or their
+page: they wait for a first interaction, an idle moment after the page load
+(gtag.js and the Tag Manager container, unless the load policy is
+`immediate`, [Analytics and consent](./analytics.md#loading)) or their
 element nearing the screen.
 
 **Budgets.** `node e2e/pw-perf.mjs <baseUrl> --assert` (from `frontend/`)

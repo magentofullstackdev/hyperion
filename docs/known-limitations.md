@@ -70,9 +70,11 @@ tested with this checkout.
    markup and its create form is rejected. The image CAPTCHA form of
    Payflow Pro (`co-payment-form`) is not rendered either: Payflow Pro has
    no renderer.
-5. Google Analytics: only GA4 / Google Ads through `google/gtag/*` are
-   emitted; the legacy Universal Analytics module (`Magento_GoogleAnalytics`)
-   and Google Tag Manager containers are not.
+5. Google Analytics: GA4 and Google Ads run through `google/gtag/*` or a
+   Google Tag Manager container ([Analytics and consent](./analytics.md));
+   the legacy Universal Analytics module (`Magento_GoogleAnalytics`) is not
+   emitted. The events the storefront does not send are listed under
+   [Analytics](#analytics).
 
 ## Nice-to-have gaps
 
@@ -304,8 +306,9 @@ See [Delivery and in-store pickup](./delivery.md).
 - **Add to Cart with "After Adding a Product Redirect to Shopping Cart".**
   With `checkout/cart/redirect_to_cart` on Yes, a successful htmx add
   answers with a redirect to the cart page, where the success message
-  shows. That add sends no GA4 `add_to_cart` event and dispatches no
-  `hyperion_htmx_action_response` event. An add that is only partly
+  shows. That add dispatches no `hyperion_htmx_action_response` event; its
+  GA4 `add_to_cart` is sent from the cart page, with the header state
+  answer. An add that is only partly
   successful (the product added, a related product refused) stays on the
   page and shows the error message, as does a refused add. An add made by
   an express button of the product page (the PayPal button, any button that
@@ -316,6 +319,13 @@ See [Delivery and in-store pickup](./delivery.md).
   open it keeps room for two lines of message on a phone and one line from
   the `sm` breakpoint; a longer message grows the form and moves the
   content below it.
+- **Cart answers that arrive out of order.** A cart answer that reaches the
+  browser after the answer of a request the server handled later (two cart
+  requests in flight at once, the first answer slower on its way back) can
+  leave the totals and the status line, or the coupon form, as that older
+  answer had them until the next cart answer or a reload. Answers that
+  arrive in the order the server handled them keep the coupon form, what
+  the shopper typed in it and the totals right.
 - **A checkout order comment that core's validation refuses** (one that
   contains a `<script>` element) is caught before the order is sent: the
   comment field is marked invalid, takes the focus and shows "Your order
@@ -345,6 +355,38 @@ See [Delivery and in-store pickup](./delivery.md).
   same setting; with file sessions `session.gc_maxlifetime` of PHP (or
   `session/gc_maxlifetime` in `app/etc/env.php`) must not be shorter than
   the cookie lifetime.
+
+## Analytics
+
+What [Analytics and consent](./analytics.md) does not cover:
+
+- **Events not sent.** `add_to_wishlist` for "Move to Wish List" in the
+  cart, and for a wish list add that a guest finishes after signing in (the
+  add sends the guest to the sign-in page and core replays it there);
+  `remove_from_cart` when a quantity is set to 0 in the cart form; quantity
+  changes in the cart as add or remove events; `view_item_list` of product
+  widgets (the home page, CMS blocks); `search` on the advanced search
+  results page; promotion events, `refund` and enhanced conversions.
+- **`view_search_results` comes from GA4.** The results page sends `search`
+  only. `view_search_results` is the event a GA4 stream sends by itself
+  when "Site search" is on in its enhanced measurement (the default); with
+  that option off no `view_search_results` is recorded
+  ([Analytics and consent](./analytics.md)).
+- **`select_item` outside a listing.** The tiles of the related and upsell
+  blocks on a product page send no `select_item` (their links sit inside
+  the product page's own record). A tile outside a category or search grid
+  (a product widget) sends `select_item` without `item_list_id` and
+  `item_list_name`.
+- **The `index` of a tile loaded by Load more** is its position in the page
+  that loaded it, not in the whole list. Once a further page is appended,
+  the tiles of the earlier appended pages (not those of the page the
+  listing opened with) send `select_item` without an `index`, with the
+  price of the tile's own product record.
+- **Search terms** are the query as typed (trimmed, at most 100
+  characters), before the stop words of the store are removed.
+- **Session events need the header state request.** `login`, `sign_up` and
+  the `add_to_cart` of an add redirected to the cart arrive with the next
+  `hyperion/header/state` answer; at most 10 wait in the session.
 
 ## Other notes
 

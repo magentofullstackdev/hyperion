@@ -163,7 +163,9 @@ class DeliveryEstimate implements ArgumentInterface
             $max += $extra;
         }
         if ($min === $max) {
-            return (string) __('Delivery in %1 working day(s) after dispatch', $min);
+            return $min === 1
+                ? (string) __('Delivery in 1 working day after dispatch')
+                : (string) __('Delivery in %1 working days after dispatch', $min);
         }
         return (string) __('Delivery in %1 to %2 working days after dispatch', $min, $max);
     }

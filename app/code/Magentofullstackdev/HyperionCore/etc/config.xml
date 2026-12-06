@@ -39,6 +39,14 @@
                 <shipping_rate></shipping_rate>
                 <shipping_country></shipping_country>
             </seo>
+            <gtm>
+                <enabled>0</enabled>
+                <container_id></container_id>
+                <script_origin>https://www.googletagmanager.com</script_origin>
+                <load_policy>interaction</load_policy>
+                <consent_mode>basic</consent_mode>
+                <noscript_iframe>0</noscript_iframe>
+            </gtm>
             <security>
                 <rate_limit_enabled>1</rate_limit_enabled>
                 <search_suggest_limit>30</search_suggest_limit>

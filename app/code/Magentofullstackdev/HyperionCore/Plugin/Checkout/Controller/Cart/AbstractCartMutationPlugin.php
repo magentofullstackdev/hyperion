@@ -29,6 +29,8 @@ use Magento\Framework\Data\Form\FormKey\Validator as FormKeyValidator;
  *      right after a removal and, through the badge observer in
  *      hyperion-mini-cart.js, refreshes an open drawer.
  *   3. OOB `#hyperion-notification` toast.
+ *   4. Out of band parts of the action itself (`extraOutOfBandHtml()`, the
+ *      analytics record of a removed line), empty by default.
  *
  * A request whose form key does not validate (an expired session, a form
  * left open in another tab) changed nothing: core's action refused it
@@ -115,6 +117,7 @@ abstract class AbstractCartMutationPlugin
             . $this->fragmentRenderer->render(self::COUNT_HANDLE, self::COUNT_BLOCK, ['oob' => true])
             . "\n"
             . $this->notificationRenderer->render($messages['html'], $tone, true)
+            . $this->extraOutOfBandHtml($formKeyValid && !$messages['has_error'])
         ));
 
         return $this->cacheHeaders->applyPrivate($response);
@@ -131,5 +134,16 @@ abstract class AbstractCartMutationPlugin
     protected function additionalErrors(): array
     {
         return [];
+    }
+
+    /**
+     * Out of band HTML of this action appended to the answer; it must never throw.
+     *
+     * @param bool $succeeded the form key was valid and no failure was collected
+     * @return string
+     */
+    protected function extraOutOfBandHtml(bool $succeeded): string
+    {
+        return '';
     }
 }

@@ -956,7 +956,9 @@ state answer reaches every page, so put its target in a session agnostic
 block of your own in core's `after.body.start` container. Both answers are
 private, so an observer may read the session. An observer that throws is
 logged and the answer goes out without the added markup; the answer itself
-is never lost.
+is never lost. A GA4 event of your module travels the same way, as an out of
+band record appended to `#hyperion-gtag-events`
+([Analytics and consent](./analytics.md#extension-points)).
 
 In the browser, the product form receives the cancelable event
 `hyperion:product-form-check` before an express button opens its wallet
@@ -1067,8 +1069,10 @@ reach it too.
   every other static file.
 - A gateway SDK, an iframe host or an API host your element talks to goes
   into your module's `etc/csp_whitelist.xml` (`script-src`, `frame-src`,
-  `connect-src`), as for any Magento module. Hyperion's own list is empty:
-  the checkout itself is same origin.
+  `connect-src`), as for any Magento module. The checkout's own list
+  (`HyperionCheckout/etc/csp_whitelist.xml`) is empty: the checkout itself
+  is same origin. The Google tag hosts are in `HyperionCore`'s list
+  ([Analytics and consent](./analytics.md#google-tag-manager-settings)).
 - Load third-party scripts with `context.loadScript(url, attributes)`: it
   loads each URL once, adds the page's CSP nonce, and forgets a failed load
   so a retry can succeed. The nonce is also available as `context.cspNonce`.

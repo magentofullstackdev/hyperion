@@ -91,6 +91,33 @@ class ProductSummaryTest extends TestCase
         self::assertSame('</script><b>Tee & Co</b>', json_decode($json, true)['name']);
     }
 
+    public function testAnInvalidUtf8ByteIsReplacedAndNothingIsLogged(): void
+    {
+        $logger = $this->createMock(LoggerInterface::class);
+        $logger->expects(self::never())->method(self::anything());
+
+        $json = $this->summary($this->createStub(PriceCurrencyInterface::class), $logger)
+            ->toJson(['name' => "Caf\xC3 Tee"]);
+
+        self::assertNotSame('', $json);
+        self::assertSame("Caf\u{FFFD} Tee", json_decode($json, true)['name']);
+    }
+
+    public function testDataJsonCannotHoldGivesAnEmptyStringAndOneWarningWithoutTheData(): void
+    {
+        $logger = $this->createMock(LoggerInterface::class);
+        $logger->expects(self::once())->method('warning')->with(self::logicalAnd(
+            self::stringContains('Inf and NaN cannot be JSON encoded'),
+            self::logicalNot(self::stringContains('Beaumont'))
+        ));
+
+        self::assertSame(
+            '',
+            $this->summary($this->createStub(PriceCurrencyInterface::class), $logger)
+                ->toJson(['name' => 'Beaumont Summit Kit', 'price' => INF])
+        );
+    }
+
     private function summary(
         PriceCurrencyInterface $currency,
         ?LoggerInterface $logger = null,

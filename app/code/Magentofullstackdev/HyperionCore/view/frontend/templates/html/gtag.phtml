@@ -3,19 +3,30 @@
 // Copyright (c) 2026 Sergiu Ro -- magentofullstackdev
 declare(strict_types=1);
 /**
- * Google Analytics 4 / Google Ads mount (block `hyperion.gtag`, every page).
+ * Google tag / Google Tag Manager mount (block `hyperion.gtag`, every page).
  *
- * Renders nothing while `google/gtag/analytics4/active` and
- * `google/gtag/adwords/active` are both off. Otherwise `<hyperion-gtag>`
- * (frontend/packages/theme-default/src/js/components/hyperion-gtag.js)
- * creates the dataLayer, pushes the `data-hyperion-gtag-event` /
- * `data-hyperion-gtag-payload` records the page templates print (view_item,
- * view_item_list, begin_checkout, purchase) and the ones HTMX swaps into
- * `#hyperion-gtag-events` (add_to_cart; attributes, not `<script>` blocks,
- * because htmx strips script elements from swapped content with
- * `allowScriptTags` off), and loads gtag.js after the first interaction or when
- * idle, only once the visitor accepted cookies when the cookie restriction
- * mode is on.
+ * Renders nothing while no Google tag runs (`GoogleGtag::isEnabled()`: the
+ * direct GA4 or Ads tag of `google/gtag/*`, or the container of
+ * `hyperion/gtm/*`). Otherwise `<hyperion-gtag>`
+ * (frontend/packages/theme-default/src/js/components/gtag.js) creates the
+ * dataLayer, pushes the `data-hyperion-gtag-event` /
+ * `data-hyperion-gtag-payload` records the page templates print and the ones
+ * htmx answers append to `#hyperion-gtag-events` (attributes, not `<script>`
+ * blocks: htmx drops script elements from swapped content with
+ * `allowScriptTags` off), and requests the Google script as `load-policy`
+ * says, under the `consent-mode` while `consent-required` is present (cookie
+ * restriction mode on).
+ *
+ * Attributes: `measurement-id`, `ads-id`, `ads-label` in the direct mode only;
+ * `container-id`, `script-origin` in the container mode only (the container
+ * wins: the GA4 tag is configured inside it); `load-policy`, `consent-mode`,
+ * `website-id` always. An attribute without a value is not printed. A custom
+ * script origin enters the Content Security Policy from the configuration
+ * (`Model\Gtm\CspPolicyCollector`), not from this template. The optional
+ * `<noscript>` container frame is printed only while the cookie restriction
+ * mode is off.
+ *
+ * Public, cached markup: nothing here depends on the session.
  *
  * @var \Magento\Framework\View\Element\Template $block
  * @var \Magento\Framework\Escaper $escaper
@@ -25,11 +36,30 @@ $gtag = $viewModels->require(\Magentofullstackdev\HyperionCore\ViewModel\GoogleG
 if (!$gtag->isEnabled()) {
     return;
 }
+$containerId = $gtag->getContainerId();
+$attributes = [];
+if ($containerId !== '') {
+    $attributes['container-id'] = $containerId;
+    $attributes['script-origin'] = $gtag->getScriptOrigin();
+} else {
+    $attributes['measurement-id'] = $gtag->isAnalyticsEnabled() ? $gtag->getMeasurementId() : '';
+    $attributes['ads-id'] = $gtag->isAdsEnabled() ? $gtag->getAdsConversionId() : '';
+    $attributes['ads-label'] = $gtag->isAdsEnabled() ? $gtag->getAdsConversionLabel() : '';
+}
+$attributes['load-policy'] = $gtag->getLoadPolicy();
+$attributes['consent-mode'] = $gtag->getConsentMode();
+$attributes['website-id'] = (string) $gtag->getWebsiteId();
+$printed = '';
+foreach ($attributes as $attributeName => $attributeValue) {
+    if ($attributeValue !== '') {
+        $printed .= ' ' . $attributeName . '="' . $escaper->escapeHtmlAttr($attributeValue) . '"';
+    }
+}
 ?>
-<hyperion-gtag measurement-id="<?= $escaper->escapeHtmlAttr($gtag->isAnalyticsEnabled() ? $gtag->getMeasurementId() : '') ?>"
-               ads-id="<?= $escaper->escapeHtmlAttr($gtag->isAdsEnabled() ? $gtag->getAdsConversionId() : '') ?>"
-               ads-label="<?= $escaper->escapeHtmlAttr($gtag->isAdsEnabled() ? $gtag->getAdsConversionLabel() : '') ?>"
-               website-id="<?= (int) $gtag->getWebsiteId() ?>"
-               <?= $gtag->isCookieRestrictionEnabled() ? 'consent-required' : '' ?>
-               hidden></hyperion-gtag>
+<hyperion-gtag<?= /* @noEscape */ $printed ?><?= $gtag->isCookieRestrictionEnabled() ? ' consent-required' : '' ?> hidden></hyperion-gtag>
 <div id="hyperion-gtag-events" hidden></div>
+<?php if ($gtag->isNoscriptIframeEnabled()): ?>
+<noscript><iframe src="<?= $escaper->escapeUrl($gtag->getScriptOrigin() . '/ns.html?id=' . rawurlencode($containerId)) ?>"
+                  height="0" width="0" hidden
+                  title="<?= $escaper->escapeHtmlAttr(__('Google Tag Manager')) ?>"></iframe></noscript>
+<?php endif; ?>

@@ -5,10 +5,19 @@ import { LitElement, html, css, nothing } from 'lit';
 import { announce } from '../lib/announce.js';
 import { deepActiveElement, restoreLostFocus } from '../lib/focus-trap.js';
 
-// The coupon control that held the focus when an htmx swap began to replace
-// this element (alone or with the cart section around it), waiting for the
-// element the answer brings: `{ control, scroll, xhr }`.
+// What the element an htmx swap is replacing (alone or with the cart section
+// around it) hands to the element the answer brings, noted at
+// `htmx:beforeSwap` and taken when the new element connects during the same
+// swap: `{ xhr, own, control, scroll }`, plus, after an answer that is not the
+// coupon form's own, `open`, `typed`, `selection` and `pending`. An answer
+// that inserts no coupon form drops it when its request ends.
 let handoff = null;
+
+const handoffDocuments = new WeakSet();
+
+const dropHandoff = (xhr) => {
+    if (handoff && handoff.xhr === xhr) handoff = null;
+};
 
 // A focus the keyboard gave (an engine without the selector counts as no).
 const isKeyboardFocus = (element) => {
@@ -16,6 +25,34 @@ const isKeyboardFocus = (element) => {
         return element.matches(':focus-visible');
     } catch {
         return false;
+    }
+};
+
+// A request sent from inside a coupon form element: its answer is the coupon
+// form's own (apply, cancel, a refused code).
+const isCouponRequest = (element) => !!element?.closest?.('hyperion-coupon-form');
+
+const FIELD = 'form[data-hyperion-coupon-form] input[name="coupon_code"]';
+const SUBMIT = 'form[data-hyperion-coupon-form] button[type="submit"]';
+
+// Scrolls the window so that the top of `element` is `top` px below the top
+// of the viewport again. An instant correction, not a gesture: no animation.
+const keepViewportTop = (element, top) => {
+    const view = element.ownerDocument.defaultView;
+    const shift = element.getBoundingClientRect().top - top;
+    if (view && typeof view.scrollBy === 'function' && Math.abs(shift) >= 1) {
+        view.scrollBy({ top: shift, left: 0, behavior: 'instant' });
+    }
+};
+
+// Brings `element` into the viewport when it is not entirely inside it, the
+// way a focus that may scroll would (no move otherwise).
+const revealInViewport = (element) => {
+    const view = element.ownerDocument.defaultView;
+    const box = element.getBoundingClientRect();
+    if (!view || (box.top >= 0 && box.bottom <= view.innerHeight)) return;
+    if (typeof element.scrollIntoView === 'function') {
+        element.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' });
     }
 };
 
@@ -91,6 +128,41 @@ const isKeyboardFocus = (element) => {
  * toggle. Only while the focus is lost (a shopper who moved on keeps it), and
  * the page scrolls to it only after a keyboard focus. The move runs in the
  * capture phase of the settle, before the cart section's own focus logic.
+ *
+ * Across a cart answer. Every answer of the cart page that is not the coupon
+ * form's own (a quantity change, a removed line, an estimate, a gift message)
+ * replaces the section around the element, and the server prints the form
+ * closed and empty. The request that caused the swap tells the two apart: a
+ * request sent from inside the element is the form's own answer and shows
+ * what the server says; any other answer is a takeover, and the new element
+ * continues the old one: the open disclosure, the typed code, the caret, the
+ * focus when it was inside the element (the same control, at the settle, the
+ * page scrolled only after a keyboard focus) and the busy state of a submit
+ * still in flight. An applied coupon has nothing typed: the server state
+ * wins, only the focus is kept.
+ *
+ * The viewport across a takeover. htmx inserts the answer before the section
+ * it replaces and removes the old one afterwards; a layout in between lets
+ * the browser's scroll anchoring follow the focused text field, which the
+ * old section carries down by the height of the new one, and the page jumps
+ * there. The old element notes where the focused control sat in the
+ * viewport at `htmx:beforeSwap`; the new element puts its matching control
+ * back there at its first render,
+ * before the browser paints, and again after the focus moved at the settle.
+ * The focus itself moves without scrolling. The page then only moves by what
+ * really changed above the control, and a keyboard focus that would end
+ * outside the viewport is brought into it.
+ *
+ * An answer that lands after the section was replaced. htmx resolves the
+ * target when the request is sent: when a cart answer replaced the section
+ * while the form's own request ran, the answer would be swapped into the
+ * element that left the document, while its out of band parts (totals,
+ * toast, status line) land in the page. The element that left the document
+ * hears the `htmx:beforeSwap` of its answer (a listener on the element
+ * itself, kept while it is disconnected) and retargets the swap to the live
+ * element of the same id, which then goes the way of an own answer. Without
+ * a live element (the cart became empty) nothing is swapped. The end of that
+ * request also ends the busy state the live element took over.
  *
  * Server rendered children. The skeleton's `[data-coupon-extra-slot]` holds
  * the HTML of the block's children: the image CAPTCHA of the coupon form
@@ -173,39 +245,45 @@ export class HyperionCouponForm extends LitElement {
         this._extraChildren = null;
         this._carried = null;
         this._doc = null;
+        // The request of the form's own submit while it runs.
+        this._pendingXhr = null;
         this._onBefore = this._onBefore.bind(this);
         this._onAfter  = this._onAfter.bind(this);
         this._onBeforeSwap = this._onBeforeSwap.bind(this);
+        this._onDetachedSwap = this._onDetachedSwap.bind(this);
         this._onSettle = this._onSettle.bind(this);
         // Capture: at the form itself it runs before the submit listener HTMX
         // adds when it processes the form.
         this._onSubmit = { handleEvent: (event) => this._checkCode(event), capture: true };
+        // The events of the form's own request reach the element also after a
+        // cart answer took it out of the document, so these stay for its life.
+        this.addEventListener('htmx:beforeRequest', this._onBefore);
+        this.addEventListener('htmx:afterRequest',  this._onAfter);
+        this.addEventListener('htmx:responseError', this._onAfter);
+        this.addEventListener('htmx:sendError',     this._onAfter);
+        this.addEventListener('htmx:beforeSwap',    this._onDetachedSwap);
     }
 
     connectedCallback() {
         this._captureSkeleton();
         super.connectedCallback();
-        this.addEventListener('htmx:beforeRequest', this._onBefore);
-        this.addEventListener('htmx:afterRequest',  this._onAfter);
-        this.addEventListener('htmx:responseError', this._onAfter);
-        this.addEventListener('htmx:sendError',     this._onAfter);
         // A cart answer is swapped around this element: its events do not
         // pass through it.
         this._doc = this.ownerDocument;
         this._doc.addEventListener('htmx:beforeSwap', this._onBeforeSwap);
+        if (!handoffDocuments.has(this._doc)) {
+            handoffDocuments.add(this._doc);
+            this._doc.addEventListener('htmx:afterRequest', (event) => dropHandoff(event.detail?.xhr));
+        }
         // Capture phase: the carried focus moves before the settle listeners
         // of the document's bubble phase (the cart quantity focus of
         // lib/cart-qty.js gives a focus lost elsewhere in the cart section to
         // the edited line's field), which then find it in place.
-        if (this._carried?.swap) this._doc.addEventListener('htmx:afterSettle', this._onSettle, true);
+        if (this._carried?.swap?.control) this._doc.addEventListener('htmx:afterSettle', this._onSettle, true);
     }
 
     disconnectedCallback() {
         super.disconnectedCallback();
-        this.removeEventListener('htmx:beforeRequest', this._onBefore);
-        this.removeEventListener('htmx:afterRequest',  this._onAfter);
-        this.removeEventListener('htmx:responseError', this._onAfter);
-        this.removeEventListener('htmx:sendError',     this._onAfter);
         this._doc?.removeEventListener('htmx:beforeSwap', this._onBeforeSwap);
         this._doc?.removeEventListener('htmx:afterSettle', this._onSettle, true);
         this._doc = null;
@@ -226,12 +304,21 @@ export class HyperionCouponForm extends LitElement {
         const field = form?.querySelector('input[name="coupon_code"]');
         const carried = this._carried;
         // The focus of the element this one replaced waits for the settle.
-        this._carried = carried?.swap ? { swap: carried.swap } : null;
+        this._carried = carried?.swap?.control ? { swap: carried.swap } : null;
         if (field && carried && carried.typed !== null && !field.readOnly) {
             field.value = carried.typed;
         }
         if (this._failedCode() !== '' || carried?.focused) {
             field?.focus({ preventScroll: true });
+        }
+        // A takeover: the control that will take the focus goes back to where
+        // the focused one was, before the first paint of the new section.
+        const swap = carried?.swap;
+        if (swap && !swap.own && typeof swap.view === 'number') {
+            const control = this._focusTargets(swap.control, swap.scroll)
+                .map((target) => target())
+                .find((element) => element?.isConnected);
+            if (control) keepViewportTop(control, swap.view);
         }
     }
 
@@ -292,27 +379,66 @@ export class HyperionCouponForm extends LitElement {
 
     /**
      * Before a swap that replaces this element (the target is the element or
-     * the section around it): note the kind of control that has the focus,
-     * for the element of the answer. A focus outside the element leaves
-     * nothing to hand over.
+     * the section around it): note what the element of the answer takes over.
      */
     _onBeforeSwap(event) {
         const detail = event.detail ?? {};
         const target = detail.target;
         if (!target || typeof target.contains !== 'function' || !target.contains(this)) return;
+        handoff = this._handoffFor(detail);
+    }
+
+    /**
+     * The hand-over for the answer described by `detail`. The answer to the
+     * form's own request carries only the kind of control that had the focus
+     * (with the focus already lost, the form that sent the request); any other
+     * answer carries the state of the element as the shopper left it, the
+     * exact control of a focus inside it and where that control sat in the
+     * viewport (`view`). A focus outside the element is not handed over.
+     */
+    _handoffFor(detail) {
         const doc = this.ownerDocument;
         const active = deepActiveElement(doc);
         const lost = !active || active === doc.body || !active.isConnected;
-        const asker = detail.requestConfig?.elt;
+        const inside = !lost && this.contains(active);
+        const own = isCouponRequest(detail.requestConfig?.elt);
+        const field = this.querySelector(FIELD);
         let control = null;
-        let scroll = false;
-        if (!lost && this.contains(active)) {
-            control = active.closest('summary') ? 'toggle' : 'form';
-            scroll = isKeyboardFocus(active);
-        } else if (lost && asker && this.contains(asker)) {
-            control = 'form';
+        if (inside && active.closest('summary')) control = 'toggle';
+        else if (inside && !own && active === field) control = 'field';
+        else if (inside && !own && active === this.querySelector(SUBMIT)) control = 'submit';
+        else if (inside || (lost && own)) control = 'form';
+        const note = { xhr: detail.xhr ?? null, own, control, scroll: inside && isKeyboardFocus(active) };
+        if (own) return control ? note : null;
+        const editable = !!field && !field.readOnly;
+        return {
+            ...note,
+            view: inside ? active.getBoundingClientRect().top : null,
+            open: this._open,
+            typed: editable ? field.value : null,
+            selection: editable && control === 'field' && field.selectionStart !== null
+                ? [field.selectionStart, field.selectionEnd, field.selectionDirection ?? 'none']
+                : null,
+            pending: this._loading ? this._pendingXhr : null,
+        };
+    }
+
+    /**
+     * The `htmx:beforeSwap` of the form's own answer, fired on this element
+     * after a cart answer took it out of the document: the swap goes to the
+     * live element of the same id, or nowhere when there is none.
+     */
+    _onDetachedSwap(event) {
+        const detail = event.detail;
+        if (this.isConnected || !detail || detail.target !== this) return;
+        const live = this.id ? this.ownerDocument.getElementById(this.id) : null;
+        if (live instanceof HyperionCouponForm && live !== this && live.isConnected) {
+            detail.target = live;
+            handoff = live._handoffFor(detail);
+            return;
         }
-        handoff = control ? { control, scroll, xhr: detail.xhr ?? null } : null;
+        detail.shouldSwap = false;
+        dropHandoff(detail.xhr);
     }
 
     /** The settle of the answer that brought this element: the focus it carries moves now. */
@@ -327,24 +453,56 @@ export class HyperionCouponForm extends LitElement {
         if (!settledElement || typeof settledElement.contains !== 'function' || !settledElement.contains(this)) return;
         this._carried = null;
         this._doc?.removeEventListener('htmx:afterSettle', this._onSettle, true);
-        const move = () => restoreLostFocus(this._focusTargets(swap.control, swap.scroll), { scroll: swap.scroll });
+        if (!swap.control) return;
+        // After a takeover the focus never scrolls: the viewport is put back below.
+        const takeover = !swap.own;
+        const move = () => {
+            const focused = restoreLostFocus(this._focusTargets(swap.control, swap.scroll), { scroll: takeover ? false : swap.scroll });
+            if (focused && swap.selection && focused === this.querySelector(FIELD) && !focused.readOnly) {
+                try {
+                    focused.setSelectionRange(...swap.selection);
+                } catch {
+                    // A field that refuses a selection keeps the caret the focus gave it.
+                }
+            }
+            if (takeover) this._settleViewport(swap, focused);
+        };
         if (this.hasUpdated) move();
         else this.updateComplete.then(move);
     }
 
     /**
-     * Where a carried focus goes in the state this element renders. The code
-     * field of an open form takes only a keyboard focus: a scripted focus on
-     * a text field opens the on-screen keyboard of a phone, so any other
-     * focus goes to Apply Discount.
+     * The end of a takeover: the control that has the focus inside this
+     * element (the one just focused, or one that already had the focus)
+     * goes back to where the focused control of the old element was in the
+     * viewport; a keyboard focus is then brought into the viewport when it
+     * is not in it. A focus the shopper moved elsewhere leaves the page alone.
+     */
+    _settleViewport(swap, focused) {
+        if (typeof swap.view !== 'number') return;
+        const active = deepActiveElement(this.ownerDocument);
+        const holder = focused ?? (active && active !== this && this.contains(active) ? active : null);
+        if (!holder) return;
+        keepViewportTop(holder, swap.view);
+        if (swap.scroll) revealInViewport(holder);
+    }
+
+    /**
+     * Where a carried focus goes in the state this element renders. A control
+     * taken over from a cart answer goes back to the same control. After the
+     * form's own answer, the code field of an open form takes only a keyboard
+     * focus: a scripted focus on a text field opens the on-screen keyboard of
+     * a phone, so any other focus goes to Apply Discount.
      */
     _focusTargets(control, keyboard = false) {
         const summary = () => this.querySelector('details > summary');
-        const inForm = (selector) => () => this.querySelector(`form[data-hyperion-coupon-form] ${selector}`);
-        const submit = inForm('button[type="submit"]');
+        const field = () => this.querySelector(FIELD);
+        const submit = () => this.querySelector(SUBMIT);
         if (control === 'toggle') return [summary];
+        if (control === 'field') return [field, submit, summary];
+        if (control === 'submit') return [submit, summary];
         if ((this.appliedCoupon || '').trim() !== '') return [submit, summary];
-        if (this._open) return keyboard ? [inForm('input[name="coupon_code"]'), submit, summary] : [submit, summary];
+        if (this._open) return keyboard ? [field, submit, summary] : [submit, summary];
         return [summary];
     }
 
@@ -352,8 +510,29 @@ export class HyperionCouponForm extends LitElement {
         this._injectChildren();
     }
 
-    _onBefore() { this._loading = true; }
-    _onAfter()  { this._loading = false; }
+    _onBefore(event) {
+        this._loading = true;
+        this._pendingXhr = event?.detail?.xhr ?? null;
+    }
+
+    /**
+     * The end of the form's own request. On an element a cart answer took
+     * out of the document, the live element that took over its busy state
+     * ends it too (an answer that swapped nothing leaves it in place).
+     */
+    _onAfter(event) {
+        const xhr = event?.detail?.xhr ?? null;
+        this._loading = false;
+        this._pendingXhr = null;
+        if (xhr === null) return;
+        dropHandoff(xhr);
+        if (this.isConnected) return;
+        const live = this.id ? this.ownerDocument.getElementById(this.id) : null;
+        if (live instanceof HyperionCouponForm && live !== this && live._pendingXhr === xhr) {
+            live._loading = false;
+            live._pendingXhr = null;
+        }
+    }
 
     /**
      * Before Lit's first render: take the server rendered children out of
@@ -373,17 +552,26 @@ export class HyperionCouponForm extends LitElement {
             this._extraChildren = fragment;
         }
         const field = skeleton.querySelector('input[name="coupon_code"]');
-        const typed = field && !field.readOnly && field.value !== field.defaultValue ? field.value : null;
-        if (typed !== null) this._edited = true;
+        let typed = field && !field.readOnly && field.value !== field.defaultValue ? field.value : null;
         if (skeleton.querySelector('details')?.open) this._open = true;
-        // The element a swap is replacing noted its focus at htmx:beforeSwap,
-        // just before this one was inserted.
+        // The element a swap is replacing noted at htmx:beforeSwap, just
+        // before this one was inserted, what this one takes over.
+        const swap = handoff;
+        handoff = null;
+        if (swap && !swap.own) {
+            if (swap.open) this._open = true;
+            if (swap.typed !== null && swap.typed !== this._failedCode()) typed = swap.typed;
+            if (swap.pending) {
+                this._loading = true;
+                this._pendingXhr = swap.pending;
+            }
+        }
+        if (typed !== null) this._edited = true;
         this._carried = {
             typed,
             focused: !!field && field === document.activeElement,
-            swap: handoff,
+            swap,
         };
-        handoff = null;
         skeleton.remove();
     }
 

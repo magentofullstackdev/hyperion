@@ -58,6 +58,7 @@ import { resetFlowSelectorsForTests } from '../flow-selectors.js';
 import { createStore, setStoreForTests, type Store } from '../index.js';
 import { stopOrderRecovery } from '../recovery.js';
 import { createSelectors } from '../selectors.js';
+import { resetAnalyticsForTests } from '../../utils/analytics.js';
 
 const rate = (carrier: string, method: string, amount: number): ShippingMethod => ({
     carrier_code: carrier, method_code: method, carrier_title: carrier, method_title: method,
@@ -348,6 +349,33 @@ describe('the delivery mode actions, through the real flow actions and write que
         expect(information).not.toHaveProperty('billing_address');
         expect(store.appliedShippingMethod.get()).toEqual(PICKUP);
         expect(store.shippingDirty.get()).toBe(false);
+    });
+
+    it('reports the confirmed pickup save to analytics with the titles of the entry\'s own rate', async () => {
+        const span = document.createElement('span');
+        span.setAttribute('data-hyperion-gtag-event', 'begin_checkout');
+        span.setAttribute('data-hyperion-gtag-payload', JSON.stringify({ currency: 'USD', value: 52, items: [] }));
+        document.body.append(span);
+        resetAnalyticsForTests();
+        const tiers: unknown[] = [];
+        const listener = (event: Event): void => {
+            const detail = (event as CustomEvent<{ name: string; payload: Record<string, unknown> }>).detail;
+            if (detail.name === 'add_shipping_info') tiers.push(detail.payload['shipping_tier']);
+        };
+        document.addEventListener('hyperion:gtag', listener);
+        try {
+            shippingExtensionView.set(fakeView());
+            await flowActions().setDeliveryMode('pickup');
+            store.shippingAddressOverride.set({ extensionId: 'hyperion_store_pickup', address: STORE_ADDRESS, keepContact: false, separateBilling: true });
+            await flowActions().estimateShippingNow();
+        } finally {
+            document.removeEventListener('hyperion:gtag', listener);
+            span.remove();
+            resetAnalyticsForTests();
+        }
+
+        expect(store.appliedShippingMethod.get()).toEqual(PICKUP);
+        expect(tiers).toEqual(['In-Store Pickup Delivery - In-Store Pickup']);
     });
 
     it.each(PICKUP_LOCATION_REFUSALS)('a shipping save refused with "%s" gives the pickup entry a null value and no section error', async (phrase) => {

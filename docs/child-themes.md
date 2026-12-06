@@ -483,6 +483,52 @@ The order lists keep their ARIA table roles (`table`, `row`, `columnheader`,
 label for the card layout below 1280 px. `pnpm lint:a11y` of the parent
 workspace reads these patterns ([Development](./development.md#accessibility)).
 
+**Labels of icon-only controls (tooltips).** A link or button drawn as an
+icon shows its word above itself while it is hovered (on a device that can
+hover) or has the keyboard focus. The label is an element, the LAST child of
+the control, hidden from the accessibility tree; the control keeps its own
+`aria-label`, which contains the label's words:
+
+```php
+<a href="<?= $escaper->escapeUrl($viewUrl) ?>"
+   aria-label="<?= $escaper->escapeHtmlAttr(__('View order %1', $incrementId)) ?>">
+    <?= /* @noEscape */ $icons->render('eye', 'w-5 h-5') ?>
+    <span data-hyperion-tooltip="end" aria-hidden="true"><?= $escaper->escapeHtml(__('View Order')) ?></span>
+</a>
+```
+
+- Alignment, the attribute value: empty centers the label on the control,
+  `start` puts its start edge on the control's start edge, `end` its end
+  edge on the control's end edge (for a control at the end of a row, so the
+  label grows toward the row instead of out of it).
+- States: hidden at rest; shown on `:focus-visible` and on `:hover` under
+  `(hover: hover)` (a tap on a touch screen shows nothing); Escape hides
+  every shown label without moving the focus or the pointer and without
+  consuming the key (a dialog or a menu still closes on it), until the
+  control has neither the pointer nor the focus. The label is a child of the
+  control, so the pointer can move onto it without hiding it. It fades in
+  only under `prefers-reduced-motion: no-preference` and hides at once; in
+  forced colors it gets a `CanvasText` border.
+- Room: the label is out of the flow, 6 px above the control, 26 px high on
+  one line and 42 px on two, wrapping at 10rem (40% of the viewport on a
+  narrow screen). Keep it to two lines and give the control that much room
+  above it. The control becomes `position: relative` through a rule of no
+  specificity, so a rule of yours that positions it wins.
+- What a child theme or a module needs: the span as the last child, the
+  `aria-label` on the control, and nothing to register. The theme stylesheet
+  styles it (`_tooltip.css`) and the entry loads `lib/tooltip.js` when the
+  page holds a `[data-hyperion-tooltip]` element. Never reference the label
+  with `aria-describedby`, and do not give the control a `title` as well. A
+  label that a component renders on a page whose server markup has none
+  needs the component's host to dispatch `hyperion:rendered`, or the library
+  is never requested.
+
+The order lists are the first use: View Order, Reorder and Cancel Order in
+`Magento_Sales::order/history.phtml`, `order/recent.phtml` and their
+`Magento_OrderCancellationUi` copies, in the table and in the cards;
+`<hyperion-order-cancel>` renders the Cancel Order label from its
+`tooltip-label` attribute.
+
 ## Overriding templates and layouts
 
 Templates: copy the parent file to the same path in your theme, for example

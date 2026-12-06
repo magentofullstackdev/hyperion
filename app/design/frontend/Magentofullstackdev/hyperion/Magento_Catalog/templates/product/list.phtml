@@ -107,7 +107,7 @@ $addTo = $addToBlock instanceof \Magento\Catalog\Block\Product\ProductList\Item\
      data-hyperion-listing-count-text="<?= $escaper->escapeHtml($countText) ?>"
      hx-sync="#<?= $escaper->escapeHtmlAttr($gridId) ?>:replace">
     <?php if ($viewListJson !== ''): ?>
-        <span data-hyperion-gtag-event="view_item_list" data-hyperion-gtag-payload="<?= $escaper->escapeHtml($viewListJson) ?>" hidden></span>
+        <span data-hyperion-gtag-event="view_item_list" data-hyperion-gtag-payload="<?= $escaper->escapeHtmlAttr($viewListJson) ?>" hidden></span>
     <?php endif; ?>
     <?= $block->getChildHtml('additional') ?>
 <?php endif; ?>

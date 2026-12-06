@@ -99,6 +99,7 @@ import {
     createFlowActions,
     isPickupRate,
     reconcilePaymentSelection,
+    reportPaymentStep,
     totalsWithShippingRate,
     type FlowActions,
     type PlaceOrderOutcome,
@@ -108,6 +109,8 @@ import { stopOrderRecovery } from '../recovery.js';
 import { captchaAnswer, captchaError, resetCaptchaStateForTests, seedCaptchaState, setCaptchaAnswer } from '../captcha-state.js';
 import { placeOrderBlocker } from '../place-order-hint.js';
 import { createSelectors, expectedAgreements } from '../selectors.js';
+import { buildDraft, restoreDraft, writeDraft } from '../drafts.js';
+import { reportPaymentInfo, resetAnalyticsForTests } from '../../utils/analytics.js';
 
 /**
  * Place Order without a payment step in between: the two halves of the
@@ -3196,6 +3199,258 @@ describe('flow actions', () => {
             expect(store.globalError.get()).toBeNull();
             expect(store.sectionStatus.get().payment?.message).toBe('boom');
             expect(typeof store.sectionStatus.get().payment?.retry).toBe('function');
+        });
+    });
+
+    describe('analytics events of the checkout steps', () => {
+        const RECORD = { currency: 'USD', value: 52, items: [{ item_id: '24-MB01', quantity: 1 }] };
+        let events: { name: string; payload: Record<string, unknown> }[];
+        const listener = (event: Event): void => {
+            events.push((event as CustomEvent<{ name: string; payload: Record<string, unknown> }>).detail);
+        };
+        const named = (name: string): Record<string, unknown>[] =>
+            events.filter((event) => event.name === name).map((event) => event.payload);
+
+        beforeEach(() => {
+            events = [];
+            const span = document.createElement('span');
+            span.setAttribute('data-hyperion-gtag-event', 'begin_checkout');
+            span.setAttribute('data-hyperion-gtag-payload', JSON.stringify(RECORD));
+            span.hidden = true;
+            document.body.append(span);
+            resetAnalyticsForTests();
+            document.addEventListener('hyperion:gtag', listener);
+            confirmQuote();
+            shippingMocks.saveGuestShippingInformation.mockResolvedValue(details('57.00'));
+            paymentMocks.getGuestPaymentInformation.mockResolvedValue(details('57.00'));
+        });
+
+        afterEach(() => {
+            document.removeEventListener('hyperion:gtag', listener);
+            document.body.innerHTML = '';
+            resetAnalyticsForTests();
+        });
+
+        it('a confirmed shipping save reports its method, a save of another address with the same method does not', async () => {
+            await flow.selectShippingMethod(FLATRATE);
+            store.shippingAddress.set({ ...address, street: ['1 Other Street'] });
+            await flow.saveShippingAndEstimateTotals();
+
+            expect(shippingMocks.saveGuestShippingInformation).toHaveBeenCalledTimes(2);
+            expect(named('add_shipping_info')).toEqual([{ ...RECORD, shipping_tier: 'flatrate - flatrate' }]);
+        });
+
+        it('every change of the confirmed method reports, back to the first one included', async () => {
+            await flow.selectShippingMethod(FLATRATE);
+            await flow.selectShippingMethod(BESTWAY);
+            await flow.selectShippingMethod(FLATRATE);
+
+            expect(named('add_shipping_info').map((payload) => payload['shipping_tier']))
+                .toEqual(['flatrate - flatrate', 'tablerate - bestway', 'flatrate - flatrate']);
+        });
+
+        it('names the tier after the titles of the rate the shopper sees', async () => {
+            store.availableShippingMethods.set([
+                { ...method('flatrate', 'flatrate'), carrier_title: 'Flat Rate', method_title: 'Fixed' },
+                { ...method('tablerate', 'bestway', 9), carrier_title: 'Best Way', method_title: '' },
+            ]);
+
+            await flow.selectShippingMethod(BESTWAY);
+            await flow.selectShippingMethod(FLATRATE);
+
+            expect(named('add_shipping_info').map((payload) => payload['shipping_tier'])).toEqual(['Best Way', 'Flat Rate - Fixed']);
+        });
+
+        it('a refused shipping save reports nothing', async () => {
+            shippingMocks.saveGuestShippingInformation.mockRejectedValueOnce(new Error('refused'));
+
+            await flow.selectShippingMethod(BESTWAY);
+
+            expect(store.appliedShippingMethod.get()).toBeNull();
+            expect(named('add_shipping_info')).toEqual([]);
+        });
+
+        it('a dispatch that throws does not fail the shipping save', async () => {
+            const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+            const dispatch = vi.spyOn(document, 'dispatchEvent').mockImplementation(() => { throw new Error('broken listener'); });
+
+            try {
+                await flow.selectShippingMethod(BESTWAY);
+                expect(warn).toHaveBeenCalledTimes(1);
+            } finally {
+                dispatch.mockRestore();
+                warn.mockRestore();
+            }
+
+            expect(store.appliedShippingMethod.get()).toEqual(BESTWAY);
+            expect(store.shippingDirty.get()).toBe(false);
+            expect(store.sectionStatus.get()['shipping-methods'] ?? null).toBeNull();
+        });
+
+        it('a preselected method is reported at the order attempt, once for the page view', async () => {
+            const first = await flow.prepareOrder({ skipPaymentReady: true });
+            flow.cancelOrder();
+            const second = await flow.prepareOrder({ skipPaymentReady: true });
+            flow.cancelOrder();
+
+            expect([first.status, second.status]).toEqual(['ready', 'ready']);
+            expect(named('add_payment_info')).toEqual([{ ...RECORD, payment_type: 'checkmo' }]);
+        });
+
+        it('an order attempt that is blocked reports nothing', async () => {
+            store.selectedPaymentMethod.set(null);
+
+            const result = await flow.prepareOrder({ skipPaymentReady: true });
+
+            expect(result.status).toBe('blocked');
+            expect(named('add_payment_info')).toEqual([]);
+            expect(named('add_shipping_info')).toEqual([]);
+        });
+
+        it('a method the quote held at load is reported at the order attempt, before the payment method, once for the page view', async () => {
+            store.availableShippingMethods.set([
+                { ...method('flatrate', 'flatrate'), carrier_title: 'Flat Rate', method_title: 'Fixed' },
+                method('tablerate', 'bestway', 9),
+            ]);
+
+            const first = await flow.prepareOrder({ skipPaymentReady: true });
+            flow.cancelOrder();
+            const second = await flow.prepareOrder({ skipPaymentReady: true });
+            flow.cancelOrder();
+
+            expect([first.status, second.status]).toEqual(['ready', 'ready']);
+            expect(shippingMocks.saveGuestShippingInformation).not.toHaveBeenCalled();
+            expect(events).toEqual([
+                { name: 'add_shipping_info', payload: { ...RECORD, shipping_tier: 'Flat Rate - Fixed' } },
+                { name: 'add_payment_info', payload: { ...RECORD, payment_type: 'checkmo' } },
+            ]);
+        });
+
+        it('a method confirmed by a save on this page is not reported again at the order attempt', async () => {
+            await flow.selectShippingMethod(BESTWAY);
+
+            await flow.prepareOrder({ skipPaymentReady: true });
+            flow.cancelOrder();
+
+            expect(named('add_shipping_info').map((payload) => payload['shipping_tier'])).toEqual(['tablerate - bestway']);
+            expect(named('add_payment_info').map((payload) => payload['payment_type'])).toEqual(['checkmo']);
+        });
+
+        it('the order attempt of a virtual quote reports no shipping method', async () => {
+            store.isVirtual.set(true);
+            store.billingAddress.set({ ...address, firstname: 'Bill' });
+            paymentMocks.assignGuestBillingAddress.mockResolvedValue(5);
+            await flow.syncBillingAddress();
+
+            const result = await flow.prepareOrder({ skipPaymentReady: true });
+            flow.cancelOrder();
+
+            expect(result.status).toBe('ready');
+            expect(events.map((event) => event.name)).toEqual(['add_payment_info']);
+        });
+
+        it('a dispatch that throws at the order attempt does not block the order', async () => {
+            const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+            const dispatch = vi.spyOn(document, 'dispatchEvent').mockImplementation(() => { throw new Error('broken listener'); });
+
+            try {
+                expect((await flow.prepareOrder({ skipPaymentReady: true })).status).toBe('ready');
+                expect(warn).toHaveBeenCalledTimes(2);
+            } finally {
+                dispatch.mockRestore();
+                warn.mockRestore();
+                flow.cancelOrder();
+            }
+        });
+
+        it('a payment choice on a quote that holds its shipping method reports the shipping method first, the order attempt adds nothing', async () => {
+            store.availableShippingMethods.set([
+                { ...method('flatrate', 'flatrate'), carrier_title: 'Flat Rate', method_title: 'Fixed' },
+                method('tablerate', 'bestway', 9),
+            ]);
+            store.selectedPaymentMethod.set('banktransfer');
+
+            reportPaymentStep('banktransfer');
+            await flow.prepareOrder({ skipPaymentReady: true });
+            flow.cancelOrder();
+
+            expect(shippingMocks.saveGuestShippingInformation).not.toHaveBeenCalled();
+            expect(events).toEqual([
+                { name: 'add_shipping_info', payload: { ...RECORD, shipping_tier: 'Flat Rate - Fixed' } },
+                { name: 'add_payment_info', payload: { ...RECORD, payment_type: 'banktransfer' } },
+            ]);
+        });
+
+        it('a second payment choice of another method adds one add_payment_info and no shipping event', () => {
+            reportPaymentStep('banktransfer');
+            reportPaymentStep('checkmo');
+
+            expect(events.map((event) => event.name)).toEqual(['add_shipping_info', 'add_payment_info', 'add_payment_info']);
+            expect(named('add_payment_info').map((payload) => payload['payment_type'])).toEqual(['banktransfer', 'checkmo']);
+        });
+
+        it('a payment choice on a virtual quote reports no shipping method', () => {
+            store.isVirtual.set(true);
+
+            reportPaymentStep('banktransfer');
+
+            expect(events.map((event) => event.name)).toEqual(['add_payment_info']);
+        });
+
+        it('a payment choice before the quote holds a shipping method reports the payment alone, the save reports the method later', async () => {
+            store.appliedShippingMethod.set(null);
+
+            reportPaymentStep('banktransfer');
+            expect(events.map((event) => event.name)).toEqual(['add_payment_info']);
+
+            await flow.selectShippingMethod(BESTWAY);
+
+            expect(events.map((event) => event.name)).toEqual(['add_payment_info', 'add_shipping_info']);
+            expect(named('add_shipping_info').map((payload) => payload['shipping_tier'])).toEqual(['tablerate - bestway']);
+        });
+
+        it('a dispatch that throws at a payment choice stays inside the report', () => {
+            const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+            const dispatch = vi.spyOn(document, 'dispatchEvent').mockImplementation(() => { throw new Error('broken listener'); });
+
+            try {
+                expect(() => reportPaymentStep('banktransfer')).not.toThrow();
+                expect(warn).toHaveBeenCalledTimes(2);
+            } finally {
+                dispatch.mockRestore();
+                warn.mockRestore();
+            }
+        });
+
+        it('a method the shopper already chose in the list is not reported again at the order attempt', async () => {
+            reportPaymentInfo('checkmo');
+
+            await flow.prepareOrder({ skipPaymentReady: true });
+            flow.cancelOrder();
+
+            expect(named('add_payment_info').map((payload) => payload['payment_type'])).toEqual(['checkmo']);
+        });
+
+        it('a draft restore and a reconciliation select a method without a report, the order attempt reports it', async () => {
+            const config = { storeCode: 'default', hyperion: {} } as unknown as CheckoutConfig;
+            writeDraft('default', { ...buildDraft(store, 'masked-1'), paymentMethodCode: 'banktransfer' });
+            store.selectedPaymentMethod.set(null);
+
+            restoreDraft(store, config);
+            expect(store.selectedPaymentMethod.get()).toBe('banktransfer');
+            paymentMocks.getGuestPaymentInformation.mockResolvedValue({
+                payment_methods: [{ code: 'banktransfer', title: 'Bank Transfer' }],
+                totals: totals('57.00'),
+            });
+            await flow.refreshPaymentInformation();
+            expect(store.selectedPaymentMethod.get()).toBe('banktransfer');
+            expect(events).toEqual([]);
+
+            await flow.prepareOrder({ skipPaymentReady: true });
+            flow.cancelOrder();
+
+            expect(named('add_payment_info').map((payload) => payload['payment_type'])).toEqual(['banktransfer']);
+            window.sessionStorage.clear();
         });
     });
 });

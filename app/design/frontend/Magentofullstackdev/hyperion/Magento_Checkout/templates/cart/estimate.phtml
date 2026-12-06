@@ -12,8 +12,10 @@ declare(strict_types=1);
  * and, once rates are collected, the chosen method as a radio. A change of
  * the country or the region, a changed postcode (600 ms after its change)
  * and a picked radio submit by themselves; the Estimate button is the path
- * without JavaScript. A newer request replaces the one in flight, and while
- * one is in flight the rate list is dimmed and its radios are disabled. The
+ * without JavaScript. A newer request replaces the one in flight. While one
+ * is in flight the rates slot (the indicator, printed in every state) is
+ * dimmed and the rate group is `aria-busy` (`lib/estimate-memory.js`); the
+ * radios stay enabled, so the one the shopper is on keeps the focus. The
  * country change waits a moment so <hyperion-region-select> has switched
  * the region field first; a required region left empty halts the request
  * (htmx validates the form without reporting it) until it is picked.
@@ -21,7 +23,10 @@ declare(strict_types=1);
  * message) without a radio or a price; the rates of a carrier with more
  * than one method are grouped under its title; a rate that costs nothing
  * reads "Free". The "no quotes" line shows whenever no usable rate is
- * listed for a destination that was submitted or stored.
+ * listed for a destination that was submitted or stored. The panel renders
+ * open whenever it shows an estimate, the empty one included, so that line
+ * is visible right after the estimate and after a reload; a cart with no
+ * estimate renders it closed.
  *
  * For the estimator script (`lib/estimate-memory.js`), the panel carries
  * `data-hyperion-estimate-key` (the store code) and
@@ -88,7 +93,7 @@ $optionalZipCountries = $addressForm->getCountriesWithOptionalZip();
 $optionalRegionAllowed = $addressForm->isOptionalRegionAllowed();
 $regionRequired = in_array($countryId, $requiredCountries, true);
 $regionFieldHidden = $regionsForCountry !== [] && !$regionRequired && !$optionalRegionAllowed;
-$open = $cartData->hasEstimate();
+$open = $cartData->hasEstimate() || $outcome === CartData::ESTIMATE_OUTCOME_EMPTY;
 $prefilled = (bool) $block->getData('prefilled');
 $lazyRates = !$prefilled && $rates === [] && $cartData->canPrefillShippingRates();
 $showEmpty = !$hasAvailableRate
@@ -168,8 +173,7 @@ $labelClass = 'block text-xs font-medium text-muted mb-1';
                       change from:#estimate_region_id,
                       change changed delay:600ms from:#estimate_postcode"
           hx-sync="this:replace"
-          hx-indicator="#hyperion-cart-estimate-rates"
-          hx-disabled-elt="#hyperion-cart-estimate-rates input[type=radio]"
+          hx-indicator="[data-hyperion-cart-estimate-rates-slot]"
           class="px-3 pb-3 space-y-3"
           data-hyperion-cart-estimate-form>
         <input type="hidden" name="form_key" value="<?= $escaper->escapeHtmlAttr($formKey) ?>">
@@ -259,7 +263,7 @@ $labelClass = 'block text-xs font-medium text-muted mb-1';
              <?php endif; ?>>
         <?php if ($rates !== []): ?>
             <fieldset id="hyperion-cart-estimate-rates"
-                      class="space-y-2 pt-2 border-t border-subtle transition-opacity [&.htmx-request]:opacity-60"
+                      class="space-y-2 pt-2 border-t border-subtle"
                       data-hyperion-cart-estimate-rates>
                 <legend class="text-xs font-medium text-muted pt-2">
                     <?= $escaper->escapeHtml(__('Shipping method')) ?>

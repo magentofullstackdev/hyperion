@@ -386,3 +386,30 @@ export function componentsReady(page, intent = [], timeout = 8000) {
         new Promise((resolve) => setTimeout(resolve, ms)),
     ]), [intent, timeout]);
 }
+
+/**
+ * Gives `selector` the keyboard focus without a long Tab walk: the element is focused by script, then Shift+Tab
+ * and Tab bring the focus back to it with real key presses, so it matches `:focus-visible` and the browser
+ * scrolls it into view as it does for a keyboard user. Resolves whether the element has the focus and matches
+ * `:focus-visible` afterwards.
+ *
+ * @param {import('@playwright/test').Page} page
+ * @param {string} selector
+ */
+export async function keyboardFocus(page, selector) {
+    const took = await page.evaluate((sel) => {
+        const el = document.querySelector(sel);
+        if (!el) return 'missing';
+        el.focus({ preventScroll: true });
+        return document.activeElement === el ? '' : 'takes no focus';
+    }, selector);
+    if (took) return { focused: false, focusVisible: false, why: `the control ${took}` };
+    await page.keyboard.press('Shift+Tab');
+    await page.keyboard.press('Tab');
+    return page.evaluate((sel) => {
+        const el = document.querySelector(sel);
+        let active = document.activeElement;
+        while (active && active.shadowRoot && active.shadowRoot.activeElement) active = active.shadowRoot.activeElement;
+        return { focused: !!el && active === el, focusVisible: !!el && el.matches(':focus-visible'), why: !el ? 'the control is gone' : active === el ? '' : `the focus is on ${active?.localName ?? 'nothing'}` };
+    }, selector);
+}

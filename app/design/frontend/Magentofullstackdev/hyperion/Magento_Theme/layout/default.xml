@@ -211,9 +211,10 @@
                    template="Magento_Theme::html/notifications.phtml"
                    after="hyperion.head.scripts"/>
 
-            <!-- GA4 / Google Ads: <hyperion-gtag> (renders nothing while
-                 google/gtag/* is off) and the target of the out-of-band
-                 add_to_cart events. See HyperionCore\ViewModel\GoogleGtag. -->
+            <!-- Analytics: <hyperion-gtag> for the Google tag or a Google
+                 Tag Manager container (renders nothing while both are
+                 off) and the target of the out-of-band event records.
+                 See HyperionCore\ViewModel\GoogleGtag. -->
             <block class="Magento\Framework\View\Element\Template"
                    name="hyperion.gtag"
                    template="Magentofullstackdev_HyperionCore::html/gtag.phtml"

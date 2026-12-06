@@ -28,7 +28,6 @@
 "Order now for delivery between %1 and %2","Comandă acum pentru livrare între %1 și %2"
 "%1 h %2 min","%1 h %2 min"
 "%1 min","%1 min"
-"Delivery in %1 working day(s) after dispatch","Livrare în %1 zi(le) lucrătoare după expediere"
 "Delivery in %1 to %2 working days after dispatch","Livrare în %1 - %2 zile lucrătoare după expediere"
 "Requested delivery: %1","Livrare solicitată: %1"
 "Time slot","Interval orar"
@@ -84,3 +83,5 @@
 "The package can be left in a safe place.","Coletul poate fi lăsat într-un loc sigur."
 "Start time","Ora de început"
 "End time","Ora de sfârșit"
+"Delivery in 1 working day after dispatch","Livrare în 1 zi lucrătoare după expediere"
+"Delivery in %1 working days after dispatch","Livrare în %1 zile lucrătoare după expediere"

@@ -7,14 +7,24 @@
 // Focus. An estimate replaces `#hyperion-cart-items`, the estimator with it.
 // htmx puts the focus back on an element of the same `id` by itself (the
 // postcode field); a rate radio or the Estimate button has none, so the
-// focus would fall to the body and the next Tab would leave the cart. When
-// the request came from the estimator form and the focus (or, without one,
-// the control that triggered it) was inside that form, the control with the
-// same `id`, else the same `name` and `value`, of the new form takes the
-// focus, without scrolling, at the settle of the swap (until then htmx keeps
-// the old element's `class` on a new one with the same id). Nothing moves
-// while the focus is somewhere (htmx gave it back by id, nothing was
-// swapped, or the shopper moved on).
+// focus would fall to the body and the next Tab would leave the cart. The
+// control to give the focus back to is the one that has it inside the
+// estimator form when the swap begins (`htmx:beforeSwap`); with the focus
+// nowhere at that moment, the control that had it, or triggered the
+// request, when the request left. A focus anywhere else when the swap
+// begins (the coupon field the shopper moved to meanwhile, the estimator's
+// own summary that htmx gives back by id) is not the estimator's to move.
+// The control with the same `id`, else the same `name` and `value`, of the
+// new form takes the focus, without scrolling, at the settle of the swap
+// (until then htmx keeps the old element's `class` on a new one with the
+// same id). Nothing moves while the focus is somewhere (htmx gave it back by
+// id, nothing was swapped, or the shopper moved on).
+//
+// Busy state. While an estimate runs, the rates slot (the form's
+// `hx-indicator`, printed in every state) carries `htmx-request` and is
+// dimmed, and the rate group carries `aria-busy="true"`. The radios stay
+// enabled and keep the focus: a newer choice replaces the request in flight
+// (`hx-sync="this:replace"` on the form).
 //
 // Destination. After an estimate whose answer offers rates
 // (`data-hyperion-estimate-outcome="rates"` on the new section) the country,
@@ -37,6 +47,7 @@ import { installShippingPolicy } from './shipping-policy.js';
 
 const SECTION = '[data-hyperion-cart-estimate]';
 const FORM = '[data-hyperion-cart-estimate-form]';
+const RATES = '[data-hyperion-cart-estimate-rates]';
 const KEY_ATTRIBUTE = 'data-hyperion-estimate-key';
 const OUTCOME_ATTRIBUTE = 'data-hyperion-estimate-outcome';
 const REGION_SELECT = 'hyperion-region-select';
@@ -201,6 +212,13 @@ export function installEstimateMemory(doc = document) {
     let pending = null;
     // The estimate swapped in, waiting for its settle to move the focus.
     let settling = null;
+    // The rate group marked busy, with the request it waits for.
+    let busy = null;
+
+    const endBusy = () => {
+        busy?.group.removeAttribute('aria-busy');
+        busy = null;
+    };
 
     doc.addEventListener('htmx:confirm', (event) => {
         if (event.detail?.triggeringEvent?.[PREFILL]) event.preventDefault();
@@ -225,10 +243,32 @@ export function installEstimateMemory(doc = document) {
             origin = trigger;
         }
         pending = { xhr: detail.xhr, control: origin ? describeControl(origin) : null };
+
+        endBusy();
+        const group = form.querySelector(RATES);
+        if (group) {
+            group.setAttribute('aria-busy', 'true');
+            busy = { xhr: detail.xhr, group };
+        }
     });
 
     doc.addEventListener('htmx:afterRequest', (event) => {
-        if (pending && event.detail?.xhr === pending.xhr && event.detail?.successful === false) pending = null;
+        const xhr = event.detail?.xhr;
+        if (busy && xhr === busy.xhr) endBusy();
+        if (pending && xhr === pending.xhr && event.detail?.successful === false) pending = null;
+    });
+
+    // The swap of the estimate begins: what has the focus now decides. A
+    // control of the estimator form is the one to find again; with the focus
+    // lost, the control noted when the request left; anything else stays
+    // where it is.
+    doc.addEventListener('htmx:beforeSwap', (event) => {
+        if (!pending || event.detail?.xhr !== pending.xhr) return;
+        const form = event.detail.requestConfig?.elt?.closest?.(FORM);
+        const active = doc.activeElement;
+        if (active && active !== doc.body && active.isConnected) {
+            pending.control = form?.contains(active) ? describeControl(active) : null;
+        }
     });
 
     doc.addEventListener('htmx:afterSwap', (event) => {

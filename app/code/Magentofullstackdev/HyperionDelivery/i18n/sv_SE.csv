@@ -28,7 +28,6 @@
 "Order now for delivery between %1 and %2","Beställ nu för leverans mellan %1 och %2"
 "%1 h %2 min","%1 tim %2 min"
 "%1 min","%1 min"
-"Delivery in %1 working day(s) after dispatch","Leverans på %1 arbetsdag(ar) efter avsändning"
 "Delivery in %1 to %2 working days after dispatch","Leverans på %1 till %2 arbetsdagar efter avsändning"
 "Requested delivery: %1","Önskad leverans: %1"
 "Time slot","Tidsfönster"
@@ -84,3 +83,5 @@
 "The package can be left in a safe place.","Paketet får lämnas på en säker plats."
 "Start time","Starttid"
 "End time","Sluttid"
+"Delivery in 1 working day after dispatch","Leverans på 1 arbetsdag efter avsändning"
+"Delivery in %1 working days after dispatch","Leverans på %1 arbetsdagar efter avsändning"

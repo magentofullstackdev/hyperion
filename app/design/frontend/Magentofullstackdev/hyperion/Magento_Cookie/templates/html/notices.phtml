@@ -6,9 +6,25 @@
  *
  * Rendered for everyone (the page is edge cached) and hidden until
  * `src/js/lib/cookie-notice.js` decides on load: it stays hidden when the
- * `user_allowed_save_cookie` cookie exists and the accept button writes
- * that cookie the way core's `Magento_Cookie/js/notices.js` does. Without
- * JavaScript the <noscript> paragraph carries the same message.
+ * `user_allowed_save_cookie` cookie exists or when the session cookie
+ * `hyperion_cookie_declined` is `1`. "Allow Cookies" writes the consent
+ * cookie the way core's `Magento_Cookie/js/notices.js` does, "Decline"
+ * writes the session cookie; both close the notice and dispatch
+ * `hyperion:cookie-consent`.
+ *
+ * The two buttons look the same (size, shape, fill, text color) and differ
+ * by their text only. Decline comes first in the source, so it is the first
+ * Tab stop and refusing never takes more key presses than accepting; Allow
+ * Cookies keeps its place at the end of the row. Below `sm` the buttons
+ * share a row, each at least 8rem and never narrower than its longest word,
+ * and stack at full width when two no longer fit (a larger text size does
+ * that too); from `sm` they are two equal grid columns beside the message,
+ * and wrap under it when the row is too narrow for both.
+ *
+ * Without JavaScript the <noscript> paragraph carries the same message and
+ * no button (nothing could be stored). Its region has the same name, which
+ * never clashes: with scripting on the <noscript> content is not rendered,
+ * with scripting off the scripted notice keeps its `hidden` attribute.
  *
  * @var \Magento\Cookie\Block\Html\Notices $block
  * @var \Magento\Framework\Escaper $escaper
@@ -34,8 +50,9 @@ $text = __('To comply with the new e-Privacy directive, we need to ask for your 
      data-cookie-value="<?= $escaper->escapeHtmlAttr($cookieHelper->getAcceptedSaveCookiesWebsiteIds()) ?>"
      data-cookie-lifetime="<?= $escaper->escapeHtmlAttr((string)$cookieHelper->getCookieRestrictionLifetime()) ?>"
      data-no-cookies-url="<?= $escaper->escapeUrl($block->getUrl('cookie/index/noCookies')) ?>">
-    <div class="container mx-auto px-4 py-4 flex flex-col sm:flex-row sm:items-center gap-4 justify-between">
-        <div class="text-sm leading-relaxed max-w-2xl">
+    <div class="container mx-auto px-4 py-4 flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-4
+                justify-between">
+        <div class="text-sm leading-relaxed max-w-2xl sm:grow sm:basis-64">
             <p class="font-semibold mb-1"><?= $escaper->escapeHtml($title) ?></p>
             <p>
                 <?= $escaper->escapeHtml($text) ?>
@@ -45,13 +62,22 @@ $text = __('To comply with the new e-Privacy directive, we need to ask for your 
                 </a>
             </p>
         </div>
-        <button type="button"
-                data-hyperion-cookie-allow
-                class="shrink-0 px-5 py-2.5 bg-primary text-white text-sm font-semibold rounded-lg
-                       hover:bg-primary-hover transition-colors
-                       focus:outline-none focus-visible:ring-2 focus-visible:ring-white">
-            <?= $escaper->escapeHtml(__('Allow Cookies')) ?>
-        </button>
+        <div class="flex flex-wrap gap-2 sm:grid sm:grid-cols-[1fr_1fr]">
+            <button type="button"
+                    data-hyperion-cookie-decline
+                    class="grow basis-32 min-h-11 px-5 py-2.5 bg-primary text-white text-sm font-semibold rounded-lg
+                           hover:bg-primary-hover transition-colors
+                           focus:outline-none focus-visible:ring-2 focus-visible:ring-white">
+                <?= $escaper->escapeHtml(__('Decline')) ?>
+            </button>
+            <button type="button"
+                    data-hyperion-cookie-allow
+                    class="grow basis-32 min-h-11 px-5 py-2.5 bg-primary text-white text-sm font-semibold rounded-lg
+                           hover:bg-primary-hover transition-colors
+                           focus:outline-none focus-visible:ring-2 focus-visible:ring-white">
+                <?= $escaper->escapeHtml(__('Allow Cookies')) ?>
+            </button>
+        </div>
     </div>
 </div>
 <noscript>

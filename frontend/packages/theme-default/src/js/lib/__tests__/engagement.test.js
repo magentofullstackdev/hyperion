@@ -118,5 +118,42 @@ describe('engagement policy', () => {
         readyState.mockRestore();
         delete window.requestIdleCallback;
     });
+
+    test('whenPageIdle with a delay asks for the idle slot only once the delay after the load event is over', async () => {
+        vi.useFakeTimers();
+        const readyState = vi.spyOn(document, 'readyState', 'get').mockReturnValue('interactive');
+        const idleCallbacks = [];
+        window.requestIdleCallback = (callback) => { idleCallbacks.push(callback); };
+        let idle = false;
+        whenPageIdle(4000).then(() => { idle = true; });
+        vi.advanceTimersByTime(10000);
+        expect(idleCallbacks).toHaveLength(0);
+
+        window.dispatchEvent(new Event('load'));
+        vi.advanceTimersByTime(3999);
+        expect(idleCallbacks).toHaveLength(0);
+        vi.advanceTimersByTime(1);
+        expect(idleCallbacks).toHaveLength(1);
+
+        idleCallbacks[0]();
+        await Promise.resolve();
+        expect(idle).toBe(true);
+        readyState.mockRestore();
+        delete window.requestIdleCallback;
+        vi.useRealTimers();
+    });
+
+    test('whenPageIdle with a delay on a loaded page counts the delay from the call', () => {
+        vi.useFakeTimers();
+        const idleCallbacks = [];
+        window.requestIdleCallback = (callback) => { idleCallbacks.push(callback); };
+        whenPageIdle(4000);
+        vi.advanceTimersByTime(3999);
+        expect(idleCallbacks).toHaveLength(0);
+        vi.advanceTimersByTime(1);
+        expect(idleCallbacks).toHaveLength(1);
+        delete window.requestIdleCallback;
+        vi.useRealTimers();
+    });
 });
 

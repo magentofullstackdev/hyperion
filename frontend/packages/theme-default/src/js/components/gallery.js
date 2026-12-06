@@ -89,6 +89,7 @@ import { LitElement, html, css, nothing } from 'lit';
 import { videoEmbedUrl } from '../lib/video-embed.js';
 import { reducedMotion } from '../lib/motion-styles.js';
 import { prefersReducedMotion, scrollBehavior } from '../lib/reduced-motion.js';
+import { collectFocusable } from '../lib/focus-trap.js';
 
 const DEFAULT_ZOOM_SCALE = 2.5;
 const DEFAULT_IMAGE_LABEL = 'Image %1';
@@ -1179,18 +1180,37 @@ export class HyperionGallery extends LitElement {
     /**
      * PhotoSwipe's root is a `role="dialog"` without a name, and it marks its
      * slides with the English role descriptions "carousel" and "slide". The
-     * dialog covers the page and keeps the focus: it is modal, named by the
-     * gallery label; the carousel takes the translated word (none without
-     * it) and the slides lose theirs.
+     * dialog covers the page and keeps the focus (`_keepTabInLightbox()`):
+     * it is modal, named by the gallery label; the carousel takes the
+     * translated word (none without it) and the slides lose theirs.
      */
     _describeLightbox(pswp) {
         const root = pswp?.element;
         if (!root) return;
         root.setAttribute('aria-modal', 'true');
+        root.addEventListener('keydown', (event) => this._keepTabInLightbox(event, root));
         if (this.galleryLabel) root.setAttribute('aria-label', this.galleryLabel);
         if (this.roledescriptionLabel) pswp.scrollWrap?.setAttribute('aria-roledescription', this.roledescriptionLabel);
         else pswp.scrollWrap?.removeAttribute('aria-roledescription');
         for (const holder of pswp.mainScroll?.itemHolders ?? []) holder.el?.removeAttribute('aria-roledescription');
+    }
+
+    /**
+     * Tab and Shift+Tab wrap at the ends of the lightbox. PhotoSwipe only
+     * brings the focus back once it has left, on a `focusin` of the page,
+     * and a frame never reports one: a frame that a payment or chat script
+     * adds to the page after the lightbox would take the keyboard. The
+     * controls PhotoSwipe hides with CSS (one image, no zoom) are no stops.
+     */
+    _keepTabInLightbox(event, root) {
+        if (event.key !== 'Tab') return;
+        const stops = collectFocusable(root).filter((el) => el.checkVisibility?.({ visibilityProperty: true }) ?? true);
+        const at = stops.indexOf(document.activeElement);
+        // From the dialog itself Tab goes on to its first control; Shift+Tab would leave it.
+        const leaves = event.shiftKey ? at <= 0 : at === stops.length - 1;
+        if (!leaves) return;
+        event.preventDefault();
+        (stops[event.shiftKey ? stops.length - 1 : 0] ?? root).focus({ preventScroll: true });
     }
 
     /**

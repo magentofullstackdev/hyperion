@@ -51,6 +51,7 @@ import { hydrateStore, startInitialRequests } from '../hydrate.js';
 import { createStore, setStoreForTests, type Store } from '../index.js';
 import { createSelectors, expectedAgreements } from '../selectors.js';
 import { offeredPaymentMethods } from '../../utils/payment-offer.js';
+import { resetAnalyticsForTests } from '../../utils/analytics.js';
 
 /** The configuration with the bundle's payment renderer entries, as the server emits them. */
 function withPaymentRenderers(config: CheckoutConfig | null): CheckoutConfig {
@@ -398,6 +399,40 @@ describe('hydration from the state the quote already holds', () => {
         expect(selectors.canPlaceOrder.get()).toBe(true);
         expectNoRequest();
         expect(scheduled).toHaveLength(1);
+    });
+
+    it('a hydration with a confirmed shipping method and the only payment method sends no analytics event; the first order attempt reports both once, shipping first', async () => {
+        const span = document.createElement('span');
+        span.setAttribute('data-hyperion-gtag-event', 'begin_checkout');
+        span.setAttribute('data-hyperion-gtag-payload', JSON.stringify({ currency: 'USD', value: 39, items: [] }));
+        document.body.append(span);
+        resetAnalyticsForTests();
+        const events: { name: string; payload: Record<string, unknown> }[] = [];
+        const listener = (event: Event): void => {
+            events.push((event as CustomEvent<{ name: string; payload: Record<string, unknown> }>).detail);
+        };
+        document.addEventListener('hyperion:gtag', listener);
+        try {
+            const { flow } = boot(guestWithInitial(initialState()));
+            acceptAgreements();
+            await Promise.resolve();
+            expect(store.selectedPaymentMethod.get()).toBe('checkmo');
+            expect(events).toEqual([]);
+
+            expect((await flow.prepareOrder({ skipPaymentReady: true })).status).toBe('ready');
+            flow.cancelOrder();
+            await flow.prepareOrder({ skipPaymentReady: true });
+            flow.cancelOrder();
+        } finally {
+            document.removeEventListener('hyperion:gtag', listener);
+            span.remove();
+            resetAnalyticsForTests();
+        }
+
+        expect(events.map((event) => [event.name, event.payload['shipping_tier'] ?? event.payload['payment_type']])).toEqual([
+            ['add_shipping_info', 'flatrate - flatrate'],
+            ['add_payment_info', 'checkmo'],
+        ]);
     });
 
     it('a guest billing address of its own is already on the quote: confirmed without a request', () => {

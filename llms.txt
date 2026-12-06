@@ -15,6 +15,7 @@ npm packages: @magentofullstackdev/hyperion-shared, @magentofullstackdev/hyperio
 - [Configuration](docs/configuration.md): every Hyperion setting in the admin, languages, images, search, mega menu, in-store pickup, delivery
 - [Delivery and in-store pickup](docs/delivery.md): the optional in-store pickup and delivery modules (prerequisites, settings, rate limiting, payment methods in pickup mode, emails, the product page estimate), the free shipping line, stock wording
 - [How the storefront behaves](docs/storefront.md): listings and loading modes, tiles and quick add, the product page, search, header and cart, motion tokens, performance budgets
+- [Analytics and consent](docs/analytics.md): GA4 / Google Ads or a Google Tag Manager container (`hyperion/gtm/*`), load policy, Consent Mode v2 and the cookie notice's Decline, the 14 GA4 events, the record markup and the `hyperion:gtag` event
 - [Upgrading](docs/upgrading.md): the steps between releases, the upgrade notes of the changelog, a Composer checksum error
 - [Known limitations](docs/known-limitations.md): what the beta does not cover
 - [Compatibility](docs/compatibility.md): support policy (tiers), tested platforms with dates, PHP versions, test counts

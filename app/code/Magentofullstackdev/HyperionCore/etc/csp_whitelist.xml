@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  SPDX-License-Identifier: MIT
+  Copyright (c) 2026 Sergiu Ro - magentofullstackdev
+-->
+<!--
+    Hosts of the Google tag and of a Google Tag Manager container loaded by
+    <hyperion-gtag> (HyperionCore::html/gtag.phtml): the scripts, their
+    measurement requests and pixels, and the optional noscript container
+    frame. A custom script origin (hyperion/gtm/script_origin) is added by
+    Model\Gtm\CspPolicyCollector, registered in etc/di.xml.
+-->
+<csp_whitelist xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+               xsi:noNamespaceSchemaLocation="urn:magento:module:Magento_Csp:etc/csp_whitelist.xsd">
+    <policies>
+        <policy id="script-src">
+            <values>
+                <value id="hyperion_gtag_tag_manager" type="host">www.googletagmanager.com</value>
+                <value id="hyperion_gtag_analytics" type="host">*.google-analytics.com</value>
+                <value id="hyperion_gtag_analytics_4" type="host">*.analytics.google.com</value>
+                <value id="hyperion_gtag_doubleclick" type="host">*.g.doubleclick.net</value>
+                <value id="hyperion_gtag_google" type="host">www.google.com</value>
+            </values>
+        </policy>
+        <policy id="img-src">
+            <values>
+                <value id="hyperion_gtag_tag_manager" type="host">www.googletagmanager.com</value>
+                <value id="hyperion_gtag_analytics" type="host">*.google-analytics.com</value>
+                <value id="hyperion_gtag_analytics_4" type="host">*.analytics.google.com</value>
+                <value id="hyperion_gtag_doubleclick" type="host">*.g.doubleclick.net</value>
+                <value id="hyperion_gtag_google" type="host">www.google.com</value>
+            </values>
+        </policy>
+        <policy id="connect-src">
+            <values>
+                <value id="hyperion_gtag_tag_manager" type="host">www.googletagmanager.com</value>
+                <value id="hyperion_gtag_analytics" type="host">*.google-analytics.com</value>
+                <value id="hyperion_gtag_analytics_4" type="host">*.analytics.google.com</value>
+                <value id="hyperion_gtag_doubleclick" type="host">*.g.doubleclick.net</value>
+                <value id="hyperion_gtag_google" type="host">www.google.com</value>
+            </values>
+        </policy>
+        <policy id="frame-src">
+            <values>
+                <value id="hyperion_gtag_tag_manager" type="host">www.googletagmanager.com</value>
+            </values>
+        </policy>
+    </policies>
+</csp_whitelist>

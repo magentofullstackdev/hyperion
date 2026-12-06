@@ -29,6 +29,13 @@ use Psr\Log\LoggerInterface;
 class ProductSummary implements ArgumentInterface
 {
     /**
+     * The flags of every JSON record printed for the browser (this class, `ViewModel\GoogleGtag`,
+     * `Model\Gtm\EventRecord`): safe inside an HTML attribute or a script block.
+     */
+    public const JSON_FLAGS = JSON_HEX_TAG | JSON_HEX_AMP | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE
+        | JSON_INVALID_UTF8_SUBSTITUTE;
+
+    /**
      * @param ImageRenderer $imageRenderer
      * @param PriceCurrencyInterface $priceCurrency
      * @param StoreManagerInterface $storeManager
@@ -126,15 +133,23 @@ class ProductSummary implements ArgumentInterface
     /**
      * JSON for an HTML attribute or a `<script type="application/json">` block (escape the attribute, not the block).
      *
+     * An invalid UTF-8 sequence becomes U+FFFD. A value JSON cannot hold (INF, NAN, a resource, a
+     * nesting too deep) gives `''`, which callers treat as "print no record"; the failure is logged
+     * without the data.
+     *
      * @param array<mixed> $data
      * @return string
      */
     public function toJson(array $data): string
     {
-        return (string) json_encode(
-            $data,
-            JSON_HEX_TAG | JSON_HEX_AMP | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE
-        );
+        $json = json_encode($data, self::JSON_FLAGS);
+        if ($json === false) {
+            $this->logger->warning('ProductSummary::toJson -- the data cannot be encoded: ' . json_last_error_msg());
+
+            return '';
+        }
+
+        return $json;
     }
 
     /**

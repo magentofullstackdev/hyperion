@@ -229,7 +229,18 @@ memos, print, reorder and a Recently Ordered sidebar on the account pages,
 order status and category RSS feeds, self-service
 order cancellation, Login as Customer banner, wishlist (sharing,
 edit with options), newsletter, product alerts, my downloadable products,
-cookie restriction notice, reCAPTCHA on every form.
+cookie restriction notice with Allow Cookies and Decline, reCAPTCHA on every
+form.
+
+**Analytics and consent** ([Analytics and consent](./docs/analytics.md)):
+GA4 and Google Ads through the Google tag, or a Google Tag Manager container
+(`hyperion/gtm/*`, a server-side tagging origin allowed in the Content
+Security Policy; the container wins when both are configured); Google
+Consent Mode v2 tied to the cookie notice; a load policy that keeps Google's
+script out of the page load; 14 GA4 events from the listings to the
+purchase (`view_item_list`, `select_item`, `search`, `view_cart`,
+`add_shipping_info`, `add_payment_info`, `login`, `sign_up` and the others),
+none of them with a `user_id`.
 
 **CMS / PageBuilder**: every PageBuilder content type renders with its admin
 settings, without RequireJS ([PageBuilder](./docs/pagebuilder.md)); full-width
@@ -253,7 +264,8 @@ requests 7 scripts on the home page, 11 on a category, 14 on a product page.
 JSON-LD structured data (product, breadcrumbs, organization, site search),
 Open Graph and product price meta tags on the product page (on Mage-OS 4.0 the platform's
 SEO module emits them, see [Compatibility](./docs/compatibility.md#mage-os-40-seo-module)); GA4 and Google Ads events
-through a lazily loaded `<hyperion-gtag>`.
+through a lazily loaded `<hyperion-gtag>` that requests Google's script on
+the first interaction or an idle moment after the page load.
 
 **Motion**: a 120 ms cross-fade between pages (view transitions) and the
 tile image growing into the product image, htmx swaps fading in, the grid
@@ -265,7 +277,9 @@ whole storefront and `prefers-reduced-motion` turns it off
 
 The short version; the full list is in [Known limitations](./docs/known-limitations.md).
 
-- Analytics is GA4 / Google Ads only (no Universal Analytics, no Tag Manager).
+- Analytics is GA4 / Google Ads, directly or through a Google Tag Manager
+  container (no Universal Analytics); a few events are not sent (wish list
+  adds from the cart, promotions, refunds).
 - Multishipping is not available. In-store pickup (an optional module,
   [Delivery](./docs/delivery.md)) is offered in the Lit checkout only, not in
   express flows that start outside it.
@@ -282,6 +296,7 @@ The short version; the full list is in [Known limitations](./docs/known-limitati
 - [Upgrading](./docs/upgrading.md)
 - [Configuration](./docs/configuration.md)
 - [How the storefront behaves](./docs/storefront.md)
+- [Analytics and consent](./docs/analytics.md)
 - [Varnish and caching](./docs/varnish.md)
 - [Child themes](./docs/child-themes.md)
 - [Checkout and payment renderers](./docs/checkout.md)

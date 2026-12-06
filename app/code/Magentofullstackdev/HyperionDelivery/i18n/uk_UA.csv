@@ -28,7 +28,6 @@
 "Order now for delivery between %1 and %2","Замовте зараз, доставка: %1 - %2"
 "%1 h %2 min","%1 год %2 хв"
 "%1 min","%1 хв"
-"Delivery in %1 working day(s) after dispatch","Термін доставки після відправлення (робочі дні): %1"
 "Delivery in %1 to %2 working days after dispatch","Доставка протягом %1-%2 робочих днів після відправлення"
 "Requested delivery: %1","Бажаний термін доставки: %1"
 "Time slot","Часовий інтервал"
@@ -84,3 +83,5 @@
 "The package can be left in a safe place.","Посилку можна залишити в безпечному місці."
 "Start time","Час початку"
 "End time","Час закінчення"
+"Delivery in 1 working day after dispatch","Доставка протягом 1 робочого дня після відправлення"
+"Delivery in %1 working days after dispatch","Доставка протягом %1 робочих днів після відправлення"

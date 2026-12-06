@@ -1,0 +1,21 @@
+<?php
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 Sergiu Ro -- magentofullstackdev
+declare(strict_types=1);
+
+/**
+ * The GA4 `view_cart` record of the cart page, printed once by the page render outside
+ * `#hyperion-cart-items`. The htmx answers of the cart actions render the
+ * `hyperion_checkout_cart_fragment` handle, which does not hold this block, so a quantity
+ * change, a discount code or an estimate sends no second `view_cart`.
+ *
+ * @var \Magento\Framework\View\Element\Template $block
+ * @var \Magento\Framework\Escaper $escaper
+ * @var \Magentofullstackdev\HyperionCore\Model\ViewModelRegistry $viewModels
+ */
+$viewCartJson = $viewModels->require(\Magentofullstackdev\HyperionCheckout\ViewModel\GtagCheckout::class)
+    ->getViewCartJson();
+?>
+<?php if ($viewCartJson !== ''): ?>
+<span data-hyperion-gtag-event="view_cart" data-hyperion-gtag-payload="<?= $escaper->escapeHtmlAttr($viewCartJson) ?>" hidden></span>
+<?php endif; ?>

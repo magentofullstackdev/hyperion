@@ -129,6 +129,7 @@ $actions = $viewModels->require(OrderActions::class);
                                   focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                            aria-label="<?= $escaper->escapeHtmlAttr(__('View order %1', $order->getRealOrderId())) ?>">
                             <?= /* @noEscape */ $icons->render('eye', 'w-5 h-5') ?>
+                            <span data-hyperion-tooltip="end" aria-hidden="true"><?= $escaper->escapeHtml(__('View Order')) ?></span>
                         </a>
                         <?php if ($canReorder && $reorderUrl): ?>
                             <button type="button"
@@ -137,6 +138,7 @@ $actions = $viewModels->require(OrderActions::class);
                                       focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                                aria-label="<?= $escaper->escapeHtmlAttr(__('Reorder %1', $order->getRealOrderId())) ?>">
                                 <?= /* @noEscape */ $icons->render('refresh', 'w-5 h-5') ?>
+                                <span data-hyperion-tooltip="end" aria-hidden="true"><?= $escaper->escapeHtml(__('Reorder')) ?></span>
                             </button>
                         <?php endif; ?>
 
@@ -154,7 +156,8 @@ $actions = $viewModels->require(OrderActions::class);
                                                    title-label="<?= $escaper->escapeHtmlAttr(__('Cancel order #%1', $order->getRealOrderId())) ?>"
                                                    prompt-label="<?= $escaper->escapeHtmlAttr(__('Provide a cancellation reason:')) ?>"
                                                    keep-label="<?= $escaper->escapeHtmlAttr(__('Keep Order')) ?>"
-                                                   confirm-label="<?= $escaper->escapeHtmlAttr(__('Cancel Order')) ?>"></hyperion-order-cancel>
+                                                   confirm-label="<?= $escaper->escapeHtmlAttr(__('Cancel Order')) ?>"
+                                                   tooltip-label="<?= $escaper->escapeHtmlAttr(__('Cancel Order')) ?>"></hyperion-order-cancel>
                         <?php endif; ?>
                     </div>
                 </div>

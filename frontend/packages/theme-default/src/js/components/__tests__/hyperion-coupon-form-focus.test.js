@@ -11,7 +11,11 @@
 // disclosure toggle it was on), only while the focus is lost, and before the
 // cart quantity focus of lib/cart-qty.js acts on the same settle. The busy button keeps the focus while its request runs, and
 // the message line under the field is not a live region (the toast of the
-// answer speaks through the page's announcer regions). jsdom, because htmx
+// answer speaks through the page's announcer regions). A cart answer that
+// replaces the section around the form hands the form's state (open, typed
+// code, caret, focus, a submit in flight) to the new element, and the form's
+// own answer that arrives after such a swap lands in the live form, and the
+// focused control stays where it was in the viewport. jsdom, because htmx
 // needs XPath; the server is a stand-in XMLHttpRequest that answers with the
 // next markup.
 
@@ -52,6 +56,8 @@ let next = '';
 let nextStatus = 200;
 // Holds the answer back until the test lets it go.
 let hold = null;
+// How many answers htmx has handled so far.
+let answered = 0;
 
 class StandInXhr {
     constructor() {
@@ -71,7 +77,11 @@ class StandInXhr {
             this.status = nextStatus;
             this.responseURL = new URL(this.url, document.baseURI).href;
             this.response = this.responseText = answer;
-            this.onload();
+            try {
+                this.onload();
+            } finally {
+                answered += 1;
+            }
         };
         const wait = hold ?? Promise.resolve();
         wait.then(() => setTimeout(reply, 0));
@@ -134,6 +144,14 @@ function keyboardFocus() {
     });
 }
 
+/** No focus counts as a keyboard focus (`:focus-visible`) from now on. */
+function pointerFocus() {
+    const matches = Element.prototype.matches;
+    vi.spyOn(Element.prototype, 'matches').mockImplementation(function matchesNotVisible(selector) {
+        return selector === ':focus-visible' ? false : matches.call(this, selector);
+    });
+}
+
 /** Resolves once the element of the answer has settled (the element acts at that settle). */
 const settled = (selector) => new Promise((resolve) => {
     const onSettle = (event) => {
@@ -143,6 +161,16 @@ const settled = (selector) => new Promise((resolve) => {
     };
     document.addEventListener('htmx:afterSettle', onSettle);
 });
+
+/**
+ * The element of an answer replaced `previous` and finished its render: a
+ * focus or scroll it does at its settle has run by then (synchronously, or on
+ * `updateComplete` when the settle came before its first render).
+ */
+async function replacedAndRendered(previous) {
+    await vi.waitFor(() => expect(host()).not.toBe(previous));
+    await host().updateComplete;
+}
 
 /** Enter on the submit button of the coupon form, answered with `answer`. */
 async function submitWith(answer, { before = null } = {}) {
@@ -197,10 +225,12 @@ describe('hyperion-coupon-form -- the focus after its own answer', () => {
     test('a shopper who moved on while the request ran keeps the focus', async () => {
         await render(`${shell()}<button type="button" id="elsewhere">Elsewhere</button>`);
         field().value = 'H20';
+        const before = host();
         await submitWith(shell({ applied: 'H20' }), {
             before: () => document.getElementById('elsewhere').focus(),
         });
-        await new Promise((resolve) => setTimeout(resolve, 30));
+        await replacedAndRendered(before);
+        expect(button().textContent.trim()).toBe('Cancel Coupon');
         expect(document.activeElement).toBe(document.getElementById('elsewhere'));
     });
 
@@ -336,5 +366,332 @@ describe('hyperion-coupon-form -- the message line', () => {
         expect(line.textContent).toBe('This is a required field.');
         expect(line.hasAttribute('aria-live')).toBe(false);
         expect(document.activeElement).toBe(field());
+    });
+});
+
+describe('hyperion-coupon-form -- a cart answer while the shopper is in the form', () => {
+    const toast = '<div id="hyperion-test-toast"></div>';
+    const emptyCart = '<section id="hyperion-cart-items" data-hyperion-cart-root><p>Your cart is empty.</p></section>';
+    const withToast = (markup, text) => `${markup}<div id="hyperion-test-toast" hx-swap-oob="true">${text}</div>`;
+
+    /** Opens the disclosure as the shopper does. */
+    async function openForm() {
+        const details = host().querySelector('details');
+        details.open = true;
+        details.dispatchEvent(new Event('toggle'));
+        await host().updateComplete;
+    }
+
+    /** A submit of the cart form (a quantity change, an estimate...), answered with `answer`. */
+    async function cartAnswer(answer) {
+        next = answer;
+        const done = settled('[data-hyperion-cart-root]');
+        window.htmx.trigger(document.getElementById('hyperion-cart-form'), 'submit');
+        await done;
+    }
+
+    /** Sends the coupon form with its answer held back; resolves to the function that lets it go. */
+    async function holdCouponSubmit(answer) {
+        next = answer;
+        let release;
+        hold = new Promise((resolve) => { release = resolve; });
+        button().focus();
+        button().click();
+        await host().updateComplete;
+        hold = null;
+        return release;
+    }
+
+    test('a cart answer while the shopper types keeps the open form, the typed code, the caret and the focus', async () => {
+        await render(section(shell({ expanded: false })));
+        await openForm();
+        field().value = 'ABC';
+        field().focus();
+        field().setSelectionRange(1, 2);
+        const before = host();
+        await cartAnswer(section(shell({ expanded: false })));
+        expect(host()).not.toBe(before);
+        await vi.waitFor(() => expect(document.activeElement).toBe(field()));
+        expect(host().querySelector('details').open).toBe(true);
+        expect(field().value).toBe('ABC');
+        expect([field().selectionStart, field().selectionEnd]).toEqual([1, 2]);
+    });
+
+    test('a cart answer with the focus elsewhere keeps the typed code and does not take the focus', async () => {
+        await render(section(shell({ expanded: false })));
+        await openForm();
+        field().value = 'ABC';
+        document.querySelector('[data-update]').focus();
+        const before = host();
+        await cartAnswer(section(shell({ expanded: false })));
+        await replacedAndRendered(before);
+        expect(host().querySelector('details').open).toBe(true);
+        expect(field().value).toBe('ABC');
+        expect(document.activeElement).not.toBe(field());
+        expect(host().contains(document.activeElement)).toBe(false);
+    });
+
+    test('an applied coupon keeps the server state and only the focus across a cart answer', async () => {
+        await render(section(shell({ applied: 'H20' })));
+        field().focus();
+        await cartAnswer(section(shell({ applied: 'H20' })));
+        await vi.waitFor(() => expect(document.activeElement).toBe(field()));
+        expect(field().readOnly).toBe(true);
+        expect(field().value).toBe('H20');
+        expect(button().textContent.trim()).toBe('Cancel Coupon');
+    });
+
+    test('the answer of the coupon form itself never takes over: it shows what the server says', async () => {
+        await render(section(shell()));
+        field().value = 'ABC';
+        const release = await holdCouponSubmit(shell({ attempted: 'ABC', error: 'Not valid.' }));
+        field().value = 'ABCD';
+        field().setSelectionRange(4, 4);
+        const done = settled('hyperion-coupon-form');
+        release();
+        await done;
+        expect(field().value).toBe('ABC');
+        expect(field().getAttribute('aria-invalid')).toBe('true');
+    });
+
+    test('a pending submit stays busy across a cart answer, and its answer lands in the live form', async () => {
+        await render(`${section(shell())}${toast}`);
+        field().value = 'H20';
+        const release = await holdCouponSubmit(withToast(shell({ applied: 'H20' }), 'You used coupon code "H20".'));
+        expect(button().getAttribute('aria-busy')).toBe('true');
+
+        await cartAnswer(section(shell({ expanded: false })));
+        const live = host();
+        await vi.waitFor(() => expect(document.activeElement).toBe(button()));
+        expect(button().getAttribute('aria-busy')).toBe('true');
+        expect(button().getAttribute('aria-disabled')).toBe('true');
+        expect(button().disabled).toBe(false);
+        expect(live.querySelector('details').open).toBe(true);
+        expect(field().value).toBe('H20');
+        // A submit while the taken over request runs sends nothing.
+        const again = new Event('submit', { bubbles: true, cancelable: true });
+        live.querySelector('form').dispatchEvent(again);
+        expect(again.defaultPrevented).toBe(true);
+
+        const done = settled('hyperion-coupon-form');
+        release();
+        await done;
+        expect(live.isConnected).toBe(false);
+        expect(host().isConnected).toBe(true);
+        expect(button().textContent.trim()).toBe('Cancel Coupon');
+        expect(field().readOnly).toBe(true);
+        expect(button().hasAttribute('aria-busy')).toBe(false);
+        expect(document.getElementById('hyperion-test-toast').textContent).toBe('You used coupon code "H20".');
+        await vi.waitFor(() => expect(document.activeElement).toBe(button()));
+    });
+
+    test('a refused answer to a pending submit ends the busy state of the form that took over', async () => {
+        await render(section(shell()));
+        field().value = 'H20';
+        const release = await holdCouponSubmit('');
+        await cartAnswer(section(shell({ expanded: false })));
+        expect(button().getAttribute('aria-busy')).toBe('true');
+        const live = host();
+        nextStatus = 500;
+        const seen = answered;
+        release();
+        await vi.waitFor(() => expect(answered).toBe(seen + 1));
+        await live.updateComplete;
+        expect(host()).toBe(live);
+        expect(button().hasAttribute('aria-busy')).toBe(false);
+        expect(field().value).toBe('H20');
+    });
+
+    test('an answer whose form left with a cart that became empty swaps nothing and says nothing', async () => {
+        await render(`${section(shell())}${toast}`);
+        field().value = 'H20';
+        const release = await holdCouponSubmit(withToast(shell({ applied: 'H20' }), 'You used coupon code "H20".'));
+        await cartAnswer(emptyCart);
+        const seen = answered;
+        release();
+        await vi.waitFor(() => expect(answered).toBe(seen + 1));
+        expect(document.querySelector('hyperion-coupon-form')).toBeNull();
+        expect(document.getElementById('hyperion-test-toast').textContent).toBe('');
+    });
+
+    describe('the viewport', () => {
+        // A window of 768 px scrolled to `scrollTop`; the code field's top is
+        // `fieldAt` px from the top of the document, its toggle 60 px higher.
+        let scrollTop = 0;
+        let fieldAt = 0;
+        let scrollBy = null;
+        let reveal = null;
+        let onSwap = null;
+        const hadScrollIntoView = Object.prototype.hasOwnProperty.call(Element.prototype, 'scrollIntoView');
+        const ownScrollIntoView = Element.prototype.scrollIntoView;
+
+        /** The page as the browser lays it out: only the coupon form's controls have a box. */
+        function layout({ top = 728, at = 1185 } = {}) {
+            scrollTop = top;
+            fieldAt = at;
+            vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function box() {
+                const inForm = this.closest?.('hyperion-coupon-form');
+                let docTop = null;
+                if (inForm && this.matches('input[name="coupon_code"], button[type="submit"]')) docTop = fieldAt;
+                else if (inForm && this.matches('details > summary')) docTop = fieldAt - 60;
+                const y = docTop === null ? 0 : docTop - scrollTop;
+                const height = docTop === null ? 0 : 40;
+                return { top: y, bottom: y + height, left: 0, right: height ? 300 : 0, width: height ? 300 : 0, height, x: 0, y };
+            });
+            scrollBy = vi.spyOn(window, 'scrollBy').mockImplementation((options) => {
+                scrollTop += options.top;
+            });
+            reveal = vi.fn();
+            Element.prototype.scrollIntoView = reveal;
+        }
+
+        /**
+         * During the swap the browser's scroll anchoring follows the focused
+         * field of the old section, which the new section above it pushes
+         * down by `jump` px; the new section has `grown` px more above the field.
+         */
+        function browserAnchorsOnSwap({ jump = 1635, grown = 0 } = {}) {
+            onSwap = (event) => {
+                if (!event.target.matches?.('[data-hyperion-cart-root]')) return;
+                scrollTop += jump;
+                fieldAt += grown;
+            };
+            document.addEventListener('htmx:afterSwap', onSwap);
+        }
+
+        /** The scroll position seen by the first listener of the answer's settle (before the form acts). */
+        function scrollAtSettle() {
+            const seen = { value: null };
+            const onSettle = (event) => {
+                if (!event.target.matches?.('[data-hyperion-cart-root]')) return;
+                seen.value = scrollTop;
+                document.removeEventListener('htmx:afterSettle', onSettle, true);
+            };
+            document.addEventListener('htmx:afterSettle', onSettle, true);
+            return seen;
+        }
+
+        afterEach(() => {
+            if (onSwap) document.removeEventListener('htmx:afterSwap', onSwap);
+            onSwap = null;
+            if (hadScrollIntoView) Element.prototype.scrollIntoView = ownScrollIntoView;
+            else delete Element.prototype.scrollIntoView;
+        });
+
+        /** The form open, "ABC" typed, the focus in the field. */
+        async function typing() {
+            await render(section(shell({ expanded: false })));
+            await openForm();
+            field().value = 'ABC';
+            field().focus();
+            field().setSelectionRange(3, 3);
+        }
+
+        test('a cart answer while the field has the focus leaves the page where it was, already before the settle', async () => {
+            await typing();
+            layout();
+            browserAnchorsOnSwap();
+            const atSettle = scrollAtSettle();
+            await cartAnswer(section(shell({ expanded: false })));
+            await vi.waitFor(() => expect(document.activeElement).toBe(field()));
+            // Put back at the new form's first render: the jump is never painted.
+            expect(atSettle.value).toBe(728);
+            expect(scrollTop).toBe(728);
+            expect(field().getBoundingClientRect().top).toBe(457);
+            expect(field().value).toBe('ABC');
+            expect([field().selectionStart, field().selectionEnd]).toEqual([3, 3]);
+        });
+
+        test('the page moves only by what grew above the field', async () => {
+            await typing();
+            layout();
+            browserAnchorsOnSwap({ grown: 40 });
+            await cartAnswer(section(shell({ expanded: false })));
+            await vi.waitFor(() => expect(document.activeElement).toBe(field()));
+            expect(scrollTop).toBe(768);
+            expect(field().getBoundingClientRect().top).toBe(457);
+        });
+
+        test('the focus given back after a cart answer never scrolls, also after a keyboard focus that stays on screen', async () => {
+            await typing();
+            keyboardFocus();
+            layout();
+            browserAnchorsOnSwap();
+            const focus = vi.spyOn(HTMLElement.prototype, 'focus');
+            await cartAnswer(section(shell({ expanded: false })));
+            await vi.waitFor(() => expect(document.activeElement).toBe(field()));
+            const onField = focus.mock.calls.filter((_, i) => focus.mock.contexts[i] === field());
+            expect(onField.length).toBeGreaterThan(0);
+            for (const call of onField) expect(call[0]).toEqual({ preventScroll: true });
+            expect(scrollTop).toBe(728);
+            expect(reveal).not.toHaveBeenCalled();
+        });
+
+        test('a keyboard focus that would end outside the viewport is brought into it, a pointer focus is not', async () => {
+            await typing();
+            keyboardFocus();
+            // The shopper scrolled the field below the window while it kept the focus.
+            layout({ top: 200, at: 1185 });
+            await cartAnswer(section(shell({ expanded: false })));
+            await vi.waitFor(() => expect(document.activeElement).toBe(field()));
+            expect(reveal).toHaveBeenCalledWith({ block: 'nearest', inline: 'nearest', behavior: 'instant' });
+            expect(reveal.mock.contexts.at(-1)).toBe(field());
+
+            vi.restoreAllMocks();
+            await typing();
+            pointerFocus();
+            layout({ top: 200, at: 1185 });
+            await cartAnswer(section(shell({ expanded: false })));
+            await vi.waitFor(() => expect(document.activeElement).toBe(field()));
+            expect(reveal).not.toHaveBeenCalled();
+            expect(scrollTop).toBe(200);
+        });
+
+        test('the disclosure toggle focused during a cart answer is held in place too', async () => {
+            await render(section(shell({ expanded: false })));
+            summary().focus();
+            layout();
+            browserAnchorsOnSwap();
+            await cartAnswer(section(shell({ expanded: false })));
+            await vi.waitFor(() => expect(document.activeElement).toBe(summary()));
+            expect(scrollTop).toBe(728);
+            expect(summary().getBoundingClientRect().top).toBe(397);
+        });
+
+        test('nothing moved: the page is not scrolled at all', async () => {
+            await typing();
+            layout();
+            await cartAnswer(section(shell({ expanded: false })));
+            await vi.waitFor(() => expect(document.activeElement).toBe(field()));
+            expect(scrollBy).not.toHaveBeenCalled();
+            expect(scrollTop).toBe(728);
+        });
+
+        test('a focus outside the form keeps the page as the browser left it', async () => {
+            await render(section(shell({ expanded: false })));
+            await openForm();
+            field().value = 'ABC';
+            document.querySelector('[data-update]').focus();
+            layout();
+            const before = host();
+            await cartAnswer(section(shell({ expanded: false })));
+            await replacedAndRendered(before);
+            expect(field().value).toBe('ABC');
+            expect(scrollBy).not.toHaveBeenCalled();
+        });
+    });
+
+    test('a hand-over that no new form took is dropped', async () => {
+        await render(section(shell({ expanded: false })));
+        await openForm();
+        field().value = 'ABC';
+        field().focus();
+        await cartAnswer(emptyCart);
+        next = section(shell({ expanded: false }));
+        const done = settled('[data-hyperion-cart-root]');
+        window.htmx.ajax('POST', '/checkout/cart/updatePost/', { target: '#hyperion-cart-items', swap: 'outerHTML' });
+        await done;
+        expect(host().querySelector('details').open).toBe(false);
+        expect(field().value).toBe('');
     });
 });

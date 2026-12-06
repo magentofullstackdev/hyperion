@@ -19,7 +19,9 @@
 //                  and Shift+Tab, Escape closes it and gives the focus back to
 //                  the trigger (account menu, search, mini-cart, quick add,
 //                  gallery lightbox; on a phone the navigation drawer, the
-//                  mini-cart, the search sheet and the filter drawer)
+//                  mini-cart, the search sheet and the filter drawer); the
+//                  lightbox is walked with two frames added to the page while
+//                  it is open, as a payment or chat script adds its own
 //   add-to-cart    Add to Cart with Enter: the page's polite announcement region
 //                  holds the message, is the node that was there at load, the
 //                  message is written once, the focus stays on the button
@@ -51,8 +53,34 @@
 //                  refused discount code (alert tied to the field, written once,
 //                  focus still on Apply) and, when the store offers the sign in
 //                  prompt, a refused sign in (alert tied to the password field)
+//   tooltips       as the customer, on the dashboard and the order list at
+//                  1366 x 900 (table), for View, Reorder and Cancel: Tab to the
+//                  action shows its text label, Escape hides it and leaves the
+//                  focus where it was, Tab away and Shift+Tab back show it
+//                  again, Tab away hides it, a pointer hover shows it and it
+//                  stays while the pointer moves onto it, the action keeps its
+//                  name with the order number and the label's text, the label
+//                  is hidden from the accessibility tree, the Cancel trigger
+//                  has no title; on the order list at 1024 x 768 (cards) Tab,
+//                  Escape and Tab away. Cancel needs an order that can still be
+//                  canceled: one of the list, else ONE order placed by the run
+//                  (check / money order, only on an empty cart, never with
+//                  --skip-order); `sales/cancellation/enabled` is read with
+//                  <slotDir>, never written
+//   consent        the cookie notice (needs <slotDir>: the cookie restriction
+//                  mode is switched on for the part and put back as found), on
+//                  the home page, a category and a product page in a fresh
+//                  session: it takes no focus when it shows, Tab reaches its two
+//                  buttons in the order of the markup with a visible focus
+//                  indicator, it never covers more than half of the focused
+//                  control of the page behind it (a smaller cover is listed);
+//                  Enter on Decline and Space on Allow Cookies (each
+//                  in a fresh session) close it, leave the focus on a named
+//                  element, store their cookie and a reload shows no notice
 //
-// node e2e/pw-keyboard.mjs <baseUrl> [--skip-order] [--guest] [--only=<parts>] [--coupon=<code>:<product path>] [--dump=<file>]
+// node e2e/pw-keyboard.mjs <baseUrl> [<slotDir>] [--skip-order] [--guest] [--only=<parts>] [--coupon=<code>:<product path>] [--dump=<file>]
+//   <slotDir>     the Magento install directory (Docker Compose project): the consent part needs it (one SKIP
+//                 line without it); the tooltips part reads `sales/cancellation/enabled` with it
 //   --skip-order  both orders stop on the Place Order button (nothing is ordered)
 //   --guest       runs the guest sessions only: the customer sessions are SKIP (nobody signs in)
 //   --coupon      a valid coupon code and the product its rule applies to, added to the cart before the code
@@ -71,10 +99,15 @@
 // it the refused sign in is SKIP. A theme element that is missing is a FAIL; a SKIP names a setting, the sample
 // data or the install, and the summary counts them.
 // Exit 0 when every check passed, 1 on a failed check, 2 on a usage error.
-import { writeFileSync } from 'node:fs';
+import { existsSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
+import path from 'node:path';
 import { makeUrl, resolveUrlSuffix } from './lib/url-suffix.mjs';
-import { ON_INTENT_ELEMENTS } from './lib/page-probes.mjs';
+import { makeRunConfig } from './lib/run-config.mjs';
+import {
+    COOKIE_NOTICE, COOKIE_NOTICE_PAGES, ON_INTENT_ELEMENTS, ORDER_TOOLTIPS, describeNotice, describeTooltip, installShell, noticeWait,
+    orderActionControls, settingRows, tooltipFacts, tooltipWait, withCookieRestriction,
+} from './lib/page-probes.mjs';
 import { QUICK_ADD_DIALOG, QUICK_ADD_LINK } from './lib/quick-add.mjs';
 import {
     CUSTOMER, componentsReady, counterInit, describeStop, focusFacts, lastSegment, learnBaseStoreCode, learnStoreCodes,
@@ -93,11 +126,15 @@ const option = (name) => {
     const at = args.indexOf(name);
     return at !== -1 && args[at + 1] && !args[at + 1].startsWith('--') ? args[at + 1] : '';
 };
-const base = (args.find((a, i) => !a.startsWith('--') && !VALUED.includes(args[i - 1])) ?? '').replace(/\/$/, '');
-const PARTS = ['skip-link', 'walk', 'drawers', 'add-to-cart', 'filters', 'custom-option', 'cart', 'scroll-regions', 'wishlist', 'checkout'];
+// The arguments that are neither an option nor the value of one: the base URL, then the install directory.
+const positional = args.filter((a, i) => !a.startsWith('--') && !VALUED.includes(args[i - 1]));
+const base = (positional.find((a) => /^https?:\/\//.test(a)) ?? '').replace(/\/$/, '');
+const slotArg = positional.find((a) => !/^https?:\/\//.test(a)) ?? '';
+const slotDir = slotArg ? path.resolve(slotArg) : '';
+const PARTS = ['skip-link', 'walk', 'drawers', 'add-to-cart', 'filters', 'custom-option', 'cart', 'scroll-regions', 'wishlist', 'checkout', 'tooltips', 'consent'];
 const only = option('--only') ? option('--only').split(',').map((p) => p.trim()).filter(Boolean) : PARTS;
-if (!/^https?:\/\//.test(base) || only.some((p) => !PARTS.includes(p)) || VALUED.some((name) => args.includes(name) && !option(name))) {
-    console.error(`usage: node ${process.argv[1].split('/').pop()} <baseUrl> [--skip-order] [--guest] [--only=${PARTS.join(',')}] [--coupon=<code>:<product path>] [--dump=<file>]`);
+if (!/^https?:\/\//.test(base) || only.some((p) => !PARTS.includes(p)) || VALUED.some((name) => args.includes(name) && !option(name)) || (slotDir !== '' && !existsSync(slotDir))) {
+    console.error(`usage: node ${process.argv[1].split('/').pop()} <baseUrl> [<slotDir>] [--skip-order] [--guest] [--only=${PARTS.join(',')}] [--coupon=<code>:<product path>] [--dump=<file>]`);
     process.exit(2);
 }
 learnBaseStoreCode(base);
@@ -107,8 +144,13 @@ const guestOnly = args.includes('--guest');
 const dumpFile = option('--dump');
 const u = makeUrl(await resolveUrlSuffix(base));
 const launchOptions = process.env.PW_HOST_RESOLVER ? { args: [`--host-resolver-rules=${process.env.PW_HOST_RESOLVER}`] } : {};
+// The install's shell for the parts that read or switch a setting; the settings of the run only for the part that switches one.
+const shell = slotDir && (want('consent') || want('tooltips')) ? installShell(slotDir) : null;
+const runConfig = shell && want('consent') ? makeRunConfig(shell.sql, shell.flushCaches) : null;
 const DESKTOP = { viewport: { width: 1366, height: 900 } };
 const PHONE = { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true };
+// The order list below its table breakpoint: every row is a card.
+const CARDS = { viewport: { width: 1024, height: 768 } };
 const SIMPLE = ['/fusion-backpack.html', '/impulse-duffle.html', '/joust-duffle-bag.html', '/push-it-messenger-bag.html', '/overnight-duffle.html', '/wayfarer-messenger-bag.html', '/rival-field-messenger.html'];
 const CATEGORY = u('/women/tops-women.html');
 const CUSTOM_OPTION_PRODUCT = u('/hyperion-engraved-bottle.html');
@@ -140,7 +182,7 @@ const stop = describeStop;
 const browser = await chromium.launch({ headless: true, ...launchOptions });
 const sessions = [];
 async function open(device) {
-    const ctx = await browser.newContext({ ignoreHTTPSErrors: true, ...(device === 'phone' ? PHONE : DESKTOP) });
+    const ctx = await browser.newContext({ ignoreHTTPSErrors: true, ...(device === 'phone' ? PHONE : device === 'cards' ? CARDS : DESKTOP) });
     await ctx.addInitScript(counterInit);
     await ctx.addInitScript(liveLogInit);
     const page = await ctx.newPage();
@@ -304,6 +346,26 @@ const lightboxSettled = (page) => page.waitForFunction(() => {
     return !!root && root.classList.contains('pswp--ui-visible') && root.getAnimations({ subtree: true }).every((a) => a.playState !== 'running' || a.effect?.getTiming().iterations === Infinity);
 }, null, { timeout: 8000 }).catch(() => {});
 
+/**
+ * Two frames join the page once the lightbox is open, one right before its root and one at the end of the body,
+ * as a payment or chat script adds its own at any moment: a frame reports no focus event to the page, so only a
+ * lightbox that wraps Tab at its ends keeps the keyboard.
+ */
+const lightboxWithLateFrames = async (page) => {
+    await lightboxSettled(page);
+    await page.evaluate(() => Promise.all(['before', 'after'].map((place) => new Promise((resolve) => {
+        const frame = document.createElement('iframe');
+        frame.title = `late frame ${place}`;
+        frame.dataset.keyboardLateFrame = place;
+        frame.srcdoc = '<button>inside the frame</button>';
+        frame.style.cssText = 'position:fixed;left:0;bottom:0;width:120px;height:40px;border:0';
+        frame.addEventListener('load', resolve, { once: true });
+        setTimeout(resolve, 3000);
+        if (place === 'before') document.querySelector('.pswp').before(frame);
+        else document.body.append(frame);
+    }))));
+};
+
 // ------------------------------------------------------------------ parts
 async function partSkipLink(s) {
     const { page } = s;
@@ -369,7 +431,8 @@ async function partDrawers(s) {
     const productStatus = await s.visit(productPath);
     const expand = productStatus === 200 && await s.page.waitForFunction(() => !!document.querySelector('hyperion-gallery')?.shadowRoot?.querySelector('[part="expand-button"]'), null, { timeout: 10000 }).then(() => true).catch(() => false);
     if (check(`gallery lightbox (${at(s)}): the product gallery shows its expand button`, expand, `${productPath} HTTP ${productStatus}, gallery ${await s.page.evaluate(() => !!document.querySelector('hyperion-gallery'))}`)) {
-        await popupCycle(s, { label: 'gallery lightbox', trigger: 'hyperion-gallery >>> [part="expand-button"]', isOpen: LIGHTBOX_OPEN, scope: '.pswp', mode: 'modal', openTimeout: 20000, ready: lightboxSettled });
+        await popupCycle(s, { label: 'gallery lightbox', trigger: 'hyperion-gallery >>> [part="expand-button"]', isOpen: LIGHTBOX_OPEN, scope: '.pswp', mode: 'modal', openTimeout: 20000, ready: lightboxWithLateFrames });
+        await s.page.evaluate(() => document.querySelectorAll('iframe[data-keyboard-late-frame]').forEach((frame) => frame.remove()));
     }
 }
 
@@ -713,9 +776,12 @@ async function partWishlist(s) {
         return page.evaluate(() => [...document.querySelectorAll('[data-hyperion-wishlist-remove]')].map((b) => ((b.getAttribute('formaction') || b.getAttribute('hx-post') || '').match(/\/item\/(\d+)/) ?? [])[1]).filter(Boolean));
     };
     const startWish = await wishIds();
+    // A product that is already in the wish list would gain a quantity there, not an item of the run.
+    const wished = await page.evaluate(() => [...document.querySelectorAll('main a[href]')].map((a) => a.getAttribute('href').replace(/^https?:\/\/[^/]+/, '').replace(/[?#].*$/, '')));
+    const wishedKeys = wished.map((href) => lastSegment(href));
     try {
         // Move to Wishlist from the cart.
-        const path = await addByKeyboard(s, await notInCart(s));
+        const path = await addByKeyboard(s, (await notInCart(s)).filter((candidate) => !wishedKeys.includes(lastSegment(u(candidate)))));
         await s.visit('/checkout/cart/');
         const fresh = (await cartLines(page)).find((l) => !startCart.includes(l.id));
         if (check('wish list (desktop, customer): a product is added to the cart', !!path && !!fresh, `${path} ${fresh?.id ?? ''}`)) {
@@ -992,6 +1058,316 @@ async function couponRefusal(s, name) {
     if (cancel) await page.keyboard.press('Enter');
 }
 
+// ------------------------------------------------------------------ the labels of the order actions
+const TIP = ORDER_TOOLTIPS;
+/** Closes a session; a page error of it is a failed check. */
+async function closeQuietly(s, label) {
+    if (s.errors.length) check(`${label}: no page error`, false, s.errors.slice(0, 4).join(' | '));
+    await s.close();
+}
+
+/** Whether order cancellation is on, read from the stored rows of the setting (never written). */
+function cancellationState() {
+    if (!shell) return { state: 'unknown', detail: 'not read without <slotDir>' };
+    try {
+        const rows = settingRows(shell.sql, 'sales/cancellation/enabled');
+        if (rows.some((row) => row.endsWith('=1'))) return { state: 'on', detail: rows.join(', ') };
+        return { state: 'off', detail: rows.length ? rows.join(', ') : 'no stored row, off by default' };
+    } catch (e) {
+        return { state: 'unknown', detail: `not readable: ${String(e?.message ?? e).split('\n')[0]}` };
+    }
+}
+
+/**
+ * Places one order of the customer with the saved address and check / money order, so the order lists print an
+ * order that can still be canceled. Called only on an empty cart; a line the run added and no order took is
+ * removed again. Resolves '' when the success page came, else why not.
+ */
+async function placeCancelableOrder(s) {
+    const { page } = s;
+    const added = await addByKeyboard(s);
+    if (!added) return 'no product of the list could be added';
+    let placed = false;
+    try {
+        await page.goto(base + '/checkout/', { waitUntil: 'networkidle', timeout: 60000 });
+        const PLACE = 'checkout-app [data-hyperion-place-order] button';
+        if (!(await page.waitForSelector(PLACE, { timeout: 45000 }).then(() => true).catch(() => false))) return 'the checkout did not mount';
+        await page.waitForSelector('checkout-app input[name="shipping_method"]', { timeout: 40000, state: 'attached' }).catch(() => {});
+        if (!(await page.locator('checkout-app input[name="shipping_method"]:checked').count())) await page.locator('checkout-app input[name="shipping_method"]').first().check().catch(() => {});
+        if (!(await page.waitForSelector('#hc-pay-checkmo', { timeout: 30000, state: 'attached' }).then(() => true).catch(() => false))) return 'the checkout offers no check / money order';
+        await page.locator('#hc-pay-checkmo').check().catch(() => {});
+        await page.waitForFunction((sel) => document.querySelector(sel)?.getAttribute('aria-disabled') !== 'true', PLACE, { timeout: 20000 }).catch(() => {});
+        await page.locator(PLACE).focus();
+        await Promise.all([page.waitForURL(/\/checkout\/onepage\/success/, { timeout: 90000 }).catch(() => {}), page.keyboard.press('Enter')]);
+        placed = /\/checkout\/onepage\/success/.test(page.url());
+        return placed ? '' : `no success page (${withoutStoreCode(new URL(page.url()).pathname)})`;
+    } finally {
+        if (!placed) {
+            await s.visit('/checkout/cart/');
+            await removeCartLines(s, (await cartLines(page)).map((l) => l.id));
+        }
+    }
+}
+
+/**
+ * The checks of the label of one action. Always: Tab to it shows the label (with `expected` as its text unless
+ * null), Escape hides it with the focus unchanged, Tab away hides it. With `full`: after Escape, Tab away and
+ * Shift+Tab back show it again; the pointer path (hover, onto the label, off both); the names.
+ */
+async function tooltipChecks(s, name, target, expected, full) {
+    const { page } = s;
+    const control = target.selector;
+    const onIt = async () => (await focusNow(page, { match: control })).matches === true;
+    await page.mouse.move(0, 0);
+    await blurToTop(page);
+    const reached = await tabTo(page, (f) => f.matches, { match: control, max: 300 });
+    const one = await tooltipWait(page, control, 'shown', 2000);
+    const textOk = expected === null || one.facts.text === expected;
+    check(`${name}: Tab to it shows the label${expected === null ? '' : ` "${expected}"`}`, !!reached && one.ok && textOk, reached ? describeTooltip(one.facts) : 'not reached with Tab in 300 presses');
+    if (!reached) return;
+    await page.keyboard.press('Escape');
+    const two = await tooltipWait(page, control, 'hidden', 2000);
+    const stayed = await onIt();
+    check(`${name}: Escape hides the label and the focus stays on the control`, one.ok && two.facts.label && two.ok && stayed,
+        `${one.ok ? '' : 'no label was shown: '}${stayed ? 'focus on the control' : 'focus moved to ' + stop(await focusNow(page))}; ${describeTooltip(two.facts)}`);
+    // Away and back: a label dismissed with Escape comes back on the next focus.
+    await page.keyboard.press('Tab');
+    await page.keyboard.press('Shift+Tab');
+    const back = await onIt();
+    const three = await tooltipWait(page, control, 'shown', 2000);
+    if (full) check(`${name}: after Escape, Tab away and Shift+Tab back show the label again`, back && three.ok, `${back ? 'back on the control' : 'not back on the control'}; ${describeTooltip(three.facts)}`);
+    await page.keyboard.press('Tab');
+    const four = await tooltipWait(page, control, 'hidden', 2000);
+    const left = !(await onIt());
+    check(`${name}: Tab away hides the label`, three.ok && four.facts.label && four.ok && left, `${three.ok ? '' : 'the label was not shown before the Tab: '}${describeTooltip(four.facts)}`);
+    if (!full) return;
+    // The pointer: on the control, then onto the label, then off both (outside the list, level with the control).
+    await page.evaluate(() => document.activeElement?.blur?.());
+    await page.mouse.move(0, 0);
+    await page.hover(control);
+    const five = await tooltipWait(page, control, 'shown', 2000);
+    let onLabel = null;
+    let off = null;
+    if (five.ok) {
+        const h = five.facts.hostBox;
+        const b = five.facts.box;
+        const t = five.facts.table;
+        await page.mouse.move(b.left + b.width / 2, b.top + b.height / 2, { steps: 8 });
+        onLabel = await page.evaluate(tooltipFacts, { control, label: TIP.label });
+        await page.mouse.move(t && t.left > 12 ? t.left - 8 : 2, h.top + h.height / 2, { steps: 4 });
+        off = await tooltipWait(page, control, 'hidden', 2000);
+    }
+    check(`${name}: a pointer hover shows the label, it stays while the pointer moves onto it and goes when the pointer leaves both`, five.ok && !!onLabel?.shown && !!off?.ok,
+        `hover: ${describeTooltip(five.facts)}${onLabel ? `; on the label: ${onLabel.shown ? 'shown' : 'not shown'}` : ''}${off ? `; off both: ${off.ok ? 'hidden' : 'still shown'}` : ''}`);
+    await page.mouse.move(0, 0);
+    const f = five.facts.label ? five.facts : one.facts;
+    const nameOk = f.label && f.text !== '' && f.ariaLabel.includes(target.order) && f.ariaLabel.toLowerCase().includes(f.text.toLowerCase()) && f.ariaHidden === 'true' && !f.referenced;
+    check(`${name}: the control keeps its name with the order number and the label's text, the label is hidden from the accessibility tree`, nameOk,
+        `name "${f.ariaLabel}" (order ${target.order}); label ${f.label ? `"${f.text}" aria-hidden=${f.ariaHidden}${f.referenced ? ', referenced by aria-describedby or aria-labelledby' : ''}` : 'missing'}`);
+}
+
+/** The labels of View, Reorder and Cancel on the dashboard and the order list (table), then on the cards of the order list. */
+async function partTooltips(s) {
+    const { page } = s;
+    const cancellation = cancellationState();
+    // An order that can still be canceled: one of the list, else ONE order placed by the run when that is allowed.
+    await s.visit('/sales/order/history/');
+    let listed = await page.evaluate(orderActionControls, TIP.table);
+    let cancelSkip = '';
+    if (!listed.preferred?.cancel) {
+        if (cancellation.state === 'off') cancelSkip = `no order that can be canceled: sales/cancellation/enabled is off (${cancellation.detail})`;
+        else if (skipOrder) cancelSkip = 'no order that can be canceled in the list, and --skip-order places none';
+        else {
+            await s.visit('/checkout/cart/');
+            const lines = await cartLines(page);
+            if (lines.length) cancelSkip = `no order that can be canceled in the list, and the customer's cart holds ${lines.length} line(s) an order would buy`;
+            else {
+                const why = await placeCancelableOrder(s);
+                check('tooltips: an order that can still be canceled is placed (check / money order)', why === '', why);
+                await s.visit('/sales/order/history/');
+                listed = await page.evaluate(orderActionControls, TIP.table);
+                if (!listed.preferred?.cancel) cancelSkip = `no order that can be canceled (sales/cancellation/enabled: ${cancellation.detail})`;
+            }
+        }
+    }
+    const kindsOf = async (where, layout) => {
+        const c = await page.evaluate(orderActionControls, TIP.table);
+        if (!c.table || c.rows === 0) { skip(where, 'the customer has no order in this list'); return null; }
+        const english = /^en\b/i.test(c.lang);
+        if (!english) skip(`${where}: the English texts of the labels`, `the store view's language is "${c.lang}"; the texts are asserted on an English view`);
+        const out = [];
+        for (const kind of TIP.kinds) {
+            const name = `${where} ${TIP.names[kind]}`;
+            const target = c.preferred[kind];
+            if (target) out.push([kind, name, target, english ? TIP.expected[kind] : null]);
+            else if (kind === 'view') check(`${name}: the list prints the View action`, false, `${c.rows} rows (${layout})`);
+            else skip(name, kind === 'cancel' ? cancelSkip || 'no order that can be canceled in this list' : 'no order of the list offers Reorder');
+        }
+        return out;
+    };
+    for (const [label, pagePath] of TIP.pages) {
+        const where = `tooltips ${label} (1366 table)`;
+        const status = await s.visit(pagePath);
+        if (status !== 200) { check(`${where}: the page answers 200`, false, `HTTP ${status} ${pagePath}`); continue; }
+        for (const [kind, name, target, expected] of (await kindsOf(where, 'table')) ?? []) {
+            await tooltipChecks(s, name, target, expected, true);
+            if (kind === 'cancel') {
+                const f = await page.evaluate(tooltipFacts, { control: target.selector, label: TIP.label });
+                check(`${name}: the trigger carries no title (one label, not two)`, f.host && f.title === null, f.title === null ? '' : `title "${f.title}"`);
+            }
+        }
+    }
+    const cards = await open('cards');
+    try {
+        await cards.ctx.addCookies(await s.ctx.cookies());
+        const where = 'tooltips order list (1024 cards)';
+        const status = await cards.visit('/sales/order/history/');
+        if (status !== 200) check(`${where}: the page answers 200`, false, `HTTP ${status}`);
+        else {
+            const c = await cards.page.evaluate(orderActionControls, TIP.table);
+            if (!c.table || c.rows === 0) skip(where, 'the customer has no order in this list');
+            for (const kind of c.rows ? TIP.kinds : []) {
+                const name = `${where} ${TIP.names[kind]}`;
+                const target = c.preferred[kind];
+                if (target) await tooltipChecks(cards, name, target, /^en\b/i.test(c.lang) ? TIP.expected[kind] : null, false);
+                else if (kind === 'view') check(`${name}: the list prints the View action`, false, `${c.rows} rows (cards)`);
+                else skip(name, kind === 'cancel' ? cancelSkip || 'no order that can be canceled in this list' : 'no order of the list offers Reorder');
+            }
+        }
+    } finally {
+        await closeQuietly(cards, 'tooltips (1024 cards)');
+    }
+}
+
+// ------------------------------------------------------------------ the cookie notice
+/**
+ * In-page: which button of the notice has the focus, and how much of the focused element's box the notice
+ * covers: `overlap` in CSS px of height, `share` as the covered part of the box's area (0 to 1).
+ */
+function noticeCover(sel) {
+    let el = document.activeElement;
+    while (el && el.shadowRoot && el.shadowRoot.activeElement) el = el.shadowRoot.activeElement;
+    const notice = document.querySelector(sel.notice);
+    if (!el || el === document.body || !notice) return { button: '', overlap: 0, share: 0, box: '', noticeTop: null };
+    const button = el.matches(`${sel.notice} ${sel.decline}`) ? 'decline' : el.matches(`${sel.notice} ${sel.allow}`) ? 'allow' : '';
+    const a = el.getBoundingClientRect();
+    const n = notice.getBoundingClientRect();
+    const w = Math.min(a.right, n.right) - Math.max(a.left, n.left);
+    const h = Math.min(a.bottom, n.bottom) - Math.max(a.top, n.top);
+    const covers = !notice.hidden && w > 1 && h > 1;
+    const area = a.width * a.height;
+    return {
+        button,
+        overlap: covers ? Math.round(h) : 0,
+        share: covers && area > 0 ? Math.round((w * h / area) * 1000) / 1000 : 0,
+        box: `${Math.round(a.top)}-${Math.round(a.bottom)}`,
+        noticeTop: Math.round(n.top),
+    };
+}
+
+/** The notice of a fresh session: no focus taken, the two buttons in the Tab walk, no focused control under it. */
+async function consentWalk(label, pagePath) {
+    const s = await open('desktop');
+    const name = `consent ${label} (desktop)`;
+    try {
+        await s.visit(pagePath);
+        const { facts: f } = await noticeWait(s.page, true, 10000);
+        // The checks below are about the notice with its two buttons: without them they do not run.
+        if (!check(`${name}: the cookie notice shows with the Decline and Allow Cookies buttons`, f.shown && !!f.decline && !!f.allow, describeNotice(f))) return;
+        const atLoad = await focusNow(s.page, { scope: COOKIE_NOTICE.notice });
+        check(`${name}: the notice takes no focus when it shows`, atLoad.body || atLoad.inside === false, stop(atLoad));
+        await blurToTop(s.page);
+        const stops = [];
+        let complete = false;
+        for (let i = 0; i < 400; i++) {
+            await s.page.keyboard.press('Tab');
+            const facts = await focusNow(s.page, { scope: COOKIE_NOTICE.notice });
+            if (facts.body) {
+                if (stops.length) { complete = true; break; }
+                continue;
+            }
+            if (stops.length && facts.key === stops[0].key) { complete = true; break; }
+            stops.push({ ...facts, ...(await s.page.evaluate(noticeCover, COOKIE_NOTICE)) });
+        }
+        const iDecline = stops.findIndex((x) => x.button === 'decline');
+        const iAllow = stops.findIndex((x) => x.button === 'allow');
+        const both = iDecline >= 0 && iAllow >= 0;
+        check(`${name}: Tab reaches Decline and Allow Cookies, each with a visible focus indicator`, both && stops[iDecline].indicator !== '' && stops[iAllow].indicator !== '',
+            both ? `Decline at stop ${iDecline + 1} (${stops[iDecline].indicator || 'no indicator'}), Allow Cookies at stop ${iAllow + 1} (${stops[iAllow].indicator || 'no indicator'}) of ${stops.length}`
+                : `Decline ${iDecline >= 0 ? 'reached' : 'not reached'}, Allow Cookies ${iAllow >= 0 ? 'reached' : 'not reached'} in ${stops.length} stops${complete ? '' : ' (the walk did not come back)'}`);
+        check(`${name}: the two buttons come in the Tab order of their markup`, both && (f.declineFirst ? iDecline < iAllow : iAllow < iDecline),
+            both ? `markup ${f.declineFirst ? 'Decline first' : 'Allow Cookies first'}, Tab ${iDecline < iAllow ? 'Decline first' : 'Allow Cookies first'}` : 'not both reached');
+        // A stop fails when the notice covers more than half of its box: a control taller than the free
+        // part of the viewport (the product gallery) may keep an edge under it and still be seen. A
+        // smaller cover is listed in the detail of the passing check.
+        const behind = stops.filter((x) => !x.inside && x.overlap > 1);
+        const covered = behind.filter((x) => x.share > 0.5);
+        const partly = behind.filter((x) => x.share <= 0.5);
+        const describe = (list) => list.slice(0, 6).map((x) => `${stop(x)} ${x.box} (notice from ${x.noticeTop}, ${Math.round(x.share * 100)}% of the box)`).join(' | ');
+        check(`${name}: the notice never covers more than half of the focused control of the page behind it`, stops.length > 0 && covered.length === 0,
+            `${covered.length} of ${stops.length} stops more than half under the notice${covered.length ? ': ' + describe(covered) : ''}`
+            + `${partly.length ? `; partly under the notice: ${describe(partly)}` : ''}${complete ? '' : '; the walk did not come back in 400 presses'}`);
+    } catch (e) {
+        check(`${name}: completed`, false, String(e?.message ?? e).split('\n')[0]);
+    } finally {
+        await closeQuietly(s, name);
+    }
+}
+
+/** One answer of the notice with the keyboard in a fresh session: the notice goes, the focus, the cookies, a reload. */
+async function consentAnswer(label, pagePath, button, selector, key) {
+    const s = await open('desktop');
+    const name = `consent ${label} (desktop), ${key} on ${button}`;
+    try {
+        await s.visit(pagePath);
+        const { facts: f } = await noticeWait(s.page, true, 10000);
+        if (!check(`${name}: the cookie notice shows with the Decline and Allow Cookies buttons`, f.shown && !!f.decline && !!f.allow, describeNotice(f))) return;
+        const reached = await tabTo(s.page, (x) => x.matches, { match: `${COOKIE_NOTICE.notice} ${selector}`, max: 400 });
+        if (reached) await s.page.keyboard.press(key);
+        const gone = reached ? await noticeWait(s.page, false, 5000) : { ok: false };
+        await s.page.waitForFunction(() => {
+            let el = document.activeElement;
+            while (el && el.shadowRoot && el.shadowRoot.activeElement) el = el.shadowRoot.activeElement;
+            return !!el && el !== document.body;
+        }, null, { timeout: 1500 }).catch(() => {});
+        const after = await focusNow(s.page, { scope: COOKIE_NOTICE.notice });
+        check(`${name}: the notice goes and the focus is on a named element of the page`, !!reached && gone.ok && named(after) && after.inside !== true,
+            reached ? `notice ${gone.ok ? 'gone' : 'still shown'}, focus ${stop(after)}` : `the ${button} button is not reached with Tab`);
+        const jar = await s.ctx.cookies();
+        const declined = jar.find((c) => c.name === COOKIE_NOTICE.declinedCookie);
+        const consent = jar.find((c) => c.name === COOKIE_NOTICE.consentCookie);
+        const cookies = `${COOKIE_NOTICE.declinedCookie} ${declined ? `"${declined.value}" ${declined.expires === -1 ? 'session' : 'expires ' + new Date(declined.expires * 1000).toISOString()}` : 'absent'}; ${COOKIE_NOTICE.consentCookie} ${consent ? `"${decodeURIComponent(consent.value)}"` : 'absent'}`;
+        if (button === 'Decline') check(`${name}: ${COOKIE_NOTICE.declinedCookie} is 1 as a session cookie and no consent cookie is stored`, !!reached && declined?.value === '1' && declined.expires === -1 && !consent, cookies);
+        else check(`${name}: the consent cookie is stored and no declined cookie`, !!reached && !!consent && !declined, cookies);
+        await s.visit(pagePath);
+        const again = await noticeWait(s.page, true, 3000);
+        check(`${name}: a reload shows no notice`, !!reached && gone.ok && !again.ok, again.ok ? 'the notice shows again' : '');
+    } catch (e) {
+        check(`${name}: completed`, false, String(e?.message ?? e).split('\n')[0]);
+    } finally {
+        await closeQuietly(s, name);
+    }
+}
+
+/** The cookie notice on three pages, with the cookie restriction mode on for the part. */
+async function partConsent() {
+    if (!runConfig) {
+        skip('consent', 'needs the install directory');
+        return;
+    }
+    try {
+        await withCookieRestriction(runConfig, shell, async () => {
+            for (const [label, pagePath] of COOKIE_NOTICE_PAGES) {
+                await consentWalk(label, u(pagePath));
+                await consentAnswer(label, u(pagePath), 'Decline', COOKIE_NOTICE.decline, 'Enter');
+                await consentAnswer(label, u(pagePath), 'Allow Cookies', COOKIE_NOTICE.allow, 'Space');
+            }
+        });
+    } catch (e) {
+        check('consent: the cookie restriction mode was switched for the part and put back', false, String(e?.message ?? e).split('\n')[0]);
+    }
+}
+
 // ------------------------------------------------------------------ run
 const started = Date.now();
 try {
@@ -1033,7 +1409,7 @@ try {
         await finish(s, 'order (guest, desktop)');
     }
     // The customer.
-    const customerParts = ['walk', 'scroll-regions', 'wishlist', 'checkout'].filter(want);
+    const customerParts = ['walk', 'scroll-regions', 'wishlist', 'checkout', 'tooltips'].filter(want);
     if (guestOnly && customerParts.length) {
         skip('customer sessions', `--guest: the customer parts of ${customerParts.join(', ')} were not run`);
     } else if (customerParts.length) {
@@ -1067,6 +1443,7 @@ try {
                     }
                 }
             }
+            if (want('tooltips')) await partTooltips(s);
         }
         await finish(s, 'customer (desktop)');
         if (want('walk')) {
@@ -1076,11 +1453,17 @@ try {
             await finish(phone, 'customer (phone)');
         }
     }
+    // Guest sessions with the cookie restriction mode on, last: no other part sees the notice.
+    if (want('consent')) await partConsent();
 } catch (e) {
     check('script completed', false, String(e?.stack ?? e).split('\n').slice(0, 3).join(' '));
 } finally {
     for (const s of sessions) await s.close();
     await browser.close();
+    if (runConfig) {
+        const notRestored = runConfig.restoreAll();
+        if (notRestored.length) check('restore: settings of the run put back', false, notRestored.join(', '));
+    }
 }
 const seconds = Math.round((Date.now() - started) / 1000);
 if (dumpFile) writeFileSync(dumpFile, JSON.stringify({ base, seconds, skipOrder, results }, null, 1));

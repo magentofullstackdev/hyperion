@@ -84,11 +84,14 @@ export function whenEngaged(doc = document, win = window) {
 }
 
 /**
- * Resolve in an idle slot after the window `load` event.
+ * Resolve in an idle slot after the window `load` event, or `delay`
+ * milliseconds after it (counted from the call on a page that has already
+ * loaded): the idle slot is only asked for once the delay is over.
  *
+ * @param {number} [delay]
  * @returns {Promise<void>}
  */
-export function whenPageIdle() {
+export function whenPageIdle(delay = 0) {
     return new Promise((resolve) => {
         const idle = () => {
             if (typeof window.requestIdleCallback === 'function') {
@@ -97,10 +100,11 @@ export function whenPageIdle() {
                 setTimeout(resolve, 1);
             }
         };
+        const later = () => (delay > 0 ? setTimeout(idle, delay) : idle());
         if (document.readyState === 'complete') {
-            idle();
+            later();
         } else {
-            window.addEventListener('load', idle, { once: true });
+            window.addEventListener('load', later, { once: true });
         }
     });
 }

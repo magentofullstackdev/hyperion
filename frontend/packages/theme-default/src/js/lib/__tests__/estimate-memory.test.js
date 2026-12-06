@@ -44,7 +44,7 @@ function cart({ outcome = 'none', country = 'US', regionId = '', postcode = '', 
                 </hyperion-region-select>
                 <button type="submit">Estimate</button>
                 <div data-hyperion-cart-estimate-rates-slot>
-                    ${rates.map((code) => `<label><input type="radio" name="estimate_method" value="${code}"${code === checked ? ' checked' : ''}> ${code}</label>`).join('')}
+                    ${rates.length === 0 ? '' : `<fieldset data-hyperion-cart-estimate-rates>${rates.map((code) => `<label><input type="radio" name="estimate_method" value="${code}"${code === checked ? ' checked' : ''}> ${code}</label>`).join('')}</fieldset>`}
                 </div>
             </form>
         </details>`;
@@ -54,17 +54,21 @@ function cart({ outcome = 'none', country = 'US', regionId = '', postcode = '', 
 const form = () => document.querySelector('[data-hyperion-cart-estimate-form]');
 const radio = (code) => document.querySelector(`input[name="estimate_method"][value="${code}"]`);
 
-/** What htmx does around a request of `elt`: beforeRequest, the swap of the cart, afterSwap, afterRequest, the settle. */
+/** What htmx does around a request of `elt`: beforeRequest, beforeSwap, the swap of the cart, afterSwap, afterRequest, the settle. */
 function estimateRequest(elt, { triggeringEvent = null } = {}) {
     const xhr = {};
+    const requestConfig = { elt, triggeringEvent };
     elt.dispatchEvent(new CustomEvent('htmx:beforeRequest', {
         bubbles: true,
-        detail: { elt, xhr, requestConfig: { triggeringEvent } },
+        detail: { elt, xhr, requestConfig },
     }));
     return {
         xhr,
-        swap(next, { focusId, beforeSettle } = {}) {
-            document.getElementById('hyperion-cart-items').replaceWith(next);
+        swap(next, { focusId, beforeSwap, beforeSettle } = {}) {
+            beforeSwap?.();
+            const current = document.getElementById('hyperion-cart-items');
+            current.dispatchEvent(new CustomEvent('htmx:beforeSwap', { bubbles: true, detail: { xhr, requestConfig, target: current, shouldSwap: true } }));
+            current.replaceWith(next);
             // htmx restores the focus itself to an element of the same id.
             if (focusId) document.getElementById(focusId)?.focus();
             next.dispatchEvent(new CustomEvent('htmx:afterSwap', { bubbles: true, detail: { elt, xhr, target: next } }));
@@ -181,6 +185,41 @@ describe('estimate memory: focus after the swap', () => {
         expect(document.activeElement).toBe(document.getElementById('elsewhere'));
     });
 
+    test('a focus moved into the coupon field before the swap is not taken back to the estimator', () => {
+        const current = cart({ outcome: 'rates', rates: RATES });
+        current.insertAdjacentHTML('beforeend', '<input type="text" name="coupon_code" id="coupon-field">');
+        document.body.appendChild(current);
+        installEstimateMemory(document);
+        radio('tablerate_bestway').focus();
+        const request = estimateRequest(form());
+        const next = cart({ outcome: 'rates', rates: RATES, checked: 'tablerate_bestway' });
+        const focus = vi.spyOn(next.querySelector('input[value="tablerate_bestway"]'), 'focus');
+        request.swap(next, { beforeSwap: () => document.getElementById('coupon-field').focus() });
+        expect(focus).not.toHaveBeenCalled();
+        expect(document.activeElement).toBe(document.body);
+    });
+
+    test('a focus moved out of the cart before the swap stays there', () => {
+        document.body.appendChild(cart({ outcome: 'rates', rates: RATES }));
+        document.body.insertAdjacentHTML('beforeend', '<a id="elsewhere" href="#">x</a>');
+        installEstimateMemory(document);
+        document.getElementById('estimate_postcode').focus();
+        const request = estimateRequest(form());
+        request.swap(cart({ outcome: 'rates', rates: RATES }), { beforeSwap: () => document.getElementById('elsewhere').focus() });
+        expect(document.activeElement).toBe(document.getElementById('elsewhere'));
+    });
+
+    test('the control focused in the estimator when the swap begins is the one that gets the focus back', () => {
+        document.body.appendChild(cart({ outcome: 'rates', rates: RATES }));
+        installEstimateMemory(document);
+        document.getElementById('estimate_postcode').focus();
+        const request = estimateRequest(form());
+        request.swap(cart({ outcome: 'rates', rates: RATES, checked: 'tablerate_bestway' }), {
+            beforeSwap: () => radio('flatrate_flatrate').focus(),
+        });
+        expect(document.activeElement).toBe(radio('flatrate_flatrate'));
+    });
+
     test('installing twice listens once', () => {
         document.body.appendChild(cart({ outcome: 'rates', rates: RATES }));
         installEstimateMemory(document);
@@ -191,6 +230,45 @@ describe('estimate memory: focus after the swap', () => {
         const focus = vi.spyOn(next.querySelector('input[value="flatrate_flatrate"]'), 'focus');
         request.swap(next);
         expect(focus).toHaveBeenCalledTimes(1);
+    });
+});
+
+describe('estimate memory: the busy rate group', () => {
+    const group = () => document.querySelector('[data-hyperion-cart-estimate-rates]');
+
+    test('the rate group is busy while an estimate runs and its radios keep the focus', () => {
+        document.body.appendChild(cart({ outcome: 'rates', rates: RATES, checked: 'flatrate_flatrate' }));
+        installEstimateMemory(document);
+        radio('tablerate_bestway').focus();
+        const request = estimateRequest(form());
+        expect(group().getAttribute('aria-busy')).toBe('true');
+        expect(radio('tablerate_bestway').disabled).toBe(false);
+        expect(document.activeElement).toBe(radio('tablerate_bestway'));
+        request.swap(cart({ outcome: 'rates', rates: RATES, checked: 'tablerate_bestway' }));
+        expect(group().hasAttribute('aria-busy')).toBe(false);
+    });
+
+    test('a failed estimate ends the busy state', () => {
+        document.body.appendChild(cart({ outcome: 'rates', rates: RATES }));
+        installEstimateMemory(document);
+        estimateRequest(form()).fail();
+        expect(group().hasAttribute('aria-busy')).toBe(false);
+    });
+
+    test('a newer estimate keeps the group busy when the replaced one ends', () => {
+        document.body.appendChild(cart({ outcome: 'rates', rates: RATES }));
+        installEstimateMemory(document);
+        const older = estimateRequest(form());
+        estimateRequest(form());
+        older.fail();
+        expect(group().getAttribute('aria-busy')).toBe('true');
+    });
+
+    test('an estimator without rates has nothing to mark busy', () => {
+        document.body.appendChild(cart());
+        installEstimateMemory(document);
+        expect(() => estimateRequest(form())).not.toThrow();
+        expect(document.querySelector('[aria-busy]')).toBeNull();
     });
 });
 

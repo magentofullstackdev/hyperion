@@ -25,9 +25,12 @@
  *   reasons         JSON array of reason labels
  *   button-class    classes of the text trigger (variant "button")
  *   trigger-label, title-label, prompt-label, keep-label, confirm-label
+ *   tooltip-label   visible label of the icon trigger, shown on hover and
+ *                   keyboard focus (`_tooltip.css`); its words are part of
+ *                   `trigger-label`, which stays the accessible name
  */
 
-import { LitElement, html } from 'lit';
+import { LitElement, html, nothing } from 'lit';
 
 export class HyperionOrderCancel extends LitElement {
     static properties = {
@@ -44,6 +47,7 @@ export class HyperionOrderCancel extends LitElement {
         promptLabel: { type: String, attribute: 'prompt-label' },
         keepLabel: { type: String, attribute: 'keep-label' },
         confirmLabel: { type: String, attribute: 'confirm-label' },
+        tooltipLabel: { type: String, attribute: 'tooltip-label' },
         _busy: { state: true },
     };
 
@@ -62,6 +66,7 @@ export class HyperionOrderCancel extends LitElement {
         this.promptLabel = 'Provide a cancellation reason:';
         this.keepLabel = 'Keep Order';
         this.confirmLabel = 'Cancel Order';
+        this.tooltipLabel = '';
         this._busy = false;
     }
 
@@ -142,13 +147,14 @@ export class HyperionOrderCancel extends LitElement {
                         class="p-1.5 text-muted hover:text-error transition-colors rounded
                                focus:outline-none focus-visible:ring-2 focus-visible:ring-error"
                         aria-label=${this.triggerLabel}
-                        title=${this.triggerLabel}
                         @click=${this.open}>
                     <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2"
                          viewBox="0 0 24 24" aria-hidden="true">
                         <path stroke-linecap="round" stroke-linejoin="round"
                               d="M10 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2m7-2a9 9 0 11-18 0 9 9 0 0118 0z"/>
-                    </svg>
+                    </svg>${this.tooltipLabel
+                        ? html`<span data-hyperion-tooltip="end" aria-hidden="true">${this.tooltipLabel}</span>`
+                        : nothing}
                 </button>
             `;
         }

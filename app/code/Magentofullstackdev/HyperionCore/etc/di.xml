@@ -86,4 +86,22 @@
         </arguments>
     </type>
 
+    <!-- A custom Google Tag Manager script origin (hyperion/gtm/script_origin) in the storefront Content
+         Security Policy of every response, the built-in full page cache hits included. Global, because
+         Magento_Csp declares the collectors array in its global etc/di.xml: an area file would replace
+         core's collectors. The collector itself leaves every area but the storefront alone; the proxy keeps
+         the view model unbuilt there. -->
+    <type name="Magento\Csp\Model\CompositePolicyCollector">
+        <arguments>
+            <argument name="collectors" xsi:type="array">
+                <item name="hyperion_gtm_script_origin" xsi:type="object" sortOrder="50">Magentofullstackdev\HyperionCore\Model\Gtm\CspPolicyCollector</item>
+            </argument>
+        </arguments>
+    </type>
+    <type name="Magentofullstackdev\HyperionCore\Model\Gtm\CspPolicyCollector">
+        <arguments>
+            <argument name="gtag" xsi:type="object">Magentofullstackdev\HyperionCore\ViewModel\GoogleGtag\Proxy</argument>
+        </arguments>
+    </type>
+
 </config>

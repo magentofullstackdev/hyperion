@@ -30,6 +30,7 @@
         "magento/module-checkout": "*",
         "magento/module-cms": "*",
         "magento/module-config": "*",
+        "magento/module-csp": "*",
         "magento/module-configurable-product": "*",
         "magento/module-customer": "*",
         "magento/module-directory": "*",

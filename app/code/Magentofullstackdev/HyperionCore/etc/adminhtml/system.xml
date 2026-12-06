@@ -120,6 +120,39 @@
                     <comment>In browsers with cross-document view transitions, the tile image moves into the product page gallery on navigation. Off under reduced motion.</comment>
                 </field>
             </group>
+            <group id="gtm" translate="label" sortOrder="19" showInDefault="1" showInWebsite="1" showInStore="1">
+                <label>Google Tag Manager</label>
+                <field id="enabled" translate="label comment" type="select" sortOrder="10" showInDefault="1" showInWebsite="1" showInStore="1">
+                    <label>Enable Google Tag Manager</label>
+                    <source_model>Magento\Config\Model\Config\Source\Yesno</source_model>
+                    <comment>Loads a Tag Manager container instead of the Google tag of Stores &gt; Configuration &gt; Sales &gt; Google API. While the container is on, no measurement ID or Google Ads ID is sent from that page: configure the GA4 tag inside the container.</comment>
+                </field>
+                <field id="container_id" translate="label comment" type="text" sortOrder="20" showInDefault="1" showInWebsite="1" showInStore="1">
+                    <label>Container ID</label>
+                    <backend_model>Magentofullstackdev\HyperionCore\Model\Gtm\Config\Backend\ContainerId</backend_model>
+                    <comment>The ID of a web container, for example GTM-AB12CD3. Without a valid ID the container stays off.</comment>
+                </field>
+                <field id="script_origin" translate="label comment" type="text" sortOrder="30" showInDefault="1" showInWebsite="1" showInStore="1">
+                    <label>Script Origin</label>
+                    <backend_model>Magentofullstackdev\HyperionCore\Model\Gtm\Config\Backend\ScriptOrigin</backend_model>
+                    <comment>Only for a server-side tagging domain, as an https address with the host name only, for example https://gtm.example.com. Empty: https://www.googletagmanager.com.</comment>
+                </field>
+                <field id="load_policy" translate="label comment" type="select" sortOrder="40" showInDefault="1" showInWebsite="1" showInStore="1">
+                    <label>Load Policy</label>
+                    <source_model>Magentofullstackdev\HyperionCore\Model\Config\Source\GtmLoadPolicy</source_model>
+                    <comment>When the Google script is requested: on the first interaction, or after the page load when nobody interacts; only after the page load and an idle moment (the lightest for page speed); or with the page. Also applies to the Google tag of Stores &gt; Configuration &gt; Sales &gt; Google API.</comment>
+                </field>
+                <field id="consent_mode" translate="label comment" type="select" sortOrder="50" showInDefault="1" showInWebsite="1" showInStore="1">
+                    <label>Consent Mode</label>
+                    <source_model>Magentofullstackdev\HyperionCore\Model\Config\Source\GtmConsentMode</source_model>
+                    <comment>Google Consent Mode v2, also for the Google tag of Stores &gt; Configuration &gt; Sales &gt; Google API. Basic loads nothing from Google before the visitor allows cookies; Advanced loads it with every consent signal denied until then; Off sends no consent signal (your own consent platform calls window.gtag('consent', ...)). Acts only while Stores &gt; Configuration &gt; General &gt; Web &gt; Default Cookie Settings &gt; Cookie Restriction Mode is on.</comment>
+                </field>
+                <field id="noscript_iframe" translate="label comment" type="select" sortOrder="60" showInDefault="1" showInWebsite="1" showInStore="1">
+                    <label>Container Frame for Visitors without JavaScript</label>
+                    <source_model>Magento\Config\Model\Config\Source\Yesno</source_model>
+                    <comment>Prints the noscript frame of the container. Never printed while Cookie Restriction Mode is on, because the frame loads before any consent.</comment>
+                </field>
+            </group>
             <group id="security" translate="label" sortOrder="20" showInDefault="1" showInWebsite="1" showInStore="1">
                 <label>Anti-Abuse Shield</label>
                 <field id="rate_limit_enabled" translate="label comment" type="select" sortOrder="10" showInDefault="1" showInWebsite="1" showInStore="1">

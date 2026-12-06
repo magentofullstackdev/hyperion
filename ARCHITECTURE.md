@@ -75,4 +75,6 @@ Every cacheable response carries `X-Magento-Tags`, and invalidation goes through
 | an express button, a shipping option, a checkout field, gate or request filter | the express, shipping and checkout extension pools ([Extending Hyperion](./docs/extensions.md)) |
 | a carrier's pickup points or lockers, a delivery date, a courier note | a kit entry of the shipping extension pool and, for pickup points, a JSON endpoint ([Shipping extensions](./docs/shipping-extensions.md)) |
 | a block on the product page, a tile, the cart, the header or the account pages | a `hyperion.*` or core container ([Extending Hyperion](./docs/extensions.md#storefront-containers)) |
+| a GA4 event | a `data-hyperion-gtag-event` record in a template, an out of band record of `HyperionCore\Model\Gtm\EventRecord` in an htmx answer, `PendingEvents` across a redirect, or a `hyperion:gtag` document event from a script ([Analytics and consent](./docs/analytics.md#extension-points)) |
+| a visible label on an icon-only control | a `data-hyperion-tooltip` span as the control's last child ([Child themes](./docs/child-themes.md#markup-contracts-the-parent-javascript-relies-on)) |
 | a configuration option | `etc/adminhtml/system.xml` of the owning module, defaults in `etc/config.xml`, documented in `docs/configuration.md` |

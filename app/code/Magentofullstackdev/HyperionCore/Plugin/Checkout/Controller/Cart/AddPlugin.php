@@ -6,6 +6,8 @@ declare(strict_types=1);
 namespace Magentofullstackdev\HyperionCore\Plugin\Checkout\Controller\Cart;
 
 use Magentofullstackdev\HyperionCore\Model\CacheHeadersInterface;
+use Magentofullstackdev\HyperionCore\Model\Gtm\EventRecord;
+use Magentofullstackdev\HyperionCore\Model\Gtm\PendingEvents;
 use Magentofullstackdev\HyperionCore\Model\Htmx\ActionResponse;
 use Magentofullstackdev\HyperionCore\Model\Htmx\MessageCollector;
 use Magentofullstackdev\HyperionCore\Model\Htmx\NotificationRendererInterface;
@@ -15,9 +17,12 @@ use Magento\Framework\App\Config\ScopeConfigInterface;
 use Magento\Framework\App\Request\Http as HttpRequest;
 use Magento\Framework\Controller\Result\RawFactory;
 use Magento\Framework\Escaper;
+use Magento\Framework\Locale\FormatInterface;
 use Magento\Framework\UrlInterface;
 use Magento\Framework\View\Element\BlockFactory;
 use Magento\Framework\View\Element\Template;
+use Magento\Quote\Model\Quote;
+use Magento\Quote\Model\Quote\Item as QuoteItem;
 use Magento\Store\Model\ScopeInterface;
 use Magentofullstackdev\HyperionCore\ViewModel\GoogleGtag;
 use Psr\Log\LoggerInterface;
@@ -57,7 +62,16 @@ use Psr\Log\LoggerInterface;
  * message plugin moves them into the `mage-messages` cookie when the result
  * renders, and the cart page shows them. A refused add (any error, warning or
  * notice) keeps the toast in place. The redirect carries no body, so it
- * dispatches no `hyperion_htmx_action_response` and no `add_to_cart` event.
+ * dispatches no `hyperion_htmx_action_response`; its `add_to_cart` event is
+ * queued in the session (Model\Gtm\PendingEvents) and reaches the cart page
+ * with its header state answer, once.
+ *
+ * The `add_to_cart` payload describes the lines this request created or
+ * increased: every visible quote line core gave a `qty_to_add` while adding
+ * (the parent line of a configurable, each chosen child of a grouped
+ * product), reported with that quantity, never the line total. The toast
+ * answer carries it as an out of band record
+ * (Model\Gtm\EventRecord); building it never changes the answer.
  *
  * An add made by an express button (the request carries `X-Hyperion-Express`
  * with any non-empty value) is never redirected: the button goes on with its
@@ -79,6 +93,7 @@ class AddPlugin
     private const TRIGGER_HEADER = 'HX-Trigger';
     private const EVENT_CART_ADDED = 'hyperion:cart-added';
     private const RESPONSE_TEMPLATE = 'Magentofullstackdev_HyperionCatalog::product/addtocart-response.phtml';
+    private const EVENT_ADD_TO_CART = 'add_to_cart';
 
     /**
      * @param HttpRequest $request
@@ -94,6 +109,9 @@ class AddPlugin
      * @param UrlInterface $urlBuilder
      * @param NotificationRendererInterface $notificationRenderer
      * @param Escaper $escaper
+     * @param EventRecord $eventRecord
+     * @param PendingEvents $pendingEvents
+     * @param FormatInterface $localeFormat
      */
     public function __construct(
         private readonly HttpRequest $request,
@@ -108,7 +126,10 @@ class AddPlugin
         private readonly ScopeConfigInterface $scopeConfig,
         private readonly UrlInterface $urlBuilder,
         private readonly NotificationRendererInterface $notificationRenderer,
-        private readonly Escaper $escaper
+        private readonly Escaper $escaper,
+        private readonly EventRecord $eventRecord,
+        private readonly PendingEvents $pendingEvents,
+        private readonly FormatInterface $localeFormat
     ) {
     }
 
@@ -125,6 +146,7 @@ class AddPlugin
 
         try {
             if ($this->shouldRedirectToCart()) {
+                $this->queueAddToCart();
                 $response = $this->resultRawFactory->create();
                 $response->setHttpResponseCode(200);
                 $response->setHeader('HX-Redirect', $this->urlBuilder->getUrl('checkout/cart'), true);
@@ -207,7 +229,7 @@ class AddPlugin
         $block->setData('notification_html', $this->renderNotification($messageHtml, $isError));
         $block->setData('is_error', $isError);
         $block->setData('item_count', $this->resolveItemCount());
-        $block->setData('gtag_event_json', $isError ? '' : $this->resolveGtagEvent());
+        $block->setData('gtag_record_html', $isError ? '' : $this->addToCartRecordHtml());
 
         return (string) $block->toHtml();
     }
@@ -259,29 +281,123 @@ class AddPlugin
     }
 
     /**
-     * The GA4 `add_to_cart` payload for the product this request added
-     * (`lastAddedProductId` of the checkout session, the request `qty`),
-     * empty when tracking is off or the quote item cannot be found.
+     * The `add_to_cart` record of this add as an out of band part for the toast answer; `''` without one.
+     *
+     * @return string
      */
-    private function resolveGtagEvent(): string
+    private function addToCartRecordHtml(): string
     {
-        if (!$this->gtag->isEnabled()) {
+        $payload = $this->addToCartPayload();
+        if ($payload === null) {
             return '';
         }
         try {
-            $productId = (int) $this->checkoutSession->getData('last_added_product_id');
-            foreach ($this->checkoutSession->getQuote()->getAllVisibleItems() as $item) {
-                if ((int) $item->getData('product_id') === $productId) {
-                    $qty = (float) $this->request->getParam('qty');
-
-                    return $this->gtag->toJson($this->gtag->addToCart($item, $qty > 0 ? $qty : 1.0));
-                }
-            }
+            return $this->eventRecord->renderOutOfBand([['name' => self::EVENT_ADD_TO_CART, 'payload' => $payload]]);
         } catch (\Throwable $e) {
-            $this->logger->warning('Hyperion AddPlugin: could not build the gtag event -- ' . $e->getMessage());
+            $this->logger->warning(self::class . ': the add_to_cart record was not rendered -- ' . $e->getMessage());
+
+            return '';
+        }
+    }
+
+    /**
+     * Queue the `add_to_cart` event of an add answered with the redirect to the cart.
+     *
+     * The cart page receives it with its header state answer.
+     *
+     * @return void
+     */
+    private function queueAddToCart(): void
+    {
+        $payload = $this->addToCartPayload();
+        if ($payload === null) {
+            return;
+        }
+        try {
+            $this->pendingEvents->push(self::EVENT_ADD_TO_CART, $payload);
+        } catch (\Throwable $e) {
+            $this->logger->warning(self::class . ': the add_to_cart event was not queued -- ' . $e->getMessage());
+        }
+    }
+
+    /**
+     * The GA4 `add_to_cart` payload of the lines this request added.
+     *
+     * Null while analytics is off or when no line can be found (a failure is logged).
+     *
+     * @return array<string, mixed>|null
+     */
+    private function addToCartPayload(): ?array
+    {
+        if (!$this->gtag->isEnabled()) {
+            return null;
+        }
+        try {
+            $lines = $this->addedLines($this->checkoutSession->getQuote());
+            if ($lines === []) {
+                return null;
+            }
+
+            return $this->gtag->addToCartLines($lines);
+        } catch (\Throwable $e) {
+            $this->logger->warning(self::class . ': the add_to_cart event was not built -- ' . $e->getMessage());
+
+            return null;
+        }
+    }
+
+    /**
+     * The visible lines this request created or increased, with the quantity it added to each.
+     *
+     * Core marks every line an add touches with `qty_to_add` (`Quote\Item::addQty()`,
+     * the quantity of the request parsed for the store's locale). Every marked line
+     * among the visible ones (`getAllVisibleItems()` leaves out the lines that have a
+     * parent line) is reported, in the order of the quote: one line for a
+     * simple product, a configurable (its parent line, which carries the chosen
+     * variant's SKU) or a bundle, one line per chosen child of a grouped product.
+     * Without a marked line, the first visible line of `last_added_product_id` is
+     * reported with the request's `qty`.
+     *
+     * @param Quote $quote
+     * @return array<int, array{item: QuoteItem, qty: float}>
+     */
+    private function addedLines(Quote $quote): array
+    {
+        $lastAdded = (int) $this->checkoutSession->getData('last_added_product_id');
+        $touched = [];
+        $fallback = null;
+        foreach ($quote->getAllVisibleItems() as $item) {
+            $qtyToAdd = (float) $item->getData('qty_to_add');
+            if ($qtyToAdd > 0) {
+                $touched[] = ['item' => $item, 'qty' => $qtyToAdd];
+            }
+            if ($fallback === null && $lastAdded > 0 && (int) $item->getData('product_id') === $lastAdded) {
+                $fallback = $item;
+            }
+        }
+        if ($touched !== []) {
+            return $touched;
         }
 
-        return '';
+        return $fallback === null ? [] : [['item' => $fallback, 'qty' => $this->requestedQty()]];
+    }
+
+    /**
+     * The request's `qty` as a number in the store's locale; 1 when absent or not positive.
+     *
+     * `2,5` is 2.5 where the comma is the decimal separator.
+     *
+     * @return float
+     */
+    private function requestedQty(): float
+    {
+        $qty = $this->request->getParam('qty');
+        if (!is_scalar($qty) || trim((string) $qty) === '') {
+            return 1.0;
+        }
+        $number = (float) $this->localeFormat->getNumber(trim((string) $qty));
+
+        return $number > 0 ? $number : 1.0;
     }
 
     /**

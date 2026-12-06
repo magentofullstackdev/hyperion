@@ -30,7 +30,9 @@ use Magentofullstackdev\HyperionCore\Model\Htmx\RequestContext;
  *   1. the `#hyperion-notification` toast (in-target swap), and
  *   2. the header wishlist counter from the `hyperion_customer_wishlist`
  *      fragment handle, marked `hx-swap-oob` so HTMX splices it over the
- *      existing `#hyperion-wishlist-count` anchor.
+ *      existing `#hyperion-wishlist-count` anchor, and
+ *   3. out of band parts of the action itself (`extraOutOfBandHtml()`, the
+ *      analytics record of an added product), empty by default.
  *
  * Guests: the wishlist module's beforeDispatch already stored the add
  * request and the referer in the session (`BeforeWishlistRequest`,
@@ -126,9 +128,22 @@ abstract class AbstractHtmxPlugin
             $this->notificationRenderer->render($messages['html'], $tone)
             . "\n"
             . $this->fragmentRenderer->render(self::FRAGMENT_HANDLE, self::FRAGMENT_BLOCK, ['oob' => true])
+            . $this->extraOutOfBandHtml($request, !$messages['has_error'])
         ));
 
         return $this->cacheHeaders->applyPrivate($response);
+    }
+
+    /**
+     * Out of band HTML of a signed-in customer's answer; it must never throw.
+     *
+     * @param HttpRequest $request
+     * @param bool $succeeded no failure was collected
+     * @return string
+     */
+    protected function extraOutOfBandHtml(HttpRequest $request, bool $succeeded): string
+    {
+        return '';
     }
 
     /**

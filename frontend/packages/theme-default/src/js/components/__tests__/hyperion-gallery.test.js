@@ -739,6 +739,95 @@ describe('<hyperion-gallery> lightbox', () => {
         expect(holder.hasAttribute('aria-roledescription')).toBe(false);
     });
 
+    describe('Tab inside the open lightbox', () => {
+        /** An open lightbox whose dialog holds three buttons, the middle one optionally hidden by CSS. */
+        async function openDialog({ hidden = [] } = {}) {
+            const { el } = gallery(stills);
+            await mount(el);
+            slides(el)[0].click();
+            await flush();
+            const lightbox = lightboxes[0];
+            const element = document.createElement('div');
+            element.setAttribute('role', 'dialog');
+            element.setAttribute('tabindex', '-1');
+            const buttons = ['zoom', 'close', 'next'].map((name) => {
+                const button = document.createElement('button');
+                button.dataset.name = name;
+                if (hidden.includes(name)) button.checkVisibility = () => false;
+                element.append(button);
+                return button;
+            });
+            document.body.append(element);
+            Object.assign(lightbox.pswp, { element, scrollWrap: null, mainScroll: { itemHolders: [] } });
+            lightbox.emit('afterInit');
+            return { element, buttons };
+        }
+
+        const press = (target, shiftKey = false) => {
+            const event = new KeyboardEvent('keydown', { key: 'Tab', shiftKey, bubbles: true, cancelable: true });
+            target.dispatchEvent(event);
+            return event;
+        };
+
+        test('Tab on the last control goes to the first one and never leaves the dialog', async () => {
+            const { element, buttons } = await openDialog();
+            buttons[2].focus();
+            const event = press(buttons[2]);
+            expect(event.defaultPrevented).toBe(true);
+            expect(document.activeElement).toBe(buttons[0]);
+            element.remove();
+        });
+
+        test('Shift+Tab on the first control, or on the dialog itself, goes to the last one', async () => {
+            const { element, buttons } = await openDialog();
+            buttons[0].focus();
+            expect(press(buttons[0], true).defaultPrevented).toBe(true);
+            expect(document.activeElement).toBe(buttons[2]);
+            element.focus();
+            expect(press(element, true).defaultPrevented).toBe(true);
+            expect(document.activeElement).toBe(buttons[2]);
+            element.remove();
+        });
+
+        test('Tab between two controls, and from the dialog itself, is left to the browser', async () => {
+            const { element, buttons } = await openDialog();
+            buttons[0].focus();
+            expect(press(buttons[0]).defaultPrevented).toBe(false);
+            buttons[1].focus();
+            expect(press(buttons[1], true).defaultPrevented).toBe(false);
+            element.focus();
+            expect(press(element).defaultPrevented).toBe(false);
+            element.remove();
+        });
+
+        test('a control hidden with CSS is no stop: the ends are the rendered controls', async () => {
+            const { element, buttons } = await openDialog({ hidden: ['zoom', 'next'] });
+            buttons[1].focus();
+            expect(press(buttons[1]).defaultPrevented).toBe(true);
+            expect(document.activeElement).toBe(buttons[1]);
+            expect(press(buttons[1], true).defaultPrevented).toBe(true);
+            expect(document.activeElement).toBe(buttons[1]);
+            element.remove();
+        });
+
+        test('with no rendered control the focus stays on the dialog', async () => {
+            const { element } = await openDialog({ hidden: ['zoom', 'close', 'next'] });
+            element.focus();
+            expect(press(element).defaultPrevented).toBe(true);
+            expect(document.activeElement).toBe(element);
+            element.remove();
+        });
+
+        test('another key is not touched', async () => {
+            const { element, buttons } = await openDialog();
+            buttons[2].focus();
+            const event = new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true });
+            buttons[2].dispatchEvent(event);
+            expect(event.defaultPrevented).toBe(false);
+            element.remove();
+        });
+    });
+
     test('the open and close durations are the slow motion token, 0 under reduced motion', () => {
         vi.spyOn(window, 'getComputedStyle').mockReturnValue({ getPropertyValue: () => ' 320ms' });
         expect(lightboxDuration()).toBe(320);

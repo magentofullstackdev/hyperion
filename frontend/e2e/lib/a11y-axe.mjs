@@ -137,3 +137,34 @@ export function createBaseline(entries, storeCodes) {
         },
     };
 }
+
+/**
+ * A color `[r, g, b, a]` (0-255, alpha 0-1) laid over an opaque `[r, g, b]` background: the opaque color the eye
+ * sees.
+ */
+export function compositeOver(color, background) {
+    const a = color[3] ?? 1;
+    return [0, 1, 2].map((i) => Math.round(color[i] * a + background[i] * (1 - a)));
+}
+
+/** The opaque color of a stack of backgrounds listed from the nearest to the farthest, over white. */
+export function flattenBackgrounds(stack) {
+    let color = [255, 255, 255];
+    for (const layer of [...stack].reverse()) color = compositeOver(layer, color);
+    return color;
+}
+
+/** The WCAG relative luminance of an opaque `[r, g, b]` color. */
+export function relativeLuminance([r, g, b]) {
+    const channel = (v) => {
+        const s = v / 255;
+        return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+    };
+    return 0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b);
+}
+
+/** The WCAG contrast ratio of two opaque `[r, g, b]` colors, rounded to two decimals. */
+export function contrastRatio(a, b) {
+    const [hi, lo] = [relativeLuminance(a), relativeLuminance(b)].sort((x, y) => y - x);
+    return Math.round(((hi + 0.05) / (lo + 0.05)) * 100) / 100;
+}

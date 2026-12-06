@@ -75,6 +75,7 @@ import {
     isPickupMode,
     isPickupRate,
     isPickupSelection,
+    storePickupEntry,
 } from './delivery-mode-actions.js';
 import { getStore, type DeliveryMode } from './index.js';
 import { placeOrderBlocker, checkoutUpdatingMessage, type PlaceOrderBlocker } from './place-order-hint.js';
@@ -91,6 +92,7 @@ import {
     type WriteQueue,
 } from './write-queue.js';
 import { t } from '../utils/i18n.js';
+import { reportPaymentInfo, reportShippingInfo, type RateTitles } from '../utils/analytics.js';
 import { isAddressComplete } from '../utils/address-validation.js';
 import { debounce } from '../utils/debounce.js';
 import { minimumOrderError } from '../utils/minimum-order.js';
@@ -816,7 +818,7 @@ export function createFlowActions(): FlowActions {
     /**
      * The quote now carries what `sent` describes. Every edit stores a new
      * address object, so an edit made while the request ran keeps its form
-     * marked as ahead of the quote.
+     * marked as ahead of the quote. The confirmed method goes to analytics.
      */
     function confirmShipping(sent: ShippingSnapshot): void {
         store.appliedShippingMethod.set(sent.method);
@@ -834,6 +836,7 @@ export function createFlowActions(): FlowActions {
             store.billingSynced.set(true);
             store.billingDirty.set(false);
         }
+        reportShipping(sent.method);
     }
 
     function flushShippingForm(): void {
@@ -1591,6 +1594,10 @@ export function createFlowActions(): FlowActions {
         prepared = true;
         // From here to `submitOrder()` the payment method has the page.
         store.orderStep.set('payment');
+        // What the page never saved or chose (a shipping method the quote
+        // already held at load, the only payment method, a restored
+        // selection) reaches analytics with the first order attempt.
+        reportPaymentStep(store.selectedPaymentMethod.get());
         return { status: 'ready' };
     }
 
@@ -1673,6 +1680,33 @@ export function createFlowActions(): FlowActions {
         confirmOrderPlaced,
         resolveLostOrder,
     };
+}
+
+/**
+ * `add_shipping_info` for a method the quote holds, unless it is the one
+ * reported last, titled as the rate the shopper sees: a row of the list, or
+ * the in-store pickup entry's own rate.
+ */
+function reportShipping(method: SelectedShippingMethod): void {
+    const store = getStore();
+    reportShippingInfo(method, () => store.availableShippingMethods.get().find((m) => isSameMethod(m, method))
+        ?? (isPickupRate(method) ? storePickupEntry()?.options?.['rate'] as RateTitles | undefined : null));
+}
+
+/**
+ * `add_payment_info` for `code` (a choice in the payment list, a stored token
+ * row, the order attempt), preceded by `add_shipping_info` for the shipping
+ * method the quote holds when this page view did not report it yet: the
+ * shipping step before the payment step, as a funnel orders them. A quote
+ * without a shipping method reports the payment alone, and the save that
+ * confirms one reports it later. Only reads and dispatches; a failed report
+ * stays inside.
+ */
+export function reportPaymentStep(code: string | null): void {
+    const store = getStore();
+    const applied = store.appliedShippingMethod.get();
+    if (applied !== null && !store.isVirtual.get()) reportShipping(applied);
+    reportPaymentInfo(code);
 }
 
 /**

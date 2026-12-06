@@ -7,11 +7,15 @@ namespace Magentofullstackdev\HyperionCore\Test\Unit\Plugin\Checkout\Controller\
 
 use Magento\Checkout\Controller\Cart\Add;
 use Magento\Checkout\Model\Session as CheckoutSession;
+use Magento\Directory\Model\CurrencyFactory;
 use Magento\Framework\App\Config\ScopeConfigInterface;
+use Magento\Framework\App\ScopeResolverInterface;
 use Magento\Framework\App\Request\Http as HttpRequest;
 use Magento\Framework\Controller\Result\Raw;
 use Magento\Framework\Controller\Result\RawFactory;
 use Magento\Framework\Escaper;
+use Magento\Framework\Locale\Format;
+use Magento\Framework\Locale\ResolverInterface;
 use Magento\Framework\UrlInterface;
 use Magento\Framework\View\Element\BlockFactory;
 use Magento\Framework\View\Element\Template;
@@ -19,6 +23,8 @@ use Magento\Quote\Model\Quote;
 use Magento\Quote\Model\Quote\Item as QuoteItem;
 use Magento\Store\Model\ScopeInterface;
 use Magentofullstackdev\HyperionCore\Model\CacheHeadersInterface;
+use Magentofullstackdev\HyperionCore\Model\Gtm\EventRecord;
+use Magentofullstackdev\HyperionCore\Model\Gtm\PendingEvents;
 use Magentofullstackdev\HyperionCore\Model\Htmx\ActionResponse;
 use Magentofullstackdev\HyperionCore\Model\Htmx\MessageCollector;
 use Magentofullstackdev\HyperionCore\Model\Htmx\NotificationRendererInterface;
@@ -34,7 +40,9 @@ use Psr\Log\LoggerInterface;
  * or an `HX-Redirect` to the cart after a successful add when the store sends
  * the shopper to the cart, except for an add an express button made. A
  * successful add carries the `hyperion:cart-added` trigger and a toast with
- * the "View cart" action.
+ * the "View cart" action. The `add_to_cart` record of the lines the request
+ * added travels out of band with the toast, or is queued for the cart page
+ * when the answer is the redirect.
  */
 class AddPluginTest extends TestCase
 {
@@ -239,30 +247,270 @@ class AddPluginTest extends TestCase
         self::assertArrayNotHasKey('HX-Trigger', $this->headers, 'a failed answer announces no add');
     }
 
-    public function testASuccessfulAddCarriesTheAddToCartRecordOfTheAddedLine(): void
+    public function testTheToastCarriesTheRecordOfTheLineThisRequestAdded(): void
     {
-        $data = $this->renderedBlockData(false);
+        $first = $this->line(42, 1.0, null);
+        $added = $this->line(42, 1.0, 1.0);
 
-        self::assertSame('{"event":"add_to_cart","qty":1}', $data['gtag_event_json']);
+        $data = $this->toastData($this->quote([$this->line(7, 2.0, null), $first, $added]));
+
+        self::assertEquals(
+            ['items' => [$this->reported($added, 1.0)]],
+            $this->recordPayload($data['gtag_record_html'])
+        );
+        self::assertStringStartsWith('<oob><record name="add_to_cart" ', $data['gtag_record_html']);
         self::assertFalse($data['is_error']);
+        self::assertArrayNotHasKey('gtag_event_json', $data);
+    }
+
+    public function testTheRecordReportsTheQuantityAddedNotTheLineTotal(): void
+    {
+        $line = $this->line(42, 4.0, 3.0);
+
+        $data = $this->toastData($this->quote([$line]));
+
+        self::assertEquals(
+            ['items' => [$this->reported($line, 3.0)]],
+            $this->recordPayload($data['gtag_record_html'])
+        );
+    }
+
+    public function testEveryLineTheAddTouchedIsReportedInTheOrderOfTheQuote(): void
+    {
+        $related = $this->line(9, 1.0, 1.0);
+        $main = $this->line(42, 2.0, 2.0);
+
+        $data = $this->toastData($this->quote([$related, $main]), ['product' => '42'], 9);
+
+        self::assertEquals(
+            ['items' => [$this->reported($related, 1.0), $this->reported($main, 2.0)]],
+            $this->recordPayload($data['gtag_record_html'])
+        );
+    }
+
+    public function testAGroupedAddReportsEachChildLineWithTheQuantityThisAddPutOnIt(): void
+    {
+        $earlier = $this->line(7, 1.0, null);
+        $strapA = $this->line(42, 3.0, 2.0);
+        $strapB = $this->line(43, 1.0, 1.0);
+
+        $data = $this->toastData($this->quote([$earlier, $strapA, $strapB]), ['product' => '45'], 42);
+
+        self::assertEquals(
+            ['items' => [$this->reported($strapA, 2.0), $this->reported($strapB, 1.0)]],
+            $this->recordPayload($data['gtag_record_html'])
+        );
+    }
+
+    public function testAConfigurableReportsItsParentLineAndNotTheMarkedChildLine(): void
+    {
+        $parent = $this->line(42, 1.0, 1.0);
+        $child = $this->line(43, 1.0, 1.0, $parent);
+
+        $data = $this->toastData($this->quote([$parent], [$parent, $child]), ['product' => '42'], 42);
+
+        self::assertEquals(
+            ['items' => [$this->reported($parent, 1.0)]],
+            $this->recordPayload($data['gtag_record_html'])
+        );
+    }
+
+    public function testTheRedirectPathQueuesEveryLineOfAGroupedAdd(): void
+    {
+        $strapA = $this->line(42, 2.0, 2.0);
+        $strapB = $this->line(43, 1.0, 1.0);
+
+        $pending = $this->createMock(PendingEvents::class);
+        $pending->expects(self::once())->method('push')->with(
+            'add_to_cart',
+            ['items' => [$this->reported($strapA, 2.0), $this->reported($strapB, 1.0)]]
+        );
+        $collector = $this->createStub(MessageCollector::class);
+        $collector->method('hasOnlySuccess')->willReturn(true);
+        $raw = $this->createStub(Raw::class);
+        $raw->method('setHttpResponseCode')->willReturnSelf();
+        $raw->method('setHeader')->willReturnSelf();
+        $raw->method('setContents')->willReturnSelf();
+
+        $this->plugin(
+            $this->rawFactory($raw),
+            $collector,
+            true,
+            $this->toastBlockFactory(self::never()),
+            gtag: $this->gtag(true),
+            quote: $this->quote([$strapA, $strapB]),
+            pendingEvents: $pending
+        )->afterExecute($this->createStub(Add::class), null);
+    }
+
+    /**
+     * @return array<string, array{0: string, 1: string|null, 2: float}>
+     */
+    public static function requestQuantities(): array
+    {
+        return [
+            'a decimal comma under a comma locale' => ['de_DE', '2,5', 2.5],
+            'a decimal point under a comma locale' => ['de_DE', '2.5', 2.5],
+            'a decimal point under a point locale' => ['en_US', '2.5', 2.5],
+            'no quantity' => ['de_DE', null, 1.0],
+            'zero' => ['de_DE', '0', 1.0],
+            'a negative quantity' => ['en_US', '-3', 1.0],
+        ];
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('requestQuantities')]
+    public function testWithoutAMarkedLineTheRequestQuantityIsReadInTheStoresLocale(
+        string $locale,
+        ?string $qty,
+        float $expected
+    ): void {
+        $line = $this->line(42, 7.0, null);
+
+        $data = $this->toastData($this->quote([$this->line(7, 1.0, null), $line]), ['qty' => $qty], 42, $locale);
+
+        self::assertEquals(
+            ['items' => [$this->reported($line, $expected)]],
+            $this->recordPayload($data['gtag_record_html'])
+        );
+    }
+
+    public function testTheRedirectPathQueuesThePayloadTheToastRendersAndPrintsNothing(): void
+    {
+        $line = $this->line(42, 3.0, 2.0);
+        $quote = $this->quote([$line]);
+        $toastPayload = $this->recordPayload($this->toastData($quote)['gtag_record_html']);
+
+        $pending = $this->createMock(PendingEvents::class);
+        $pending->expects(self::once())->method('push')->with('add_to_cart', $toastPayload);
+        $collector = $this->createStub(MessageCollector::class);
+        $collector->method('hasOnlySuccess')->willReturn(true);
+        $raw = $this->createMock(Raw::class);
+        $raw->expects(self::once())->method('setHttpResponseCode')->with(200)->willReturnSelf();
+        $raw->expects(self::once())->method('setHeader')->with('HX-Redirect', self::CART_URL, true)->willReturnSelf();
+        $raw->expects(self::once())->method('setContents')->with('')->willReturnSelf();
+
+        $plugin = $this->plugin(
+            $this->rawFactory($raw),
+            $collector,
+            true,
+            $this->toastBlockFactory(self::never()),
+            gtag: $this->gtag(true),
+            quote: $quote,
+            pendingEvents: $pending
+        );
+
+        self::assertSame($raw, $plugin->afterExecute($this->createStub(Add::class), null));
+    }
+
+    public function testWhileAnalyticsIsOffTheToastCarriesNoRecord(): void
+    {
+        $data = $this->toastData($this->quote([$this->line(42, 1.0, 1.0)]), gtag: $this->gtag(false));
+
+        self::assertSame('', $data['gtag_record_html']);
+    }
+
+    public function testWhileAnalyticsIsOffTheRedirectQueuesNothing(): void
+    {
+        $pending = $this->createMock(PendingEvents::class);
+        $pending->expects(self::never())->method('push');
+        $collector = $this->createStub(MessageCollector::class);
+        $collector->method('hasOnlySuccess')->willReturn(true);
+        $raw = $this->createStub(Raw::class);
+        $raw->method('setHttpResponseCode')->willReturnSelf();
+        $raw->method('setHeader')->willReturnSelf();
+        $raw->method('setContents')->willReturnSelf();
+
+        $this->plugin(
+            $this->rawFactory($raw),
+            $collector,
+            true,
+            $this->toastBlockFactory(self::never()),
+            gtag: $this->gtag(false),
+            quote: $this->quote([$this->line(42, 1.0, 1.0)]),
+            pendingEvents: $pending
+        )->afterExecute($this->createStub(Add::class), null);
     }
 
     public function testARefusedAddCarriesNoAddToCartRecord(): void
     {
-        $data = $this->renderedBlockData(true);
+        $data = $this->toastData($this->quote([$this->line(42, 1.0, 1.0)]), refused: true);
 
-        self::assertSame('', $data['gtag_event_json']);
+        self::assertSame('', $data['gtag_record_html']);
         self::assertTrue($data['is_error']);
     }
 
+    public function testAThrowingBuilderLeavesTheToastAnswerIntact(): void
+    {
+        $gtag = $this->createStub(GoogleGtag::class);
+        $gtag->method('isEnabled')->willReturn(true);
+        $gtag->method('addToCartLines')->willThrowException(new \RuntimeException('no price'));
+        $logger = $this->createMock(LoggerInterface::class);
+        $logger->expects(self::once())->method('warning')->with(self::stringContains('no price'));
+        $logger->expects(self::never())->method('error');
+        $raw = $this->createMock(Raw::class);
+        $raw->expects(self::once())->method('setHttpResponseCode')->with(200)->willReturnSelf();
+        $raw->method('setHeader')->willReturnCallback($this->headerCollector($raw));
+        $raw->expects(self::once())->method('setContents')->with(self::TOAST)->willReturnSelf();
+
+        $data = $this->toastData($this->quote([$this->line(42, 1.0, 1.0)]), gtag: $gtag, logger: $logger, raw: $raw);
+
+        self::assertSame('', $data['gtag_record_html']);
+        self::assertSame(self::TRIGGER, $this->headers['HX-Trigger']);
+    }
+
+    public function testAThrowingBuilderLeavesTheRedirectIntact(): void
+    {
+        $gtag = $this->createStub(GoogleGtag::class);
+        $gtag->method('isEnabled')->willReturn(true);
+        $gtag->method('addToCartLines')->willThrowException(new \RuntimeException('no price'));
+        $logger = $this->createMock(LoggerInterface::class);
+        $logger->expects(self::once())->method('warning')->with(self::stringContains('no price'));
+        $pending = $this->createMock(PendingEvents::class);
+        $pending->expects(self::never())->method('push');
+        $collector = $this->createStub(MessageCollector::class);
+        $collector->method('hasOnlySuccess')->willReturn(true);
+        $raw = $this->createMock(Raw::class);
+        $raw->expects(self::once())->method('setHttpResponseCode')->with(200)->willReturnSelf();
+        $raw->expects(self::once())->method('setHeader')->with('HX-Redirect', self::CART_URL, true)->willReturnSelf();
+        $raw->expects(self::once())->method('setContents')->with('')->willReturnSelf();
+
+        $plugin = $this->plugin(
+            $this->rawFactory($raw),
+            $collector,
+            true,
+            $this->toastBlockFactory(self::never()),
+            logger: $logger,
+            gtag: $gtag,
+            quote: $this->quote([$this->line(42, 1.0, 1.0)]),
+            pendingEvents: $pending
+        );
+
+        self::assertSame($raw, $plugin->afterExecute($this->createStub(Add::class), null));
+    }
+
     /**
-     * The data the plugin hands to the response template for an add of product 42 with
-     * tracking on, the quote holding a line of product 7 and a line of product 42.
+     * The data the plugin hands to the response template for a toast answer of an add of product 42.
      *
+     * @param Quote $quote the quote of the checkout session
+     * @param array<string, string|null> $params request parameters on top of `product` = 7
+     * @param int $lastAddedProductId
+     * @param string $locale the store's locale
+     * @param bool $refused whether the add collected a failure
+     * @param GoogleGtag|null $gtag analytics on by default
+     * @param LoggerInterface|null $logger
+     * @param Raw|null $raw
      * @return array<string, mixed>
      */
-    private function renderedBlockData(bool $refused): array
-    {
+    private function toastData(
+        Quote $quote,
+        array $params = [],
+        int $lastAddedProductId = 42,
+        string $locale = 'en_US',
+        bool $refused = false,
+        ?GoogleGtag $gtag = null,
+        ?LoggerInterface $logger = null,
+        ?Raw $raw = null
+    ): array {
         $collector = $this->createStub(MessageCollector::class);
         $collector->method('collect')->willReturn(['html' => $refused ? 'Out of stock' : 'Added', 'has_error' => $refused]);
 
@@ -276,36 +524,123 @@ class AddPluginTest extends TestCase
         $blockFactory = $this->createStub(BlockFactory::class);
         $blockFactory->method('createBlock')->willReturn($block);
 
-        $lines = [];
-        foreach ([7, 42] as $productId) {
-            $line = $this->createStub(QuoteItem::class);
-            $line->method('getData')->willReturnCallback(
-                static fn ($key = '') => $key === 'product_id' ? (string) $productId : null
-            );
-            $lines[$productId] = $line;
+        if ($raw === null) {
+            $raw = $this->createStub(Raw::class);
+            $raw->method('setHttpResponseCode')->willReturnSelf();
+            $raw->method('setHeader')->willReturnSelf();
+            $raw->method('setContents')->willReturnSelf();
         }
-        $quote = $this->createStub(Quote::class);
-        $quote->method('getAllVisibleItems')->willReturn(array_values($lines));
-        $quote->method('getItemsQty')->willReturn(2);
 
+        $this->plugin(
+            $this->rawFactory($raw),
+            $collector,
+            false,
+            $blockFactory,
+            lastAddedProductId: $lastAddedProductId,
+            logger: $logger,
+            gtag: $gtag ?? $this->gtag(true),
+            quote: $quote,
+            params: $params,
+            locale: $locale
+        )->afterExecute($this->createStub(Add::class), null);
+
+        return $data;
+    }
+
+    /**
+     * A view model whose `add_to_cart` payload lists each line (its object id) with its quantity.
+     */
+    private function gtag(bool $enabled): GoogleGtag
+    {
         $gtag = $this->createStub(GoogleGtag::class);
-        $gtag->method('isEnabled')->willReturn(true);
-        $gtag->method('addToCart')->willReturnCallback(
-            static fn (QuoteItem $item, float $qty): array => $item === $lines[42]
-                ? ['event' => 'add_to_cart', 'qty' => (int) $qty]
-                : ['event' => 'wrong_line']
+        $gtag->method('isEnabled')->willReturn($enabled);
+        $gtag->method('addToCartLines')->willReturnCallback(
+            fn (array $lines): array => [
+                'items' => array_map(fn (array $line): array => $this->reported($line['item'], $line['qty']), $lines),
+            ]
         );
         $gtag->method('toJson')->willReturnCallback(static fn (array $payload): string => (string) json_encode($payload));
 
-        $raw = $this->createStub(Raw::class);
-        $raw->method('setHttpResponseCode')->willReturnSelf();
-        $raw->method('setHeader')->willReturnSelf();
-        $raw->method('setContents')->willReturnSelf();
+        return $gtag;
+    }
 
-        $this->plugin($this->rawFactory($raw), $collector, false, $blockFactory, true, null, 42, null, $gtag, null, $quote)
-            ->afterExecute($this->createStub(Add::class), null);
+    /**
+     * How the view model double describes a reported line: its object id and the quantity added.
+     *
+     * @return array{line: int, quantity: float}
+     */
+    private function reported(QuoteItem $line, float $qty): array
+    {
+        return ['line' => spl_object_id($line), 'quantity' => $qty];
+    }
 
-        return $data;
+    /**
+     * A quote line; `$qtyToAdd` is what core marks on a line the request touched, null otherwise.
+     */
+    private function line(int $productId, float $qty, ?float $qtyToAdd, ?QuoteItem $parent = null): QuoteItem
+    {
+        $line = $this->createStub(QuoteItem::class);
+        $line->method('getParentItem')->willReturn($parent);
+        $line->method('getData')->willReturnCallback(
+            static fn ($key = '') => match ($key) {
+                'product_id' => (string) $productId,
+                'qty_to_add' => $qtyToAdd,
+                'qty' => $qty,
+                default => null,
+            }
+        );
+        $line->method('getQty')->willReturn($qty);
+
+        return $line;
+    }
+
+    /**
+     * A quote whose visible lines are `$lines`; `$allLines` adds the child lines core keeps out of them.
+     *
+     * @param QuoteItem[] $lines
+     * @param QuoteItem[]|null $allLines
+     */
+    private function quote(array $lines, ?array $allLines = null): Quote
+    {
+        $quote = $this->createStub(Quote::class);
+        $quote->method('getAllVisibleItems')->willReturn($lines);
+        $quote->method('getAllItems')->willReturn($allLines ?? $lines);
+        $quote->method('getItemsQty')->willReturn(count($lines));
+
+        return $quote;
+    }
+
+    /**
+     * A record renderer that prints each record as `<record name payload>` inside `<oob>`, `''` for none.
+     */
+    private function eventRecord(): EventRecord
+    {
+        $records = $this->createStub(EventRecord::class);
+        $records->method('renderOutOfBand')->willReturnCallback(
+            static function (array $list): string {
+                $html = '';
+                foreach ($list as $record) {
+                    $html .= '<record name="' . $record['name'] . '" data-hyperion-gtag-payload="'
+                        . htmlspecialchars((string) json_encode($record['payload']), ENT_QUOTES) . '">';
+                }
+
+                return $html === '' ? '' : '<oob>' . $html . '</oob>';
+            }
+        );
+
+        return $records;
+    }
+
+    /**
+     * The decoded payload of the single record of an out of band part.
+     *
+     * @return array<string, mixed>
+     */
+    private function recordPayload(string $html): array
+    {
+        self::assertSame(1, preg_match('/data-hyperion-gtag-payload="([^"]*)"/', $html, $match), 'one record');
+
+        return (array) json_decode(html_entity_decode($match[1], ENT_QUOTES | ENT_HTML5), true);
     }
 
     /**
@@ -320,6 +655,9 @@ class AddPluginTest extends TestCase
      * @param GoogleGtag|null $gtag
      * @param CacheHeadersInterface|null $cacheHeaders
      * @param Quote|null $quote the quote of the checkout session
+     * @param PendingEvents|null $pendingEvents
+     * @param array<string, string|null> $params request parameters on top of `product` = 7
+     * @param string $locale the store's locale
      */
     private function plugin(
         RawFactory $rawFactory,
@@ -332,11 +670,15 @@ class AddPluginTest extends TestCase
         ?LoggerInterface $logger = null,
         ?GoogleGtag $gtag = null,
         ?CacheHeadersInterface $cacheHeaders = null,
-        ?Quote $quote = null
+        ?Quote $quote = null,
+        ?PendingEvents $pendingEvents = null,
+        array $params = [],
+        string $locale = 'en_US'
     ): AddPlugin {
+        $params += ['product' => '7'];
         $request = $this->createStub(HttpRequest::class);
         $request->method('getParam')->willReturnCallback(
-            static fn (string $name) => $name === 'product' ? '7' : null
+            static fn (string $name) => $params[$name] ?? null
         );
         $checkoutSession = $this->createStub(CheckoutSession::class);
         $checkoutSession->method('getData')->willReturnCallback(
@@ -380,6 +722,11 @@ class AddPluginTest extends TestCase
         $actionResponse = $this->createStub(ActionResponse::class);
         $actionResponse->method('build')->willReturnArgument(2);
 
+        $gtag ??= $this->createStub(GoogleGtag::class);
+        $localeResolver = $this->createStub(ResolverInterface::class);
+        $localeResolver->method('getLocale')->willReturn($locale);
+        $logger ??= $this->createStub(LoggerInterface::class);
+
         return new AddPlugin(
             $request,
             $rawFactory,
@@ -387,13 +734,20 @@ class AddPluginTest extends TestCase
             $collector,
             $checkoutSession,
             $cacheHeaders,
-            $logger ?? $this->createStub(LoggerInterface::class),
-            $gtag ?? $this->createStub(GoogleGtag::class),
+            $logger,
+            $gtag,
             $actionResponse,
             $scopeConfig,
             $urlBuilder,
             $notifications,
-            new Escaper()
+            new Escaper(),
+            $this->eventRecord(),
+            $pendingEvents ?? $this->createStub(PendingEvents::class),
+            new Format(
+                $this->createStub(ScopeResolverInterface::class),
+                $localeResolver,
+                $this->createStub(CurrencyFactory::class)
+            )
         );
     }
 

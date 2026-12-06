@@ -26,7 +26,9 @@
  *
  * Selecting a method saves it on the quote (the totals follow a cart rule
  * that depends on the method); selecting a stored token of a method is a
- * choice inside the client only.
+ * choice inside the client only. Either choice goes to analytics
+ * (`add_payment_info`, once per method code, after `add_shipping_info` for
+ * a shipping method the quote holds and the page did not report yet).
  *
  * When the offered methods change and the selection is dropped with them,
  * a polite live region says that the payment methods were updated, once
@@ -37,7 +39,7 @@ import { repeat } from 'lit/directives/repeat.js';
 import { SignalWatcher } from '@lit-labs/signals';
 
 import { getStore } from '../store/index.js';
-import { flowActions } from '../store/flow-actions.js';
+import { flowActions, reportPaymentStep } from '../store/flow-actions.js';
 import { noShippingMethodAvailable } from '../store/place-order-hint.js';
 import { t } from '../utils/i18n.js';
 import { offeredPaymentMethods } from '../utils/payment-offer.js';
@@ -146,6 +148,7 @@ export class PaymentMethodList extends SignalWatcher(LitElement) {
 
     private _onSelect(e: CustomEvent<{ code: string; publicHash?: string }>): void {
         const store = getStore();
+        reportPaymentStep(e.detail.code);
         if (e.detail.publicHash) {
             selectVaultToken(e.detail.code, e.detail.publicHash);
             store.selectedPaymentMethod.set(e.detail.code);

@@ -1,0 +1,17 @@
+<?xml version="1.0"?>
+<!--
+  SPDX-License-Identifier: MIT
+  Copyright (c) 2026 Sergiu Ro - magentofullstackdev
+-->
+<config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="urn:magento:framework:Event/etc/events.xsd">
+    <!-- GA4 sign_up and login, queued for the next header state answer (HyperionCore Model\Gtm\PendingEvents). -->
+    <event name="customer_register_success">
+        <observer name="hyperion_customer_gtag_sign_up"
+                  instance="Magentofullstackdev\HyperionCustomer\Observer\GtagSignUpFlag"/>
+    </event>
+    <event name="customer_login">
+        <observer name="hyperion_customer_gtag_login"
+                  instance="Magentofullstackdev\HyperionCustomer\Observer\GtagLoginFlag"/>
+    </event>
+</config>
