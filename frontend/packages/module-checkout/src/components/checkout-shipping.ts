@@ -56,6 +56,8 @@ import {
     skeletonPart,
 } from './shipping-extension-view.js';
 import { availableStorePickup, isPickupMode, storePickupEntry } from '../store/delivery-mode-actions.js';
+import { effectiveShippingAddress } from '../extension/address-override.js';
+import { replacedAddressCard } from './replaced-address-card.js';
 
 /**
  * `<delivery-mode>` is drawn when the order can be collected in store, and
@@ -134,6 +136,9 @@ export class CheckoutShipping extends SignalWatcher(LitElement) {
         } else if (pickup) {
             const entry = storePickupEntry();
             step = entry === null ? nothing : skeletonNode(entry.id) ?? nothing;
+        } else if (store.shippingAddressOverride.get() !== null && effectiveShippingAddress(store) !== null) {
+            // The page started on an override (`store/hydrate.ts`): its card until the host draws it.
+            step = replacedAddressCard(effectiveShippingAddress(store)!);
         } else {
             step = this._renderEditor();
         }

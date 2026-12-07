@@ -353,7 +353,7 @@ describe('<hc-pickup-points> choice', () => {
             .toBe('Locker Porta Venezia');
     });
 
-    it('sends no second override when the checkout already ships to the point', async () => {
+    it('sends the point address again when it comes back to a checkout that already ships there (the host adopts it)', async () => {
         const { element, events, context } = await mountKit();
         selectButton(element, 'IT12345').click();
         await settle(element);
@@ -368,7 +368,7 @@ describe('<hc-pickup-points> choice', () => {
         events.clear();
         parent.append(element);
         await settle(element);
-        expect(events.all).toHaveLength(0);
+        expect(events.all.map((entry) => entry.type)).toEqual(['hyperion-shipping:address-override']);
     });
 
     it('keeps a space the shopper is typing after a search', async () => {
@@ -463,7 +463,7 @@ describe('<hc-pickup-points> restore', () => {
         expect(element.validate()).toBe(true);
     });
 
-    it('sends no override when the quote holds the cleaned name and a street folded into one line', async () => {
+    it('sends the override at restore also when the quote already holds the point (a reloaded page), cleaned and before its validity', async () => {
         const context = contextWith({
             snapshot: {
                 shippingAddress: {
@@ -473,21 +473,11 @@ describe('<hc-pickup-points> restore', () => {
             },
         });
         const { events } = await mountKit({ context, value: hostileValue() });
-        expect(events.all.map((entry) => entry.type)).toEqual(['hyperion-shipping:valid']);
-    });
-
-    it('sends no override when only the line breaks of the street differ', async () => {
-        const context = contextWith({
-            snapshot: {
-                shippingAddress: {
-                    firstname: 'Anna', lastname: 'Rossi', company: 'Locker Porta Venezia', street: ['Corso Buenos Aires 1 Scala B'],
-                    city: 'Milano', postcode: '20124', country_id: 'IT',
-                },
-            },
-        });
-        const point = { ...RAW_POINTS[0]!, address: { ...RAW_POINTS[0]!.address, street: ['Corso Buenos Aires 1', 'Scala B'] }, available: true };
-        const { events } = await mountKit({ context, value: { address: { acme_point_id: 'IT12345' }, state: { point } } });
-        expect(events.all.map((entry) => entry.type)).toEqual(['hyperion-shipping:valid']);
+        expect(events.all.map((entry) => entry.type)).toEqual(['hyperion-shipping:address-override', 'hyperion-shipping:valid']);
+        const detail = events.last('hyperion-shipping:address-override')!.detail as { address: { company: string; street: string[] }; separateBilling: boolean };
+        expect(detail.address.company).toBe(HOSTILE_COMPANY);
+        expect(detail.address.street).toEqual(['Riverside Drive 4', 'Unit 2']);
+        expect(detail.separateBilling).toBe(true);
     });
 
     it('sends the cleaned override when the quote holds another street', async () => {

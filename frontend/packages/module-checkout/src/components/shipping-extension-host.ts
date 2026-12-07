@@ -82,7 +82,10 @@
  *     that entry reports a value or its validity again.
  *   - Address override. `hyperion-shipping:address-override` puts an
  *     address in place of the typed one (`store.shippingAddressOverride`),
- *     `null` gives it back; the rates and the save follow at once. An
+ *     `null` gives it back; the rates and the save follow at once, except
+ *     for an override of the address the checkout already ships to (an
+ *     element restored on a reloaded page sends its address again), which
+ *     is adopted without a request. An
  *     override goes when its entry is no longer active, with no event of
  *     the element: in the microtask after the selection changed, or at once
  *     through the view's `sync()` (a switch of the delivery mode). While an override
@@ -131,7 +134,7 @@ import type {
     Unsubscribe,
 } from '../../extension-api.js';
 import type { ShippingAddressOverride, ShippingExtensionState } from '../extension/address-override.js';
-import { effectiveShippingAddress } from '../extension/address-override.js';
+import { billingFollowsShipping, effectiveShippingAddress } from '../extension/address-override.js';
 import { fromAddressSnapshot } from '../extension/address-snapshot.js';
 import { CALL_TIMEOUTS, callExtension } from '../extension/call.js';
 import { createShippingContext } from '../extension/context.js';
@@ -159,10 +162,11 @@ import { validationRequests } from '../store/validation-request.js';
 import type { Address } from '../types/address.js';
 import type { SelectedShippingMethod, ShippingMethod } from '../types/shipping.js';
 import { peekCheckoutConfig } from '../bootstrap-config.js';
+import { regionIdOf, regionTextOf } from '../utils/address-validation.js';
 import { t } from '../utils/i18n.js';
 import { cleanSummary, releaseSkeletons, shippingExtensionView, skeletonNode, summaryLines } from './shipping-extension-view.js';
 import { kitBuiltin, kitTag } from './kits/builtins.js';
-import './address-card.js';
+import { replacedAddressCard } from './replaced-address-card.js';
 
 export type ShippingPlacement = ShippingExtensionConfig['slot'];
 
@@ -236,6 +240,12 @@ let followingPointers = false;
 let editorSettleTimer: ReturnType<typeof setTimeout> | null = null;
 /** The override the address step last saw, and whether the address was complete when it arrived. */
 let overrideSeen: { readonly extensionId: string; readonly completeOnArrival: boolean } | null = null;
+/**
+ * The entry whose override the page started with (`store/hydrate.ts`): it is
+ * no news, so the status line stays empty for it until an override goes
+ * and another one comes.
+ */
+let overrideOnArrival: string | null = null;
 
 /** Empties the status line when it speaks for the entry `id`. */
 function silence(id: string): void {
@@ -421,12 +431,51 @@ function setOverride(next: ShippingAddressOverride | null): void {
     const store = getStore();
     const previous = store.shippingAddressOverride.get();
     if (previous === null && next === null) return;
+    const held = effectiveShippingAddress(store);
+    const followed = billingFollowsShipping(store);
     store.shippingAddressOverride.set(next);
-    recordOverride(next === null ? null : effectiveShippingAddress(store));
+    const effective = effectiveShippingAddress(store);
+    recordOverride(next === null ? null : effective);
     // "Same as shipping" as the requests apply it changed: the billing
     // address goes with the next write, as after a click on the checkbox.
-    if ((previous?.separateBilling === true) !== (next?.separateBilling === true)) flowActions().invalidateBillingSync();
+    const billingChanged = billingFollowsShipping(store) !== followed;
+    if (billingChanged) flowActions().invalidateBillingSync();
+    // The address the checkout already ships to (the point a reloaded page
+    // started from): the quote holds it, so the override is adopted without
+    // an estimate and without a save. A billing address the change now asks
+    // for goes like after a click on the checkbox, when the form holds one.
+    if (next !== null && sameDestination(held, effective)) {
+        if (billingChanged) void flowActions().syncBillingAddress();
+        return;
+    }
     void flowActions().estimateShippingNow();
+}
+
+/**
+ * Two addresses send the parcel to the same place and person: country,
+ * region, postcode, city, street, company, name and telephone. The street
+ * compares as one whitespace-collapsed string, because the quote may hold
+ * it in fewer lines than it was sent in.
+ */
+function sameDestination(a: Address | null, b: Address | null): boolean {
+    if (a === null || b === null) return false;
+    const text = (value: unknown): string => (typeof value === 'string' || typeof value === 'number' ? String(value) : '')
+        .replace(/\s+/gu, ' ').trim();
+    const street = (address: Address): string => text((address.street ?? []).join(' '));
+    // The quote may hold a region id the point did not send (the server
+    // resolves a region code into an id): two ids are compared, two texts
+    // are compared, one id alone leaves it to the other fields.
+    const idA = regionIdOf(a);
+    const idB = regionIdOf(b);
+    const sameRegion = idA !== '' && idB !== ''
+        ? idA === idB
+        : idA !== '' || idB !== '' || regionTextOf(a).toUpperCase() === regionTextOf(b).toUpperCase();
+    return text(a.country_id).toUpperCase() === text(b.country_id).toUpperCase()
+        && sameRegion
+        && text(a.postcode).toUpperCase() === text(b.postcode).toUpperCase()
+        && text(a.city) === text(b.city)
+        && street(a) === street(b)
+        && (['company', 'firstname', 'lastname', 'telephone'] as const).every((field) => text(a[field]) === text(b[field]));
 }
 
 function isActive(instance: Instance): boolean {
@@ -677,9 +726,10 @@ function sync(): void {
 /**
  * The quote holds the address an extension put in place of the typed one
  * (a pickup point): after a reload the page starts from it as if it were
- * typed. The address the shopper had before (typed, or a saved one) is kept
- * here and put back once no extension with a value is active any more
- * (another rate), so the editor shows it again.
+ * typed, until the element sends its override again and the host adopts
+ * it (`setOverride()`). The address the shopper had before (typed, or a
+ * saved one) is kept here and put back once no extension with a value is
+ * active any more (another rate), so the editor shows it again.
  *
  * While an override is set the host keeps a record next to the draft (same
  * storage, store, quote and lifetime; nothing when drafts are off): the
@@ -989,6 +1039,7 @@ export function startShippingExtensions(list: readonly ShippingExtensionConfig[]
     }
     rememberTypedAddress();
     const store = getStore();
+    overrideOnArrival = store.shippingAddressOverride.get()?.extensionId ?? null;
     stops = [
         registerRequestFilter('shippingInformation', (payload) => applyShippingExtensionValues(payload), {
             owner: 'shipping-extensions',
@@ -1019,6 +1070,7 @@ export function resetShippingExtensionsForTests(): void {
     stopFollowingPointers();
     editorFocus.set(null);
     overrideSeen = null;
+    overrideOnArrival = null;
     validatedForOrder = false;
     typedBeforeReload = null;
     hydratedAddress = null;
@@ -1160,8 +1212,10 @@ export function renderAddressStep(editor: unknown): unknown {
     const override = store.shippingAddressOverride.get();
     const effective = effectiveShippingAddress(store);
     const complete = override !== null && isShippingAddressComplete(store, effective);
-    if (override === null) overrideSeen = null;
-    else if (overrideSeen?.extensionId !== override.extensionId) {
+    if (override === null) {
+        overrideSeen = null;
+        overrideOnArrival = null;
+    } else if (overrideSeen?.extensionId !== override.extensionId) {
         overrideSeen = { extensionId: override.extensionId, completeOnArrival: complete };
     }
     let shown = html`<div class="contents" data-shipping-address-editor
@@ -1170,13 +1224,11 @@ export function renderAddressStep(editor: unknown): unknown {
     if (entries.some((entry) => entry.slot === 'replaces-address' && activeRateKey(entry, selected) !== null)) {
         shown = html`<shipping-extension-host placement="replaces-address"></shipping-extension-host>`;
     } else if (complete && (overrideSeen?.completeOnArrival === true || !editorHeld())) {
-        shown = html`<div class="rounded-control border border-subtle bg-surface p-3" data-shipping-address-replaced>
-            <address-card .address=${effective}></address-card>
-        </div>`;
+        shown = replacedAddressCard(effective);
     }
     return html`
         ${shown}
-        <p class="sr-only" role="status" data-shipping-address-status>${override !== null
+        <p class="sr-only" role="status" data-shipping-address-status>${override !== null && override.extensionId !== overrideOnArrival
             ? t('Hyperion_Checkout::shipping_address_replaced')
             : ''}</p>
         <p class="sr-only" role="status" data-shipping-extension-status>${announcement.get()}</p>

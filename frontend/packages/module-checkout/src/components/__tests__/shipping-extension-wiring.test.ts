@@ -184,6 +184,37 @@ describe('shipping step wiring of the extensions', () => {
         expect(el.querySelector('[data-shipping-address-status]')?.textContent).not.toBe('');
     });
 
+    it('announces nothing for the replaced address a reloaded page starts with, and speaks again for the next one', async () => {
+        const override = {
+            extensionId: 'vendor_locker',
+            address: {
+                firstname: 'Locker', lastname: 'L1', street: ['1 Station Road'], city: 'Calder', postcode: '49629',
+                country_id: 'US', region_id: '33', telephone: '5552293326',
+            },
+            keepContact: false,
+            separateBilling: false,
+        };
+        installConfig([extension({})]);
+        store.selectedShippingMethod.set({ carrier_code: 'locker', method_code: 'standard' });
+        // Hydrated before the chunk starts, as `store/hydrate.ts` does for a quote that ships to a point.
+        store.shippingAddressOverride.set(override);
+        installShippingExtensions([extension({})]);
+        const el = await mountShipping();
+        const status = el.querySelector('[data-shipping-address-status]');
+        expect(el.querySelector('[data-shipping-address-replaced] address-card')).not.toBeNull();
+        expect(status?.textContent).toBe('');
+        // The kit sends the same override again at its restore: still no news.
+        store.shippingAddressOverride.set({ ...override });
+        await settle(el);
+        expect(el.querySelector('[data-shipping-address-status]')?.textContent).toBe('');
+        store.shippingAddressOverride.set(null);
+        await settle(el);
+        store.shippingAddressOverride.set({ ...override });
+        await settle(el);
+        expect(el.querySelector('[data-shipping-address-status]')).toBe(status);
+        expect(status?.textContent).not.toBe('');
+    });
+
     describe('an address put in place of the typed one that keeps the shopper\'s contact', () => {
         const POINT = {
             firstname: '',

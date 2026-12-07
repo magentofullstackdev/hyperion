@@ -52,6 +52,7 @@ import { createStore, setStoreForTests, type Store } from '../index.js';
 import { createSelectors, expectedAgreements } from '../selectors.js';
 import { offeredPaymentMethods } from '../../utils/payment-offer.js';
 import { resetAnalyticsForTests } from '../../utils/analytics.js';
+import { billingFollowsShipping, effectiveShippingAddress } from '../../extension/address-override.js';
 
 /** The configuration with the bundle's payment renderer entries, as the server emits them. */
 function withPaymentRenderers(config: CheckoutConfig | null): CheckoutConfig {
@@ -1141,5 +1142,163 @@ describe('hydration of a quote collected in store', () => {
 
         expect(store.deliveryMode.get()).toBe('ship');
         expect(store.shippingAddress.get()?.city).toBe('Milano');
+    });
+});
+
+describe('hydration of a quote that ships to a pickup point put in place of the typed address', () => {
+    let store: Store;
+    let scheduled: Array<() => void>;
+    const schedule = (task: () => void): void => { scheduled.push(task); };
+
+    const KIT_RATE = { carrier_code: 'hyperionlocker', method_code: 'locker_kit' };
+    const POINT_ON_QUOTE = { ...SHIPPING, company: 'Lamar Boulevard Pickup Shop', street: ['1000 N Lamar Blvd'], postcode: '78703' };
+    const POINT_VALUE = {
+        address: { hyperion_sample_locker_id: 'HK-102' },
+        summary: { label: 'Your pickup point', lines: ['Lamar Boulevard Pickup Shop'] },
+        state: {
+            point: {
+                id: 'HK-102',
+                name: 'Lamar Boulevard Pickup Shop',
+                address: { street: ['1000 N Lamar Blvd'], city: 'Austin', postcode: '78703', country_id: 'US' },
+            },
+        },
+    };
+    const KIT_ENTRY = {
+        id: 'vendor_locker_kit',
+        match: { carrier: 'hyperionlocker', method: 'locker_kit' },
+        slot: 'below-method',
+        tag: null,
+        moduleUrl: null,
+        kit: 'pickup-points',
+        apiVersion: '1',
+        required: true,
+        sortOrder: 10,
+        options: { endpoint: '/points', attribute: 'hyperion_sample_locker_id', overrideAddress: true, separateBilling: true },
+        phrases: {},
+        value: POINT_VALUE,
+    };
+
+    function initial(quoteAddresses: InitialStateConfig['quoteAddresses'] = null): InitialStateConfig {
+        return {
+            shippingMethods: [rate('flatrate', 'flatrate'), rate('hyperionlocker', 'locker_kit')],
+            paymentMethods: [{ code: 'checkmo', title: 'Check / Money order' }],
+            appliedShippingMethod: KIT_RATE,
+            quoteAddresses,
+            fingerprint: 'f00d',
+        } as InitialStateConfig;
+    }
+
+    function withEntries(config: CheckoutConfig, entries: readonly unknown[]): CheckoutConfig {
+        return { ...config, hyperion: { ...config.hyperion, shippingExtensions: entries } } as unknown as CheckoutConfig;
+    }
+
+    function guest(entries: readonly unknown[] = [KIT_ENTRY], billingAddress: unknown = null): CheckoutConfig {
+        const config = guestConfig(
+            { email: 'guest@example.com', shippingAddress: POINT_ON_QUOTE, billingAddress } as unknown as GuestQuoteConfig,
+            { selectedShippingMethod: { ...KIT_RATE, amount: 4.5 } }
+        );
+        return withEntries({ ...config, hyperion: { ...config.hyperion, initial: initial() } } as CheckoutConfig, entries);
+    }
+
+    function customer(shipping: Record<string, unknown>): CheckoutConfig {
+        const base = customerFixture as unknown as CheckoutConfig;
+        const billing = { ...SHIPPING, city: 'Calder', postcode: '49628', region: 'Michigan', region_code: 'MI', region_id: '33' };
+        return withEntries({
+            ...base,
+            hyperion: {
+                ...base.hyperion,
+                guestQuote: null,
+                initial: initial({ shipping, billing, billingSameAsShipping: false } as unknown as InitialStateConfig['quoteAddresses']),
+            },
+            selectedShippingMethod: { ...KIT_RATE, amount: 4.5 },
+        } as unknown as CheckoutConfig, [KIT_ENTRY]);
+    }
+
+    function boot(config: CheckoutConfig): { flow: ReturnType<typeof fakeFlow>; selectors: ReturnType<typeof createSelectors> } {
+        setCheckoutConfig(withPaymentRenderers(config));
+        hydrateStore(store, config);
+        setStoreForTests(store);
+        const flow = fakeFlow();
+        startInitialRequests(store, flow, schedule);
+        return { flow, selectors: createSelectors(store) };
+    }
+
+    beforeEach(() => {
+        vi.clearAllMocks();
+        restoreDraftMock.mockReset();
+        store = createStore();
+        scheduled = [];
+        expectedAgreements.set([]);
+    });
+
+    afterEach(() => {
+        setStoreForTests(null);
+    });
+
+    it('starts a guest on the override: the quote\'s address, the typed name kept, the billing address on its own, and no request', () => {
+        const { flow, selectors } = boot(guest());
+        const override = store.shippingAddressOverride.get();
+        expect(override).toMatchObject({ extensionId: 'vendor_locker_kit', keepContact: true, separateBilling: true });
+        expect(override?.address).toMatchObject({ company: 'Lamar Boulevard Pickup Shop', street: ['1000 N Lamar Blvd'], city: 'Austin', country_id: 'US' });
+        expect(effectiveShippingAddress(store)).toMatchObject({ firstname: 'Hunt', lastname: 'Four', telephone: '5125550100', company: 'Lamar Boulevard Pickup Shop' });
+        // The quote had no billing address of its own: "same as shipping" stays the shopper's choice, the requests treat it as off.
+        expect(store.billingSameAsShipping.get()).toBe(true);
+        expect(billingFollowsShipping(store)).toBe(false);
+        expect(selectors.canPlaceOrder.get()).toBe(false);
+        expect(flow.estimateShipping).not.toHaveBeenCalled();
+        expect(flow.syncBillingAddress).not.toHaveBeenCalled();
+        expect(scheduled).toHaveLength(1);
+    });
+
+    it('starts a customer on the override with the point never asked into the address book, as the override or as the typed address', () => {
+        boot(customer({ ...POINT_ON_QUOTE, firstname: 'Veronica', lastname: 'Costello' }));
+        // The typed address is what a save sends once the override is gone (another rate, the chunk not loaded).
+        expect(store.shippingAddress.get()).toMatchObject({ company: 'Lamar Boulevard Pickup Shop', save_in_address_book: false });
+        expect(store.shippingAddressOverride.get()?.address.save_in_address_book).toBeUndefined();
+        expect(effectiveShippingAddress(store)?.save_in_address_book).toBeUndefined();
+        expect(effectiveShippingAddress(store)).toMatchObject({ firstname: 'Veronica', company: 'Lamar Boulevard Pickup Shop' });
+    });
+
+    it('keeps the address book flag of a typed quote address when the page starts without an override', () => {
+        boot(withEntries(customer({ ...POINT_ON_QUOTE, firstname: 'Veronica', lastname: 'Costello' }), []));
+        expect(store.shippingAddressOverride.get()).toBeNull();
+        expect(store.shippingAddress.get()?.save_in_address_book).toBe(true);
+    });
+
+    it('starts without an override when the quote ships to an address of the address book', () => {
+        boot(customer({ ...POINT_ON_QUOTE, customer_address_id: 1 }));
+        expect(store.shippingAddressOverride.get()).toBeNull();
+    });
+
+    it('starts without an override when a draft put another address in the form', () => {
+        restoreDraftMock.mockImplementation((target: Store) => {
+            target.shippingAddress.set({ ...target.shippingAddress.get()!, street: ['1 Locker Street'] });
+            return undefined as never;
+        });
+        boot(guest());
+        expect(store.shippingAddressOverride.get()).toBeNull();
+    });
+
+    const without: Array<[string, readonly unknown[]]> = [
+        ['the kit does not replace the address', [{ ...KIT_ENTRY, options: { ...KIT_ENTRY.options, overrideAddress: false } }]],
+        ['the entry is not the pickup points kit', [{ ...KIT_ENTRY, kit: null, tag: 'vendor-locker', moduleUrl: '/locker.js' }]],
+        ['the entry is for another rate', [{ ...KIT_ENTRY, match: { carrier: 'hyperionlocker', method: 'locker' } }]],
+        ['the entry has no match', [{ ...KIT_ENTRY, match: null }]],
+        ['the value restores the point by its id only', [{ ...KIT_ENTRY, value: { address: { hyperion_sample_locker_id: 'HK-102' } } }]],
+        ['the restored point has no country', [{ ...KIT_ENTRY, value: { ...POINT_VALUE, state: { point: { ...POINT_VALUE.state.point, address: { street: ['1000 N Lamar Blvd'], country_id: ' ' } } } } }]],
+    ];
+    for (const [name, entries] of without) {
+        it(`starts without an override when ${name}`, () => {
+            boot(guest(entries));
+            expect(store.shippingAddressOverride.get()).toBeNull();
+            expect(billingFollowsShipping(store)).toBe(true);
+        });
+    }
+
+    it('takes the first entry in the order of the host, by sortOrder', () => {
+        const later = { ...KIT_ENTRY, id: 'vendor_later', sortOrder: 20, options: { ...KIT_ENTRY.options, separateBilling: false } };
+        const first = { ...KIT_ENTRY, id: 'vendor_first', sortOrder: 5 };
+        boot(guest([later, first]));
+        expect(store.shippingAddressOverride.get()).toMatchObject({ extensionId: 'vendor_first', separateBilling: true });
     });
 });

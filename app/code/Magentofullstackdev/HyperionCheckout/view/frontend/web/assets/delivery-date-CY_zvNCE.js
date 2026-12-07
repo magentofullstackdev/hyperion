@@ -1,0 +1,49 @@
+import{i as A,A as d,b as c}from"./checkout-6WwHqrOJ.js";import{n as y,a as _}from"./checkout-app-Bo0XQnKd.js";var x=Object.defineProperty,u=(s,t,e,r)=>{for(var l=void 0,n=s.length-1,o;n>=0;n--)(o=s[n])&&(l=o(t,e,l)||l);return l&&x(t,e,l),l};const $="hc-delivery-date",E=14,I=/^(\d{4})-(\d{2})-(\d{2})$/;function f(s){if(typeof s!="string")return null;const t=I.exec(s);if(t===null)return null;const[e,r,l]=[Number(t[1]),Number(t[2]),Number(t[3])],n=new Date(Date.UTC(e,r-1,l));return n.getUTCFullYear()===e&&n.getUTCMonth()===r-1&&n.getUTCDate()===l?n:null}function g(s,t){const e=f(s);if(e===null)return s;const r={weekday:"long",day:"numeric",month:"long",timeZone:"UTC"};try{return new Intl.DateTimeFormat(String(t||"").replace("_","-")||void 0,r).format(e)}catch{return new Intl.DateTimeFormat(void 0,r).format(e)}}function F(s){return s===!0||s===1||s==="1"}function k(s){return Array.isArray(s)?s.filter(t=>typeof t=="string"):null}const T=new WeakMap;function p(s){if(s===null||typeof s!="object")return{required:!1,days:[],slots:[]};const t=T.get(s);if(t!==void 0)return t;const e=[],r=new Set;for(const o of Array.isArray(s.days)?s.days:[]){const i=o;i===null||typeof i!="object"||f(i.date)===null||r.has(i.date)||(r.add(i.date),e.push({date:i.date,methods:k(i.methods)}))}e.sort((o,i)=>o.date<i.date?-1:o.date>i.date?1:0);const l=[];for(const o of Array.isArray(s.slots)?s.slots:[]){const i=o;i===null||typeof i!="object"||typeof i.code!="string"||i.code===""||l.push({code:i.code,label:typeof i.label=="string"&&i.label!==""?i.label:i.code,weekdays:Array.isArray(i.weekdays)?i.weekdays.map(Number).filter(Number.isInteger):null,methods:k(i.methods)})}const n={required:F(s.required),days:e,slots:l};return T.set(s,n),n}function w(s,t){return s===null||t!==null&&s.includes(t)}function U(s,t){if(s.weekdays===null||s.weekdays.length===0)return!0;const e=f(t)?.getUTCDay()??-1;return s.weekdays.includes(e===0?7:e)||e===0&&s.weekdays.includes(0)}function C(s){const t=s?.information,e=t?.hyperion_delivery_date,r=t?.hyperion_delivery_slot;return{date:f(e)!==null?e:null,slot:typeof r=="string"&&r!==""?r:null}}let V=0;class h extends A{constructor(){super(...arguments),this.options={},this.method=null,this.value=null,this._date=null,this._slot=null,this._typed=null,this._showErrors=!1,this._placing=!1,this._status="",this._id=`hc-delivery-date-${++V}`,this._restored=!1,this._reported="",this._validity=null,this._unsubscribe=null}static{this.hyperionApi="1"}static{this.keepAcrossMethods=!0}createRenderRoot(){return this}connectedCallback(){super.connectedCallback(),this._placing=this._snapshot()?.isPlacingOrder===!0;try{this._unsubscribe=this.context?.subscribe(t=>{this._placing=t.isPlacingOrder===!0})??null}catch{this._unsubscribe=null}this._restored||(this._restored=!0,this._restore(),this._fitToMethod()),this._reportValidity()}disconnectedCallback(){super.disconnectedCallback(),this._unsubscribe?.(),this._unsubscribe=null,this._validity=null}willUpdate(t){!this._restored||!this.hasUpdated||(t.has("value")&&this._choiceKey(C(this.value))!==this._reported?(this._restore(),this._fitToMethod(),this._reportValidity()):(t.has("method")||t.has("options"))&&(this._fitToMethod(),this._reportValidity()),this._status!==""&&this._problem()===null&&(this._status=""))}async validate(){this._showErrors=!0;const t=this._problem();return this._reportValidity(),t===null?!0:(await this.updateComplete,this.querySelector(this._typed!==null?'input[type="date"]':`input[name="${this._id}-day"], input[type="date"]`)?.focus(),!1)}_snapshot(){try{return this.context?.snapshot()??null}catch{return null}}_t(t){return this.context?this.context.t(t):t}_methodCode(){return this.method?`${this.method.carrier_code}_${this.method.method_code}`:null}_days(){const t=this._methodCode();return p(this.options).days.filter(e=>w(e.methods,t))}_slotsFor(t){if(t===null)return[];const e=this._methodCode();return p(this.options).slots.filter(r=>w(r.methods,e)&&U(r,t))}_choiceKey(t){return JSON.stringify(t.date===null?[]:[t.date,t.slot])}_restore(){const t=C(this.value);this._date=t.date,this._slot=t.date===null?null:t.slot,this._typed=null,this._reported=this._choiceKey(t)}_fitToMethod(){let t=!1;this._date!==null&&!this._days().some(e=>e.date===this._date)&&(this._date=null,this._slot=null,this._showErrors=!0,t=!0,this.hasUpdated&&this._announce(this._problem())),this._slot!==null&&!this._slotsFor(this._date).some(e=>e.code===this._slot)&&(this._slot=null,t=!0),t&&this._report()}_announce(t){if(t===null||t!==this._status){this._status=t??"";return}this._status="",this.updateComplete.then(()=>{this._status=t})}_problem(){return this._days().length===0?null:this._typed!==null?this._t("This day is not available."):this._date===null&&p(this.options).required?this._t("Choose a delivery date."):null}_emit(t,e){this.dispatchEvent(new CustomEvent(t,{detail:e,bubbles:!0,composed:!0}))}_reportValidity(){const t=this._problem(),e=t===null?"valid":`invalid:${t}`;e!==this._validity&&(this._validity=e,t===null?this._emit("hyperion-shipping:valid",{}):this._emit("hyperion-shipping:invalid",{message:t}))}_report(){const t={date:this._date,slot:this._date===null?null:this._slot},e=this._choiceKey(t);if(e===this._reported)return;if(this._reported=e,this._validity=null,t.date===null){this._emit("hyperion-shipping:data",{information:{}});return}const r=this._slotsFor(t.date).find(n=>n.code===t.slot),l=g(t.date,this._snapshot()?.locale??"");this._emit("hyperion-shipping:data",{information:{hyperion_delivery_date:t.date,hyperion_delivery_slot:t.slot},summary:{label:this._t("Delivery date"),lines:[r?`${l}, ${r.label}`:l]}})}_choose(t,e=null){this._status="",this._date=t,this._typed=e,this._slotsFor(t).some(r=>r.code===this._slot)||(this._slot=null),this._report(),this._reportValidity()}_onDay(t){const e=t.currentTarget;e.checked&&this._choose(e.value===""?null:e.value)}_onTyped(t){const e=t.currentTarget.value;e===""?this._choose(null):this._days().some(r=>r.date===e)?this._choose(e):this._choose(null,e)}_onSlot(t){const e=t.currentTarget;e.checked&&(this._slot=e.value===""?null:e.value,this._report(),this._reportValidity())}_radio(t,e,r,l,n,o=null,i=null){return c`
+            <label class="flex min-h-6 cursor-pointer items-center gap-2 text-sm text-brand">
+                <input type="radio" id=${i??d} name=${t} .value=${e} .checked=${l}
+                       class="h-4 w-4 shrink-0 text-accent focus:ring-2 focus:ring-accent"
+                       ?disabled=${this._placing}
+                       aria-invalid=${o!==null?"true":d}
+                       aria-describedby=${o??d}
+                       @change=${n} />
+                <span>${r}</span>
+            </label>
+        `}render(){const t=this._days();return c`
+            <p class="sr-only" role="status" data-delivery-date-status>${this._status}</p>
+            ${t.length===0?d:this._renderPicker(t)}
+        `}_renderPicker(t){const e=p(this.options).required,r=this._snapshot()?.locale??"",l=this._problem(),n=l!==null&&(this._showErrors||this._typed!==null)?l:null,o=`${this._id}-error`,i=n!==null?o:null,b=this._slotsFor(this._date),v=n!==null?c`<p id=${o} class="hc-error" data-delivery-date-error>${n}</p>`:d,D=t.length<=E?c`
+                <fieldset class="hc-field" aria-describedby=${i??d} data-delivery-date-days>
+                    <legend class="hc-label">${this._t("Choose a delivery day")}</legend>
+                    <div class="mt-1.5 space-y-1">
+                        ${e?d:this._radio(`${this._id}-day`,"",this._t("No preference"),this._date===null,a=>this._onDay(a),i,`${this._id}-day-none`)}
+                        ${t.map(a=>this._radio(`${this._id}-day`,a.date,g(a.date,r),this._date===a.date,m=>this._onDay(m),i,`${this._id}-day-${a.date}`))}
+                    </div>
+                    ${v}
+                </fieldset>
+            `:c`
+                <div class="hc-field" data-delivery-date-days>
+                    <label class="hc-label" for=${`${this._id}-input`}>${this._t("Choose a delivery day")}</label>
+                    <input id=${`${this._id}-input`} type="date" class="hc-input"
+                           min=${t[0]?.date??d} max=${t[t.length-1]?.date??d}
+                           .value=${this._typed??this._date??""}
+                           ?disabled=${this._placing}
+                           aria-invalid=${n!==null?"true":"false"}
+                           aria-describedby=${i??d}
+                           @change=${a=>this._onTyped(a)} />
+                    ${v}
+                </div>
+            `;return c`
+            <div class="space-y-3" data-delivery-date>
+                ${D}
+                ${b.length>0?c`
+                        <fieldset class="hc-field" data-delivery-date-slots>
+                            <legend class="hc-label">${this._t("Time slot")}</legend>
+                            <div class="mt-1.5 space-y-1">
+                                ${this._radio(`${this._id}-slot`,"",this._t("No preference"),this._slot===null,a=>this._onSlot(a))}
+                                ${b.map(a=>this._radio(`${this._id}-slot`,a.code,a.label,this._slot===a.code,m=>this._onSlot(m)))}
+                            </div>
+                        </fieldset>
+                    `:d}
+            </div>
+        `}}u([y({attribute:!1})],h.prototype,"context");u([y({attribute:!1})],h.prototype,"options");u([y({attribute:!1})],h.prototype,"method");u([y({attribute:!1})],h.prototype,"value");u([_()],h.prototype,"_date");u([_()],h.prototype,"_slot");u([_()],h.prototype,"_typed");u([_()],h.prototype,"_showErrors");u([_()],h.prototype,"_placing");u([_()],h.prototype,"_status");customElements.get($)||customElements.define($,h);export{$ as DELIVERY_DATE_TAG,h as DeliveryDateKit,E as RADIO_LIST_LIMIT,f as civilDate,g as formatCivilDate};
+//# sourceMappingURL=delivery-date-CY_zvNCE.js.map

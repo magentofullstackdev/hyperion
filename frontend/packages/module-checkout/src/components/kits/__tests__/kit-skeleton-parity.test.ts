@@ -5,14 +5,22 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 
 import type { ShippingExtensionValue, ShippingMethodSnapshot } from '../../../../extension-api.js';
+import { render } from 'lit';
+
 import {
     CHECKOUT_TEMPLATE,
     NO_BOX,
+    boxFacts,
     boxes,
     kitSkeletonSource,
     renderKitSkeleton,
+    renderTemplateBlock,
     type KitRow,
 } from '../../__tests__/kit-skeleton-template.js';
+import { setCheckoutConfig } from '../../../bootstrap-config.js';
+import type { Address } from '../../../types/address.js';
+import type { CheckoutConfig } from '../../../types/config.js';
+import { replacedAddressCard } from '../../replaced-address-card.js';
 import { DELIVERY_DATE_TAG, RADIO_LIST_LIMIT } from '../delivery-date.js';
 import { DELIVERY_NOTE_TAG } from '../delivery-note.js';
 
@@ -170,5 +178,78 @@ describe('the server placeholders of the shipping kits (checkout.phtml)', () => 
         const block = source.indexOf(kitSkeletonSource(source));
         expect(block).toBeGreaterThan(source.indexOf('data-hyperion-skeleton-part="shipping-methods"'));
         expect(block).toBeLessThan(source.lastIndexOf('$skeleton->hasShippingPolicy($config)'));
+    });
+});
+
+const REPLACED_BLOCK = '<?php if ($replacedAddress !== null): ?>';
+
+/** A point's address as the store holds it after the override, and the lines the server view model gives for it. */
+const REPLACED: Array<{ name: string; address: Address; lines: string[] }> = [
+    {
+        name: 'a point with its name on the Company line, two street lines and a telephone',
+        address: {
+            firstname: 'Locker', lastname: 'Checker', company: 'Lamar Boulevard Pickup Shop',
+            street: ['1000 N Lamar Blvd', 'Unit 2'], city: 'Austin', postcode: '78703', country_id: 'US',
+            region_id: '57', region: { region: 'Texas', region_code: 'TX', region_id: 57 }, telephone: '5552293326',
+        },
+        lines: ['Locker Checker', 'Lamar Boulevard Pickup Shop', '1000 N Lamar Blvd, Unit 2', 'Austin, Texas, 78703', 'United States', '5552293326'],
+    },
+    {
+        name: 'an address without a company, a region or a telephone',
+        address: {
+            firstname: 'Veronica', lastname: 'Costello', street: ['Riverside Drive 4'], city: 'Calder', postcode: '49628',
+            country_id: 'US', telephone: '',
+        },
+        lines: ['Veronica Costello', 'Riverside Drive 4', 'Calder, 49628', 'United States'],
+    },
+];
+
+describe('the server placeholder of the address a pickup point put in place of the typed one (checkout.phtml)', () => {
+    const EDGES = { edges: true } as const;
+
+    afterEach(() => {
+        document.body.innerHTML = '';
+        setCheckoutConfig(null as unknown as CheckoutConfig);
+    });
+
+    async function drawn(address: Address): Promise<HTMLElement> {
+        setCheckoutConfig({ directoryData: { US: { name: 'United States' } }, hyperion: { locale: 'en_US' } } as unknown as CheckoutConfig);
+        const holder = document.createElement('div');
+        document.body.appendChild(holder);
+        render(replacedAddressCard(address), holder);
+        await holder.querySelector('address-card')!.updateComplete;
+        return holder.querySelector<HTMLElement>('[data-shipping-address-replaced]')!;
+    }
+
+    it('prints nothing without a record', () => {
+        expect(renderTemplateBlock(REPLACED_BLOCK, { replacedAddress: null }).innerHTML.trim()).toBe('');
+    });
+
+    for (const scenario of REPLACED) {
+        it(`draws the boxes and the lines of the card the application starts with, for ${scenario.name}`, async () => {
+            const card = await drawn(scenario.address);
+            const printed = renderTemplateBlock(REPLACED_BLOCK, { replacedAddress: { id: 'vendor_locker_kit', lines: scenario.lines, separateBilling: true } });
+            const node = printed.querySelector('[data-hyperion-skeleton-replaced-address]')!;
+            expect(boxFacts(node, EDGES)).toEqual(boxFacts(card, EDGES));
+            // The card's element lays out no box of its own: its content against the node's.
+            const expected = boxes(card.querySelector('address-card')!);
+            expect(expected.length).toBe(scenario.lines.length + 1);
+            expect(boxes(node)).toEqual(expected);
+            expect([...card.querySelectorAll('p')].map((line) => line.textContent?.trim())).toEqual(scenario.lines);
+            const ink = ['text', 'transparent'].join('-');
+            const leaves = [...node.firstElementChild!.children];
+            expect(leaves.map((line) => line.textContent?.trim())).toEqual(scenario.lines);
+            for (const leaf of leaves) expect(leaf.classList.contains(ink)).toBe(true);
+        });
+    }
+
+    it('is made of div only, with nothing focusable, and escapes the lines', () => {
+        const printed = renderTemplateBlock(REPLACED_BLOCK, { replacedAddress: { id: 'x', lines: ['<b>Shop</b>', 'Street'], separateBilling: false } });
+        for (const el of printed.querySelectorAll('*')) {
+            expect(el.localName).toBe('div');
+            expect(el.hasAttribute('tabindex')).toBe(false);
+        }
+        expect(printed.querySelector('b')).toBeNull();
+        expect(printed.textContent).toContain('<b>Shop</b>');
     });
 });

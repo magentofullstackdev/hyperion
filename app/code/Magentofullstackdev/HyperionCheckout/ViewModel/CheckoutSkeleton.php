@@ -660,6 +660,158 @@ class CheckoutSkeleton implements ArgumentInterface
     }
 
     /**
+     * The read-only card the address step starts with when the quote ships
+     * to a pickup point an extension put in place of the typed address.
+     *
+     * The rule of the application (`extension/restored-override.ts`, applied
+     * by `store/hydrate.ts`): outside pickup mode, the first shipping
+     * extension entry in the host's order with the kit `pickup-points`,
+     * `options.overrideAddress` true and a `match` that fits the starting
+     * rate, whose value holds `state.point.address` with a country; and a
+     * shipping address of the quote that is its own (a guest's, or a
+     * customer's without an address book id). The card shows that address
+     * as `components/address-card.ts` writes it, line by line:
+     *
+     *   - `lines`: the full name, the company when there is one, the street
+     *     lines joined by ", ", the city line ("city, region, postcode", the
+     *     parts the address has; the region only with a region id), the
+     *     country's name, the telephone when there is one;
+     *   - `separateBilling`: the payment section draws no "same as shipping"
+     *     box (`options.separateBilling`).
+     *
+     * @param array<string, mixed> $config the decoded checkout configuration (readConfig())
+     * @return array{id: string, lines: string[], separateBilling: bool}|null
+     */
+    public function getReplacedAddressCard(array $config): ?array
+    {
+        $entries = $config['hyperion']['shippingExtensions'] ?? null;
+        if (!is_array($entries) || $entries === [] || $this->isVirtual()
+            || $this->getDeliveryMode($config) === self::DELIVERY_MODE_PICKUP
+        ) {
+            return null;
+        }
+        $rate = $this->startingShippingRate($config);
+        $address = $this->quoteShippingAddress($config);
+        if ($rate === null || $address === null) {
+            return null;
+        }
+        foreach ($this->sortedShippingEntries($entries) as $entry) {
+            $options = $entry['options'] ?? null;
+            $match = $entry['match'] ?? null;
+            if (($entry['kit'] ?? null) !== ExtensionPool::KIT_PICKUP_POINTS
+                || !is_array($options) || ($options['overrideAddress'] ?? null) !== true
+                || !$this->isRecord($match) || !$this->isShippingMatch($match)
+                || !$this->matchesShippingRate($match, $rate)
+                || !$this->restoresPointAddress($entry['value'] ?? null)
+            ) {
+                continue;
+            }
+            return [
+                'id' => (string) $entry['id'],
+                'lines' => $this->addressCardLines($address, $config),
+                'separateBilling' => ($options['separateBilling'] ?? null) === true,
+            ];
+        }
+        return null;
+    }
+
+    /**
+     * Whether a value's `state.point.address` holds a country (`restoresPointAddress()` of the application).
+     *
+     * @param mixed $value
+     * @return bool
+     */
+    private function restoresPointAddress(mixed $value): bool
+    {
+        $state = $this->isRecord($value) ? ($value['state'] ?? null) : null;
+        $point = $this->isRecord($state) ? ($state['point'] ?? null) : null;
+        $address = $this->isRecord($point) ? ($point['address'] ?? null) : null;
+        $country = $this->isRecord($address) ? ($address['country_id'] ?? null) : null;
+
+        return is_string($country) && $this->jsTrim($country) !== '';
+    }
+
+    /**
+     * The quote's own shipping address as the configuration carries it: a
+     * guest's (`hyperion.guestQuote`), or a customer's from the initial state
+     * without an address book id. Null without a country.
+     *
+     * @param array<string, mixed> $config
+     * @return array<string, mixed>|null
+     */
+    private function quoteShippingAddress(array $config): ?array
+    {
+        $customer = $config['customerData'] ?? null;
+        if (is_array($customer) && array_key_exists('id', $customer)) {
+            $initial = $config['hyperion']['initial'] ?? null;
+            $addresses = is_array($initial) ? ($initial['quoteAddresses'] ?? null) : null;
+            $address = is_array($addresses) ? ($addresses['shipping'] ?? null) : null;
+            $bookId = is_array($address) ? $this->fieldText($address['customer_address_id'] ?? null) : '';
+            if ($bookId !== '' && $bookId !== '0') {
+                return null;
+            }
+        } else {
+            $guest = $config['hyperion']['guestQuote'] ?? null;
+            $address = is_array($guest) ? ($guest['shippingAddress'] ?? null) : null;
+        }
+        return is_array($address) && $this->fieldText($address['country_id'] ?? null) !== '' ? $address : null;
+    }
+
+    /**
+     * The lines `<address-card>` draws for a quote address (`normaliseQuoteAddress()`, then `render()`).
+     *
+     * @param array<string, mixed> $address
+     * @param array<string, mixed> $config
+     * @return string[]
+     */
+    private function addressCardLines(array $address, array $config): array
+    {
+        $field = fn (string $key): string => $this->fieldText($address[$key] ?? null);
+        $name = implode(' ', array_filter(
+            [$field('prefix'), $field('firstname'), $field('middlename'), $field('lastname'), $field('suffix')],
+            static fn (string $part): bool => $part !== ''
+        ));
+        $street = $address['street'] ?? null;
+        $streetLines = array_filter(
+            array_map(fn ($line): string => $this->fieldText($line), is_array($street) ? $street : [$street]),
+            static fn (string $line): bool => $line !== ''
+        );
+        // The region shows only as the record a region id gives it.
+        $regionId = $field('region_id');
+        $region = ctype_digit($regionId) && (int) $regionId > 0 ? $field('region') : '';
+        $country = $field('country_id');
+        $countries = $config['directoryData'] ?? null;
+        $countryName = is_array($countries) && is_array($countries[$country] ?? null)
+            ? ($countries[$country]['name'] ?? null) : null;
+
+        $lines = [$name];
+        if ($field('company') !== '') {
+            $lines[] = $field('company');
+        }
+        $lines[] = implode(', ', $streetLines);
+        $lines[] = implode(', ', array_filter(
+            [$field('city'), $region, $field('postcode')],
+            static fn (string $part): bool => $part !== ''
+        ));
+        $lines[] = is_string($countryName) && $countryName !== '' ? $countryName : $country;
+        if ($field('telephone') !== '') {
+            $lines[] = $field('telephone');
+        }
+        return $lines;
+    }
+
+    /**
+     * The application's `text()` of a configuration value: a string or a number, trimmed; '' otherwise.
+     *
+     * @param mixed $raw
+     * @return string
+     */
+    private function fieldText(mixed $raw): string
+    {
+        return $this->jsTrim($this->text($raw));
+    }
+
+    /**
      * The lines the order summary draws under its shipping row at the first
      * frame: one per shipping extension entry, of any slot, that is active
      * for the starting rate and whose value holds a summary.

@@ -184,6 +184,9 @@ export function shippingExtensionsUnavailable(): void {
     releaseSkeletons();
     if (control !== null) skeletons.set('part:delivery-mode', control);
     const store = getStore();
+    // No host to give the address back when the rate changes: an override the
+    // page started with (`store/hydrate.ts`) goes, the editor shows its address.
+    if (store.shippingAddressOverride.get() !== null) store.shippingAddressOverride.set(null);
     const gate = (held: boolean): void => shippingExtensionsValid.set(held ? t('Hyperion_Checkout::shipping_extension_failed') : null);
     const read = (): boolean => configHoldsSave(store.selectedShippingMethod.get());
     gate(read());

@@ -47,7 +47,11 @@
  *     there. One loop draws every address row
  *     (ViewModel\CheckoutSkeleton::getAddressRows(): one, two or three
  *     fields that stack below `md`), another the saved address cards of a
- *     customer who has some;
+ *     customer who has some. A quote that ships to a pickup point put in
+ *     place of the typed address draws the read-only card of that address
+ *     instead (ViewModel\CheckoutSkeleton::getReplacedAddressCard(): its
+ *     lines as the address card writes them), and no "same as shipping"
+ *     box when the point asks for a billing address of its own;
  *   - when the order can be collected in store
  *     (ViewModel\CheckoutSkeleton::getDeliveryMode() is not null), the
  *     delivery mode control opens the shipping card: two segments of 56px
@@ -89,7 +93,7 @@
  * waiting lines of the two lists, the payment method titles, the labels,
  * legends and choices of the kits, the segments of the delivery mode
  * control, the headings, labels, store lines and buttons of the pickup
- * panel) is printed for
+ * panel, the lines of a replaced address) is printed for
  * real in transparent ink with the classes of the application, so it wraps
  * where the real one does at any width. Those phrases are the checkout's own
  * (`i18n/en_US.csv`), translated the same way for both sides.
@@ -137,6 +141,8 @@ $shippingKitRows = $skeleton->getShippingKitRows($config);
 // address (no panel when the quote's value restores no store: the kit opens its search).
 $deliveryMode = $isVirtual ? null : $skeleton->getDeliveryMode($config);
 $pickupPanel = $deliveryMode === $skeleton::DELIVERY_MODE_PICKUP ? $skeleton->getPickupPanelRow($config) : null;
+// The read-only card of a quote that ships to a pickup point put in place of the typed address, or null.
+$replacedAddress = $skeleton->getReplacedAddressCard($config);
 // The express buttons above the checkout (child block `express_checkout_top`, printed first): not
 // offered in pickup mode, so a page that starts in it prints them hidden.
 $expressTop = $block->getChildBlock('express_checkout_top');
@@ -230,8 +236,8 @@ $addressCard = $isVirtual ? 'payment' : 'shipping';
                     <?php else: ?>
                         <?php /* The body of the section: blocks 16px apart in the payment section. */ ?>
                         <div class="<?= $escaper->escapeHtmlAttr($card === 'payment' ? 'space-y-4' : 'block') ?>">
-                            <?php if ($card === 'payment' && !$isVirtual): ?>
-                                <?php /* "Billing address same as shipping": a 16px box and the label, which wraps on a narrow screen. */ ?>
+                            <?php if ($card === 'payment' && !$isVirtual && !($replacedAddress['separateBilling'] ?? false)): ?>
+                                <?php /* "Billing address same as shipping": a 16px box and the label, which wraps on a narrow screen; not offered while a pickup point asks for a billing address of its own. */ ?>
                                 <div data-hyperion-skeleton-part="billing-same">
                                     <span class="inline-flex items-center gap-2">
                                         <span class="block h-4 w-4 rounded border border-field"></span>
@@ -329,7 +335,21 @@ $addressCard = $isVirtual ? 'payment' : 'shipping';
                                     <div class="flex h-6 items-center <?= $escaper->escapeHtmlAttr($isVirtual ? 'mb-3' : 'mb-4') ?>">
                                         <span class="block h-4 w-40 rounded bg-surface-raised animate-pulse"></span>
                                     </div>
-                                    <?php if ($savedCards !== []): ?>
+                                    <?php if ($replacedAddress !== null): ?>
+                                        <?php /* The address a pickup point put in place of the typed one (components/replaced-address-card.ts): 12px padding inside a 1px border, the lines of <address-card>, 2px apart, in transparent ink so they wrap like the real ones. */ ?>
+                                        <div class="rounded-control border border-subtle bg-surface p-3" data-hyperion-skeleton-replaced-address>
+                                            <div class="text-sm space-y-0.5">
+                                                <?php foreach ($replacedAddress['lines'] as $lineIndex => $addressLine): ?>
+                                                    <?php if ($lineIndex === 0): ?>
+                                                        <div class="font-semibold text-transparent select-none"><?= $escaper->escapeHtml($addressLine) ?></div>
+                                                    <?php else: ?>
+                                                        <div class="text-transparent select-none"><?= $escaper->escapeHtml($addressLine) ?></div>
+                                                    <?php endif; ?>
+                                                <?php endforeach; ?>
+                                            </div>
+                                        </div>
+                                    <?php endif; ?>
+                                    <?php if ($replacedAddress === null && $savedCards !== []): ?>
                                         <?php /* Saved address cards, two per row from md (a row is as high as its tallest card), then the "new address" button. */ ?>
                                         <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
                                             <?php foreach ($savedCards as $savedCard): ?>
@@ -345,7 +365,7 @@ $addressCard = $isVirtual ? 'payment' : 'shipping';
                                             <?php endforeach; ?>
                                         </div>
                                         <div class="mt-4 h-9 w-40 rounded-lg border border-subtle bg-surface-raised" data-hyperion-skeleton-address-new></div>
-                                    <?php else: ?>
+                                    <?php elseif ($replacedAddress === null): ?>
                                         <div class="space-y-4">
                                             <?php foreach ($addressRows as $row): ?>
                                                 <?php /* One, two or three fields; several stack below md like the form. */ ?>

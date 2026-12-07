@@ -52,7 +52,7 @@ level 5 and four scripts: `pw-suite.mjs`, `pw-a11y.mjs`, `pw-cls.mjs` and
 
 | Tier | Platform | PHP | Varnish | Install | Mode | Release | Date | E2E suite | Feature scripts | PHPUnit | phpstan L5 errors | phpcs errors |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
-| 1 | Magento Open Source 2.4.9 (MariaDB, OpenSearch 3) | 8.4 | 7.7 | Composer, copied, clean install on Luma sample data | developer | `0.9.0-beta.9` | 2026-12-06, part again on 2026-12-07 | 89 / 89 | all green, counts below | 3090 (PHPUnit 12) | 0 | 0 |
+| 1 | Magento Open Source 2.4.9 (MariaDB, OpenSearch 3) | 8.4 | 7.7 | Composer, copied, clean install on Luma sample data | developer | `0.9.0-beta.9` | 2026-12-06, part again on 2026-12-07 | 89 / 89 | all green, counts below | 3104 (PHPUnit 12) | 0 | 0 |
 | 1 | Magento Open Source 2.4.9, same install, JS, CSS and HTML minification on | 8.4 | 7.7 | Composer, copied, `setup:static-content:deploy` | production | `0.9.0-beta.9` | 2026-12-06 | 89 / 89 | all green: the full battery without the two optional modules, five scripts with them, see "Production mode" below | the run of the row above | the run of the row above | the run of the row above |
 | 1 | Mage-OS 4.0.0 (MariaDB 12.3, OpenSearch 3.9, Valkey 8.1) | 8.5 | 7.7 | Composer, copied, `create-project` from repo.mage-os.org + Luma sample data | developer | `0.9.0-beta.9` | 2026-12-06 | 89 / 89 | all green, see the note on counts below | 3046 (PHPUnit 12) | 0 | 0 |
 | 1 | Magento Open Source 2.4.9 (MariaDB 12.3, OpenSearch 3.9, Valkey 9) | 8.5 | 8 | Composer, from the published Composer repository, clean install on Luma sample data | developer (battery), production (checked by hand) | `0.9.0-beta.8` | 2026-12-02 | 89 / 89 | all green, see the note on counts below | 2082 (PHPUnit 12) | 0 | 0 |
@@ -172,6 +172,17 @@ row are all of 2026-12-06 (its PHPUnit count, 3046, and its
 `pw-cart-features.mjs` count, 106, predate the round). The frontend unit
 tests and the static gates ran on the final tree.
 
+One more change came after that round: with `overrideAddress`, the pickup
+points kit keeps the point's address in place of the typed one across a
+reload of the checkout (the checkout bundle, the checkout skeleton view
+model and its template). On that tree the first Magento 2.4.9 row ran
+again PHPUnit (3104), phpstan, phpcs, the plugin target check, the suite,
+`pw-cls.mjs`, `pw-checkout-flow.mjs --with-braintree`,
+`pw-shipping-extensions.mjs` (164, with new checks for the reload) and
+`pw-instore-pickup.mjs`, every step green on its first run; the other
+scripts and the other rows were not repeated for it. The frontend unit
+tests and the static gates ran after it.
+
 At `0.9.0-beta.8` the first row was a full battery that predated the last
 part of that release's work, completed on the release tree by the static
 gates and 18 scripts, and the other eleven scripts ran on the release tree
@@ -261,7 +272,7 @@ are the run of 2026-12-07 on the final tree, the others the battery of
 | `pw-checkout-resilience.mjs` | 93 |
 | `pw-captcha.mjs --with-braintree` | 127 |
 | `pw-payment-api.mjs` (payment renderer contract, sample payment module) | 149 |
-| `pw-shipping-extensions.mjs` (sample shipping extension, the module's own picker and the pickup points kit) * | 140 |
+| `pw-shipping-extensions.mjs` (sample shipping extension, the module's own picker and the pickup points kit) * | 164 |
 | `pw-extension-points.mjs` (storefront containers and hooks) | 211 |
 | `pw-delivery.mjs` (delivery date, time slots and courier note in the checkout, the product page estimate, table rates) | 126 |
 | `pw-instore-pickup.mjs` (in-store pickup: the checkout, the order pages, the ready for pickup email) | 101 |

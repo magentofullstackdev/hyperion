@@ -1171,6 +1171,115 @@ class CheckoutSkeletonTest extends TestCase
         self::assertSame('hyperion_store_pickup', $this->skeleton([])->getPickupPanelRow($config)['id'] ?? null);
     }
 
+    public function testAQuoteThatShipsToAPointPutInPlaceOfTheTypedAddressStartsOnItsCard(): void
+    {
+        self::assertSame(
+            [
+                'id' => 'vendor_locker_kit',
+                'lines' => [
+                    'Hunt Four',
+                    'Lamar Boulevard Pickup Shop',
+                    '1000 N Lamar Blvd, Unit 2',
+                    'Austin, Texas, 78703',
+                    'United States',
+                    '5125550100',
+                ],
+                'separateBilling' => true,
+            ],
+            $this->skeleton([])->getReplacedAddressCard($this->replacedConfig([$this->lockerEntry()]))
+        );
+    }
+
+    public function testTheCardWritesTheAddressLikeTheAddressCard(): void
+    {
+        $config = $this->replacedConfig([$this->lockerEntry(['options' => ['overrideAddress' => true]])], [
+            'prefix' => 'Dr.',
+            'middlename' => ' J ',
+            'company' => '  ',
+            'street' => '1000 N Lamar Blvd',
+            'region' => 'Texas',
+            'region_id' => '0',
+            'telephone' => null,
+            'country_id' => 'IT',
+        ]);
+        unset($config['directoryData']);
+
+        self::assertSame(
+            ['lines' => ['Dr. Hunt J Four', '1000 N Lamar Blvd', 'Austin, 78703', 'IT'], 'separateBilling' => false],
+            array_slice($this->skeleton([])->getReplacedAddressCard($config) ?? [], 1)
+        );
+    }
+
+    public function testACustomerQuoteAddressOfTheAddressBookStartsOnTheForm(): void
+    {
+        $skeleton = $this->skeleton(['customerAddresses' => 1]);
+        $typed = $this->replacedConfig([$this->lockerEntry()], ['customer_address_id' => null], true);
+        $none = $this->replacedConfig([$this->lockerEntry()], ['customer_address_id' => '0'], true);
+        $saved = $this->replacedConfig([$this->lockerEntry()], ['customer_address_id' => 4], true);
+
+        self::assertSame('Hunt Four', $skeleton->getReplacedAddressCard($typed)['lines'][0] ?? null);
+        self::assertSame('Hunt Four', $skeleton->getReplacedAddressCard($none)['lines'][0] ?? null);
+        self::assertNull($skeleton->getReplacedAddressCard($saved));
+    }
+
+    /**
+     * @return array<string, array{0: array<string, mixed>, 1?: array<string, mixed>|null}>
+     */
+    public static function startsOnTheFormProvider(): array
+    {
+        $point = ['state' => ['point' => ['id' => 'HK-102', 'address' => ['country_id' => ' ']]]];
+        return [
+            'the kit does not replace the address' => [['options' => ['overrideAddress' => false]]],
+            'an option that is not a boolean' => [['options' => ['overrideAddress' => 'true']]],
+            'another kit' => [['kit' => 'delivery-note']],
+            'a hosted element of its own' => [['kit' => null, 'tag' => 'vendor-locker', 'moduleUrl' => '/locker.js']],
+            'an entry for another rate' => [['match' => ['carrier' => 'tablerate', 'method' => null]]],
+            'an entry without a match' => [['match' => null]],
+            'a value that restores the point by its id only' => [['value' => ['address' => ['locker' => 'HK-102']]]],
+            'a restored point without a country' => [['value' => $point]],
+            'a quote without a shipping address' => [[], null],
+        ];
+    }
+
+    /**
+     * @param array<string, mixed> $entry
+     * @param array<string, mixed>|null $address
+     */
+    #[\PHPUnit\Framework\Attributes\DataProvider('startsOnTheFormProvider')]
+    public function testAQuoteStartsOnTheFormWhenTheRuleDoesNotHold(array $entry, ?array $address = []): void
+    {
+        $config = $this->replacedConfig([$this->lockerEntry($entry)], $address ?? []);
+        if ($address === null) {
+            $config['hyperion']['guestQuote']['shippingAddress'] = null;
+        }
+
+        self::assertNull($this->skeleton([])->getReplacedAddressCard($config));
+    }
+
+    public function testAVirtualQuoteOrAPickupStartHasNoReplacedAddress(): void
+    {
+        $virtual = $this->skeleton(['quote' => $this->quote(['virtual' => true])]);
+        $pickup = $this->replacedConfig(
+            [$this->pickupEntry(), $this->lockerEntry(['match' => ['carrier' => '*', 'method' => null]])]
+        );
+        $pickup['hyperion']['initial']['appliedShippingMethod'] = self::PICKUP;
+        $pickup['selectedShippingMethod'] = self::PICKUP;
+
+        self::assertNull($virtual->getReplacedAddressCard($this->replacedConfig([$this->lockerEntry()])));
+        self::assertSame(CheckoutSkeleton::DELIVERY_MODE_PICKUP, $this->skeleton([])->getDeliveryMode($pickup));
+        self::assertNull($this->skeleton([])->getReplacedAddressCard($pickup));
+    }
+
+    public function testTheFirstPickupPointsEntryInTheOrderOfTheHostIsTheOneUsed(): void
+    {
+        $config = $this->replacedConfig([
+            $this->lockerEntry(['id' => 'vendor_later', 'sortOrder' => 20, 'options' => ['overrideAddress' => true]]),
+            $this->lockerEntry(['id' => 'vendor_first', 'sortOrder' => 5]),
+        ]);
+
+        self::assertSame('vendor_first', $this->skeleton([])->getReplacedAddressCard($config)['id'] ?? null);
+    }
+
     public function testAPickupStartDrawsNoKitUnderTheMethods(): void
     {
         $skeleton = $this->skeleton([]);
@@ -1298,6 +1407,72 @@ class CheckoutSkeletonTest extends TestCase
 
         self::assertSame(1, $this->skeleton([])->getShippingSummaryLineCount($this->kitConfig([$everywhere])));
         self::assertSame(1, $this->skeleton([])->getShippingSummaryLineCount($this->kitConfig([$everywhere], null)));
+    }
+
+    /**
+     * A pickup points kit entry that puts the chosen point in place of the
+     * typed address, for the flat rate, with `$override` applied.
+     *
+     * @param array<string, mixed> $override
+     * @return array<string, mixed>
+     */
+    private function lockerEntry(array $override = []): array
+    {
+        return array_merge([
+            'id' => 'vendor_locker_kit',
+            'match' => ['carrier' => 'flatrate', 'method' => 'flatrate'],
+            'slot' => 'below-method',
+            'tag' => null,
+            'moduleUrl' => null,
+            'kit' => 'pickup-points',
+            'apiVersion' => '1',
+            'required' => true,
+            'sortOrder' => 10,
+            'options' => ['overrideAddress' => true, 'separateBilling' => true],
+            'phrases' => [],
+            'value' => [
+                'address' => ['locker' => 'HK-102'],
+                'state' => ['point' => [
+                    'id' => 'HK-102',
+                    'address' => ['street' => ['1000 N Lamar Blvd'], 'city' => 'Austin', 'country_id' => 'US'],
+                ]],
+            ],
+        ], $override);
+    }
+
+    /**
+     * The configuration of a quote that ships to a point: the kit entries, the
+     * point's address on the quote (a guest's, or a customer's with `$customer`)
+     * with `$address` applied, and the country names.
+     *
+     * @param array<int, array<string, mixed>> $entries
+     * @param array<string, mixed> $address
+     * @param bool $customer
+     * @return array<string, mixed>
+     */
+    private function replacedConfig(array $entries, array $address = [], bool $customer = false): array
+    {
+        $shipping = array_merge([
+            'firstname' => 'Hunt',
+            'lastname' => 'Four',
+            'company' => 'Lamar Boulevard Pickup Shop',
+            'street' => ['1000 N Lamar Blvd', ' Unit 2 '],
+            'city' => 'Austin',
+            'region' => 'Texas',
+            'region_id' => '57',
+            'postcode' => '78703',
+            'country_id' => 'US',
+            'telephone' => 5125550100,
+        ], $address);
+        $config = $this->kitConfig($entries);
+        $config['directoryData'] = ['US' => ['name' => 'United States']];
+        if ($customer) {
+            $config['customerData'] = ['id' => '5'];
+            $config['hyperion']['initial']['quoteAddresses'] = ['shipping' => $shipping, 'billing' => null];
+        } else {
+            $config['hyperion']['guestQuote'] = ['email' => 'guest@example.com', 'shippingAddress' => $shipping];
+        }
+        return $config;
     }
 
     /**

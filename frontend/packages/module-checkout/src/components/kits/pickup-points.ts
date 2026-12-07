@@ -43,10 +43,11 @@
  * else the id the server value carries under the target's attribute (the
  * card then shows the id and Change). `value` set to null after a choice
  * resets the kit. The host gives the typed address back when the entry is
- * no longer active, so the kit sends no override of its own on removal;
- * connected again with a chosen point (the shopper came back to the rate),
- * it sends the point's address again unless the checkout already ships
- * there.
+ * no longer active, so the kit sends no override of its own on removal.
+ * With `overrideAddress`, a restored point (a reloaded page) and a chosen
+ * point connected again (the shopper came back to the rate) send the
+ * point's address again; the host adopts an address the checkout already
+ * ships to without a request.
  *
  * While an order is placed (`isPlacingOrder`) the controls do not act.
  * `isSettling` does not lock them: it is also true while the shipping save
@@ -217,11 +218,6 @@ function streetLines(lines: readonly string[]): string[] {
         if (cut !== line) break;
     }
     return kept;
-}
-
-/** Street lines as one whitespace-collapsed string, so a street folded into fewer lines compares equal. */
-function streetText(lines: readonly string[] | null | undefined): string {
-    return (lines ?? []).join(' ').replace(/\s+/gu, ' ').trim();
 }
 
 /**
@@ -652,23 +648,15 @@ export class PickupPointsElement extends LitElement {
     }
 
     /**
-     * Send the chosen point's address again unless the checkout already
-     * ships to it. A point known only by its id has no address to send.
-     * The quote holds the cleaned address, possibly with the street in
-     * fewer lines, so the street compares as one collapsed string.
+     * Send the chosen point's address again: the override lives in the
+     * page, so a reloaded page or a rate chosen again needs it to keep the
+     * address step and the billing address on the point's terms. A point
+     * known only by its id has no address to send.
      */
     private _restoreOverride(): void {
         const point = this._selected;
         if (!this._settings.overrideAddress || point === null || point.address.country_id === '') return;
-        const current = this._snapshot()?.shippingAddress ?? null;
-        const wanted = pointAddress(point);
-        const same = current !== null
-            && current.country_id === wanted.country_id
-            && current.postcode === wanted.postcode
-            && current.city === wanted.city
-            && (current.company ?? '') === (wanted.company ?? '')
-            && streetText(current.street) === streetText(wanted.street);
-        if (!same) this._emitOverride(point);
+        this._emitOverride(point);
     }
 
     private _emitOverride(point: PickupPoint): void {

@@ -49,6 +49,7 @@ import type { CheckoutConfig, InitialStateConfig, QuoteAddressConfig } from '../
 import { AGREEMENT_MODE_AUTO } from '../types/config.js';
 import { isAuthenticatedCustomer } from '../types/customer.js';
 import type { ShippingMethod } from '../types/shipping.js';
+import { restoredOverride } from '../extension/restored-override.js';
 import { isAddressComplete, isCountryAllowed, regionIdOf, regionTextOf } from '../utils/address-validation.js';
 import { normaliseQuoteAddress } from '../utils/checkout-config.js';
 import { restoreDraft } from './drafts.js';
@@ -92,6 +93,9 @@ export function hydrateStore(store: Store, config: CheckoutConfig): void {
     const match = isAuthenticatedCustomer(config.customerData)
         ? hydrateCustomer(store, config, pickup)
         : hydrateGuest(store, config, pickup);
+    // The quote's own shipping address (typed, or put in place by an
+    // extension), as long as no draft takes its place below.
+    const quoteShipping = match.shipping && store.selectedShippingAddressId.get() === null ? store.shippingAddress.get() : null;
 
     const method = config.selectedShippingMethod;
     if (!store.isVirtual.get() && method && method.carrier_code && method.method_code) {
@@ -138,6 +142,19 @@ export function hydrateStore(store: Store, config: CheckoutConfig): void {
         store.estimateState.set('idle');
     }
     if (pickup) startInPickupMode(store);
+    // A quote that ships to a pickup point put in place of the typed
+    // address starts on the override's terms (`extension/restored-override.ts`).
+    // The quote's address is the point's, not one the shopper typed: as the
+    // typed address it is never asked into the address book (the server does
+    // not say whether it was), so a save that sends it before the override is
+    // back, or after the shopper left the point's rate, cannot store it there.
+    if (!pickup && !store.isVirtual.get() && quoteShipping !== null && store.shippingAddress.get() === quoteShipping) {
+        const override = restoredOverride(config.hyperion.shippingExtensions, store.selectedShippingMethod.get(), quoteShipping);
+        if (override !== null) {
+            store.shippingAddress.set({ ...quoteShipping, save_in_address_book: false });
+            store.shippingAddressOverride.set(override);
+        }
+    }
 }
 
 /**

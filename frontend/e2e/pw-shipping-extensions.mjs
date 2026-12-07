@@ -23,9 +23,13 @@
 //                    cannot be chosen; Place Order is blocked until a point is chosen; a search and a choice; the
 //                    shipping-information request carries the extension attribute and the point's address with the
 //                    typed name and telephone; the summary names the point; the billing address is entered on its
-//                    own; a reload restores the card and the summary without asking the endpoint (what the address
-//                    editor and the billing form show then is printed as NOTE lines); another method clears the
-//                    point from the next save and from the quote; the order is placed and stores the point
+//                    own; a reload restores the card and the summary without asking the endpoint, keeps the
+//                    point's address read only, offers no "same as shipping" box and writes nothing to the quote (a
+//                    guest who reloads before typing a billing address is asked for one); another method clears
+//                    the point from the next save and from the quote and brings the typed address back; back on the
+//                    kit rate the card returns; after a second reload the order is placed, ships to the point (its
+//                    name on the Company line) and bills the billing address entered on its own; the customer's
+//                    address book holds the same addresses after the order
 //   kit-hostile      the point whose name is markup is chosen by a guest: the rates estimate and the
 //                    shipping-information request carry its name as the address company without "<" and ">" and are
 //                    accepted; the card and the summary show the name as the endpoint answered it, as text, also after
@@ -597,11 +601,32 @@ function pointRequestMismatches(facts, id, contact) {
     return out;
 }
 
-/** The name, telephone and postcode of the sample customer's default shipping address. */
+/** The name, telephone, postcode and first street line of the sample customer's default shipping address. */
 function customerContact() {
-    const row = sql(`select a.firstname, a.lastname, a.telephone, a.postcode from customer_entity c join customer_address_entity a on a.entity_id = c.default_shipping where c.email = ${quote(CUSTOMER.email)}`);
-    const [firstname = '', lastname = '', telephone = '', postcode = ''] = row.split('\t');
-    return { firstname, lastname, telephone, postcode };
+    const row = sql(`select a.firstname, a.lastname, a.telephone, a.postcode, substring_index(a.street, '\\n', 1) from customer_entity c join customer_address_entity a on a.entity_id = c.default_shipping where c.email = ${quote(CUSTOMER.email)}`);
+    const [firstname = '', lastname = '', telephone = '', postcode = '', street = ''] = row.split('\t');
+    return { firstname, lastname, telephone, postcode, street };
+}
+
+/** The street (lines joined by " / "), city and postcode of the sample customer's default billing address. */
+function customerBilling() {
+    const row = sql(`select replace(a.street, '\\n', ' / '), a.city, a.postcode from customer_entity c join customer_address_entity a on a.entity_id = c.default_billing where c.email = ${quote(CUSTOMER.email)}`);
+    const [street = '', city = '', postcode = ''] = row.split('\t');
+    return { street, city, postcode };
+}
+
+/** The sample customer's address book, one line per address in id order. */
+const addressBook = () => sql(`select concat_ws(' | ', a.entity_id, a.firstname, a.lastname, ifnull(a.company, ''), replace(a.street, '\\n', ' / '), a.city, a.postcode, ifnull(a.region, ''), a.telephone) from customer_address_entity a join customer_entity c on c.entity_id = a.parent_id where c.email = ${quote(CUSTOMER.email)} order by a.entity_id`);
+
+/** The billing and shipping addresses of an order, keyed by type (street lines joined by " / "). */
+function orderAddresses(order) {
+    const out = {};
+    const rows = sql(`select address_type, ifnull(company, ''), replace(street, '\\n', ' / '), city, postcode, firstname, lastname from sales_order_address where parent_id = ${order.id}`);
+    for (const line of rows.split('\n').filter(Boolean)) {
+        const [type, company, street, city, postcode, firstname, lastname] = line.split('\t');
+        out[type] = { company, street, city, postcode, firstname, lastname };
+    }
+    return out;
 }
 
 /**
@@ -643,6 +668,58 @@ function kitEntryProblems(config) {
     return { entry, problems };
 }
 
+// Requests that write to the quote (an order request included); the rates estimate is a read.
+const QUOTE_WRITES = /\/(shipping-information|billing-address|payment-information|set-payment-information|selected-payment-method)(\?|$)/;
+
+/**
+ * Reloads a checkout whose quote holds the point chosen through override_address and checks the restored page:
+ * the card and the summary come back without asking the endpoint, the address step shows the point's address as
+ * the read-only card (street and the point's name), not the address form, the "same as shipping" box is not
+ * offered, and nothing is written to the quote (the one background read of the rates that follows every reload
+ * of a confirmed quote is allowed). With `billing` 'none' (a guest who chose the point before typing a billing
+ * address) the billing form must ask for one and hold Place Order.
+ */
+async function reloadOnPoint(j, who, point, label, billing) {
+    const { page } = j;
+    const reloadAt = Date.now();
+    const mark = j.mark();
+    await page.reload({ waitUntil: 'load' });
+    await page.waitForSelector(SEL.placeOrder, { timeout: 30000 }).catch(() => {});
+    await page.locator(KIT_SEL.card).waitFor({ timeout: 25000 }).catch(() => {});
+    await j.settled(2000);
+    const card = await kitCard(page);
+    const asked = endpointQueries(j, reloadAt);
+    check(`${who}: ${label} the card of the point is back without a request to the endpoint`,
+        card?.name === point.name && String(card?.address).includes(point.street) && asked.length === 0,
+        `card ${JSON.stringify(card)}; endpoint requests ${JSON.stringify(asked)}`);
+    const summary = await text(page, SEL.summaryLine);
+    check(`${who}: ${label} the summary still names the point`, String(summary).includes(point.name), `summary line: ${summary}`);
+    const state = await addressState(page);
+    const replaced = await text(page, SEL.addressReplaced);
+    const company = await page.evaluate((s) => document.querySelector(s)?.value ?? null, SEL.field('shipping', 'company'));
+    check(`${who}: ${label} the address step shows the point's address (street and name) as the read-only card, not the address form`,
+        replaced !== null && replaced.includes(point.street) && replaced.includes(point.name) && state.streetValue === null,
+        JSON.stringify({ replaced, editorStreet: state.streetValue, editorEditable: state.streetEditable, editorCompany: company }));
+    check(`${who}: ${label} the "same as shipping" box is not offered`, state.sameAsShippingOffered === false,
+        JSON.stringify({ ...state, ticked: await page.evaluate((s) => document.querySelector(s)?.checked ?? null, SEL.sameAsShipping) }));
+    const writes = j.bodiesSince(mark).filter((b) => QUOTE_WRITES.test(b.url));
+    const estimates = j.requestsSince(mark).filter((r) => ESTIMATE.test(r.url));
+    check(`${who}: ${label} nothing is written to the quote and no estimate is sent besides the background read of the rates`,
+        writes.length === 0 && estimates.length <= 1,
+        `writes ${JSON.stringify(writes.map((b) => ({ url: shortUrl(b.url), ...(SHIPPING_INFO.test(b.url) ? shippingBodyFacts(b.body) : {}) })))}; estimates ${estimates.length}`);
+    await selectPayment(j);
+    await page.locator(SAMPLE_CONFIRMATION).first().check().catch(() => {});
+    await j.settled(1000);
+    if (billing === 'none') {
+        const after = await addressState(page);
+        const empty = await page.evaluate((s) => (document.querySelector(s)?.value ?? '') === '', SEL.field('billing', 'firstname'));
+        const closed = !(await gateOpen(page));
+        check(`${who}: ${label} the billing form asks for a billing address (shown and empty) and Place Order waits for it`,
+            after.billingFormShown === true && empty && closed,
+            JSON.stringify({ ...after, billingEmpty: empty, placeOrderClosed: closed, hint: await text(page, SEL.placeOrderHint) }));
+    }
+}
+
 /** Selects the kit rate on an open checkout whose address is complete and waits for the kit's first list. */
 async function selectKitRate(j, who) {
     const { page } = j;
@@ -664,10 +741,12 @@ async function selectKitRate(j, who) {
 /**
  * The kit journey on an open checkout whose shipping address is complete and whose rates are listed. `plan`:
  * `guest`, `contact` (the typed name and telephone), `autoTerm` (the postcode the kit searches by itself),
- * `searchTerm` and `searchExpect` (a search and the ids it lists), `pointId` (the point chosen).
+ * `searchTerm` and `searchExpect` (a search and the ids it lists), `pointId` (the point chosen), `typedStreet`
+ * (the first street line of the address the shopper had before the point).
  */
 async function kitJourney(j, who, email, plan) {
     const { page } = j;
+    const bookBefore = plan.guest ? null : addressBook();
     const { entry, problems } = kitEntryProblems(await hyperionConfig(page));
     check(`${who}: the checkout config carries the kit entry (kit ${KIT.kit}, no tag, no module URL, match ${KIT.carrier} / ${KIT.method}, below the method, required, its options) and the module's own entry matches the locker method only`,
         problems.length === 0, problems.join('; ') || `options.limit ${JSON.stringify(entry?.options?.limit)}, map ${JSON.stringify(entry?.options?.map ?? null)}`);
@@ -785,6 +864,8 @@ async function kitJourney(j, who, email, plan) {
         }));
         check(`${who}: the billing form is shown and Place Order waits for it`, editor.billingFormShown === true && billingEmpty && closed,
             `form shown ${editor.billingFormShown}, empty ${billingEmpty}, Place Order closed ${closed}; hint before a new press "${staleHint}", after it "${pressFacts.hint}", focus ${pressFacts.focus}`);
+        // A reload before the billing address is typed: the form must ask for it, the point must not be billed.
+        await reloadOnPoint(j, who, point, 'after a reload before a billing address was typed,', 'none');
         await fillAddress(page, 'billing', MICHIGAN);
         await j.settled(1500);
     } else {
@@ -794,39 +875,9 @@ async function kitJourney(j, who, email, plan) {
     check(`${who}: Place Order opens with a point chosen and a billing address`, open, `${await text(page, SEL.placeOrderHint)} ${await visibleErrors(page)} payment ${await checkedPayment(page)}`);
     const stored = storedLockerOnQuote(j);
     expectEqual(`${who}: the quote's shipping address stores the chosen point (quote ${stored.quoteId})`, stored.error ?? stored.value, plan.pointId);
+    if (!plan.guest) await reloadOnPoint(j, who, point, 'after a reload,', 'own');
 
-    // A reload restores the card and the summary from the quote, without asking the endpoint.
-    const reloadAt = Date.now();
-    await page.reload({ waitUntil: 'load' });
-    await page.waitForSelector(SEL.placeOrder, { timeout: 30000 }).catch(() => {});
-    await page.locator(KIT_SEL.card).waitFor({ timeout: 25000 }).catch(() => {});
-    await j.settled(2000);
-    const cardAfter = await kitCard(page);
-    const askedAfter = endpointQueries(j, reloadAt);
-    check(`${who}: after a reload the card of the point is back without a request to the endpoint`,
-        cardAfter?.name === point.name && String(cardAfter?.address).includes(point.street) && askedAfter.length === 0,
-        `card ${JSON.stringify(cardAfter)}; endpoint requests ${JSON.stringify(askedAfter)}`);
-    const summaryAfter = await text(page, SEL.summaryLine);
-    check(`${who}: after a reload the summary still names the point`, String(summaryAfter).includes(point.name), `summary line: ${summaryAfter}`);
-    const afterReload = await addressState(page);
-    note(who, 'after a reload, the address step and the billing step show', {
-        replacedAddress: await text(page, SEL.addressReplaced),
-        editorShown: afterReload.streetValue !== null,
-        editorEditable: afterReload.streetEditable,
-        editorStreet: afterReload.streetValue,
-        editorCompany: await page.evaluate((s) => document.querySelector(s)?.value ?? null, SEL.field('shipping', 'company')),
-        savedCardChecked: afterReload.savedCardChecked,
-        sameAsShippingOffered: afterReload.sameAsShippingOffered,
-        sameAsShippingTicked: await page.evaluate((s) => document.querySelector(s)?.checked ?? null, SEL.sameAsShipping),
-        billingFormShown: afterReload.billingFormShown,
-        billingFirstname: await page.evaluate((s) => document.querySelector(s)?.value ?? null, SEL.field('billing', 'firstname')),
-        billingStreet: await page.evaluate((s) => document.querySelector(s)?.value ?? null, SEL.field('billing', 'street_0')),
-        placeOrderOpen: await gateOpen(page),
-        hint: await text(page, SEL.placeOrderHint),
-        savesAfterReload: j.bodies.filter((b) => b.at >= reloadAt && SHIPPING_INFO.test(b.url)).map((b) => shippingBodyFacts(b.body)).map((f) => ({ key: f.key, street: f.street, company: f.company })),
-    });
-
-    // Another method: the point leaves the next save and the quote.
+    // Another method after the reload: the point leaves the next save and the quote, the typed address comes back.
     const switchMark = j.mark();
     await selectRate(j, ALTERNATIVE_RATE.carrier, ALTERNATIVE_RATE.method);
     await j.settled(1800);
@@ -836,19 +887,22 @@ async function kitJourney(j, who, email, plan) {
         switched.length > 0 && switched.every((b) => lockerKeyOf(b) === undefined) && storedAfterSwitch.value === '',
         `${switched.length} request(s), extension_attributes ${JSON.stringify(switched.map((b) => b.body?.addressInformation?.shipping_address?.extension_attributes ?? null))}; quote column ${JSON.stringify(storedAfterSwitch.error ?? storedAfterSwitch.value)}`);
     const given = await addressState(page);
-    note(who, `after switching to ${ALTERNATIVE_RATE.carrier}, the address step shows`, {
-        ...given,
-        replacedAddress: await text(page, SEL.addressReplaced),
-        streetSent: switched.map((b) => b.body?.addressInformation?.shipping_address?.street ?? null),
-        companySent: switched.map((b) => b.body?.addressInformation?.shipping_address?.company ?? null),
-    });
+    const givenReplaced = await text(page, SEL.addressReplaced);
+    const lastSent = switched.at(-1)?.body?.addressInformation?.shipping_address ?? {};
+    const editorBack = plan.guest ? given.streetEditable === true && given.streetValue === plan.typedStreet : given.savedCardChecked === true;
+    check(`${who}: switching to ${ALTERNATIVE_RATE.carrier} after the reload brings the typed address back (in the address step and in the last save, without the point's name)`,
+        editorBack && givenReplaced === null && lastSent.street?.[0] === plan.typedStreet && (lastSent.company ?? '') !== point.name,
+        JSON.stringify({ ...given, replacedAddress: givenReplaced, typedStreet: plan.typedStreet,
+            streetSent: switched.map((b) => b.body?.addressInformation?.shipping_address?.street ?? null),
+            companySent: switched.map((b) => b.body?.addressInformation?.shipping_address?.company ?? null) }));
 
-    // Back to the kit rate and the order.
+    // Back to the kit rate: the card of the point returns.
     await selectRate(j, KIT.carrier, KIT.method);
     await page.locator(`${KIT_SEL.card}, ${KIT_SEL.root}`).first().waitFor({ timeout: 20000 }).catch(() => {});
     await j.settled(1500);
     const cardBack = await kitCard(page);
-    note(who, 'back on the kit rate, the kit shows', cardBack ? `the card of ${cardBack.name}` : `the list (${(await kitRows(page)).join(', ')})`);
+    check(`${who}: back on the kit rate the card of the chosen point is shown again`, cardBack?.name === point.name,
+        cardBack ? `the card of ${cardBack.name}` : `the list (${(await kitRows(page)).join(', ')})`);
     if (cardBack?.name !== point.name) {
         await waitForKitList(page);
         if (await page.locator(KIT_SEL.select(plan.pointId)).count() === 0) await kitSearch(j, plan.searchTerm);
@@ -861,8 +915,11 @@ async function kitJourney(j, who, email, plan) {
         await fillAddress(page, 'billing', MICHIGAN);
     }
     await j.settled(1500);
+
+    // The order is placed from a reloaded page.
+    await reloadOnPoint(j, who, point, 'after a second reload,', 'own');
     const usable = await waitForGate(page);
-    check(`${who}: Place Order usable on the kit rate with the point chosen`, usable, `${await text(page, SEL.placeOrderHint)} ${await visibleErrors(page)} payment ${await checkedPayment(page)}`);
+    check(`${who}: Place Order usable after the reload with the point chosen`, usable, `${await text(page, SEL.placeOrderHint)} ${await visibleErrors(page)} payment ${await checkedPayment(page)}`);
     if (!usable) { await h.shot(page, `kit-gate-${who}`); return; }
     const before = lastOrder(email)?.id ?? 0;
     await page.locator(SEL.placeOrder).click();
@@ -875,7 +932,20 @@ async function kitJourney(j, who, email, plan) {
     orders.push(`${order.increment} (${who}, ${email})`);
     const onOrder = storedLockerOnOrder(order);
     expectEqual(`${who}: the order's shipping address stores the chosen point (read through ${onOrder.source})`, onOrder.value, plan.pointId);
-    note(who, "the order's shipping address", sql(`select concat_ws(' | ', firstname, lastname, ifnull(company, '(no company)'), replace(street, '\\n', ' / '), city, postcode, ifnull(region, ''), telephone) from sales_order_address where parent_id = ${order.id} and address_type = 'shipping'`));
+    const addresses = orderAddresses(order);
+    const ship = addresses.shipping ?? {};
+    const bill = addresses.billing ?? {};
+    const wantedBilling = plan.guest ? { street: MICHIGAN.street, city: MICHIGAN.city, postcode: MICHIGAN.postcode } : customerBilling();
+    check(`${who}: the order ships to the point (its name on the Company line) and bills the billing address entered on its own`,
+        ship.street === point.street && ship.company === point.name && ship.city === POINT_CITY && ship.postcode === point.postcode
+            && bill.street === wantedBilling.street && bill.city === wantedBilling.city && bill.postcode === wantedBilling.postcode
+            && bill.company !== point.name && bill.street !== point.street,
+        JSON.stringify({ ...addresses, wantedBilling }));
+    if (bookBefore !== null) {
+        const bookAfter = addressBook();
+        check(`${who}: the address book holds the same addresses after the order as before the journey`, bookAfter === bookBefore,
+            bookAfter === bookBefore ? `${bookAfter.split('\n').filter(Boolean).length} address(es)` : `before: ${bookBefore.replace(/\n/g, ' || ')}; after: ${bookAfter.replace(/\n/g, ' || ')}`);
+    }
 }
 
 /** Guest checkout with the typed Michigan address and its rates, for the parts that do not order. */
@@ -1034,7 +1104,7 @@ await h.runScenarios({
             check('kit-guest: rates for the typed address', await waitForRates(j.page));
             await j.settled();
             await kitJourney(j, 'kit-guest', email, {
-                guest: true, contact: MICHIGAN, autoTerm: MICHIGAN.postcode, searchTerm: 'lamar', searchExpect: ['HK-102'], pointId: 'HK-102',
+                guest: true, contact: MICHIGAN, autoTerm: MICHIGAN.postcode, searchTerm: 'lamar', searchExpect: ['HK-102'], pointId: 'HK-102', typedStreet: MICHIGAN.street,
             });
             check('kit-guest: nothing of the map adapter was requested (the map was never opened)', !j.requests.some((r) => r.url.includes(SAMPLE_JS.map)));
             h.noProblems(j, 'kit-guest');
@@ -1052,7 +1122,7 @@ await h.runScenarios({
             await j.settled();
             const contact = customerContact();
             await kitJourney(j, 'kit-customer', CUSTOMER.email, {
-                guest: false, contact, autoTerm: contact.postcode, searchTerm: 'Austin', searchExpect: ALL_POINTS, pointId: 'HK-101',
+                guest: false, contact, autoTerm: contact.postcode, searchTerm: 'Austin', searchExpect: ALL_POINTS, pointId: 'HK-101', typedStreet: contact.street,
             });
             check('kit-customer: nothing of the map adapter was requested (the map was never opened)', !j.requests.some((r) => r.url.includes(SAMPLE_JS.map)));
             h.noProblems(j, 'kit-customer');

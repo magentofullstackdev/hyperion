@@ -270,7 +270,13 @@ The rules of the kit:
 - **Restore.** From `value.state.point` without a request, or from an id
   that the value provider returns under the target attribute (the card then
   shows the id and Change). Your value provider returns what the quote holds
-  (`Api\ShippingExtensionValueProviderInterface`).
+  (`Api\ShippingExtensionValueProviderInterface`). With `overrideAddress`
+  and a `match` on the entry, return the point with its `address` (a
+  `country_id` at least): the page then starts on the read-only card of the
+  address the quote ships to, the page skeleton draws that card, and the
+  billing address follows `separateBilling`. The reload adds no request of
+  its own when the point's address is the one the cart holds. A value
+  without the point's address starts the address step on the form.
 - **Your side.** Declare the attribute on
   `Magento\Quote\Api\Data\AddressInterface` (target `address`) or on
   `Magento\Checkout\Api\Data\ShippingInformationInterface` (target

@@ -8,6 +8,7 @@ const flow = {
     estimateShippingNow: vi.fn().mockResolvedValue(undefined),
     estimateShipping: vi.fn().mockResolvedValue(undefined),
     invalidateBillingSync: vi.fn(),
+    syncBillingAddress: vi.fn().mockResolvedValue(undefined),
     flushShippingForm: vi.fn(),
 };
 vi.mock('../../store/flow-actions.js', () => ({
@@ -16,7 +17,7 @@ vi.mock('../../store/flow-actions.js', () => ({
 
 import type { ShippingExtensionConfig, ShippingExtensionValue } from '../../../extension-api.js';
 import { setCheckoutConfig } from '../../bootstrap-config.js';
-import { effectiveShippingAddress } from '../../extension/address-override.js';
+import { billingFollowsShipping, effectiveShippingAddress } from '../../extension/address-override.js';
 import { resetCheckoutContextForTests } from '../../extension/context.js';
 import { resetGatesForTests } from '../../extension/gates.js';
 import { resetExtensionLoaderForTests, setModuleImporterForTests } from '../../extension/loader.js';
@@ -125,8 +126,8 @@ function emit(el: HTMLElement, name: string, detail: unknown): void {
     el.dispatchEvent(new CustomEvent(name, { detail, bubbles: true, composed: true }));
 }
 
-function emitPoint(): void {
-    emit(created[created.length - 1]!, 'hyperion-shipping:address-override', { address: POINT, keepContact: true, separateBilling: false });
+function emitPoint(separateBilling = false, address: Record<string, unknown> = POINT): void {
+    emit(created[created.length - 1]!, 'hyperion-shipping:address-override', { address, keepContact: true, separateBilling });
 }
 
 type Shopper = 'guest' | 'customer';
@@ -183,12 +184,12 @@ function quoteAddressOf(store: Store, shopper: Shopper): Address {
 }
 
 /** First page life: the shopper's address, the locker rate, a point picked and saved. Returns the quote's address. */
-async function pickPoint(shopper: Shopper, address: Address, selectedId: string | null = null): Promise<Address> {
+async function pickPoint(shopper: Shopper, address: Address, selectedId: string | null = null, separateBilling = false): Promise<Address> {
     const store = openPage(shopper, address, selectedId);
     startShippingExtensions([entry(null)]);
     await flush();
     emit(created[created.length - 1]!, 'hyperion-shipping:data', POINT_VALUE);
-    emitPoint();
+    emitPoint(separateBilling);
     await flush();
     const quoteAddress = quoteAddressOf(store, shopper);
     leavePage();
@@ -196,12 +197,12 @@ async function pickPoint(shopper: Shopper, address: Address, selectedId: string 
 }
 
 /** A reload on the point rate: the page starts from the point, the restored element puts it in place again. */
-async function reloadOnPoint(shopper: Shopper, quoteAddress: Address, beforeHost?: (store: Store) => Promise<void>): Promise<Store> {
+async function reloadOnPoint(shopper: Shopper, quoteAddress: Address, beforeHost?: (store: Store) => Promise<void>, separateBilling = false): Promise<Store> {
     const store = openPage(shopper, { ...quoteAddress });
     if (beforeHost) await beforeHost(store);
     startShippingExtensions([entry(POINT_VALUE)]);
     await flush();
-    emitPoint();
+    emitPoint(separateBilling);
     await flush();
     return store;
 }
@@ -209,6 +210,135 @@ async function reloadOnPoint(shopper: Shopper, quoteAddress: Address, beforeHost
 function storedShippingOf(shopper: Shopper): ReturnType<typeof readDraft> {
     return readDraft(STORE_CODE, shopper === 'guest' ? GUEST_QUOTE : CUSTOMER_QUOTE);
 }
+
+describe('the override a restored element sends again on a reloaded page', () => {
+    beforeEach(() => {
+        for (const fn of Object.values(flow)) fn.mockClear();
+        created.length = 0;
+        window.sessionStorage.clear();
+        setCheckoutConfig(CONFIG);
+        resetFlowSelectorsForTests();
+        resetCheckoutContextForTests();
+        resetExtensionLoaderForTests(() => ORIGIN);
+        setModuleImporterForTests(() => {
+            if (!customElements.get('test-typed-address-picker')) customElements.define('test-typed-address-picker', class extends TestPicker {});
+            return Promise.resolve({});
+        });
+        resetGatesForTests();
+        resetFiltersForTests();
+        resetValidationRequestsForTests();
+        restoredShippingExtensions.set({});
+        vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    });
+
+    afterEach(async () => {
+        page?.stopDrafts();
+        page = null;
+        resetShippingExtensionsForTests();
+        setModuleImporterForTests(null);
+        resetFiltersForTests();
+        resetGatesForTests();
+        await flush();
+        setStoreForTests(null);
+        window.sessionStorage.clear();
+        vi.restoreAllMocks();
+    });
+
+    it('adopts the point the quote already ships to without an estimate or a save', async () => {
+        const quoteAddress = await pickPoint('guest', HOME);
+        expect(flow.estimateShippingNow).toHaveBeenCalledTimes(1);
+        for (const fn of Object.values(flow)) fn.mockClear();
+        const store = await reloadOnPoint('guest', quoteAddress);
+        expect(store.shippingAddressOverride.get()).toMatchObject({ extensionId: 'vendor_locker', keepContact: true });
+        expect(effectiveShippingAddress(store)).toMatchObject({ street: ['100 Congress Ave'], company: 'Congress Avenue Locker', firstname: 'Veronica' });
+        expect(flow.estimateShippingNow).not.toHaveBeenCalled();
+        expect(flow.flushShippingForm).not.toHaveBeenCalled();
+        expect(flow.saveShippingAndEstimateTotals).not.toHaveBeenCalled();
+        expect(flow.invalidateBillingSync).not.toHaveBeenCalled();
+        expect(store.shippingDirty.get()).toBe(false);
+    });
+
+    it('adopts it when the quote holds the street in fewer lines', async () => {
+        const quoteAddress = await pickPoint('guest', HOME);
+        for (const fn of Object.values(flow)) fn.mockClear();
+        const store = openPage('guest', { ...quoteAddress, street: ['100 Congress Ave Suite 2'] });
+        startShippingExtensions([entry(POINT_VALUE)]);
+        await flush();
+        emitPoint(false, { ...POINT, street: ['100 Congress Ave', 'Suite 2'] });
+        await flush();
+        expect(store.shippingAddressOverride.get()).not.toBeNull();
+        expect(flow.estimateShippingNow).not.toHaveBeenCalled();
+    });
+
+    it('adopts it when the quote holds a region id the point sent as a code only', async () => {
+        const quoteAddress = await pickPoint('guest', HOME);
+        for (const fn of Object.values(flow)) fn.mockClear();
+        const store = openPage('guest', { ...quoteAddress, region_id: '57', region: { region: 'Texas', region_code: 'TX', region_id: 57 } });
+        startShippingExtensions([entry(POINT_VALUE)]);
+        await flush();
+        emitPoint(false, { ...POINT, region_id: undefined, region: 'TX' });
+        await flush();
+        expect(store.shippingAddressOverride.get()).not.toBeNull();
+        expect(flow.estimateShippingNow).not.toHaveBeenCalled();
+        expect(flow.saveShippingAndEstimateTotals).not.toHaveBeenCalled();
+    });
+
+    it('still estimates at once when the restored point is in another region of the same place', async () => {
+        const quoteAddress = await pickPoint('guest', HOME);
+        for (const fn of Object.values(flow)) fn.mockClear();
+        openPage('guest', { ...quoteAddress, region_id: '57' });
+        startShippingExtensions([entry(POINT_VALUE)]);
+        await flush();
+        emitPoint(false, { ...POINT, region_id: 12, region: 'California' });
+        await flush();
+        expect(flow.estimateShippingNow).toHaveBeenCalledTimes(1);
+    });
+
+    it('still estimates at once when the restored point is not the address the quote holds', async () => {
+        const quoteAddress = await pickPoint('guest', HOME);
+        for (const fn of Object.values(flow)) fn.mockClear();
+        const store = openPage('guest', { ...quoteAddress });
+        startShippingExtensions([entry(POINT_VALUE)]);
+        await flush();
+        emitPoint(false, { ...POINT, street: ['200 Congress Ave'] });
+        await flush();
+        expect(store.shippingAddressOverride.get()).not.toBeNull();
+        expect(flow.estimateShippingNow).toHaveBeenCalledTimes(1);
+    });
+
+    it('turns "same as shipping" off for a guest who had no billing address of its own, and asks the billing write only through the form', async () => {
+        const quoteAddress = await pickPoint('guest', HOME, null, true);
+        for (const fn of Object.values(flow)) fn.mockClear();
+        const store = await reloadOnPoint('guest', quoteAddress, undefined, true);
+        expect(store.billingSameAsShipping.get()).toBe(true);
+        expect(billingFollowsShipping(store)).toBe(false);
+        expect(flow.invalidateBillingSync).toHaveBeenCalledTimes(1);
+        // The flow sends it only when the billing form holds a complete address.
+        expect(flow.syncBillingAddress).toHaveBeenCalledTimes(1);
+        expect(flow.estimateShippingNow).not.toHaveBeenCalled();
+    });
+
+    it('leaves a billing address of its own alone: nothing to invalidate, nothing to send', async () => {
+        const quoteAddress = await pickPoint('guest', HOME, null, true);
+        for (const fn of Object.values(flow)) fn.mockClear();
+        const store = await reloadOnPoint('guest', quoteAddress, async (reloaded) => {
+            reloaded.billingSameAsShipping.set(false);
+            reloaded.billingAddress.set({ ...HOME, street: ['1 Billing Street'] });
+        }, true);
+        expect(billingFollowsShipping(store)).toBe(false);
+        expect(flow.invalidateBillingSync).not.toHaveBeenCalled();
+        expect(flow.syncBillingAddress).not.toHaveBeenCalled();
+        expect(flow.estimateShippingNow).not.toHaveBeenCalled();
+    });
+
+    it('keeps the point out of a customer\'s address book: the address the next save sends carries no book flag', async () => {
+        const quoteAddress = await pickPoint('customer', SAVED, '1', true);
+        expect(quoteAddress.save_in_address_book).toBe(true);
+        const store = await reloadOnPoint('customer', quoteAddress, undefined, true);
+        expect(store.shippingAddress.get()?.save_in_address_book).toBe(true);
+        expect(effectiveShippingAddress(store)?.save_in_address_book).toBeUndefined();
+    });
+});
 
 describe('the address the shopper had before a pickup point, across reloads', () => {
     beforeEach(() => {
