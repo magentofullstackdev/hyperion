@@ -351,6 +351,20 @@ describe('<hc-pickup-points> choice', () => {
     });
 });
 
+describe('<hc-pickup-points> opening hours', () => {
+    it('names a closed day of the week with a phrase of its own, never the order status "Closed" of core', async () => {
+        const context = contextWith({ phrases: { 'Closed all day': 'Fermé toute la journée', Closed: 'Fermée' } });
+        const { element } = await mountKit({ context });
+        selectButton(element, 'IT12345').click();
+        await settle(element);
+        const table = element.querySelector('[data-point-card] table');
+        expect(table).not.toBeNull();
+        const cells = Array.from(table!.querySelectorAll('td')).map((cell) => text(cell));
+        expect(cells).toContain('Fermé toute la journée');
+        expect(cells).not.toContain('Fermée');
+    });
+});
+
 describe('<hc-pickup-points> restore', () => {
     it('restores the point of state without a request and without changing value', async () => {
         const first = await mountKit();

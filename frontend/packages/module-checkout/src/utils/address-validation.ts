@@ -287,6 +287,22 @@ export function missingAddressFields(
     return missing;
 }
 
+/**
+ * The fields an address a shipping extension put in place of the typed one
+ * (a pickup point, a store) still needs, in form order: those of
+ * `missingAddressFields()` for the shipping form, without the declared
+ * fields, which belong to the shopper's own address and are neither added to
+ * a replacement nor asked of it. The checkout's completeness of such an
+ * address and the validity a built-in kit reports for the address it sends
+ * both come from here. Reads signals.
+ */
+export function missingReplacementFields(addr: Partial<Address> | null | undefined): readonly string[] {
+    const missing = missingAddressFields(addr, undefined, 'shipping');
+    if (missing.length === 0 || !addr) return missing;
+    const declared = declaredFields.get()?.missing(addr, 'shipping') ?? [];
+    return declared.length === 0 ? missing : missing.filter((field) => !declared.includes(field));
+}
+
 /** Whether the address can be sent to Magento: nothing of `missingAddressFields()` is missing. */
 export function isAddressComplete(
     addr: Partial<Address> | null | undefined,

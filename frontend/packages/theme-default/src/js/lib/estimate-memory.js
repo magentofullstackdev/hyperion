@@ -30,12 +30,18 @@
 // (`data-hyperion-estimate-outcome="rates"` on the new section) the country,
 // region and postcode are stored in localStorage under
 // `hyperion_estimate_dest:<data-hyperion-estimate-key>` (one entry per store
-// view). A cart page whose estimator holds no destination (outcome `none`,
-// an empty postcode) and that the shopper has not edited gets those fields
-// back WITHOUT posting: no request leaves, the shopper presses Estimate or
-// edits a field. Emptying the region and the postcode removes the entry.
-// Nothing but the destination is stored; a storage the browser refuses is
-// ignored.
+// view). A section with an empty or missing key has no memory: nothing is
+// read, stored or removed for it. A cart page whose estimator holds no
+// destination and that the shopper has not edited gets those fields back
+// WITHOUT posting: no request leaves, the shopper presses Estimate or edits
+// a field. "No destination" is the server's own test on what it printed:
+// outcome `none`, neither a region (the `region-id` and `region` attributes
+// of the region control) nor a postcode (the field's `value` attribute), and
+// no request for the rates of a printed address in the rates slot (an
+// `hx-get` with `prefill=1`). Emptying the region and the postcode removes
+// the entry; the sign-out page removes every entry (lib/checkout-drafts.js,
+// which holds the same prefix). Nothing but the destination is stored; a
+// storage the browser refuses is ignored.
 //
 // Delegated listeners on the document, added once: the estimator comes and
 // goes with the swaps of the cart. The shipping policy dialog of the
@@ -48,6 +54,7 @@ import { installShippingPolicy } from './shipping-policy.js';
 const SECTION = '[data-hyperion-cart-estimate]';
 const FORM = '[data-hyperion-cart-estimate-form]';
 const RATES = '[data-hyperion-cart-estimate-rates]';
+const RATES_SLOT = '[data-hyperion-cart-estimate-rates-slot]';
 const KEY_ATTRIBUTE = 'data-hyperion-estimate-key';
 const OUTCOME_ATTRIBUTE = 'data-hyperion-estimate-outcome';
 const REGION_SELECT = 'hyperion-region-select';
@@ -129,6 +136,30 @@ const edited = (control) => {
 };
 
 /**
+ * Whether the server printed a destination into the estimator: a region or
+ * a postcode in the values it rendered (the test of
+ * `EstimateDestination::isSet()`), or the request that loads the rates of a
+ * printed address when the panel opens.
+ *
+ * @param {HTMLFormElement} form
+ * @param {Element} postcode
+ */
+function printedDestination(form, postcode) {
+    const regions = form.querySelector(REGION_SELECT);
+    const printed = [regions?.getAttribute('region-id'), regions?.getAttribute('region'), postcode.getAttribute('value')];
+    if (printed.some((value) => (value ?? '') !== '')) return true;
+    const lazy = form.querySelector(RATES_SLOT)?.getAttribute('hx-get');
+    if (!lazy) return false;
+    try {
+        return new URL(lazy, form.ownerDocument.baseURI).searchParams.get('prefill') === '1';
+    } catch {
+        // An address the page cannot parse: count it as printed, the stored
+        // destination then stays out.
+        return true;
+    }
+}
+
+/**
  * Put a remembered destination into an estimator that holds none. Returns
  * whether the fields were filled.
  *
@@ -141,7 +172,7 @@ function prefill(section) {
     if (!key || !form || section.getAttribute(OUTCOME_ATTRIBUTE) !== 'none') return false;
     const postcode = field(form, 'postcode');
     const country = field(form, 'country_id');
-    if (!postcode || !country || postcode.value.trim() !== '') return false;
+    if (!postcode || !country || postcode.value.trim() !== '' || printedDestination(form, postcode)) return false;
     if ([...form.querySelectorAll('input, select, textarea')].some((control) => control.type !== 'hidden' && edited(control))) return false;
     const destination = load(doc, key);
     if (!destination || ![...country.options].some((option) => option.value === destination.country_id)) return false;
@@ -227,10 +258,11 @@ export function installEstimateMemory(doc = document) {
     doc.addEventListener('htmx:beforeRequest', (event) => {
         const detail = event.detail ?? {};
         const form = detail.elt?.closest?.(FORM);
-        if (!form) {
-            if (pending && detail.xhr !== pending.xhr) pending = null;
-            return;
-        }
+        // A request of another element (a quantity step, a coupon, the header
+        // state) leaves the estimate in flight alone: its answer is matched
+        // by its own request below, and a swap that is not the estimate's
+        // goes through the branch for other swaps.
+        if (!form) return;
         // The focused control of the form; with the focus nowhere (a click
         // that does not focus), the control that triggered the request. A
         // focus outside the form is not the estimator's to move.

@@ -78,11 +78,11 @@ import {
     storePickupEntry,
 } from './delivery-mode-actions.js';
 import { getStore, type DeliveryMode } from './index.js';
-import { placeOrderBlocker, checkoutUpdatingMessage, type PlaceOrderBlocker } from './place-order-hint.js';
+import { placeOrderBlocker, placeOrderBlockerMessage, checkoutUpdatingMessage, type PlaceOrderBlocker } from './place-order-hint.js';
 import { DEFAULT_RATE_FIELDS, isEstimable, mergeRefreshedRates, pickShippingMethod, rateKey } from './rate-key.js';
 import { handleQuoteGone, handleSessionExpired, recoverFromOrderFailure } from './recovery.js';
 import { clearFailure, reportFailure } from './section-status.js';
-import { createSelectors, isShippingAddressComplete } from './selectors.js';
+import { createSelectors, isShippingAddressComplete, paymentBillingAddress } from './selectors.js';
 import {
     createWriteQueue,
     WriteNotNeeded,
@@ -1253,9 +1253,9 @@ export function createFlowActions(): FlowActions {
         const selected = store.selectedPaymentMethod.get();
         if (!selected) return null;
         const sameAsShipping = billingFollowsShipping(store) && !store.isVirtual.get();
-        const billingSnapshot = sameAsShipping ? effectiveShippingAddress(store) : store.billingAddress.get();
-        // The shipping address that doubles as the billing address carries the billing fields too.
-        if (!isAddressComplete(billingSnapshot, undefined, sameAsShipping ? 'shipping' : 'billing')) return null;
+        // The one predicate of the gate: what Place Order accepts is what is sent.
+        const billingSnapshot = paymentBillingAddress(store);
+        if (billingSnapshot === null) return null;
 
         const contributed = data ?? {};
         const method = !forSelection && typeof contributed.method === 'string' && contributed.method !== ''
@@ -1617,7 +1617,12 @@ export function createFlowActions(): FlowActions {
             }
             const built = buildPaymentRequest(false, data);
             if (built === null) {
+                // A piece the gate accepted went missing since: say which.
                 releaseOrder();
+                const missing = placeOrderBlocker(store, selectors, { skipPaymentReady: true });
+                store.globalError.set(missing === null
+                    ? t('Hyperion_Checkout::checkout_incomplete_billing_address')
+                    : placeOrderBlockerMessage(store, missing));
                 return null;
             }
             let request: PaymentInformationRequest;

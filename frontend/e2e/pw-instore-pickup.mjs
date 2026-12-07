@@ -31,7 +31,7 @@
 //   back          pickup and back to delivery: the delivery kits are not rendered in pickup mode, the payment
 //                 methods the entry blocks and the express buttons above the checkout leave and return, the typed
 //                 address, the method and "same as shipping" return, the next shipping-information request carries
-//                 no location code, and the order placed then has none. For the part only, it switches on the
+//                 an empty location code, and the order placed then has none. For the part only, it switches on the
 //                 express button of the development module HyperionSamplePsp when that module is enabled (the only
 //                 entry above the checkout) and shows the PayPal review step when Magento_Paypal is enabled (the
 //                 setting that makes the entry block PayPal Express); a check without something to hide is skipped
@@ -1017,8 +1017,10 @@ async function partBack() {
         check(`${label}: the "same as shipping" choice returns`, before.same !== null && after.same === before.same, JSON.stringify({ before: before.same, after: after.same }));
         const next = shipSent(j, mark).at(-1) ?? null;
         const info = next?.body?.addressInformation ?? {};
-        check(`${label}: the next shipping-information request has no location code and carries the method and the typed address`,
-            next !== null && pickupCodeOf(next) === undefined && info.shipping_carrier_code === 'flatrate' && info.shipping_address?.street?.[0] === ADDRESS_IT.street,
+        // An EMPTY code, not an absent one: core removes the quote's location row only when the saved address
+        // carries the attribute with no value.
+        check(`${label}: the next shipping-information request carries an empty location code, the method and the typed address`,
+            next !== null && pickupCodeOf(next) === '' && info.shipping_carrier_code === 'flatrate' && info.shipping_address?.street?.[0] === ADDRESS_IT.street,
             JSON.stringify({ saves: shipSent(j, mark).length, carrier: info.shipping_carrier_code ?? null, code: pickupCodeOf(next) ?? null, street: info.shipping_address?.street ?? null }));
         if (blockedBefore.length > 0) {
             const paymentsBack = await offeredPayments(page);

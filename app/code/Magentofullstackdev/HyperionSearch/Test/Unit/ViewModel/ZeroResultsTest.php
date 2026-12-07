@@ -181,6 +181,29 @@ class ZeroResultsTest extends TestCase
         self::assertSame(0, $this->cacheSaves);
     }
 
+    public function testAFallbackWhoseCategoryLookupFailedIsShownButNotStored(): void
+    {
+        $collections = $this->createMock(CategoryCollectionFactory::class);
+        $collections->expects(self::once())->method('create')->willThrowException(new \RuntimeException('db gone'));
+        $store = $this->createStub(Store::class);
+        $store->method('getId')->willReturn(7);
+        $store->method('getRootCategoryId')->willReturn(2);
+        $storeManager = $this->createStub(StoreManagerInterface::class);
+        $storeManager->method('getStore')->willReturn($store);
+        $categories = new CategoryProvider(
+            $collections,
+            $storeManager,
+            $this->createStub(LoggerInterface::class),
+            $this->degradedResponse
+        );
+
+        $zeroResults = $this->zeroResults('zzzzzz duffle', [], null, $categories);
+
+        self::assertSame([], $zeroResults->getCategories());
+        self::assertTrue($this->degradedResponse->isDegraded());
+        self::assertSame(0, $this->cacheSaves);
+    }
+
     public function testUnavailableSpellingSuggestionsKeepThePageCacheableButAreNotStored(): void
     {
         $suggestions = $this->createMock(SuggestedQueries::class);

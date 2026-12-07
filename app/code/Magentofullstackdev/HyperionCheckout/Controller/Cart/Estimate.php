@@ -18,6 +18,7 @@ use Magento\Framework\Controller\ResultInterface;
 use Magento\Framework\Data\Form\FormKey\Validator as FormKeyValidator;
 use Magento\Framework\Exception\LocalizedException;
 use Magento\Framework\Message\ManagerInterface as MessageManagerInterface;
+use Magento\Framework\Model\AbstractExtensibleModel;
 use Magento\Quote\Api\CartRepositoryInterface;
 use Magento\Quote\Model\Quote;
 use Magento\Quote\Model\Quote\Address;
@@ -47,7 +48,9 @@ use Psr\Log\LoggerInterface;
  * written. A rate the carrier answered with an error, and the in-store
  * pickup rate (chosen in the checkout with its location), are never a
  * choice: posting their code is refused, and a quote that still carries
- * one loses it; the quote's own method posted again with a new destination
+ * one loses it (a quote collected in store also loses its pickup location
+ * and the store's street and city, `dropPickupLocation()`); the quote's
+ * own method posted again with a new destination
  * that does not offer it is dropped without a message. With
  * `hyperion/cart/estimate_autoselect_cheapest` on, a request that chose no
  * method for a quote without one applies the cheapest rate. On a customer's
@@ -154,6 +157,7 @@ class Estimate implements HttpPostActionInterface, HttpGetActionInterface
                 ->setRegion($region !== '' ? $region : null)
                 ->setPostcode($postcode !== '' ? $postcode : null)
                 ->setCollectShippingRates(true);
+            $this->dropPickupLocation($address);
             $entered = $preview ? null : $this->estimateDestination->takeEntered($quote);
             $this->estimateRequest->markSubmitted();
             $this->recollect($quote);
@@ -253,6 +257,42 @@ class Estimate implements HttpPostActionInterface, HttpGetActionInterface
         foreach ((array) $quote->getExtensionAttributes()?->getShippingAssignments() as $assignment) {
             $assignment->getShipping()->setMethod($method);
         }
+    }
+
+    /**
+     * Make a quote collected in store a delivery quote of the posted destination.
+     *
+     * Its shipping address carries the pickup location (`pickup_location_code`,
+     * an extension attribute of the in-store pickup modules of MSI) and the
+     * store's street and city. On the save, core's in-store pickup plugin on
+     * `ShippingAddressManagementInterface::assign()` replaces any address
+     * that names a location with the location's address, whatever the
+     * method: the store's address would stay under the totals of the posted
+     * destination. The location goes with the pickup method, and the
+     * store's street and city with it. The attribute exists only with those
+     * modules: the extension attributes are read as the address holds them
+     * (core's loader puts the location there) and the pair of accessors is
+     * checked with `method_exists()`.
+     *
+     * @param Address $address
+     * @return void
+     */
+    private function dropPickupLocation(Address $address): void
+    {
+        $attributes = $address->getData(AbstractExtensibleModel::EXTENSION_ATTRIBUTES_KEY);
+        if (!is_object($attributes)
+            || !method_exists($attributes, 'getPickupLocationCode')
+            || !method_exists($attributes, 'setPickupLocationCode')
+            || trim((string) $attributes->getPickupLocationCode()) === ''
+        ) {
+            return;
+        }
+        $attributes->setPickupLocationCode(null);
+        $address->setData('street', null);
+        $address->setData('city', null);
+        // The address row must be written: core deletes the location row of
+        // an address saved without a location.
+        $address->setDataChanges(true);
     }
 
     /**

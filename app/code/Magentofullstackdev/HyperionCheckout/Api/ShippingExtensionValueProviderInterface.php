@@ -15,6 +15,10 @@ use Magento\Quote\Api\Data\CartInterface;
  * Named by the `value_provider` item of a shipping extension entry (a class
  * name string). A provider that throws drops its entry for that page.
  *
+ * It is not called for a cart that belongs to a customer while the session
+ * is not signed in (a cart Persistent Shopping Cart restored): the entry
+ * then reaches the page with its options and a null `value`.
+ *
  * @api
  * @since 0.9.0
  */

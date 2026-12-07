@@ -9,19 +9,24 @@ use Magento\Catalog\Model\Category;
 use Magento\Catalog\Model\ResourceModel\Category\CollectionFactory as CategoryCollectionFactory;
 use Magento\Store\Model\Store;
 use Magento\Store\Model\StoreManagerInterface;
+use Magentofullstackdev\HyperionCore\Model\Cache\DegradedResponse;
 use Psr\Log\LoggerInterface;
 
 /**
  * Active categories of the current store root whose name contains the
  * query (or any of several words), each with its path ("Men / Tops /
  * Hoodies & Sweatshirts") built from one extra load of the parent names.
+ * A failed query is logged and yields nothing; it also marks the request as
+ * degraded, so the answer without categories is shown once and no cache
+ * keeps it.
  */
 class CategoryProvider
 {
     public function __construct(
         private readonly CategoryCollectionFactory $collectionFactory,
         private readonly StoreManagerInterface $storeManager,
-        private readonly LoggerInterface $logger
+        private readonly LoggerInterface $logger,
+        private readonly DegradedResponse $degradedResponse
     ) {
     }
 
@@ -104,6 +109,7 @@ class CategoryProvider
             return $result;
         } catch (\Throwable $e) {
             $this->logger->error('Hyperion search: category suggestions failed: ' . $e->getMessage());
+            $this->degradedResponse->mark();
             return [];
         }
     }

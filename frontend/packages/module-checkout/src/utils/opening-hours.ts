@@ -33,7 +33,7 @@ export interface OpeningHoursLabels {
     readonly opensAt: string;
     /** "Closes at {time}" */
     readonly closesAt: string;
-    /** "Closed", a closed day of the week table */
+    /** "Closed all day", a closed day of the week table */
     readonly closed: string;
 }
 
@@ -185,7 +185,7 @@ export function openStateText(
     return { status: labels.closedNow, detail: fill(labels.opensAt, when) };
 }
 
-/** The hours of one day as text: `08:00-12:00, 15:00-19:00`, the "Open 24 hours" label, or "Closed". */
+/** The hours of one day as text: `08:00-12:00, 15:00-19:00`, the "Open 24 hours" label, or the closed day label. */
 function dayText(hours: readonly PickupOpeningHours[], day: PickupWeekDay, labels: OpeningHoursLabels): string {
     const ranges: { open: number; close: number }[] = [];
     for (const entry of hours) {

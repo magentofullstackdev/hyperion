@@ -41,6 +41,7 @@ use Magentofullstackdev\HyperionCheckout\Model\Cart\CheckoutBlocker;
 use Magentofullstackdev\HyperionCheckout\Model\Cart\EstimateDestination;
 use Magentofullstackdev\HyperionCheckout\Model\Cart\EstimateRequest;
 use Magentofullstackdev\HyperionCheckout\Model\Cart\ItemMessages;
+use Magentofullstackdev\HyperionCheckout\Model\Cart\RememberedCart;
 use Magentofullstackdev\HyperionCheckout\Model\Cart\TotalRow\Discount;
 use Magentofullstackdev\HyperionCheckout\Model\Cart\TotalRow\Fpt;
 use Magentofullstackdev\HyperionCheckout\Model\Cart\TotalRow\GrandTotal;
@@ -159,11 +160,20 @@ class CartDataTest extends TestCase
                 ]
             ),
             new CheckoutBlocker($this->minimumAmountMessage),
-            new EstimateDestination($this->customerSession, $this->checkoutSession),
+            $this->estimateDestination(),
             $this->itemResolver,
             $this->productConfiguration,
             new ItemMessages(),
             $this->estimateRequest
+        );
+    }
+
+    private function estimateDestination(): EstimateDestination
+    {
+        return new EstimateDestination(
+            $this->customerSession,
+            $this->checkoutSession,
+            new RememberedCart($this->customerSession, $this->createStub(LoggerInterface::class))
         );
     }
 
@@ -797,7 +807,7 @@ class CartDataTest extends TestCase
         );
         $quote = $this->cartWithDestination(1, false);
 
-        $estimateDestination = new EstimateDestination($this->customerSession, $this->checkoutSession);
+        $estimateDestination = $this->estimateDestination();
         $estimateDestination->rememberEntered($quote, $estimateDestination->takeEntered($quote));
 
         self::assertNotSame([], $stored, 'the estimate request recorded the destination');
@@ -1325,6 +1335,59 @@ class CartDataTest extends TestCase
         $this->checkoutSession->method('getQuote')->willReturn($quote);
 
         self::assertSame('fr_store', $this->viewModel->getEstimateKey());
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('cartsThatShowTheirDestination')]
+    public function testTheShoppersOwnCartGetsTheEstimateKey(?int $customerId, bool $signedIn): void
+    {
+        $quote = $this->cartWithDestination($customerId, $signedIn);
+        $quote->method('getStore')->willReturn($this->storeWithCode('fr_store'));
+
+        self::assertSame('fr_store', $this->viewModel->getEstimateKey());
+    }
+
+    /**
+     * A customer's cart restored for a visitor who is not signed in: no key,
+     * so the estimator script neither fills in nor stores a destination of
+     * this browser until the session entered one itself.
+     */
+    public function testACustomersCartOfASessionNotSignedInGetsNoEstimateKey(): void
+    {
+        $quote = $this->cartWithDestination(1, false);
+        $quote->method('getStore')->willReturn($this->storeWithCode('fr_store'));
+
+        self::assertSame('', $this->viewModel->getEstimateKey());
+    }
+
+    public function testACustomersCartOfASessionNotSignedInGetsTheKeyOnceTheSessionEnteredTheDestination(): void
+    {
+        $stored = [];
+        $this->checkoutSession->method('__call')->willReturnCallback(
+            static function (string $method, array $args) use (&$stored) {
+                if ($method === 'setData') {
+                    $stored[$args[0]] = $args[1];
+                }
+                return null;
+            }
+        );
+        $this->checkoutSession->method('getData')->willReturnCallback(
+            static function ($key = '') use (&$stored) {
+                return $stored[$key] ?? null;
+            }
+        );
+        $quote = $this->cartWithDestination(1, false);
+        $quote->method('getStore')->willReturn($this->storeWithCode('fr_store'));
+        $estimateDestination = $this->estimateDestination();
+        $estimateDestination->rememberEntered($quote, $estimateDestination->takeEntered($quote));
+
+        self::assertSame('fr_store', $this->viewModel->getEstimateKey());
+    }
+
+    private function storeWithCode(string $code): \Magento\Store\Model\Store
+    {
+        $store = $this->createStub(\Magento\Store\Model\Store::class);
+        $store->method('getCode')->willReturn($code);
+        return $store;
     }
 
     /**

@@ -26,7 +26,7 @@ import { rowState } from '../components/payment-host/row-state.js';
 import { billingFollowsShipping, effectiveShippingAddress } from '../extension/address-override.js';
 import { extensionGateMessage } from '../extension/gates.js';
 import type { Address } from '../types/address.js';
-import { declaredFields, isAddressComplete, missingAddressFields } from '../utils/address-validation.js';
+import { isAddressComplete, missingReplacementFields } from '../utils/address-validation.js';
 import { offeredPaymentMethods } from '../utils/payment-offer.js';
 import { EMAIL_SHAPE } from '../validation/rules.js';
 import { antiAbuseBlocker } from './anti-abuse.js';
@@ -43,9 +43,34 @@ import type { Store } from './index.js';
  */
 export function isShippingAddressComplete(store: Store, address: Address | null): address is Address {
     if (store.shippingAddressOverride.get() === null) return isAddressComplete(address, undefined, 'shipping');
-    if (address === null) return false;
-    const declared = declaredFields.get()?.missing(address, 'shipping') ?? [];
-    return missingAddressFields(address, undefined, 'shipping').every((field) => declared.includes(field));
+    return address !== null && missingReplacementFields(address).length === 0;
+}
+
+/**
+ * The billing address the payment-information request sends, null while it
+ * cannot be sent: the one predicate of the Place Order gate
+ * (`billingAddressValid`) and of the request builder of the flow actions.
+ *
+ * Entered on its own (a virtual quote, "same as shipping" off, an override
+ * that asks for a separate billing address) it is the billing address,
+ * checked for the billing form. Otherwise the effective shipping address
+ * doubles as the billing address: the typed one is checked for the shipping
+ * form, which carries the billing fields while it doubles as the billing
+ * address; an address an extension put in place of the typed one is checked
+ * as a replacement (`isShippingAddressComplete()`) AND as a billing address
+ * for the billing form, because the server validates the billing copy with
+ * the fields the store declares for billing, which a replacement never
+ * carries. The way out is "same as shipping" off. Reads signals.
+ */
+export function paymentBillingAddress(store: Store): Address | null {
+    if (!billingFollowsShipping(store) || store.isVirtual.get()) {
+        const billing = store.billingAddress.get();
+        return isAddressComplete(billing, undefined, 'billing') ? billing : null;
+    }
+    const effective = effectiveShippingAddress(store);
+    if (!isShippingAddressComplete(store, effective)) return null;
+    if (store.shippingAddressOverride.get() === null) return effective;
+    return isAddressComplete(effective, undefined, 'billing') ? effective : null;
 }
 
 /**
@@ -80,12 +105,7 @@ export function createSelectors(store: Store): {
         return isShippingAddressComplete(store, effectiveShippingAddress(store));
     });
 
-    const billingAddressValid = new Signal.Computed<boolean>(() => {
-        if (billingFollowsShipping(store) && !store.isVirtual.get()) {
-            return shippingAddressValid.get();
-        }
-        return isAddressComplete(store.billingAddress.get(), undefined, 'billing');
-    });
+    const billingAddressValid = new Signal.Computed<boolean>(() => paymentBillingAddress(store) !== null);
 
     // A billing address entered on its own (virtual quote, or "same as
     // shipping" unchecked) must be on the quote as it stands in the form

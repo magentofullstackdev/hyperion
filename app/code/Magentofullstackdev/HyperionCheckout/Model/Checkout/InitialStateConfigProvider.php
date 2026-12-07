@@ -5,6 +5,7 @@ declare(strict_types=1);
 
 namespace Magentofullstackdev\HyperionCheckout\Model\Checkout;
 
+use Magentofullstackdev\HyperionCheckout\Model\Cart\RememberedCart;
 use Magentofullstackdev\HyperionCheckout\Model\Config\Source\RateFields;
 use Magento\Checkout\Model\ConfigProviderInterface;
 use Magento\Checkout\Model\Session as CheckoutSession;
@@ -67,7 +68,8 @@ class InitialStateConfigProvider implements ConfigProviderInterface
         private readonly RateFields $rateFields,
         private readonly ScopeConfigInterface $scopeConfig,
         private readonly LoggerInterface $logger,
-        private readonly AddressFieldsValues $addressFieldsValues
+        private readonly AddressFieldsValues $addressFieldsValues,
+        private readonly RememberedCart $rememberedCart
     ) {
     }
 
@@ -96,7 +98,7 @@ class InitialStateConfigProvider implements ConfigProviderInterface
         if ($quoteId === 0 || !$quote->hasItems() || $quote->isVirtual()) {
             return null;
         }
-        if (!$loggedIn && $quote->getData('customer_id')) {
+        if ($this->rememberedCart->isRemembered($quote)) {
             return null;
         }
 

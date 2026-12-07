@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Sergiu Ro -- magentofullstackdev
 
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 
+import { setCheckoutConfig } from '../../bootstrap-config.js';
+import type { CheckoutConfig } from '../../types/config.js';
 import type { StorePickupContact, StorePickupLocation } from '../../types/pickup.js';
-import { isContactComplete, pickupSummaryLines, toPickupAddress } from '../pickup-address.js';
+import { missingPickupFields, needsCollectorTelephone, pickupSummaryLines, toPickupAddress } from '../pickup-address.js';
 
 const MILANO: StorePickupLocation = {
     pickup_location_code: 'store_milano',
@@ -77,12 +79,39 @@ describe('toPickupAddress', () => {
     });
 });
 
-describe('isContactComplete', () => {
-    it('needs a first and a last name, not a telephone', () => {
-        expect(isContactComplete(ANNA)).toBe(true);
-        expect(isContactComplete({ ...ANNA, telephone: '' })).toBe(true);
-        expect(isContactComplete({ ...ANNA, firstname: '  ' })).toBe(false);
-        expect(isContactComplete({ ...ANNA, lastname: '' })).toBe(false);
+describe('missingPickupFields', () => {
+    function install(extra: Record<string, unknown>): void {
+        setCheckoutConfig({ hyperion: { checkoutVersion: '2.0.0', enabled: true }, ...extra } as unknown as CheckoutConfig);
+    }
+
+    afterEach(() => {
+        setCheckoutConfig(null as unknown as CheckoutConfig);
+    });
+
+    it('needs a first and a last name from the collector, and the telephone only when the store requires one and the location has none', () => {
+        install({ telephoneConfig: 'req' });
+        expect(missingPickupFields(MILANO, ANNA, 'collector')).toEqual([]);
+        expect(missingPickupFields(MILANO, { ...ANNA, telephone: '' }, 'collector')).toEqual([]);
+        expect(missingPickupFields(MILANO, { ...ANNA, firstname: '  ', lastname: '' }, 'collector')).toEqual(['firstname', 'lastname']);
+        expect(missingPickupFields({ ...MILANO, phone: null }, { ...ANNA, telephone: '' }, 'collector')).toEqual(['telephone']);
+        install({ telephoneConfig: 'opt' });
+        expect(missingPickupFields({ ...MILANO, phone: null }, { ...ANNA, telephone: '' }, 'collector')).toEqual([]);
+    });
+
+    it('names the required built-in fields no pickup address carries, in both name modes', () => {
+        install({ telephoneConfig: 'req', companyConfig: 'req', faxConfig: 'req' });
+        expect(missingPickupFields(MILANO, ANNA, 'collector')).toEqual(['company', 'fax']);
+        expect(missingPickupFields({ ...MILANO, phone: null }, ANNA, 'store')).toEqual(['company', 'fax']);
+        expect(missingPickupFields({ ...MILANO, phone: null }, { ...ANNA, telephone: '' }, 'store')).toEqual(['company', 'telephone', 'fax']);
+    });
+
+    it('asks the collector for a telephone exactly when the location has none and the store requires one', () => {
+        install({ telephoneConfig: 'req' });
+        expect(needsCollectorTelephone(MILANO, 'collector')).toBe(false);
+        expect(needsCollectorTelephone({ ...MILANO, phone: null }, 'collector')).toBe(true);
+        expect(needsCollectorTelephone({ ...MILANO, phone: null }, 'store')).toBe(true);
+        install({ telephoneConfig: 'no' });
+        expect(needsCollectorTelephone({ ...MILANO, phone: null }, 'collector')).toBe(false);
     });
 });
 

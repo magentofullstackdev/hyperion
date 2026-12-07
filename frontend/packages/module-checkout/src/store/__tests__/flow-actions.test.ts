@@ -111,6 +111,7 @@ import { placeOrderBlocker } from '../place-order-hint.js';
 import { createSelectors, expectedAgreements } from '../selectors.js';
 import { buildDraft, restoreDraft, writeDraft } from '../drafts.js';
 import { reportPaymentInfo, resetAnalyticsForTests } from '../../utils/analytics.js';
+import { declaredFields } from '../../utils/address-validation.js';
 
 /**
  * Place Order without a payment step in between: the two halves of the
@@ -883,6 +884,75 @@ describe('flow actions', () => {
             expect(store.availablePaymentMethods.get().map((m) => m.code)).toEqual(['checkmo', 'banktransfer']);
             expect(shippingMocks.saveGuestShippingInformation).toHaveBeenCalledTimes(1);
             expect(selectors.canPlaceOrder.get()).toBe(true);
+        });
+    });
+
+    describe('an address put in place of the typed one that doubles as the billing address', () => {
+        const POINT: Address = {
+            firstname: 'Locker',
+            lastname: 'L1',
+            street: ['1 Station Road'],
+            city: 'Calder',
+            postcode: '49629',
+            country_id: 'US',
+            telephone: '5552293326',
+        };
+        const BILLING_MESSAGE = 'Complete the billing address before paying.';
+
+        /** A required field the store declares for the billing form: an address without its value misses it. */
+        function declareBillingField(): void {
+            declaredFields.set({
+                missing: (addr, form) => (form === 'billing' || form === 'shipping') && !addr.custom_attributes?.some((entry) => entry.attribute_code === 'fiscal_code')
+                    ? ['fiscal_code']
+                    : [],
+                render: () => null,
+            });
+        }
+
+        beforeEach(() => {
+            confirmQuote();
+            store.shippingAddressOverride.set({ extensionId: 'vendor_locker', address: POINT, keepContact: false, separateBilling: false });
+        });
+
+        afterEach(() => { declaredFields.set(null); });
+
+        it('keeps Place Order closed and asks for a billing address the server would refuse, never an order that does nothing', async () => {
+            declareBillingField();
+            expect(selectors.shippingAddressValid.get()).toBe(true);
+            expect(selectors.billingAddressValid.get()).toBe(false);
+            expect(selectors.canPlaceOrder.get()).toBe(false);
+            expect(placeOrderBlocker(store, selectors)).toBe('billing-address');
+            expect(await flow.prepareOrder({ skipPaymentReady: true })).toEqual({ status: 'blocked', reason: 'billing-address' });
+            expect(paymentMocks.placeGuestOrder).not.toHaveBeenCalled();
+        });
+
+        it('places the order with a billing address of its own once "same as shipping" is off and the field is filled', async () => {
+            declareBillingField();
+            store.billingSameAsShipping.set(false);
+            store.billingAddress.set({ ...address, custom_attributes: [{ attribute_code: 'fiscal_code', value: 'RSSMRA80A01F205X' }] });
+            store.billingSynced.set(true);
+            expect(selectors.canPlaceOrder.get()).toBe(true);
+            paymentMocks.placeGuestOrder.mockResolvedValue(31);
+            expect(await placeOrderThrough(flow)).toBe(31);
+            const [, order] = paymentMocks.placeGuestOrder.mock.calls[0]!;
+            expect(order.billingAddress.street).toEqual(['6146 Honey Bluff Parkway']);
+        });
+
+        it('sends the copy of the replacing address as billing when the store declares nothing it misses', async () => {
+            expect(selectors.canPlaceOrder.get()).toBe(true);
+            paymentMocks.placeGuestOrder.mockResolvedValue(32);
+            expect(await placeOrderThrough(flow)).toBe(32);
+            const [, order] = paymentMocks.placeGuestOrder.mock.calls[0]!;
+            expect(order.billingAddress.street).toEqual(['1 Station Road']);
+        });
+
+        it('says why when the billing address stops being complete between the preparation and the order request', async () => {
+            expect(await flow.prepareOrder({ skipPaymentReady: true })).toEqual({ status: 'ready' });
+            declareBillingField();
+            expect(await flow.submitOrder()).toBeNull();
+            expect(paymentMocks.placeGuestOrder).not.toHaveBeenCalled();
+            expect(store.globalError.get()).toBe(BILLING_MESSAGE);
+            expect(store.isPlacingOrder.get()).toBe(false);
         });
     });
 

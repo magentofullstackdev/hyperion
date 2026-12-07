@@ -323,7 +323,7 @@ Qty,Ilość
 "Show map","Pokaż mapę"
 "Hide map","Ukryj mapę"
 "Opening hours","Godziny otwarcia"
-"Closed","Zamknięte"
+"Closed all day","Nieczynne przez cały dzień"
 "Pick up in store","Odbiór w sklepie"
 "Who collects the order","Kto odbierze zamówienie"
 "Find a store","Znajdź sklep"
@@ -359,3 +359,4 @@ Qty,Ilość
 "%1 items","%1 produktu"
 "%1 items (few)","%1 produkty"
 "%1 items (many)","%1 produktów"
+"In-store pickup is not available, the address requires a field that cannot be entered here: {fields}.","Odbiór w sklepie jest niedostępny, adres wymaga pola, którego nie można tu wypełnić: {fields}."

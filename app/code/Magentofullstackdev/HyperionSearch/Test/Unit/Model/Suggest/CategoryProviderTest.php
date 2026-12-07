@@ -10,6 +10,7 @@ use Magento\Catalog\Model\ResourceModel\Category\Collection as CategoryCollectio
 use Magento\Catalog\Model\ResourceModel\Category\CollectionFactory as CategoryCollectionFactory;
 use Magento\Store\Model\Store;
 use Magento\Store\Model\StoreManagerInterface;
+use Magentofullstackdev\HyperionCore\Model\Cache\DegradedResponse;
 use Magentofullstackdev\HyperionSearch\Model\Suggest\CategoryProvider;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
@@ -82,15 +83,49 @@ class CategoryProviderTest extends TestCase
         );
     }
 
-    private function provider(CategoryCollectionFactory $factory): CategoryProvider
+    public function testAFailedQueryIsLoggedAndMarksTheResponseDegradedOnce(): void
     {
+        $factory = $this->createMock(CategoryCollectionFactory::class);
+        $factory->expects(self::once())->method('create')->willThrowException(new \RuntimeException('db gone'));
+        $logger = $this->createMock(LoggerInterface::class);
+        $logger->expects(self::once())->method('error')->with(self::stringContains('db gone'));
+        $degradedResponse = $this->createMock(DegradedResponse::class);
+        $degradedResponse->expects(self::once())->method('mark');
+
+        self::assertSame([], $this->provider($factory, $logger, $degradedResponse)->searchAny(['bag'], 4));
+    }
+
+    public function testASuccessfulQueryLeavesTheResponseCacheable(): void
+    {
+        $collection = $this->collection([]);
+        $collection->expects(self::once())->method('addAttributeToFilter')->willReturnSelf();
+        $collection->method('setPageSize')->willReturnSelf();
+        $factory = $this->createStub(CategoryCollectionFactory::class);
+        $factory->method('create')->willReturn($collection);
+        $degradedResponse = new DegradedResponse();
+
+        $this->provider($factory, null, $degradedResponse)->searchAny(['bag'], 4);
+
+        self::assertFalse($degradedResponse->isDegraded());
+    }
+
+    private function provider(
+        CategoryCollectionFactory $factory,
+        ?LoggerInterface $logger = null,
+        ?DegradedResponse $degradedResponse = null
+    ): CategoryProvider {
         $store = $this->createStub(Store::class);
         $store->method('getId')->willReturn(1);
         $store->method('getRootCategoryId')->willReturn(2);
         $storeManager = $this->createStub(StoreManagerInterface::class);
         $storeManager->method('getStore')->willReturn($store);
 
-        return new CategoryProvider($factory, $storeManager, $this->createStub(LoggerInterface::class));
+        return new CategoryProvider(
+            $factory,
+            $storeManager,
+            $logger ?? $this->createStub(LoggerInterface::class),
+            $degradedResponse ?? new DegradedResponse()
+        );
     }
 
     /**

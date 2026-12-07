@@ -111,7 +111,10 @@ and quantities, rate limited on that REST path
 (`hyperion/security/pickup_search_limit`). The shipping save carries the
 store's address with `extension_attributes.pickup_location_code`, and the
 name and telephone of the person who collects the order unless
-`hyperion_checkout/store_pickup/name_on_address` is `store`. The billing
+`hyperion_checkout/store_pickup/name_on_address` is `store`; a required
+address field the pickup address cannot carry makes pickup at that store
+unavailable, with one sentence that names it
+([Delivery](./delivery.md#what-the-shopper-sees)). The billing
 address is always entered on its own, the express buttons above the
 checkout are hidden, and PayPal Express and its Payflow edition can be
 hidden for the order (see [Delivery](./delivery.md#payment-methods-in-pickup-mode)).
@@ -346,7 +349,9 @@ store's privacy notice should say so where that is required.
   `hyperion.checkout.*` entry of the tab (a child theme that overrides
   `Magento_Customer::logout.phtml` keeps the `data-hyperion-signed-out`
   attribute on an element of that page). Entries of other carts are cleaned
-  up at the next visit.
+  up at the next visit. The same sign-out page also removes every
+  destination the cart estimator remembered in the browser's `localStorage`
+  (`hyperion_estimate_dest:<store code>`, [Cart page](#cart-page)).
 - **Sign-in:** a sign-in replaces the guest cart with the customer's, so the
   draft is copied to a second entry first, with who wrote it: the signed-in
   customer, or nobody. The next checkout of the same store view takes that
@@ -633,8 +638,11 @@ store with both off loads nothing for them.
 
 With Persistent Shopping Cart on (`persistent/options/enabled`), a visitor
 whom the persistent cookie remembers, but who is not signed in, gets the
-remembered customer's cart back and checks out on it as a guest. For such
-a visitor:
+remembered customer's cart back and checks out on it as a guest. On Magento
+2.4.9 that state was reached only with "Clear Persistence on Sign Out"
+(`persistent/options/logout_clear`) set to No: with Yes, the default, core
+removes the persistent cookie at the first request after the session ended
+and the visitor starts with an empty cart. For such a visitor:
 
 - The checkout page carries none of the customer's personal data: no email,
   name, date of birth, customer id or address of the customer or of the
@@ -669,7 +677,17 @@ a visitor:
   store's default country with no rate and no selected method, instead of
   the destination the customer left on the cart; once the visitor estimates
   a destination, the estimator shows that destination and its rates
-  (`Model\Cart\EstimateDestination`).
+  (`Model\Cart\EstimateDestination`). Until then the estimator gives the
+  browser no storage key (`data-hyperion-estimate-key` is empty), so a
+  destination remembered in the browser is neither filled in nor stored.
+  The signed out page removes every destination the estimator remembered in
+  the browser, together with the checkout drafts.
+- The shipping extensions reach the checkout with their options and a null
+  `value`: no `value_provider` runs for such a cart, so what the customer
+  stored on it (a note for the courier, a delivery date, the name and
+  telephone of the person who collects a pickup order) stays with the
+  account (`Model\Cart\RememberedCart`, [Extending
+  Hyperion](./extensions.md#shipping-extensions)).
 - A typed address the customer's checkout kept in the tab is never put into
   this visitor's checkout
   ([Drafts](#drafts-typed-data-kept-in-the-browser), "Sign-in").
@@ -787,12 +805,21 @@ grouped under its title and a rate that costs nothing reads "Free". The
 in-store pickup rate is not offered there, a country the store view does
 not allow is refused, and an estimate for another destination than the
 saved address a signed-in customer chose in the checkout is a preview that
-saves nothing (one sentence says so). After an estimate that found rates,
-the destination (country, region, postcode, nothing else) is kept in the
-browser's `localStorage` under `hyperion_estimate_dest:<store code>` and
-filled back, without a request, into an estimator that shows no destination
-and was not edited. `data-hyperion-estimate-outcome` on the panel says what
-the estimate it shows found: `rates`, `empty` or `none`.
+saves nothing (one sentence says so). An estimate on a quote collected in
+store makes it a delivery quote of the posted destination: the pickup
+method, the pickup location and the store's street and city leave the
+shipping address before the quote is saved. After an estimate that found
+rates, the destination (country, region, postcode, nothing else) is kept in
+the browser's `localStorage` under `hyperion_estimate_dest:<store code>`
+(the store code is the panel's `data-hyperion-estimate-key`) and filled
+back, without a request, into an estimator that shows no destination and
+was not edited. With an empty key nothing is read or stored: that is the
+case for a cart Persistent Shopping Cart restored for a visitor who is not
+signed in, until the visitor enters a destination
+([Persistent shopping cart](#persistent-shopping-cart)); the signed out page
+removes every remembered destination. `data-hyperion-estimate-outcome` on
+the panel says what the estimate it shows found: `rates`, `empty` or
+`none`.
 
 While no method is applied, the totals show the cheapest rate already
 estimated as "Shipping from" and the total as "Order Total (shipping not

@@ -10,7 +10,9 @@ use Magento\Customer\Model\Session as CustomerSession;
 use Magento\Quote\Model\Quote;
 use Magento\Quote\Model\Quote\Address;
 use Magentofullstackdev\HyperionCheckout\Model\Cart\EstimateDestination;
+use Magentofullstackdev\HyperionCheckout\Model\Cart\RememberedCart;
 use PHPUnit\Framework\TestCase;
+use Psr\Log\LoggerInterface;
 
 /**
  * On a customer's cart of a session that is not signed in, the estimator
@@ -68,7 +70,11 @@ class EstimateDestinationTest extends TestCase
         $customerSession = $this->createStub(CustomerSession::class);
         $customerSession->method('isLoggedIn')->willReturn($signedIn);
 
-        return new EstimateDestination($customerSession, $checkoutSession ?? $this->checkoutSession());
+        return new EstimateDestination(
+            $customerSession,
+            $checkoutSession ?? $this->checkoutSession(),
+            new RememberedCart($customerSession, $this->createStub(LoggerInterface::class))
+        );
     }
 
     public function testTheShoppersOwnCartShowsItsDestination(): void

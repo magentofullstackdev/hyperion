@@ -333,12 +333,25 @@ describe('in-store pickup through the shipping extension host, the real flow act
         const delivery = sent().at(-1)!.addressInformation;
         expect(delivery.shipping_carrier_code).toBe('flatrate');
         expect(lastShippingAddress()).toMatchObject({ city: 'Calder' });
-        expect(JSON.stringify(delivery)).not.toContain('pickup_location_code');
+        expect(JSON.stringify(delivery)).not.toContain('store_milano');
 
         await flowActions().setDeliveryMode('pickup');
         await vi.waitFor(() => expect(host.querySelector('hc-store-pickup')).toBe(kit as unknown as Element));
         expect(kit.value).toEqual(VALUE);
         expect(store.shippingExtensionData.get().hyperion_store_pickup?.value).toEqual(VALUE);
+    });
+
+    it('sends an empty location code with the delivery save after pickup, so core drops the store the quote address keeps', async () => {
+        const kit = await pickupMode();
+        await chooseStore(kit);
+        const before = sent().length;
+
+        await flowActions().setDeliveryMode('ship');
+        await flush();
+
+        expect(sent().length).toBeGreaterThan(before);
+        expect(sent().at(-1)!.addressInformation.shipping_carrier_code).toBe('flatrate');
+        expect(lastShippingAddress()).toMatchObject({ city: 'Calder', extension_attributes: { pickup_location_code: '' } });
     });
 
     it('keeps the store chosen through a delivery rate list that comes back without the pickup rate', async () => {
@@ -391,5 +404,89 @@ describe('in-store pickup through the shipping extension host, the real flow act
 
         expect(vi.mocked(shippingApi.estimateGuestShippingMethods)).not.toHaveBeenCalled();
         expect(vi.mocked(paymentApi.getGuestPaymentInformation)).toHaveBeenCalledTimes(1);
+    });
+
+    describe('a payment method and a store save held by an incomplete collector', () => {
+        const TWO_METHODS = (): PaymentDetails => ({
+            ...details(),
+            payment_methods: [{ code: 'checkmo', title: 'Check / Money order' }, { code: 'banktransfer', title: 'Bank Transfer Payment' }],
+        });
+        const NO_PHONE = { ...VALUE, state: { ...VALUE.state as object, contact: { firstname: 'Anna', lastname: 'Rossi', telephone: '' } } };
+        const COLLECTOR_PHONE = 'Tell us who collects the order.';
+
+        /** The element reports its store with a contact it does not accept yet: the save is held. */
+        function chooseStoreWithoutPhone(kit: FakeStorePickup): void {
+            kit.emit('hyperion-shipping:address-override', { address: STORE_SNAPSHOT, keepContact: false, separateBilling: true });
+            kit.emit('hyperion-shipping:data', NO_PHONE);
+            kit.emit('hyperion-shipping:invalid', { message: COLLECTOR_PHONE });
+        }
+
+        /** The collector's phone is typed: the element reports a complete value, its save is answered. */
+        async function completeCollector(kit: FakeStorePickup): Promise<void> {
+            kit.emit('hyperion-shipping:data', VALUE);
+            kit.emit('hyperion-shipping:valid', {});
+            await wait(SHIPPING_EXTENSION_SAVE_DELAY_MS + 50);
+            await flowActions().queue.whenIdle();
+            await flush();
+        }
+
+        beforeEach(() => {
+            vi.mocked(shippingApi.saveGuestShippingInformation).mockResolvedValue(TWO_METHODS());
+            vi.mocked(paymentApi.getGuestPaymentInformation).mockResolvedValue(TWO_METHODS());
+            vi.mocked(paymentApi.setGuestPaymentInformation).mockResolvedValue(true);
+            store.selectedPaymentMethod.set(null);
+            store.billingAddress.set(BILLING);
+        });
+
+        it('offers no payment method to a new quote before its first shipping save, then one to choose', async () => {
+            // A guest quote without an address: core lists no payment method in the page configuration.
+            store.shippingAddress.set(null);
+            store.availableShippingMethods.set([]);
+            store.estimateState.set('idle');
+            store.selectedShippingMethod.set(null);
+            store.appliedShippingMethod.set(null);
+            const kit = await pickupMode();
+            chooseStoreWithoutPhone(kit);
+            await wait(SHIPPING_EXTENSION_SAVE_DELAY_MS + 50);
+            await flush();
+
+            expect(sent()).toHaveLength(0);
+            expect(store.availablePaymentMethods.get()).toEqual([]);
+
+            await completeCollector(kit);
+
+            expect(sent()).toHaveLength(1);
+            expect(store.availablePaymentMethods.get().map((method) => method.code)).toEqual(['checkmo', 'banktransfer']);
+            // Several methods: none is chosen for the shopper.
+            expect(store.selectedPaymentMethod.get()).toBeNull();
+            expect(paymentApi.setGuestPaymentInformation).not.toHaveBeenCalled();
+        });
+
+        it('keeps a method chosen while the store save is held, and the next flush saves it after the store', async () => {
+            store.availablePaymentMethods.set(TWO_METHODS().payment_methods);
+            const kit = await pickupMode();
+            chooseStoreWithoutPhone(kit);
+            // What a choice in the payment list does.
+            store.selectedPaymentMethod.set('checkmo');
+            flowActions().savePaymentMethod();
+            await wait(SHIPPING_EXTENSION_SAVE_DELAY_MS + 300);
+            await flush();
+            expect(sent()).toHaveLength(0);
+            expect(paymentApi.setGuestPaymentInformation).not.toHaveBeenCalled();
+
+            await completeCollector(kit);
+
+            expect(sent()).toHaveLength(1);
+            expect(store.selectedPaymentMethod.get()).toBe('checkmo');
+
+            await flowActions().queue.flush();
+
+            expect(paymentApi.setGuestPaymentInformation).toHaveBeenCalledTimes(1);
+            const [, request] = vi.mocked(paymentApi.setGuestPaymentInformation).mock.calls[0]!;
+            expect(request.paymentMethod).toEqual({ method: 'checkmo' });
+            expect(vi.mocked(shippingApi.saveGuestShippingInformation).mock.invocationCallOrder[0]!)
+                .toBeLessThan(vi.mocked(paymentApi.setGuestPaymentInformation).mock.invocationCallOrder[0]!);
+            expect(store.selectedPaymentMethod.get()).toBe('checkmo');
+        });
     });
 });

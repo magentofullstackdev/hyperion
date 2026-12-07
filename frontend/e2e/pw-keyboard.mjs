@@ -933,8 +933,16 @@ async function keyboardOrder(s, who, holdOrder = '') {
         await page.waitForFunction((b) => (document.querySelector('checkout-app input[name="payment_method"]:checked')?.id ?? '').replace(/^hc-pay-/, '') !== b, before, { timeout: 5000 }).catch(() => {});
         if (!(await waitFocusOn(page, 'checkout-app input[name="payment_method"]', 3000))) pay = await tabTo(page, (f) => f.matches, { match: 'checkout-app input[name="payment_method"]', max: 60 });
     }
+    // A list of one radio has nothing for the arrow keys to move to (the server may offer methods the
+    // checkout does not render, so the only row is not chosen for the shopper): Space chooses it.
+    let single = false;
+    if (pay && methods.length === 1 && (await chosenPayment()) === '') {
+        single = true;
+        await page.keyboard.press('Space');
+        await page.waitForFunction(() => !!document.querySelector('checkout-app input[name="payment_method"]:checked'), null, { timeout: 5000 }).catch(() => {});
+    }
     const checkmo = (await chosenPayment()) === 'checkmo';
-    check(`${name}: Check / Money order is chosen with the arrow keys`, checkmo, `methods ${methods.join(', ')}; chosen ${await chosenPayment()}; focus ${stop(await focusNow(page))}`);
+    check(`${name}: Check / Money order is chosen with the arrow keys`, checkmo, `methods ${methods.join(', ')}; chosen ${await chosenPayment()}${single ? ' (one radio in the list: chosen with Space)' : ''}; focus ${stop(await focusNow(page))}`);
 
     if (who === 'guest') await couponRefusal(s, name);
 

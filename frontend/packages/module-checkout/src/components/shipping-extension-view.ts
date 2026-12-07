@@ -50,6 +50,8 @@ export interface ShippingExtensionView {
     sync?(): void;
     /** The value of the entry `id` goes to null (its element is given `value = null`) and the entry is no longer valid. */
     clearValue?(id: string): void;
+    /** `<checkout-shipping>` left the page: the page listeners of the address step go. Writes no signal in the same turn. */
+    disconnected?(): void;
 }
 
 export const shippingExtensionView = new Signal.State<ShippingExtensionView | null>(null);

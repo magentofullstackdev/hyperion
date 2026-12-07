@@ -7,6 +7,7 @@ namespace Magentofullstackdev\HyperionCheckout\Model\Shipping;
 
 use Magento\Quote\Api\Data\CartInterface;
 use Magentofullstackdev\HyperionCheckout\Api\SkipExtensionException;
+use Magentofullstackdev\HyperionCheckout\Model\Cart\RememberedCart;
 use Magentofullstackdev\HyperionCheckout\Model\Extension\EntryRules;
 use Magentofullstackdev\HyperionCheckout\Model\Extension\InvalidEntryException;
 use Magentofullstackdev\HyperionCheckout\Model\Payment\LogOnce;
@@ -50,6 +51,12 @@ use Psr\Log\LoggerInterface;
  * once). An invalid `match` drops the entry too: its default ("always")
  * would show the element for every method. A provider that throws drops its
  * entry for that page (logged), `SkipExtensionException` drops it silently.
+ *
+ * A remembered cart (`Model\Cart\RememberedCart`: a customer's cart of a
+ * session that is not signed in) gets its entries and their options but no
+ * stored value: no value provider runs for it, so what the customer stored
+ * (a courier note, a delivery date, the collector of a pickup) never reaches
+ * whoever holds the persistent cart cookie.
  */
 class ExtensionPool
 {
@@ -120,6 +127,7 @@ class ExtensionPool
      * @param LogOnce $logOnce
      * @param LoggerInterface $logger
      * @param MapAdapterPool $mapAdapters
+     * @param RememberedCart $rememberedCart
      * @param array<string, mixed> $extensions
      */
     public function __construct(
@@ -127,6 +135,7 @@ class ExtensionPool
         private readonly LogOnce $logOnce,
         private readonly LoggerInterface $logger,
         private readonly MapAdapterPool $mapAdapters,
+        private readonly RememberedCart $rememberedCart,
         private readonly array $extensions = []
     ) {
     }
@@ -154,8 +163,9 @@ class ExtensionPool
     public function build(CartInterface $quote, array &$staticOrigins = []): array
     {
         $result = [];
+        $withValues = !$this->rememberedCart->isRemembered($quote);
         foreach ($this->getEntries() as $name => $entry) {
-            $config = $this->buildOne($name, $entry, $quote, $staticOrigins);
+            $config = $this->buildOne($name, $entry, $quote, $withValues, $staticOrigins);
             if ($config !== null) {
                 $result[] = $config;
             }
@@ -343,11 +353,17 @@ class ExtensionPool
      * @param string $name
      * @param array<string, mixed> $entry
      * @param CartInterface $quote
+     * @param bool $withValue whether the value provider may run (false for a remembered cart)
      * @param string[] $staticOrigins
      * @return array<string, mixed>|null
      */
-    private function buildOne(string $name, array $entry, CartInterface $quote, array &$staticOrigins): ?array
-    {
+    private function buildOne(
+        string $name,
+        array $entry,
+        CartInterface $quote,
+        bool $withValue,
+        array &$staticOrigins
+    ): ?array {
         try {
             $origin = null;
             if ($entry['kit'] === null) {
@@ -362,7 +378,9 @@ class ExtensionPool
                 );
                 $this->assertKitOptions($entry['kit'], $options);
             }
-            $value = $this->value($this->rules->resolveValue($entry['value_provider'], $quote));
+            $value = $withValue
+                ? $this->value($this->rules->resolveValue($entry['value_provider'], $quote))
+                : null;
         } catch (SkipExtensionException $e) {
             return null;
         } catch (InvalidEntryException $e) {

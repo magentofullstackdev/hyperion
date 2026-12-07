@@ -154,13 +154,16 @@ class DeliveryOptionsValidator
         if ($note === '') {
             return null;
         }
-        if (!mb_check_encoding($note, 'UTF-8')
-            || preg_match('/<[^>]*>|<\s*\/?\s*(script|style)\b/iu', $note) === 1
-        ) {
+        if (!mb_check_encoding($note, 'UTF-8')) {
             throw new InputException(__('HTML tags are not allowed in the courier note.'));
         }
-        $note = str_replace(["\r\n", "\r"], "\n", $note);
-        $note = trim((string) preg_replace('/[\x00-\x09\x0B-\x1F\x7F]/u', '', $note));
+        // Control characters go first: tested before, `<scr\x01ipt` would pass and be stored as `<script`.
+        // A tab separates like a space, so it becomes one space instead of joining the words around it.
+        $note = str_replace(["\r\n", "\r", "\t"], ["\n", "\n", ' '], $note);
+        $note = trim((string) preg_replace('/[\x00-\x08\x0B-\x1F\x7F]/u', '', $note));
+        if (preg_match('/<[^>]*>|<\s*\/?\s*(script|style)\b/iu', $note) === 1) {
+            throw new InputException(__('HTML tags are not allowed in the courier note.'));
+        }
         if ($note === '') {
             return null;
         }

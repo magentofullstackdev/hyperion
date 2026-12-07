@@ -323,7 +323,7 @@ Qty,Menge
 "Show map","Karte anzeigen"
 "Hide map","Karte ausblenden"
 "Opening hours","Öffnungszeiten"
-"Closed","Geschlossen"
+"Closed all day","Ganztägig geschlossen"
 "Pick up in store","In der Filiale abholen"
 "Who collects the order","Abholende Person"
 "Find a store","Filiale finden"
@@ -359,3 +359,4 @@ Qty,Menge
 "%1 items","%1 Artikel"
 "%1 items (few)","%1 items (few)"
 "%1 items (many)","%1 items (many)"
+"In-store pickup is not available, the address requires a field that cannot be entered here: {fields}.","Die Abholung in der Filiale ist nicht verfügbar, die Adresse erfordert ein Feld, das hier nicht ausgefüllt werden kann: {fields}."

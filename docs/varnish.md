@@ -310,7 +310,8 @@ with a forged prefix. Set the list in production; see
   never flushed as a whole by a background job.
 - The menu tags (categories, the products and CMS content shown in a mega
   menu, the menu group) are on the two menu fragments only, never on the
-  pages that include them. See [The two menu fragments](#the-two-menu-fragments).
+  pages that include them; the footer tags every page with the few
+  categories and pages it shows itself. See [The two menu fragments](#the-two-menu-fragments).
 - Product pages carry `hyperion_delivery_estimate` while `HyperionDelivery`
   is installed (the estimate under Add to Cart, also while it is off): a save
   of its configuration section (Hyperion Theme > Delivery) purges the product
@@ -345,6 +346,14 @@ What purges them (through core's `clean_cache_by_tags` path, as for pages):
   still tags the menu, so it comes back when its target does. A menu that
   failed to build is never stored, in Varnish or in the tree cache.
 
+The cached pages carry no menu tag, but the footer printed in every page
+tags it with what the footer shows (`HyperionNavigation\Block\Footer`): the
+bare category tag `cat_c` (sent when a category is added, deleted or taken
+into or out of the menu), `cat_c_<id>` of the top level categories it lists
+(at most four), the CMS block tags of its about block
+(`hyperion-footer-about`), and the CMS page tags of its privacy and terms
+pages. Those saves purge every cached page.
+
 A SKU or a CMS identifier in a menu item that does not exist yet cannot be
 tagged: the menu picks it up at the next builder save or when the fragment
 expires.
@@ -370,6 +379,128 @@ default (about 5.5 KB of headers) because they no longer carry the menu tags.
 menus render inline and their tags are on the page, as in core. The
 fragment routes keep the kernel's cache headers with the built-in cache and
 answer `private, no-store` with the full page cache off.
+
+## Crawlers
+
+A crawler that walks every sort order and filter combination of a catalog
+makes each URL a cache miss. Two tools work together: `robots.txt`, which
+well-behaved crawlers follow, and a rate limit at the edge for the rest.
+
+What Hyperion already does on listings (settings in
+[Configuration](./configuration.md)): unknown query parameters are dropped
+before the layer runs; a category page with no filter or one filter keeps
+the store's default robots directive (Content > Design > Configuration >
+Search Engine Robots > Default Robots); a category or search results page
+with two or more filters is served with `X-Robots-Tag: noindex, nofollow`
+and the matching robots meta tag; above `hyperion/catalog/max_active_filters`
+(default 5) the request answers HTTP 400 with `noindex`. Category pages with
+filters count against `hyperion/security/catalog_filter_limit` (25 per 10
+seconds and client).
+
+Magento serves `robots.txt` from the admin (Content > Design > Configuration,
+the row of the website or store view that owns the host, Search Engine
+Robots > Edit custom instruction of robots.txt File), unless a `robots.txt`
+file in `pub/` is served by the web server first. A starting point:
+
+```text
+User-agent: *
+# Sort order, direction, page size, grid / list mode: the same products again
+Disallow: /*?product_list_
+Disallow: /*&product_list_
+# Store switch parameters
+Disallow: /*?___
+Disallow: /*&___
+# Session areas and actions
+Disallow: /checkout/
+Disallow: /multishipping/
+Disallow: /customer/
+Disallow: /sales/
+Disallow: /wishlist/
+Disallow: /downloadable/
+Disallow: /newsletter/
+Disallow: /productalert/
+Disallow: /sendfriend/
+Disallow: /catalog/product_compare/
+Disallow: /catalogsearch/
+Disallow: /stores/store/
+Disallow: /directory/currency/
+Disallow: /paypal/
+Disallow: /braintree/
+Disallow: /vault/
+# Storefront fragments and actions
+Disallow: /hyperion/
+
+# Your sitemap (Marketing > SEO & Search > Site Map)
+Sitemap: https://shop.example.com/sitemap.xml
+```
+
+What stays crawlable: the home page, category, product and CMS pages, their
+images, `/static/` and `/media/` (never block those: crawlers render the page
+with them), filter links and pagination. Pagination (`?p=2`) is left open on
+purpose: the pager, "Load more" and "Load previous" are plain links to the
+public `?p=` URL, so products on later pages stay reachable, and a paged
+listing keeps the default robots directive like page 1. Filter parameters
+are left open too, so crawlers can read the `noindex` of the two-filter pages; a
+`Disallow` would hide that directive, and a blocked URL can still appear in
+results, without its content, when other pages link to it. A store that
+wants no filtered listing crawled at all adds a pair of lines per attribute
+code (`Disallow: /*?color=` and `Disallow: /*&color=`; the built-in filters
+are `cat` and `price`). Core's product review pages (`/review/`) are public
+content and are not in the list. With store codes in the URLs, repeat each
+path rule with the code in front (`Disallow: /default/checkout/`).
+
+Everything under `/hyperion/` is a fragment or an action, never a page: the
+menus reach the page through ESI from Varnish (inline without it), the header
+state is requested only with a session cookie, and the listing, suggestion,
+quick add, size guide and review list fragments load after the visitor acts
+(the first page of reviews is part of the product page). Blocking the prefix
+hides nothing a crawler needs to see a page.
+
+`robots.txt` is advisory. For crawlers that announce themselves but ignore it
+or crawl too fast, limit them at the TLS edge, keyed on the user agent so that
+ordinary visitors (whose key is empty, which nginx does not count) are never
+limited. The values are placeholders; tune them against your access log:
+
+```nginx
+# http level, next to the other limit_req_zone lines
+map $http_user_agent $crawler_ua {
+    default "";
+    "~*(Googlebot|bingbot|Applebot|DuckDuckBot)" "";   # not limited
+    "~*(bot|crawl|spider|slurp|scrapy|python-requests|Go-http-client|wget)" $http_user_agent;
+}
+map $uri $crawler_key {
+    default $crawler_ua;
+    "~^/(static|media)/" "";
+    "/robots.txt" "";
+}
+limit_req_zone $crawler_key zone=crawlers:10m rate=30r/m;
+
+# server block of the TLS edge: the location that proxies to Varnish
+location / {
+    if ($request_method = PURGE) { return 405; }
+    limit_req zone=crawlers burst=20 nodelay;
+    limit_req_status 429;
+    error_page 429 @crawler_limited;
+    proxy_pass http://hyperion_varnish;
+}
+location @crawler_limited {
+    default_type text/plain;
+    add_header Retry-After 60 always;
+    return 429 "Too many requests\n";
+}
+```
+
+The regular expressions of a `map` are tested in order, so the exempt names
+come first. Each announced user agent string gets one budget, whatever the
+number of addresses it uses; above it the crawler gets HTTP 429 with
+`Retry-After`. Put the limit in front of Varnish, as here
+(`hyperion-edge.conf.sample`), so a refused request never reaches the cache.
+Between Varnish and PHP the 429 would be a backend answer, handled as
+[The VCL](#the-vcl) describes (a foreground miss delivers it and leaves a
+120 s marker). A client with a browser user agent, or one that claims an
+exempt name, is not caught by this key; Hyperion's own rate limiter (per
+client address, Anti-Abuse Shield in [Configuration](./configuration.md))
+still covers the search and filter routes.
 
 ## Tests
 

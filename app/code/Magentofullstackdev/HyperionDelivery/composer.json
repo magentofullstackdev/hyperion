@@ -3,7 +3,7 @@
     "description": "Hyperion Delivery: delivery date, time slot and courier note in the checkout, and the delivery estimate of the product page",
     "type": "magento2-module",
     "license": "MIT",
-    "version": "0.9.0-beta.8",
+    "version": "0.9.0-beta.9",
     "homepage": "https://hyperionfront.dev",
     "archive": {
         "exclude": ["/Test"]

@@ -35,8 +35,18 @@
  * `keepContact` false, `separateBilling` true), `hyperion-shipping:data`
  * (`{ address: { pickup_location_code }, summary, state: { location,
  * contact } }`) and `hyperion-shipping:valid`, or `:invalid` while the
- * store or the collector's name is missing. A completed edit of the
- * collector (the `change` of a field) reports the three again.
+ * address it sends is not complete for the checkout: no store, the
+ * collector's name missing, or a telephone the store requires while the
+ * chosen store has none to fall back to (the Phone Number is then required).
+ * A field the store requires that the kit does not collect (company, fax,
+ * prefix, middle name, suffix, a part of the store's own address, and in
+ * `store` mode the telephone) keeps it invalid with a message naming the
+ * field, in the event and in the status line, which shows it under the
+ * chosen store (for a store restored from the value, once `validate()` ran:
+ * the first render keeps the boxes of the server's placeholder). Validity
+ * comes from the checkout's own completeness of a replacement address
+ * (`missingPickupFields()`), so the two always agree. A completed edit of
+ * the collector (the `change` of a field) reports the three again.
  *
  * Restore: a `value` with `state.location` at the first connection draws
  * the chosen store and the collector in the first render, makes no
@@ -74,7 +84,7 @@ import type {
 } from '../../types/pickup.js';
 import type { PickupPoint, PickupSearchBy } from '../../types/pickup-point.js';
 import { formatDistance, haversineKm } from '../../utils/distance.js';
-import { isContactComplete, pickupSummaryLines, toPickupAddress } from '../../utils/pickup-address.js';
+import { missingPickupFields, needsCollectorTelephone, pickupSummaryLines, toPickupAddress } from '../../utils/pickup-address.js';
 import type { PointCard } from '../points/point-card.js';
 import type { PointSearch, PointSearchDetail } from '../points/point-search.js';
 import type { PointSelectDetail } from '../points/point-list.js';
@@ -98,6 +108,25 @@ const REQUIRED_CONTACT = 'Tell us who collects the order.';
 const NO_LONGER_FULFILLED = 'The store can no longer fulfill the order.';
 const SEARCH_ERROR = 'We could not load the stores. Try again.';
 const REQUIRED_FIELD = 'This is a required field.';
+const UNCOLLECTABLE = 'In-store pickup is not available, the address requires a field that cannot be entered here: {fields}.';
+
+/** The fields of the address the kit collects itself, in `collector` mode (none in `store` mode). */
+const COLLECTED: readonly string[] = ['firstname', 'lastname', 'telephone'];
+
+/** The label of a field of the address the kit cannot collect, as the address form names it. */
+const FIELD_LABELS: Readonly<Record<string, string>> = {
+    prefix: 'Name Prefix',
+    middlename: 'Middle Name/Initial',
+    suffix: 'Name Suffix',
+    company: 'Company',
+    country_id: 'Country',
+    street: 'Street Address',
+    postcode: 'Zip/Postal Code',
+    city: 'City',
+    region: 'State/Province',
+    telephone: 'Phone Number',
+    fax: 'Fax',
+};
 
 type ContactField = keyof StorePickupContact;
 
@@ -434,7 +463,7 @@ export class StorePickupKit extends LitElement {
         if (this._selected === null) {
             this._searchError = this._t(REQUIRED_STORE);
             this._focusAfterRender = 'search';
-        } else {
+        } else if (this._missing().some((field) => this._collects(field))) {
             this._focusAfterRender = 'contact';
         }
         this.requestUpdate();
@@ -465,7 +494,8 @@ export class StorePickupKit extends LitElement {
         } else if (focus === 'search') {
             void search?.updateComplete.then(() => search.focusField());
         } else if (focus === 'contact') {
-            const empty = (['firstname', 'lastname'] as const).find((field) => this._contact[field].trim() === '');
+            const empty = (['firstname', 'lastname', 'telephone'] as const)
+                .find((field) => this._contact[field].trim() === '' && (field !== 'telephone' || this._telephoneRequired()));
             if (empty !== undefined) this.querySelector<HTMLInputElement>(`#${this._id}-${empty}`)?.focus();
         }
     }
@@ -474,26 +504,36 @@ export class StorePickupKit extends LitElement {
 
     public override render(): unknown {
         const searching = this._selected === null || this._editing;
+        // With a store chosen, the line says why the kit cannot complete the
+        // address when it needs a field the kit does not collect; shown for a
+        // restored store once validate() ran, so the first render keeps the
+        // boxes of the server's placeholder.
+        const gap = searching ? '' : this._uncollectable();
+        const gapShown = gap !== '' && (!this._restored || this._showErrors);
         return html`
             <div class="space-y-4" data-store-pickup>
                 <h3 class="text-base font-semibold text-brand" data-store-pickup-heading>${this._t('Pick up in store')}</h3>
                 ${this._settings.nameOnAddress === 'collector' ? this._renderContact() : nothing}
                 ${searching ? this._renderSearch() : this._renderSelected()}
                 <p role="status"
-                   class="${searching ? 'min-h-5' : 'sr-only'} text-sm ${this._statusError ? 'text-danger' : 'text-muted'}"
-                   data-store-pickup-status>${this._statusText}</p>
+                   class="${searching ? 'min-h-5' : gapShown ? '' : 'sr-only'} text-sm ${gap !== '' || this._statusError ? 'text-danger' : 'text-muted'}"
+                   data-store-pickup-status>${gap !== '' ? gap : this._statusText}</p>
                 ${searching ? this._renderResults() : nothing}
             </div>
         `;
     }
 
     private _renderContact(): unknown {
-        const field = (name: ContactField, label: string, autocomplete: string, type: string, required: boolean): unknown => {
+        const field = (name: ContactField, label: string, autocomplete: string, type: string): unknown => {
             const id = `${this._id}-${name}`;
+            const required = name !== 'telephone' || this._telephoneRequired();
             const error = required && this._showErrors && this._contact[name].trim() === '' ? this._t(REQUIRED_FIELD) : '';
             return html`
                 <div class="hc-field">
-                    <label class="hc-label" for=${id}>${label}</label>
+                    <label class="hc-label" for=${id}>
+                        ${label}
+                        ${required ? html`<span aria-hidden="true" class="text-danger">*</span>` : nothing}
+                    </label>
                     <input id=${id} type=${type} name="hc_pickup_${name}" class="hc-input"
                            autocomplete=${autocomplete}
                            .value=${this._contact[name]}
@@ -511,9 +551,9 @@ export class StorePickupKit extends LitElement {
             <fieldset class="hc-field" data-store-pickup-contact>
                 <legend class="hc-label">${this._t('Who collects the order')}</legend>
                 <div class="hc-field-row hc-field-row-3 mt-2">
-                    ${field('firstname', this._t('First Name'), 'given-name', 'text', true)}
-                    ${field('lastname', this._t('Last Name'), 'family-name', 'text', true)}
-                    ${field('telephone', this._t('Phone Number'), 'tel', 'tel', false)}
+                    ${field('firstname', this._t('First Name'), 'given-name', 'text')}
+                    ${field('lastname', this._t('Last Name'), 'family-name', 'text')}
+                    ${field('telephone', this._t('Phone Number'), 'tel', 'tel')}
                 </div>
             </fieldset>
         `;
@@ -858,9 +898,38 @@ export class StorePickupKit extends LitElement {
         return JSON.stringify([this._selected?.pickup_location_code ?? null, contact.firstname, contact.lastname, contact.telephone]);
     }
 
+    /** Whether the kit draws a control for `field` of the address. */
+    private _collects(field: string): boolean {
+        return this._settings.nameOnAddress === 'collector' && COLLECTED.includes(field);
+    }
+
+    /**
+     * The collector's Phone Number is required: the store requires a
+     * telephone on the address and the chosen store has none to fall back to.
+     */
+    private _telephoneRequired(): boolean {
+        return this._selected !== null && needsCollectorTelephone(this._selected, this._settings.nameOnAddress);
+    }
+
+    /** The fields the address sent for the chosen store still needs; empty without a store. */
+    private _missing(): readonly string[] {
+        return this._selected === null ? [] : missingPickupFields(this._selected, this._contact, this._settings.nameOnAddress);
+    }
+
+    /** The message for the fields of the address the kit cannot collect, translated; '' when there is none. */
+    private _uncollectable(): string {
+        const fields = this._missing().filter((field) => !this._collects(field));
+        if (fields.length === 0) return '';
+        const labels = fields.map((field) => this._t(FIELD_LABELS[field] ?? field));
+        return this._t(UNCOLLECTABLE, { fields: labels.join(', ') });
+    }
+
+    /** What keeps the kit from being valid, translated; null when nothing. */
     private _problem(): string | null {
-        if (this._selected === null) return REQUIRED_STORE;
-        if (this._settings.nameOnAddress === 'collector' && !isContactComplete(this._contact)) return REQUIRED_CONTACT;
+        if (this._selected === null) return this._t(REQUIRED_STORE);
+        const uncollectable = this._uncollectable();
+        if (uncollectable !== '') return uncollectable;
+        if (this._missing().length > 0) return this._t(REQUIRED_CONTACT);
         return null;
     }
 
@@ -1037,7 +1106,7 @@ export class StorePickupKit extends LitElement {
         if (this._validity === next) return;
         this._validity = next;
         if (problem === null) this._emit('hyperion-shipping:valid', {});
-        else this._emit('hyperion-shipping:invalid', { message: this._t(problem) });
+        else this._emit('hyperion-shipping:invalid', { message: problem });
     }
 
     private _emit(name: string, detail: unknown): void {

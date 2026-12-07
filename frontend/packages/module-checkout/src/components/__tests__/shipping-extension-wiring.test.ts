@@ -183,4 +183,235 @@ describe('shipping step wiring of the extensions', () => {
         expect(el.querySelector('[data-shipping-address-replaced] address-card')).not.toBeNull();
         expect(el.querySelector('[data-shipping-address-status]')?.textContent).not.toBe('');
     });
+
+    describe('an address put in place of the typed one that keeps the shopper\'s contact', () => {
+        const POINT = {
+            firstname: '',
+            lastname: '',
+            company: 'Station Locker',
+            street: ['1 Station Road'],
+            city: 'Calder',
+            postcode: '49629',
+            country_id: 'US',
+            region_id: '33',
+        };
+        const TYPED = {
+            firstname: 'Veronica',
+            lastname: 'Costello',
+            street: ['6146 Honey Bluff Parkway'],
+            city: 'Calder',
+            postcode: '49628',
+            country_id: 'US',
+            region_id: '33',
+        };
+
+        async function mountWithPoint(typed: Record<string, unknown>): Promise<HTMLElement> {
+            installConfig([extension({ required: false })]);
+            installShippingExtensions([extension({ required: false })]);
+            store.selectedShippingMethod.set({ carrier_code: 'locker', method_code: 'standard' });
+            store.shippingAddress.set(typed as never);
+            store.shippingAddressOverride.set({ extensionId: 'vendor_locker', address: POINT as never, keepContact: true, separateBilling: false });
+            return mountShipping();
+        }
+
+        function typeInto(input: HTMLInputElement, value: string): void {
+            input.value = value;
+            input.dispatchEvent(new Event('input', { bubbles: true }));
+        }
+
+        const telephone = (el: Element): HTMLInputElement | null => el.querySelector<HTMLInputElement>('address-form input[name="telephone"]');
+
+        it('keeps the editor and the focus while the shopper types the last missing contact field, and shows the card once the focus left', async () => {
+            const el = await mountWithPoint(TYPED);
+            const input = telephone(el)!;
+            expect(input).not.toBeNull();
+            input.focus();
+            typeInto(input, '5');
+            await settle(el);
+            expect(el.querySelector('[data-shipping-address-replaced]')).toBeNull();
+            expect(telephone(el)).toBe(input);
+            expect(document.activeElement).toBe(input);
+            typeInto(input, '5552293326');
+            await settle(el);
+            expect(telephone(el)).toBe(input);
+            expect(document.activeElement).toBe(input);
+            const next = document.createElement('button');
+            document.body.appendChild(next);
+            next.focus();
+            await settle(el);
+            expect(el.querySelector('[data-shipping-address-replaced] address-card')).not.toBeNull();
+            expect(el.querySelector('address-form')).toBeNull();
+            expect(store.shippingAddress.get()?.telephone).toBe('5552293326');
+            expect(document.activeElement).toBe(next);
+        });
+
+        function pointer(target: Element, type: string, init: PointerEventInit = {}): void {
+            target.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, composed: true, pointerId: 1, pointerType: 'mouse', ...init }));
+        }
+
+        /** A radio below the address, in the same column, that records whether the editor was there when it got the click. */
+        function controlBelow(el: Element): { radio: HTMLInputElement; clicks: boolean[] } {
+            const radio = document.createElement('input');
+            radio.type = 'radio';
+            radio.name = 'below';
+            document.body.appendChild(radio);
+            const clicks: boolean[] = [];
+            radio.addEventListener('click', () => clicks.push(el.querySelector('address-form') !== null));
+            return { radio, clicks };
+        }
+
+        it('keeps the editor in place between the press and the release of a pointer on a control below, so the click lands on it', async () => {
+            const el = await mountWithPoint(TYPED);
+            const input = telephone(el)!;
+            input.focus();
+            typeInto(input, '5552293326');
+            await settle(el);
+            const { radio, clicks } = controlBelow(el);
+            // A mouse press moves the focus at once; the release comes later.
+            pointer(radio, 'pointerdown', { buttons: 1 });
+            radio.focus();
+            await settle(el);
+            expect(el.querySelector('[data-shipping-address-replaced]')).toBeNull();
+            expect(el.querySelector('address-form')).not.toBeNull();
+            // The step draws again before the release (an answer of the estimate, the flush of the blurred field).
+            store.shippingAddress.set({ ...store.shippingAddress.get()! });
+            await settle(el);
+            expect(el.querySelector('address-form')).not.toBeNull();
+            pointer(radio, 'pointerup');
+            radio.click();
+            expect(clicks).toEqual([true]);
+            expect(radio.checked).toBe(true);
+            await settle(el);
+            expect(el.querySelector('[data-shipping-address-replaced] address-card')).not.toBeNull();
+            expect(el.querySelector('address-form')).toBeNull();
+            expect(store.shippingAddress.get()?.telephone).toBe('5552293326');
+            expect(document.activeElement).toBe(radio);
+        });
+
+        it('shows the card once a pointer gesture that started outside the editor is canceled', async () => {
+            const el = await mountWithPoint(TYPED);
+            const input = telephone(el)!;
+            input.focus();
+            typeInto(input, '5552293326');
+            await settle(el);
+            const { radio } = controlBelow(el);
+            pointer(radio, 'pointerdown', { buttons: 1 });
+            radio.focus();
+            await settle(el);
+            expect(el.querySelector('address-form')).not.toBeNull();
+            pointer(radio, 'pointercancel');
+            await settle(el);
+            expect(el.querySelector('[data-shipping-address-replaced] address-card')).not.toBeNull();
+        });
+
+        it('shows the card once the pointer moves again without a pressed button after a release the page did not see', async () => {
+            const el = await mountWithPoint(TYPED);
+            const input = telephone(el)!;
+            input.focus();
+            typeInto(input, '5552293326');
+            await settle(el);
+            const { radio } = controlBelow(el);
+            pointer(radio, 'pointerdown', { buttons: 1 });
+            radio.focus();
+            await settle(el);
+            expect(el.querySelector('address-form')).not.toBeNull();
+            pointer(document.body, 'pointermove', { buttons: 1 });
+            await settle(el);
+            expect(el.querySelector('address-form')).not.toBeNull();
+            pointer(document.body, 'pointermove', { buttons: 0 });
+            await settle(el);
+            expect(el.querySelector('[data-shipping-address-replaced] address-card')).not.toBeNull();
+        });
+
+        it('keeps the editor through a touch scroll that starts in it and ends in a cancel', async () => {
+            const el = await mountWithPoint(TYPED);
+            const input = telephone(el)!;
+            input.focus();
+            typeInto(input, '5552293326');
+            await settle(el);
+            pointer(input, 'pointerdown', { pointerType: 'touch', pointerId: 7, buttons: 1 });
+            pointer(input, 'pointercancel', { pointerType: 'touch', pointerId: 7 });
+            await settle(el);
+            expect(telephone(el)).toBe(input);
+            expect(document.activeElement).toBe(input);
+        });
+
+        describe('page listeners', () => {
+            type Listener = readonly [EventTarget, string, EventListenerOrEventListenerObject | null];
+
+            function recordListeners(): { added: Listener[]; removed: Listener[] } {
+                const added: Listener[] = [];
+                const removed: Listener[] = [];
+                for (const target of [document, window] as EventTarget[]) {
+                    const add = target.addEventListener.bind(target);
+                    const remove = target.removeEventListener.bind(target);
+                    vi.spyOn(target, 'addEventListener').mockImplementation((type, listener, options) => {
+                        added.push([target, type, listener]);
+                        add(type, listener, options);
+                    });
+                    vi.spyOn(target, 'removeEventListener').mockImplementation((type, listener, options) => {
+                        removed.push([target, type, listener]);
+                        remove(type, listener, options);
+                    });
+                }
+                return { added, removed };
+            }
+
+            const pointerListeners = (list: readonly Listener[]): Listener[] => list.filter(([, type]) => type.startsWith('pointer'));
+            const stillAttached = (added: readonly Listener[], removed: readonly Listener[]): Listener[] => added
+                .filter(([target, type, fn]) => !removed.some(([t2, type2, fn2]) => t2 === target && type2 === type && fn2 === fn));
+
+            it('listens to pointer gestures on the page only while the editor holds the focus, and stops once it let the editor go', async () => {
+                const el = await mountWithPoint(TYPED);
+                const { added, removed } = recordListeners();
+                const input = telephone(el)!;
+                input.focus();
+                typeInto(input, '5552293326');
+                await settle(el);
+                expect(pointerListeners(added).map(([, type]) => type)).toEqual(expect.arrayContaining(['pointerdown', 'pointerup', 'pointercancel']));
+                const { radio } = controlBelow(el);
+                pointer(radio, 'pointerdown', { buttons: 1 });
+                radio.focus();
+                pointer(radio, 'pointerup');
+                radio.click();
+                await settle(el);
+                expect(el.querySelector('[data-shipping-address-replaced] address-card')).not.toBeNull();
+                expect(pointerListeners(stillAttached(added, removed))).toEqual([]);
+            });
+
+            it('stops listening to the page when the shipping step leaves it while the editor holds the focus', async () => {
+                const el = await mountWithPoint(TYPED);
+                const { added, removed } = recordListeners();
+                telephone(el)!.focus();
+                await settle(el);
+                expect(pointerListeners(added).length).toBeGreaterThan(0);
+                el.remove();
+                expect(pointerListeners(stillAttached(added, removed))).toEqual([]);
+            });
+        });
+
+        it('keeps the editor while the window loses the focus with the cursor in it', async () => {
+            const el = await mountWithPoint(TYPED);
+            const input = telephone(el)!;
+            input.focus();
+            typeInto(input, '5552293326');
+            // The window loses the focus: the field stays the active element.
+            input.dispatchEvent(new FocusEvent('focusout', { bubbles: true, relatedTarget: null }));
+            await settle(el);
+            expect(telephone(el)).toBe(input);
+            expect(document.activeElement).toBe(input);
+        });
+
+        it('shows the card at once when the address was already complete before the override arrived', async () => {
+            installConfig([extension({ required: false })]);
+            installShippingExtensions([extension({ required: false })]);
+            store.selectedShippingMethod.set({ carrier_code: 'locker', method_code: 'standard' });
+            store.shippingAddress.set({ ...TYPED, telephone: '5552293326' } as never);
+            const el = await mountShipping();
+            telephone(el)!.focus();
+            store.shippingAddressOverride.set({ extensionId: 'vendor_locker', address: POINT as never, keepContact: true, separateBilling: false });
+            await settle(el);
+            expect(el.querySelector('[data-shipping-address-replaced] address-card')).not.toBeNull();
+        });
+    });
 });

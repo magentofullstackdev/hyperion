@@ -5,16 +5,19 @@ declare(strict_types=1);
 
 namespace Magentofullstackdev\HyperionCheckout\Test\Unit\Model\Shipping;
 
+use Magento\Customer\Model\Session as CustomerSession;
 use Magento\Framework\App\CacheInterface;
 use Magento\Framework\ObjectManagerInterface;
 use Magento\Framework\View\Asset\Repository as AssetRepository;
 use Magento\Quote\Api\Data\CartInterface;
+use Magento\Quote\Model\Quote;
 use Magento\Store\Model\Store;
 use Magento\Store\Model\StoreManagerInterface;
 use Magentofullstackdev\HyperionCheckout\Api\ExtensionOptionsProviderInterface;
 use Magentofullstackdev\HyperionCheckout\Api\MapAdapterOptionsInterface;
 use Magentofullstackdev\HyperionCheckout\Api\ShippingExtensionValueProviderInterface;
 use Magentofullstackdev\HyperionCheckout\Api\SkipExtensionException;
+use Magentofullstackdev\HyperionCheckout\Model\Cart\RememberedCart;
 use Magentofullstackdev\HyperionCheckout\Model\Extension\EntryRules;
 use Magentofullstackdev\HyperionCheckout\Model\Payment\LogOnce;
 use Magentofullstackdev\HyperionCheckout\Model\Shipping\ExtensionPool;
@@ -35,6 +38,9 @@ class ExtensionPoolTest extends TestCase
 
     /** @var string[] */
     private array $logged = [];
+
+    /** Whether the session the pool reads is signed in. */
+    private bool $signedIn = false;
 
     /**
      * @return array<string, mixed>
@@ -117,18 +123,25 @@ class ExtensionPoolTest extends TestCase
         $logOnce = new LogOnce($logger, $cache);
         $rules = new EntryRules($objectManager, $assets, $storeManager, $logOnce);
 
+        $customerSession = $this->createStub(CustomerSession::class);
+        $customerSession->method('isLoggedIn')->willReturnCallback(fn (): bool => $this->signedIn);
+
         return new ExtensionPool(
             $rules,
             $logOnce,
             $logger,
             new MapAdapterPool($rules, $logOnce, $logger, $adapters),
+            new RememberedCart($customerSession, $logger),
             $extensions
         );
     }
 
+    /**
+     * A guest's quote.
+     */
     private function quote(): CartInterface
     {
-        return $this->createStub(CartInterface::class);
+        return $this->ownedQuote(null);
     }
 
     public function testAValidEntryIsEmittedInTheShippingExtensionShape(): void
@@ -558,6 +571,79 @@ class ExtensionPoolTest extends TestCase
         self::assertSame([
             'address' => ['vendor_locker_id' => 'L-12'],
             'summary' => ['label' => 'Locker', 'lines' => ['Via Roma 1', 'Milano', '20100']],
+        ], $config[0]['value']);
+    }
+
+    /**
+     * A quote model owned by customer `$customerId` (null for a guest's).
+     */
+    private function ownedQuote(?int $customerId): Quote
+    {
+        $quote = $this->createStub(Quote::class);
+        $quote->method('getData')->willReturnMap([['customer_id', null, $customerId]]);
+        return $quote;
+    }
+
+    /**
+     * A value provider that answers a courier note.
+     */
+    private function noteValue(): ShippingExtensionValueProviderInterface
+    {
+        $value = $this->createStub(ShippingExtensionValueProviderInterface::class);
+        $value->method('getValue')->willReturn([
+            'information' => ['courier_note' => 'Ring twice, Mario Rossi'],
+            'summary' => ['label' => 'Note', 'lines' => ['Ring twice']],
+        ]);
+        return $value;
+    }
+
+    /**
+     * A customer's cart restored for a session that is not signed in: the
+     * entry and its options reach the page, the stored value does not, and
+     * the value provider is not asked.
+     */
+    public function testARememberedCartGetsTheEntryAndItsOptionsWithoutTheStoredValue(): void
+    {
+        $value = $this->createMock(ShippingExtensionValueProviderInterface::class);
+        $value->expects(self::never())->method('getValue');
+
+        $config = $this->pool(
+            ['vendor_lockers' => self::locker([
+                'options' => ['radius' => 2],
+                'value_provider' => 'Vendor\\Value',
+            ])],
+            ['Vendor\\Value' => $value]
+        )->build($this->ownedQuote(7));
+
+        self::assertSame(['vendor_lockers'], array_column($config, 'id'));
+        self::assertEquals((object) ['radius' => 2], $config[0]['options']);
+        self::assertNull($config[0]['value']);
+    }
+
+    /**
+     * @return array<string, array{int|null, bool}>
+     */
+    public static function cartsThatKeepTheirValue(): array
+    {
+        return [
+            'a signed-in customer' => [7, true],
+            'a guest' => [null, false],
+        ];
+    }
+
+    #[DataProvider('cartsThatKeepTheirValue')]
+    public function testTheShoppersOwnCartGetsItsStoredValue(?int $customerId, bool $signedIn): void
+    {
+        $this->signedIn = $signedIn;
+
+        $config = $this->pool(
+            ['delivery_note' => self::locker(['value_provider' => 'Vendor\\Value'])],
+            ['Vendor\\Value' => $this->noteValue()]
+        )->build($this->ownedQuote($customerId));
+
+        self::assertSame([
+            'information' => ['courier_note' => 'Ring twice, Mario Rossi'],
+            'summary' => ['label' => 'Note', 'lines' => ['Ring twice']],
         ], $config[0]['value']);
     }
 

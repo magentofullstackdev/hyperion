@@ -4,7 +4,7 @@ Guidance for AI coding assistants (Claude Code and others) working in this repos
 
 ## What this is
 
-Hyperion is a Magento 2 storefront theme plus a suite of eleven PHP modules and two optional delivery modules. Frontend stack: Tailwind CSS 3.4, Lit 3 Web Components and HTMX 2, served through Varnish with ESI. There is no RequireJS, jQuery or Knockout on the storefront. License MIT, version <!-- hyperion-version -->`0.9.0-beta.8`<!-- /hyperion-version -->, one maintainer.
+Hyperion is a Magento 2 storefront theme plus a suite of eleven PHP modules and two optional delivery modules. Frontend stack: Tailwind CSS 3.4, Lit 3 Web Components and HTMX 2, served through Varnish with ESI. There is no RequireJS, jQuery or Knockout on the storefront. License MIT, version <!-- hyperion-version -->`0.9.0-beta.9`<!-- /hyperion-version -->, one maintainer.
 
 Supported: Magento 2.4.8 and 2.4.9, Mage-OS 3.6 and 4.0 (Tier 1: Magento 2.4.9 and Mage-OS 4.0; Tier 2: Magento 2.4.8 and Mage-OS 3.6), PHP `~8.3.0 || ~8.4.0 || ~8.5.0`, Node 22, pnpm 10. See `docs/compatibility.md`.
 

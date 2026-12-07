@@ -548,7 +548,12 @@ sample extension module
 | `kit` | a first-party element in place of `tag` and `module`: `pickup-points`, `delivery-date`, `delivery-note` (`store-pickup` is reserved for the in-store pickup module); see [Shipping extensions](./shipping-extensions.md#kits) |
 | `sort_order`, `options`, `options_provider`, `phrases`, `api_version` | as in the common rules |
 
-Nothing is emitted for a virtual quote. An options or value provider that
+Nothing is emitted for a virtual quote. A value provider is not called for
+a customer's cart while the session is not signed in (the cart Persistent
+Shopping Cart restores for a remembered visitor): the entry reaches the page
+with its options and a null `value`, so what the customer stored on the
+cart stays with the account
+([Checkout](./checkout.md#persistent-shopping-cart)). An options or value provider that
 throws `Api\SkipExtensionException` withdraws its entry from the page
 without a log line (any other exception drops it and is logged). An entry
 is active when it has no `match` or its `match` fits the SELECTED rate; its
@@ -795,7 +800,12 @@ While "My billing and shipping address are the same" is ticked (a quote
 that ships), the shipping address is the billing address too: the shipping
 form then shows the fields of both forms, a `billing` only field included
 (for its countries), and a required one is part of the shipping address:
-the shipping save and Place Order wait for it.
+the shipping save and Place Order wait for it. An address a shipping
+extension put in place of the typed one is the exception: it is not asked
+the declared fields, and while it doubles as the billing address a required
+`billing` field keeps Place Order closed until the shopper unticks the box
+and enters a billing address
+([`separate_billing`](./shipping-extensions.md#the-pickup-points-kit)).
 
 ### Total rows
 

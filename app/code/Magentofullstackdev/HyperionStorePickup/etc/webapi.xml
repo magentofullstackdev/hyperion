@@ -1,0 +1,22 @@
+<?xml version="1.0"?>
+<!--
+  SPDX-License-Identifier: MIT
+  Copyright (c) 2026 Sergiu Ro - magentofullstackdev
+-->
+<!--
+    The checkout searches the pickup locations with a POST, because the
+    search request (area, filters, the cart's SKUs with their quantities) is a
+    JSON body. Core's magento/module-inventory-in-store-pickup-api declares
+    that POST route from 1.1.5 on; 1.1.4 declares the same url for GET only.
+    This declaration is identical to core's, so where core has the route the
+    two merge into one (a route is keyed by url and method, a resource by ref).
+-->
+<routes xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="urn:magento:module:Magento_Webapi:etc/webapi.xsd">
+    <route url="/V1/inventory/in-store-pickup/pickup-locations/" method="POST">
+        <service class="Magento\InventoryInStorePickupApi\Api\GetPickupLocationsInterface" method="execute"/>
+        <resources>
+            <resource ref="anonymous"/>
+        </resources>
+    </route>
+</routes>

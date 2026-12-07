@@ -6,6 +6,7 @@ declare(strict_types=1);
 namespace Magentofullstackdev\HyperionCheckout\Test\Unit\Model\Checkout;
 
 use Magento\Checkout\Model\Session as CheckoutSession;
+use Magento\Customer\Model\Session as CustomerSession;
 use Magento\Eav\Model\Config as EavConfig;
 use Magento\Framework\App\CacheInterface;
 use Magento\Framework\App\Config\ScopeConfigInterface;
@@ -14,6 +15,7 @@ use Magento\Framework\View\Asset\Repository as AssetRepository;
 use Magento\Quote\Model\Quote;
 use Magento\Store\Model\Store;
 use Magento\Store\Model\StoreManagerInterface;
+use Magentofullstackdev\HyperionCheckout\Model\Cart\RememberedCart;
 use Magentofullstackdev\HyperionCheckout\Model\Checkout\AddressFields;
 use Magentofullstackdev\HyperionCheckout\Model\Checkout\ExtensionPool;
 use Magentofullstackdev\HyperionCheckout\Model\Checkout\ExtensionsConfigProvider;
@@ -118,6 +120,7 @@ class ExtensionsConfigProvidersTest extends TestCase
                 $this->logOnce(),
                 $logger,
                 new MapAdapterPool($rules, $this->logOnce(), $logger),
+                new RememberedCart($this->createStub(CustomerSession::class), $logger),
                 $extensions
             ),
             $this->session($virtual),

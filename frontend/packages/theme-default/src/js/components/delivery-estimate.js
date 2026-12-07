@@ -3,7 +3,7 @@
 
 import { nothing } from 'lit';
 import { HyperionLightElement } from '@magentofullstackdev/hyperion-shared/lit';
-import { computeEstimate, dateFormatter, formatCivilDate, minutesLeft } from '../lib/delivery-calendar.js';
+import { computeEstimate, dateFormatter, formatCivilDate, minutesLeft, nextMidnight } from '../lib/delivery-calendar.js';
 
 const TEXT = '[data-hyperion-estimate-text]';
 const PRODUCT_VIEW = '[data-hyperion-product-view]';
@@ -69,10 +69,12 @@ function payloadFor(payload, state) {
  * otherwise. Light DOM, no rendering of its own: the server's child is the
  * final content and keeps its box, so the upgrade moves nothing.
  *
- * While the cutoff of today is ahead, one timer aligned to the next minute
- * recomputes the text; it is paused while the document is hidden and
- * cleared on disconnect. The text is no live region: a minute tick is not
- * announced. Nothing animates.
+ * One timer at a time recomputes the text at its next boundary: while the
+ * cutoff of today is ahead, the next minute; otherwise the next midnight of
+ * the store zone, where the order day moves (a new cutoff ahead, or later
+ * dates). It is paused while the document is hidden and cleared on
+ * disconnect. The text is no live region: a tick is not announced. Nothing
+ * animates.
  *
  * Attributes:
  * - `data-estimate` -- JSON payload, version `v` 1: `tz`, `cutoff` (`HH:MM`),
@@ -215,10 +217,18 @@ export class HyperionDeliveryEstimate extends HyperionLightElement {
             this._write(single ? fill(phrases.laterSingle, earliest) : fill(phrases.laterRange, earliest, latest));
         }
 
-        // The cutoff of today is ahead: the remaining time, and at the cutoff
-        // the dates, change on a minute boundary.
-        if (left > 0 && !document.hidden) {
-            this._timer = setTimeout(() => this._update(true), MINUTE - (Date.now() % MINUTE));
+        // The next boundary. While the cutoff of today is ahead, the
+        // remaining time, and at the cutoff the dates, change on a minute
+        // boundary; otherwise nothing changes before the store's midnight
+        // (a midnight a clock change skips can be found behind the clock:
+        // the minute timer then runs until the day has turned).
+        if (document.hidden) return;
+        const wall = Date.now();
+        let delay = MINUTE - (wall % MINUTE);
+        if (left === 0) {
+            const midnight = nextMidnight(payload.tz, wall);
+            if (midnight !== null && midnight > wall) delay = midnight - wall;
         }
+        this._timer = setTimeout(() => this._update(true), delay);
     }
 }

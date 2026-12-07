@@ -12,6 +12,9 @@ import {
     type MockShippingContext,
     type Mounted,
 } from '../../../../testing/index.js';
+import { setCheckoutConfig } from '../../../bootstrap-config.js';
+import type { CheckoutConfig } from '../../../types/config.js';
+import { declaredFields, isAddressComplete, missingReplacementFields } from '../../../utils/address-validation.js';
 import {
     PICKUP_LOCATIONS_PATH,
     STORE_PICKUP_TAG,
@@ -600,6 +603,190 @@ describe('<hc-store-pickup> validity', () => {
         setContact(element, 'firstname', 'Anna');
         setContact(element, 'lastname', 'Rossi');
         expect(element.validate()).toBe(true);
+    });
+});
+
+describe('<hc-store-pickup> fields the store requires', () => {
+    const TORINO = {
+        pickup_location_code: 'store_torino',
+        name: 'Store Torino',
+        country_id: 'IT',
+        region_id: 755,
+        region: 'Torino',
+        city: 'Torino',
+        street: 'Via Roma 3',
+        postcode: '10121',
+        extension_attributes: { hyperion_distance_km: 120, hyperion_availability: 'all' },
+    };
+
+    function installConfig(extra: Record<string, unknown> = {}): void {
+        setCheckoutConfig({ hyperion: { checkoutVersion: '2.0.0', enabled: true }, telephoneConfig: 'req', ...extra } as unknown as CheckoutConfig);
+    }
+
+    function noPhoneContext(phrases: Readonly<Record<string, string>> = {}): MockShippingContext {
+        const context = contextWith({
+            phrases,
+            snapshot: {
+                shippingAddress: { firstname: 'Anna', lastname: 'Rossi', street: [], city: '', postcode: '20121', country_id: 'IT', telephone: '' },
+                shippingMethod: METHOD,
+            },
+        });
+        context.answerRest(isArea('20121:IT'), answer([MILANO, TORINO]));
+        return context;
+    }
+
+    const overrideOf = (events: Mounted<Kit, MockShippingContext>['events']): Record<string, unknown> =>
+        (events.last('hyperion-shipping:address-override')!.detail as { address: Record<string, unknown> }).address;
+
+    const labelText = (el: Element, field: string): string => {
+        const input = contactInput(el, field);
+        return textOf(el.querySelector(`label[for="${input.id}"]`));
+    };
+
+    afterEach(() => {
+        setCheckoutConfig(null as unknown as CheckoutConfig);
+    });
+
+    it('requires the collector\'s phone when the store requires a telephone and the chosen store has none', async () => {
+        installConfig();
+        const { element, events } = await mountKit({ context: noPhoneContext() });
+        expect(contactInput(element, 'telephone').required).toBe(false);
+        await choose(element, 'store_torino');
+        const phone = contactInput(element, 'telephone');
+        expect(phone.required).toBe(true);
+        expect(labelText(element, 'telephone')).toBe('Phone Number *');
+        expect(events.last('hyperion-shipping:invalid')!.detail).toEqual({ message: 'Tell us who collects the order.' });
+        expect(events.all[events.all.length - 1]!.type).toBe('hyperion-shipping:invalid');
+        expect(element.validate()).toBe(false);
+        await settle(element);
+        expect(document.activeElement).toBe(phone);
+        expect(phone.getAttribute('aria-invalid')).toBe('true');
+        expect(textOf(document.getElementById(phone.getAttribute('aria-describedby')!))).toBe('This is a required field.');
+        setContact(element, 'telephone', '011 7654321');
+        await settle(element);
+        expect(events.all[events.all.length - 1]!.type).toBe('hyperion-shipping:valid');
+        expect(overrideOf(events).telephone).toBe('011 7654321');
+        expect(element.validate()).toBe(true);
+    });
+
+    it('keeps the phone optional when the chosen store has one to fall back to', async () => {
+        installConfig();
+        const { element, events } = await mountKit({ context: noPhoneContext() });
+        await choose(element, 'store_milano');
+        expect(contactInput(element, 'telephone').required).toBe(false);
+        expect(labelText(element, 'telephone')).toBe('Phone Number');
+        expect(overrideOf(events).telephone).toBe('02 0000000');
+        expect(events.all[events.all.length - 1]!.type).toBe('hyperion-shipping:valid');
+    });
+
+    it('keeps the phone optional when the store does not require a telephone', async () => {
+        installConfig({ telephoneConfig: 'opt' });
+        const { element, events } = await mountKit({ context: noPhoneContext() });
+        await choose(element, 'store_torino');
+        expect(contactInput(element, 'telephone').required).toBe(false);
+        expect(events.all[events.all.length - 1]!.type).toBe('hyperion-shipping:valid');
+    });
+
+    it('marks the first and last name with the visible required marker, the optional phone without it', async () => {
+        installConfig();
+        const { element } = await mountKit({ context: noPhoneContext() });
+        expect(labelText(element, 'firstname')).toBe('First Name *');
+        expect(labelText(element, 'lastname')).toBe('Last Name *');
+        expect(labelText(element, 'telephone')).toBe('Phone Number');
+        const marker = element.querySelector(`label[for="${contactInput(element, 'firstname').id}"] span`)!;
+        expect(marker.getAttribute('aria-hidden')).toBe('true');
+        expect(marker.classList.contains('text-danger')).toBe(true);
+    });
+
+    it('names the phone as a field it cannot collect in store mode, where it draws no collector', async () => {
+        installConfig();
+        const { element, events } = await mountKit({ context: noPhoneContext(), options: { ...OPTIONS, nameOnAddress: 'store' } });
+        await choose(element, 'store_torino');
+        expect(element.querySelector('[data-store-pickup-contact]')).toBeNull();
+        const message = 'In-store pickup is not available, the address requires a field that cannot be entered here: Phone Number.';
+        expect(events.all[events.all.length - 1]!.type).toBe('hyperion-shipping:invalid');
+        expect(events.last('hyperion-shipping:invalid')!.detail).toEqual({ message });
+        expect(textOf(element.querySelector('[data-store-pickup-status]'))).toBe(message);
+        resetStorePickupAnswers();
+        const milano = await mountKit({ context: noPhoneContext(), options: { ...OPTIONS, nameOnAddress: 'store' } });
+        await choose(milano.element, 'store_milano');
+        expect(milano.events.all[milano.events.all.length - 1]!.type).toBe('hyperion-shipping:valid');
+    });
+
+    it('keeps the boxes of its first render for a restored store it cannot complete, and shows the reason once validated', async () => {
+        installConfig({ companyConfig: 'req' });
+        const { element, events } = await mountKit({ context: noPhoneContext(), value: RESTORED });
+        const line = element.querySelector('[data-store-pickup-status]')!;
+        const message = 'In-store pickup is not available, the address requires a field that cannot be entered here: Company.';
+        expect(events.last('hyperion-shipping:invalid')!.detail).toEqual({ message });
+        expect(line.classList.contains('sr-only')).toBe(true);
+        expect(element.validate()).toBe(false);
+        await settle(element);
+        expect(line.classList.contains('sr-only')).toBe(false);
+        expect(textOf(line)).toBe(message);
+    });
+
+    it('is not valid when the address needs a field it cannot collect, and names that field in its status line', async () => {
+        installConfig({ companyConfig: 'req' });
+        const { element, events } = await mountKit({ context: noPhoneContext() });
+        await choose(element, 'store_milano');
+        const message = 'In-store pickup is not available, the address requires a field that cannot be entered here: Company.';
+        expect(events.all[events.all.length - 1]!.type).toBe('hyperion-shipping:invalid');
+        expect(events.last('hyperion-shipping:invalid')!.detail).toEqual({ message });
+        const line = element.querySelector('[data-store-pickup-status]')!;
+        expect(line.getAttribute('role')).toBe('status');
+        expect(textOf(line)).toBe(message);
+        expect(line.classList.contains('sr-only')).toBe(false);
+        expect(line.classList.contains('text-danger')).toBe(true);
+        expect(element.querySelector('[data-store-pickup-contact-field="company"]')).toBeNull();
+        expect(element.validate()).toBe(false);
+    });
+
+    it('names every built-in field it cannot collect, in the words of the store, in both name modes', async () => {
+        installConfig({ faxConfig: 'req', hyperion: { checkoutVersion: '2.0.0', enabled: true, nameFields: { prefix: { show: 'req', options: [] } } } });
+        const context = noPhoneContext({ Fax: 'Telefax', 'Name Prefix': 'Titolo' });
+        for (const nameOnAddress of ['collector', 'store']) {
+            resetStorePickupAnswers();
+            const { element, events } = await mountKit({ context, options: { ...OPTIONS, nameOnAddress } });
+            await choose(element, 'store_milano');
+            expect(events.last('hyperion-shipping:invalid')!.detail).toEqual({
+                message: 'In-store pickup is not available, the address requires a field that cannot be entered here: Titolo, Telefax.',
+            });
+            element.remove();
+        }
+    });
+
+    it('asks nothing of the fields the store declares on top of the built-in ones, like the checkout for a replaced address', async () => {
+        installConfig();
+        declaredFields.set({ missing: () => ['tax_code'], render: () => null });
+        try {
+            const { element, events } = await mountKit({ context: noPhoneContext() });
+            await choose(element, 'store_milano');
+            expect(events.all[events.all.length - 1]!.type).toBe('hyperion-shipping:valid');
+            expect(missingReplacementFields(overrideOf(events) as never)).toEqual([]);
+        } finally {
+            declaredFields.set(null);
+        }
+    });
+
+    it('reports valid exactly when the address it puts in place of the typed one is complete for the checkout', async () => {
+        const cases: [Record<string, unknown>, string, string][] = [
+            [{}, 'store_torino', 'collector'],
+            [{}, 'store_milano', 'collector'],
+            [{ telephoneConfig: 'opt' }, 'store_torino', 'collector'],
+            [{}, 'store_torino', 'store'],
+            [{ companyConfig: 'req' }, 'store_milano', 'store'],
+            [{ faxConfig: 'req' }, 'store_milano', 'collector'],
+        ];
+        for (const [config, code, nameOnAddress] of cases) {
+            installConfig(config);
+            resetStorePickupAnswers();
+            const { element, events } = await mountKit({ context: noPhoneContext(), options: { ...OPTIONS, nameOnAddress } });
+            await choose(element, code);
+            const valid = events.all[events.all.length - 1]!.type === 'hyperion-shipping:valid';
+            expect([config, code, nameOnAddress, valid]).toEqual([config, code, nameOnAddress, isAddressComplete(overrideOf(events) as never)]);
+            element.remove();
+        }
     });
 });
 

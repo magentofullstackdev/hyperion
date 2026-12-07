@@ -3,7 +3,8 @@
 
 // hyperion-delivery-estimate -- the server's sentence is replaced by the
 // dates of the store calendar, once at connect and then once a minute while
-// the cutoff of today is ahead; nothing changes for a payload it cannot use.
+// the cutoff of today is ahead, else at the store's next midnight; nothing
+// changes for a payload it cannot use.
 
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import '../hyperion-delivery-estimate.js';
@@ -96,7 +97,7 @@ describe('hyperion-delivery-estimate', () => {
         expect(vi.getTimerCount()).toBe(1);
     });
 
-    test('switches to the later phrase and the next dates when the cutoff passes, then stops ticking', async () => {
+    test('switches to the later phrase and the next dates when the cutoff passes, then waits for the store midnight', async () => {
         at('2026-12-03T12:58:30Z');
         const el = await mount(estimate());
         expect(textOf(el)).toBe('Order within 1 min for delivery between Saturday 5 December and Monday 7 December');
@@ -104,21 +105,27 @@ describe('hyperion-delivery-estimate', () => {
         expect(textOf(el)).toBe('Order within 1 min for delivery between Saturday 5 December and Monday 7 December');
         vi.advanceTimersByTime(60_000);
         expect(textOf(el)).toBe('Order now for delivery between Tuesday 8 December and Wednesday 9 December');
-        expect(vi.getTimerCount()).toBe(0);
+        expect(vi.getTimerCount()).toBe(1);
     });
 
     test('under one minute before the cutoff the countdown counts as passed', async () => {
         at('2026-12-03T12:59:30Z');
         const el = await mount(estimate());
         expect(textOf(el)).toBe('Order now for delivery between Tuesday 8 December and Wednesday 9 December');
-        expect(vi.getTimerCount()).toBe(0);
+        expect(vi.getTimerCount()).toBe(1);
     });
 
-    test('after the cutoff no timer runs', async () => {
+    test('after the cutoff one timer waits for the midnight of the store zone', async () => {
+        // 17:00 in Rome: midnight is seven hours away.
         at('2026-12-03T16:00:00Z');
         const el = await mount(estimate());
         expect(textOf(el)).toBe('Order now for delivery between Tuesday 8 December and Wednesday 9 December');
-        expect(vi.getTimerCount()).toBe(0);
+        expect(vi.getTimerCount()).toBe(1);
+        vi.advanceTimersByTime(7 * 3_600_000 - 1);
+        expect(textOf(el)).toBe('Order now for delivery between Tuesday 8 December and Wednesday 9 December');
+        vi.advanceTimersByTime(1);
+        expect(textOf(el)).toBe('Order within 14 h 0 min for delivery between Tuesday 8 December and Wednesday 9 December');
+        expect(vi.getTimerCount()).toBe(1);
     });
 
     test('without the countdown the later phrase shows, and the dates still follow the cutoff', async () => {
@@ -141,6 +148,55 @@ describe('hyperion-delivery-estimate', () => {
         document.dispatchEvent(new Event('visibilitychange'));
         expect(textOf(el)).toBe('Order within 3 h 20 min for delivery between Saturday 5 December and Monday 7 December');
         expect(vi.getTimerCount()).toBe(1);
+    });
+
+    test('a page left open over a weekend follows the store calendar from one cutoff to the next', async () => {
+        // Friday 18:00 in Rome, past the cutoff: dispatch on Tuesday.
+        at('2026-12-04T17:00:00Z');
+        const el = await mount(estimate());
+        expect(textOf(el)).toBe('Order now for delivery between Wednesday 9 December and Thursday 10 December');
+        expect(vi.getTimerCount()).toBe(1);
+        // Monday 09:00 in Rome: the cutoff of the day is ahead again.
+        vi.advanceTimersByTime(63 * 3_600_000);
+        expect(textOf(el)).toBe('Order within 5 h 0 min for delivery between Wednesday 9 December and Thursday 10 December');
+        expect(vi.getTimerCount()).toBe(1);
+        // Monday 15:00 in Rome, past that cutoff.
+        vi.advanceTimersByTime(6 * 3_600_000);
+        expect(textOf(el)).toBe('Order now for delivery between Thursday 10 December and Friday 11 December');
+        expect(vi.getTimerCount()).toBe(1);
+    });
+
+    test('where a clock change skips the store midnight the day still turns, with one timer and no loop', async () => {
+        // Saturday 19:00 in Santiago; the clocks move from 23:59 to 01:00 at 04:00 UTC.
+        at('2026-09-05T23:00:00Z');
+        const el = await mount(estimate({ ...PAYLOAD, tz: 'America/Santiago', holidays: [] }));
+        const saturday = textOf(el);
+        expect(saturday).toMatch(/^Order now for delivery between /);
+        vi.advanceTimersByTime(4 * 3_600_000);
+        expect(textOf(el)).toBe(saturday);
+        expect(vi.getTimerCount()).toBe(1);
+        // Sunday 01:00 in Santiago, the first minute of the day.
+        vi.advanceTimersByTime(3_600_000);
+        expect(vi.getTimerCount()).toBe(1);
+        // Monday 00:00 in Santiago: the cutoff of the day is ahead.
+        vi.advanceTimersByTime(23 * 3_600_000);
+        expect(textOf(el)).toMatch(/^Order within 14 h 0 min for delivery /);
+        expect(vi.getTimerCount()).toBe(1);
+    });
+
+    test('after the cutoff a hidden document waits for nothing and a disconnected element leaves no timer', async () => {
+        at('2026-12-04T17:00:00Z');
+        const el = await mount(estimate());
+        hidden = true;
+        document.dispatchEvent(new Event('visibilitychange'));
+        expect(vi.getTimerCount()).toBe(0);
+        vi.advanceTimersByTime(63 * 3_600_000);
+        expect(textOf(el)).toBe('Order now for delivery between Wednesday 9 December and Thursday 10 December');
+        hidden = false;
+        document.dispatchEvent(new Event('visibilitychange'));
+        expect(textOf(el)).toBe('Order within 5 h 0 min for delivery between Wednesday 9 December and Thursday 10 December');
+        el.remove();
+        expect(vi.getTimerCount()).toBe(0);
     });
 
     test('disconnecting clears the timer', async () => {

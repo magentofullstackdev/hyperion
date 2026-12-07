@@ -14,6 +14,7 @@ use Magentofullstackdev\HyperionCheckout\Model\Checkout\GuestQuoteConfigProvider
 use Magentofullstackdev\HyperionCheckout\Model\Checkout\QuoteAddressExporter;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use Magentofullstackdev\HyperionCheckout\Model\Cart\RememberedCart;
 use Psr\Log\LoggerInterface;
 
 /**
@@ -98,7 +99,8 @@ class GuestQuoteConfigProviderTest extends TestCase
             $customerSession,
             $this->createStub(LoggerInterface::class),
             new QuoteAddressExporter(),
-            $this->declaredValues()
+            $this->declaredValues(),
+            new RememberedCart($customerSession, $this->createStub(LoggerInterface::class))
         );
     }
 

@@ -10,7 +10,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, test } from 'vitest';
-import { computeEstimate, dateFormatter, formatCivilDate, minutesLeft, normalizeCalendar } from '../delivery-calendar.js';
+import { computeEstimate, dateFormatter, formatCivilDate, minutesLeft, nextMidnight, normalizeCalendar } from '../delivery-calendar.js';
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../../../../../../..');
 const VECTOR_FILE = resolve(repoRoot, 'app/code/Magentofullstackdev/HyperionDelivery/Test/Unit/_files/calendar-vectors.json');
@@ -226,6 +226,26 @@ describe('delivery calendar helpers', () => {
         forceZone('America/Los_Angeles');
         expect(formatCivilDate('2026-12-05', formatter)).toBe('Saturday 5 December');
         expect(formatCivilDate('2026-12-05', dateFormatter('it-IT'))).toBe('sabato 5 dicembre');
+    });
+
+    test('the next midnight is the start of the next day in the store zone, clock changes included', () => {
+        const next = (tz, iso) => new Date(nextMidnight(tz, Date.parse(iso))).toISOString();
+        expect(next('Europe/Rome', '2026-12-04T17:00:00Z')).toBe('2026-12-04T23:00:00.000Z');
+        // The day the clocks go back, and the evening before they go forward.
+        expect(next('Europe/Rome', '2026-10-25T12:00:00Z')).toBe('2026-10-25T23:00:00.000Z');
+        expect(next('Europe/Rome', '2026-03-28T22:30:00Z')).toBe('2026-03-28T23:00:00.000Z');
+        expect(next('Asia/Kathmandu', '2026-12-04T17:00:00Z')).toBe('2026-12-04T18:15:00.000Z');
+    });
+
+    test('where a clock change skips midnight the instant found is not after the start of the day', () => {
+        // Santiago moves from 23:59 to 01:00 at 04:00 UTC.
+        expect(nextMidnight('America/Santiago', Date.parse('2026-09-05T23:00:00Z'))).toBeLessThanOrEqual(Date.parse('2026-09-06T04:00:00Z'));
+    });
+
+    test('an unknown zone or instant gives no midnight', () => {
+        expect(nextMidnight('Mars/Olympus', Date.parse('2026-12-04T17:00:00Z'))).toBeNull();
+        expect(nextMidnight('', Date.parse('2026-12-04T17:00:00Z'))).toBeNull();
+        expect(nextMidnight('Europe/Rome', Number.NaN)).toBeNull();
     });
 
     test('a locale the browser refuses gives no formatter', () => {

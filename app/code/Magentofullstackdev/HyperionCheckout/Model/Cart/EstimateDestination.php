@@ -21,9 +21,8 @@ use Magento\Quote\Model\Quote\Address;
  * carries the destination the customer wrote. The estimator shows that
  * destination, its rates and its method only once this session entered the
  * destination itself (`rememberEntered()`, called by the estimate request);
- * until then it starts like a guest's estimator. Whether a cart belongs to a
- * customer is read from the quote's customer id, as the checkout page and
- * the guest cart reads decide it.
+ * until then it starts like a guest's estimator. That state is decided by
+ * `RememberedCart`, as for the checkout page.
  */
 class EstimateDestination
 {
@@ -33,10 +32,12 @@ class EstimateDestination
     /**
      * @param CustomerSession $customerSession
      * @param CheckoutSession $checkoutSession
+     * @param RememberedCart $rememberedCart
      */
     public function __construct(
         private readonly CustomerSession $customerSession,
-        private readonly CheckoutSession $checkoutSession
+        private readonly CheckoutSession $checkoutSession,
+        private readonly RememberedCart $rememberedCart
     ) {
     }
 
@@ -274,7 +275,7 @@ class EstimateDestination
      */
     private function isRememberedCart(Quote $quote): bool
     {
-        return (int) $quote->getData('customer_id') > 0 && !$this->customerSession->isLoggedIn();
+        return $this->rememberedCart->isRemembered($quote);
     }
 
     /**

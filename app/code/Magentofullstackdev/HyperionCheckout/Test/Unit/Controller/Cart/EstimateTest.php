@@ -237,6 +237,84 @@ class EstimateTest extends TestCase
         self::assertSame('', (string) $this->address->getShippingMethod());
     }
 
+    /**
+     * A quote collected in store carries the store's address and its pickup
+     * location. An estimate for a destination makes it a delivery quote of
+     * that destination: the location and the store's street and city go, so
+     * the save cannot put the store's address back under the new totals.
+     */
+    public function testAPickupQuoteEstimatedForADestinationLeavesNoPickupLocationOnTheAddress(): void
+    {
+        $this->address = $this->address([
+            $this->rate(['code' => 'flatrate_flatrate', 'carrier' => 'flatrate', 'method' => 'flatrate', 'price' => 5.0]),
+            $this->pickupRate(),
+        ]);
+        $pickup = $this->pickupAttributes('store_milano');
+        $this->address->setData([
+            'shipping_method' => 'instore_pickup',
+            'country_id' => 'IT',
+            'postcode' => '20121',
+            'street' => 'Via Dante 1',
+            'city' => 'Milano',
+            'extension_attributes' => $pickup,
+        ]);
+        $this->address->setDataChanges(false);
+        $this->messageManager->expects(self::never())->method('addErrorMessage');
+        $atSave = 'not saved';
+        $this->quoteRepository->expects(self::once())->method('save')->willReturnCallback(
+            static function () use ($pickup, &$atSave): void {
+                $atSave = $pickup->getPickupLocationCode();
+            }
+        );
+
+        $this->controller([])->execute();
+
+        self::assertNull($atSave, 'the pickup location is dropped before the save');
+        self::assertNull($this->address->getData('street'));
+        self::assertNull($this->address->getData('city'));
+        self::assertSame('US', $this->address->getCountryId());
+        self::assertSame('48201', $this->address->getPostcode());
+        self::assertSame('', (string) $this->address->getShippingMethod());
+        self::assertTrue($this->address->hasDataChanges(), 'the address row is written, so its location row goes');
+    }
+
+    public function testADeliveryQuoteKeepsItsStreetAndCityAtAnEstimate(): void
+    {
+        $pickup = $this->pickupAttributes(null);
+        $this->address->setData([
+            'shipping_method' => 'flatrate_flatrate',
+            'street' => '100 Congress Avenue',
+            'city' => 'Detroit',
+            'extension_attributes' => $pickup,
+        ]);
+        $this->messageManager->expects(self::never())->method('addErrorMessage');
+        $this->quoteRepository->expects(self::once())->method('save');
+
+        $this->controller([])->execute();
+
+        self::assertNull($pickup->getPickupLocationCode());
+        self::assertSame('100 Congress Avenue', $this->address->getData('street'));
+        self::assertSame('Detroit', $this->address->getData('city'));
+        self::assertSame('flatrate_flatrate', $this->address->getShippingMethod());
+    }
+
+    public function testAnAddressWithoutThePickupAttributeIsLeftAsItIs(): void
+    {
+        $this->address->setData([
+            'street' => '100 Congress Avenue',
+            'city' => 'Detroit',
+            'extension_attributes' => new class {
+            },
+        ]);
+        $this->messageManager->expects(self::never())->method('addErrorMessage');
+        $this->quoteRepository->expects(self::once())->method('save');
+
+        $this->controller([])->execute();
+
+        self::assertSame('100 Congress Avenue', $this->address->getData('street'));
+        self::assertSame('Detroit', $this->address->getData('city'));
+    }
+
     public function testWithAutoselectOnTheCheapestChoosableRateIsApplied(): void
     {
         $this->autoselectCheapest = true;
@@ -412,6 +490,30 @@ class EstimateTest extends TestCase
         $book = $this->createStub(AddressRepositoryInterface::class);
         $book->method('getById')->willReturnMap([[$id, $entry]]);
         return $book;
+    }
+
+    /**
+     * The address extension attributes of the in-store pickup modules (the
+     * generated interface carries the pair when they are installed).
+     */
+    private function pickupAttributes(?string $code): object
+    {
+        return new class ($code) {
+            public function __construct(private ?string $code)
+            {
+            }
+
+            public function getPickupLocationCode(): ?string
+            {
+                return $this->code;
+            }
+
+            public function setPickupLocationCode(?string $code): self
+            {
+                $this->code = $code;
+                return $this;
+            }
+        };
     }
 
     private function pickupRate(): Rate

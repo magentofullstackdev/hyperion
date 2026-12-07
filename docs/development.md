@@ -151,9 +151,10 @@ newsletter per run and adds products to carts; `pw-cls.mjs` registers one
 customer per run for its checkout part unless `--customer=` names one, and
 `pw-cls.mjs`, `pw-a11y.mjs`, `pw-keyboard.mjs` and `pw-reflow.mjs` leave guest
 carts behind, and the accessibility and keyboard scripts place orders unless
-`--skip-order` is given; `pw-cls.mjs`
-and `pw-ui-polish.mjs` take the install directory as an optional second
-argument for the parts that switch a setting). Every
+`--skip-order` is given; `pw-cls.mjs`, `pw-ui-polish.mjs`, `pw-a11y.mjs`,
+`pw-keyboard.mjs` and `pw-reflow.mjs` take the install directory as an
+optional second argument for the parts that switch a setting or apply a
+fixture, put back as found, and skip those parts without it). Every
 other script takes `<baseUrl> <slotDir>` (the Magento install directory,
 with its `.env` and docker compose files) and changes store configuration or
 creates fixtures for the run, restoring everything at the end. Those scripts
@@ -187,8 +188,8 @@ the caches and exits 130.
 | `pw-check.mjs` | `<url> [screenshot.png]` | one page: status, htmx, defined elements, errors | none | no |
 | `pw-perf.mjs` | `<baseUrl> [[role=]path ...] [--assert] [--json <file>] [--manifest <path>]` | TTFB, LCP, CLS, requests, third parties; with a flag also a cold first load per page (document bytes, inline SVG count, script requests and bytes) and, with `--manifest` (the theme `web/manifest.json`), the gzip size of the entry and its static imports; `--assert` fails on the limits below | none | no |
 | `pw-snapshot.mjs` | `<baseUrl> <outDir> [--only=<page,...>] [--viewports=<WxH,...>] [--customer=<email>:<password>] [--order-id=<id>] [--allow-host=<host,...>]`, or `--compare <dirA> <dirB> [--max-diff 0] [--diff-dir <dir>]` | deterministic full page and fold screenshots of a fixed list of pages and states (listings, product types, cart, customer pages, the 404, the open mini-cart, navigation drawer, filter drawer, mega menu panel and quick add dialog) on four viewports; `--compare` pairs two captures by name and fails on a pair that differs by more than `--max-diff` pixels (crops of the differences in the diff directory). For a change that must not alter the rendering | none; the signed in pass empties the customer's cart, wish list and compare list | for the signed in pages |
-| `pw-cls.mjs` | `<baseUrl> [<slotDir>] [--only=<parts>] [--viewport=desktop\|phone] [--dump=<file>] [--customer=<email>:<password>] [--coupon=<code>:<product path>]` | CLS 0 on the key page types under a slow network and CPU, desktop and phone; skeleton parity; motion knob; view transitions; the cart coupon form (part `coupon`: closed, open with an applied coupon after a reload, still open after a successful Cancel, open after a refused code, and the Apply button keeps its width while its request runs; `--coupon=` names a valid code and the product its rule applies to, default the sample data coupon `H20` on `/affirm-water-bottle.html`); the interactions, the tiles, the quick add dialog, the product image transition, the drawers on a phone, sideways overflow and, with `<slotDir>`, the Load previous prepend; the order list labels opening and closing (part `tooltips`, the sample customer); with `<slotDir>`, the cookie notice appearing on nine page types and going after each button (part `consent`); the checkout as a flow (see below) | none with the URL only; with `<slotDir>`: `hyperion/catalog/infinite_scroll` (part `prepend`), `hyperion/catalog/tile_hide_rating_mobile` (part `tiles`) and `web/cookie/cookie_restriction` (part `consent`), put back as found; registers one customer unless `--customer=` is given | no |
-| `pw-ui-polish.mjs` | `<baseUrl> [<slotDir>]` | header footprint, drawer scroll lock, toasts, category landings; request synchronization: a double click on Add to Cart adds one unit (product page and tile), the button shows its busy text without changing size and keeps the focus, rapid taps on the mini-cart stepper end at the right quantity with one or two requests; the cart on a phone: the sticky bar with the order total and the checkout link, its footprint, its place in the flow and the state it shares with the summary card. Only with `<slotDir>`, the store settings part: wish list, newsletter and contact off (no wish list link or icon, no subscribe form, no contact link, guest and the sample customer; the header keeps its footprint with the wish list off), `maxlength` of the header search fields from the search settings (the minimum stays 2), the logo size settings (the ratio at the drawn 40 px height, header and footer), the layered navigation counts switched off, one visible "Out of stock" on a product taken out of stock | none with the URL only (guest carts); with `<slotDir>`: `wishlist/general/active`, `newsletter/general/active`, `contact/contact/enabled`, `catalog/search/*_query_length`, `design/header/logo_*` and a logo image copied into `pub/media/logo/`, `catalog/layered_navigation/display_product_count`, `fixtures/stock-zero-fixture.php` (all undone, also when the run is interrupted) | with `<slotDir>` |
+| `pw-cls.mjs` | `<baseUrl> [<slotDir>] [--only=<parts>] [--viewport=desktop\|phone] [--dump=<file>] [--customer=<email>:<password>] [--coupon=<code>:<product path>]` | CLS 0 on the key page types under a slow network and CPU, desktop and phone; skeleton parity; motion knob; view transitions; the cart coupon form (part `coupon`: closed, open with an applied coupon after a reload, still open after a successful Cancel, open after a refused code, and the Apply button keeps its width while its request runs; `--coupon=` names a valid code and the product its rule applies to, default the sample data coupon `H20` on `/affirm-water-bottle.html`); the interactions, the tiles, the quick add dialog, the product image transition, the drawers on a phone, sideways overflow and, with `<slotDir>`, the Load previous prepend; the order list labels opening and closing (part `tooltips`, the sample customer); with `<slotDir>`, the cookie notice appearing on nine page types and going after each button (part `consent`); the checkout as a flow (see below); with `<slotDir>`, the placeholders of the delivery kits (part `checkout-kits`, needs `HyperionDelivery`) and the delivery mode control and pickup panel of the skeleton (part `checkout-pickup`, needs `HyperionStorePickup` and core's pickup modules) | none with the URL only; with `<slotDir>`: `hyperion/catalog/infinite_scroll` (part `prepend`), `hyperion/catalog/tile_hide_rating_mobile` (part `tiles`), `hyperion_delivery/date/*`, `slots/*` and `note/*` (part `checkout-kits`), `carriers/instore/active`, `carriers/instore/search_radius`, `hyperion_checkout/store_pickup/*` and `cataloginventory/source_selection_distance_based/provider` (part `checkout-pickup`, which also applies `fixtures/instore-pickup-fixture.php`: it rebinds the stock of the default website, so no other script may run meanwhile, and is always removed at the end) and `web/cookie/cookie_restriction` (part `consent`), put back as found; registers one customer unless `--customer=` is given | no |
+| `pw-ui-polish.mjs` | `<baseUrl> [<slotDir>]` | header footprint, drawer scroll lock, toasts, category landings; request synchronization: a double click on Add to Cart adds one unit (product page and tile), the button shows its busy text without changing size and keeps the focus, rapid taps on the mini-cart stepper end at the right quantity with one or two requests; the cart on a phone: the sticky bar with the order total and the checkout link, its footprint, its place in the flow and the state it shares with the summary card. Only with `<slotDir>`, the store settings part: wish list, newsletter and contact off (no wish list link or icon, no subscribe form, no contact link, guest and the sample customer; the header keeps its footprint with the wish list off), `maxlength` of the header search fields from the search settings (the minimum stays 2), the logo size settings (the ratio at the drawn 40 px height, header and footer), the layered navigation counts switched off, one visible "Out of stock" on a product taken out of stock; product tile images: none is stretched from a file narrower than the tile (five viewport and pixel ratio pairs on the category grid, the list mode, the search grid and the home page widgets) | none with the URL only (guest carts); with `<slotDir>`: `wishlist/general/active`, `newsletter/general/active`, `contact/contact/enabled`, `catalog/search/*_query_length`, `design/header/logo_*` and a logo image copied into `pub/media/logo/`, `catalog/layered_navigation/display_product_count`, `fixtures/stock-zero-fixture.php` (all undone, also when the run is interrupted) | with `<slotDir>` |
 | `pw-critical.mjs` | `<baseUrl>` | the critical sheet of each page type paints the fold like the full stylesheet (pixel comparison), the non blocking stylesheet applies, the mini-cart adopts it, the untyped pages keep the synchronous link | none | no |
 | `pw-a11y.mjs` | `<baseUrl> [<slotDir>] [--only=<parts>] [--store=<code>] [--baseline=<file>] [--coupon=<code>:<product path>] [--skip-order] [--dump=<file>] [--shots=<dir>]` | axe-core at a desktop and a phone size on the page types, the open states, the cart, the checkout, the account and every store view, plus forced colors, reduced motion and target size passes (see below); parts `tooltips` (the order list labels open, label contrast, the forced colors border) and, with `<slotDir>`, `consent` (the cookie notice on three page types at both sizes and in forced colors, equal weight of its two buttons, a scan after each button): fails on a violation of any WCAG 2.2 Level A or AA rule, whatever its impact; best practices are listed | none (guest carts; the customer parts put a product into the wish list and the compare list and take it out; one order of the sample customer unless `--skip-order`); part `consent`: `web/cookie/cookie_restriction`, put back as found | for the customer parts |
 | `pw-keyboard.mjs` | `<baseUrl> [<slotDir>] [--guest] [--skip-order] [--only=<parts>] [--coupon=<code>:<product path>] [--dump=<file>]` | the purchase path and the account with the keyboard only, guest and customer, desktop and phone: skip link, Tab walks (visible focus, no trap, target size), drawers and dialogs (focus in, kept, Escape gives it back), the announcement after Add to Cart, the focus after a filter, a refused required option, every cart action, scroll regions, the wish list, and both checkouts (see below); parts `tooltips` (the View, Reorder and Cancel labels of the order lists: Tab, Escape, hover, names) and, with `<slotDir>`, `consent` (the notice takes no focus, both buttons in Tab order, the focus after Decline and Allow Cookies, the cookies after a reload) | none (guest carts; what the customer parts add is taken out; one guest and one customer order unless `--skip-order`; part `tooltips` places one check / money order order only when no listed order can be canceled and the cart is empty); part `consent`: `web/cookie/cookie_restriction`, put back as found | for the customer parts |
@@ -201,7 +202,7 @@ the caches and exits 130.
 | `pw-orders-widgets-ga4.mjs` | `<baseUrl> <slotDir> [--only=journeys,container,consent,redirect,map]` | every Google host and the test tagging origin answered by the script itself; `journeys`: the GA4 data layer events (guest and customer, the loader timing), history widgets, sidebars; bank transfer instructions under the selected method and on the customer and guest order views; a guest purchase order (Place Order closed without the number, the number stored on the order); the check payee; `container`: the Tag Manager mode and its policy header; `consent`: the three consent modes, Decline and Allow Cookies; `redirect`: `add_to_cart` on the cart page with "After Adding a Product Redirect to Shopping Cart" on; `map`: no price in the product events of a MAP product | bank transfer, purchase order, `payment/checkmo/payable_to`, `google/gtag/*`, `hyperion/gtm/*`, `web/cookie/cookie_restriction`, `checkout/cart/redirect_to_cart`, `hyperion/catalog/add_to_cart_from_listing`, CMS page (`fixtures/sprint3-fixtures.php`), MAP on `MH01` for `map` (`fixtures/sprint1-fixtures.php`, two reindexes); registers one customer; everything put back, also when the run is interrupted | yes (`customer_login`, `customer_create`) |
 | `pw-fallback-pages.mjs` | `<baseUrl> <slotDir> [--with-fpt]` | drawers' keyboard model, print pages, tracking popup, Orders and Returns widget, popular search terms, Email a Friend, the guest invoice / shipment / refund tabs, the footer service links, the demo store notice (styled bar, no layout shift), the newsletter form with Google's reCAPTCHA script blocked (one post, a message on the landing page; skipped without a key pair), no sideways scroll at phone widths; the checkout failure page (served to the session of the order, order number, one link to the cart and one to the store); a stored Braintree PayPal account on Stored Payment Methods and its Delete (skipped without the Braintree module); with the tax display of order items on "both", the item rows of the order view, the invoice page and the print pages (customer and guest) show both amounts, each labeled; the invoice comment on the customer and guest invoice pages; RSS (the category page links its feed and the feed answers XML, the order view links the order status feed, `/rss/` lists the feeds); the compare page prints through its Print This Page button, which is hidden in print; the dashboard's recently viewed block renders nothing with an empty history and lists a viewed product. `--with-fpt`: places the order with the FPT demo (`fixtures/weee-demo.php`, applied for the run and removed when the run applied it) and checks the FPT line of its order row | invoice, shipment, credit memo of a fresh order with a visible invoice comment, CMS page (`fixtures/sprint4-fixtures.php`), `tax/sales_display/price`, `rss/config/active`, `rss/catalog/category`, `rss/order/status`, `tax/weee/enable` and `tax/weee/display_sales` with `--with-fpt`, a customer of the run (`fixtures/customer-fixture.php`), a stored token row (`fixtures/vault-token-fixture.php`), `sendfriend/email/*`, `design/head/demonotice`, `recaptcha_frontend/type_for/newsletter` when the form is not protected | yes |
 | `pw-catalog-completeness.mjs` | `<baseUrl> <slotDir>` | Open Graph (one set of tags whoever emits them: the theme, or a platform SEO module with its JSON-LD Product), stock notices, video, MAP, bundle total, review breakdown, grid / list, limiter, swatch filter chips; bundle prices under an including-tax catalog display; the variant price in the number format of a decimal-comma store view | MAP on `MH01`, a video on `24-MB01`, stock config (`fixtures/sprint1-fixtures.php`), `fixtures/tax-display-fixture.php` | yes |
-| `pw-search-shield.mjs` | `<baseUrl> <slotDir>` | autocomplete layout and caches, relevance tuning, zero results, suggest freshness, Varnish query sorting, marketing parameters (one cache object, never counted by the limiter), filter guard, the search engine outage (the listing fragments and the suggest answer a degraded response no cache keeps; skipped without an `opensearch` service), rate limiter with junk toolbar values counted (last: the budget stays spent); the search popularity request (a results page served from the page cache counts its term once through the browser's request, not again inside the dedupe window, nothing from an automated browser without the test attribute, 422 for a bad form key, 404 for a GET, 429 above the budget) | `hyperion_search/*`, `hyperion/catalog/*`, `hyperion/security/*` (`search_log_limit` included), `catalog/search/max_count_cacheable_search_terms`; fixture products (`fixtures/search-freshness-fixture.php`, `HYP-FRESH-HYPERIONPOPULARITYCHECK` and its `search_query` rows, removed before and after); stops and restarts the `opensearch` service | no |
+| `pw-search-shield.mjs` | `<baseUrl> <slotDir>` | autocomplete layout and caches, relevance tuning, zero results, suggest freshness, Varnish query sorting, marketing parameters (one cache object, never counted by the limiter), filter guard, the search engine outage (the listing fragments and the suggest answer a degraded response no cache keeps; skipped without an `opensearch` service), rate limiter with junk toolbar values counted (last: the budget stays spent); the search popularity request (a results page served from the page cache counts its term once through the browser's request, not again inside the dedupe window, nothing from an automated browser without the test attribute, 422 for a bad form key, a GET refused (422 without a valid form key, 404 with one), 429 above the budget) | `hyperion_search/*`, `hyperion/catalog/*`, `hyperion/security/*` (`search_log_limit` included), `catalog/search/max_count_cacheable_search_terms`; fixture products (`fixtures/search-freshness-fixture.php`, `HYP-FRESH-HYPERIONPOPULARITYCHECK` and its `search_query` rows, removed before and after); stops and restarts the `opensearch` service | no |
 | `pw-sidebars.mjs` | `<baseUrl> <slotDir> [shotsDir]` | wishlist and compare rails on every page layout; Recently Ordered: in the account sidebar of a customer with orders, with a POST form and at most five items, adding the ticked item to the cart; never for a guest, never on a category page | a category's `page_layout`, wishlist config, the cart line it adds (removed at the end) | yes |
 | `pw-custom-attributes.mjs` | `<baseUrl> <slotDir> [--shots dir]` | custom customer and address attributes on the account forms, as a new customer: the registration form renders the customer fields with their labels and rules (no address attribute there), an empty required field blocks the submit in the browser, the registration saves the values, the account edit form shows them after a reload and saves a change, a new address saves its attribute and the address form shows it after a reload; no page error, HTTP 5xx or Content Security Policy violation | three customer attributes and one address attribute (`fixtures/custom-attributes-fixture.php`, removed at the end), a customer of the run (deleted), `recaptcha_frontend/type_for/customer_create` and `customer_edit` cleared for the run. While the required attribute exists every new customer needs it: never run it next to another script that registers customers | clears the registration and account edit types itself |
 | `pw-megamenu.mjs` | `<baseUrl> <slotDir> [shotsDir]` | storefront mega menu: fallback, panel grid, badges, store override, cache tags, hover and accordion; the two menu fragments (desktop and drawer as ESI includes, the drawer fragment and its tags, another device refused, the drawer assembled at the edge and inline without ESI), no menu tags on a page under ESI, the live category name of an item without a title, the purge scope (a save of a product of the menu and a builder move turn the two fragments MISS and no cached page, a product outside the menu nothing), as a guest and as roni_cost | one group and a CMS block (`fixtures/megamenu-fixture.php`); for the run only the store view name of one category, saves of `24-MB01` and `24-WG03` with no value change, a sign in of roni_cost | no |
@@ -286,10 +287,13 @@ search panel, the filter drawer, the toolbar row; equal tile rows with and
 without reviews and the estimate of the deferred tiles; the quick add dialog
 from a real tile (phone sheet and desktop card); the tile to product image
 transition (none under reduced motion); the drawers on a phone (closed panels
-take no box, no sideways scrolling, also right to left); and, with the
-install directory as second argument, the Load previous prepend of a
-listing. Run it after touching a listing template, a component that renders
-after its chunk arrives, or the page layouts.
+take no box, no sideways scrolling, also right to left); the text labels of
+the order actions opening and closing (`tooltips`, signed in as the sample
+customer); and, with the install directory as second argument, the Load
+previous prepend of a listing and the cookie notice appearing on the nine
+page types and going after each button (`consent`, the cookie restriction
+mode switched on for the part). Run it after touching a listing template, a
+component that renders after its chunk arrives, or the page layouts.
 
 The checkout joins as a flow, not as a page: every step of a guest order
 (load, an invalid then a valid email, the country, the address, the shipping
@@ -297,12 +301,26 @@ method, a reload) must leave the layout where it was; the server rendered
 skeleton of the checkout must put the contact card, the shipping card and
 the summary exactly where the application renders them (the entry script
 blocked against the mounted page); and a customer run repeats both with a
-hydrated quote. Options are written `--name=value`:
+hydrated quote. With the install directory two more checkout parts run, each
+as a guest and as a customer, desktop and phone: `checkout-kits` (with
+`HyperionDelivery` enabled) switches the courier note and the delivery date
+on in turn, as a list of days, with time slots and as a date field, and
+checks that the server skeleton prints a placeholder per kit that keeps the
+box of the kits until they mount and that the summary line of a held date
+sits where the skeleton reserved it; `checkout-pickup` (with
+`HyperionStorePickup` and core's pickup modules enabled) applies
+`fixtures/instore-pickup-fixture.php`, which rebinds the stock of the
+default website (no other script may run meanwhile; the part always removes
+it at its end, also after a failure or an interruption), and checks that a
+quote that ships while pickup is offered and a quote collected in store load
+and reload without a shift, with the delivery mode control and the pickup
+panel where the skeleton prints them. Options are written `--name=value`:
 
 - `--only=<parts>`: comma separated, from `pages`, `skeletons`, `motion`,
   `coupon`, `interactions`, `tiles`, `quick-add`, `transition`, `drawers`,
   `overflow`, `prepend`, `checkout-flow`, `checkout-parity`,
-  `checkout-customer` (default: all);
+  `checkout-customer`, `checkout-kits`, `checkout-pickup`, `tooltips`,
+  `consent` (default: all);
 - `--viewport=desktop|phone`: limits the checkout parts to one viewport;
 - `--dump=<file>`: writes every checkout measurement (layout shift entries
   with their sources, every rectangle of the skeleton and of the
@@ -431,6 +449,17 @@ scanned. The parts (`--only=` takes a comma separated list):
   after they open.
 - `targets`: no control of a listing, a product page, the cart and the open
   mini-cart is under 24 x 24 CSS px without 24 px of spacing, on a phone.
+- `tooltips`: the text labels of the order actions on the dashboard and the
+  order list of the sample customer, at both sizes and in forced colors: axe
+  with a label open, the contrast of the label's text (4.5:1) and of its
+  background against the row (3:1), and a visible border in forced colors.
+- `consent` (needs the install directory as second argument, one SKIP line
+  without it; the cookie restriction mode is switched on for the part and
+  put back as found): the cookie notice on the home page, a category and a
+  product page in a fresh session, at both sizes and in forced colors: a
+  named region exposed once, Decline and Allow Cookies with the same visual
+  weight, an edge at rest and a visible focus outline on both buttons, and
+  no notice on the next load after either button.
 
 `--baseline=<file>` takes a JSON list of known violations (rule, page, node
 target; the format is in `e2e/lib/a11y-axe.mjs`): they are printed as known
@@ -452,17 +481,24 @@ button), `filters` (the focus lands on the chip of the chosen filter),
 focus), `cart` (every action, a discount code applied and canceled
 included, leaves the focus on a named control and the status line states
 the result once; `--coupon=<code>:<product path>` names the code, by default
-the sample data coupon), `scroll-regions`, `wishlist` and
+the sample data coupon), `scroll-regions`, `wishlist`,
 `checkout` (a guest and a customer order, each with an address error
 corrected on the way, a refused discount code and, when the store offers the
-sign in prompt, a refused sign in). `--skip-order` stops both orders on the
+sign in prompt, a refused sign in), `tooltips` (the View, Reorder and Cancel
+labels of the order lists: Tab shows a label, Escape hides it and leaves the
+focus, a hover shows it; Cancel needs an order that can still be canceled,
+else the part places one check / money order order on an empty cart, never
+with `--skip-order`) and `consent` (with the install directory as second
+argument: the cookie notice takes no focus, Tab reaches its two buttons, and
+Decline and Allow Cookies leave the focus on a named element and store their
+cookie). `--skip-order` stops both orders on the
 Place Order button, `--guest` leaves the customer sessions out. The customer
 order is placed only when the customer's cart was empty, and never saves its
 test address into the customer's address book.
 
 `node e2e/pw-reflow.mjs <baseUrl>` loads the storefront and account pages in
 five layouts (`--only=` takes `320`, `200%`, `landscape`, `spacing`,
-`spacing-phone`, `states`, `order-list`): 320 x 640 CSS px, a 1280 px window
+`spacing-phone`, `states`, `order-list`, `tooltips`, `consent`): 320 x 640 CSS px, a 1280 px window
 zoomed to 200%, a phone held sideways, and the WCAG text spacing values on a
 desktop and on a phone. Two checks each: the page does not scroll sideways
 (a data table or a carousel may scroll inside its own region) and no text
@@ -472,9 +508,18 @@ values also reach the open shadow roots, and the cart and the checkout are
 judged only once they show a product line and a mounted checkout. `states` opens the navigation drawer, the mini-cart,
 the search sheet and the filter drawer at 320 px; `order-list` checks that
 the View and Reorder links of the order list stay inside the list between
-768 and 1300 px.
+768 and 1300 px; `tooltips` checks that the labels of the order actions
+open inside the viewport and the list at 320 px, right to left and on a
+German store view when the switcher offers one, and at 1280 and 1366 px;
+`consent` (with the install directory as second argument) checks the cookie
+notice in the five layouts: no sideways scrolling, no button cut off, and
+at 320 px buttons at least 44 px high and 8 px apart.
 
-The customer parts of the three scripts sign the sample customer in, so an
+The three scripts take the Magento install directory as an optional second
+argument (`<baseUrl> [<slotDir>]`): their `consent` part switches the cookie
+restriction mode on for the run and puts it back as found, and is one SKIP
+line without it (`pw-keyboard.mjs` also reads `sales/cancellation/enabled`
+with it for `tooltips`, never writes it). The customer parts of the three scripts sign the sample customer in, so an
 install with reCAPTCHA keys needs the customer sign in form relaxed for the
 run. Run `pw-a11y.mjs` after touching the header, the footer, a form
 template or a component that wraps light DOM content; `pw-keyboard.mjs`
@@ -846,7 +891,7 @@ page cache key (customer group, store, currency).
    release candidate, run the smoke battery on the Tier 2 platforms (Magento
    2.4.8, Mage-OS 3.6). Write the release, the date and the counts of each
    run into the matrix of [Compatibility](./compatibility.md).
-4. Tag `v<version>` (for this release <!-- hyperion-version -->`v0.9.0-beta.8`<!-- /hyperion-version -->), annotated and signed
+4. Tag `v<version>` (for this release <!-- hyperion-version -->`v0.9.0-beta.9`<!-- /hyperion-version -->), annotated and signed
    (`git tag -s` with an SSH signing key, `gpg.format ssh`, listed in
    `.github/allowed_signers`: the workflow verifies SSH signatures), and push
    the tag. `release.yml` then:

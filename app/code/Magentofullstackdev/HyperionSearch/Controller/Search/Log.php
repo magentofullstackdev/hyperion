@@ -47,8 +47,11 @@ use Psr\Log\LoggerInterface;
  * `X-Robots-Tag: noindex` (counted, repeated or nothing to count); 422 with
  * the same headers for a missing or invalid form key (no redirect and no
  * session message: the request comes from a script the shopper never sees);
- * 500 when the write fails. A GET is refused by core's method validation
- * (404), as on every POST-only action.
+ * 500 when the write fails. A GET is refused too: core checks the form key
+ * before the HTTP method and this action asks for the key whatever the
+ * method, so a GET without a valid form key answers the same 422; one that
+ * carries a valid key reaches core's method validation and answers 404, as
+ * on every POST-only action.
  */
 class Log implements HttpPostActionInterface, CsrfAwareActionInterface
 {

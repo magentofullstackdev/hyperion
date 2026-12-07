@@ -323,7 +323,7 @@ Qty,Cant.
 "Show map","Mostrar mapa"
 "Hide map","Ocultar mapa"
 "Opening hours","Horario de apertura"
-"Closed","Cerrado"
+"Closed all day","Cerrado todo el día"
 "Pick up in store","Recogida en tienda"
 "Who collects the order","Quién recoge el pedido"
 "Find a store","Buscar una tienda"
@@ -359,3 +359,4 @@ Qty,Cant.
 "%1 items","%1 artículos"
 "%1 items (few)","%1 items (few)"
 "%1 items (many)","%1 items (many)"
+"In-store pickup is not available, the address requires a field that cannot be entered here: {fields}.","La recogida en tienda no está disponible, la dirección requiere un campo que no se puede completar aquí: {fields}."

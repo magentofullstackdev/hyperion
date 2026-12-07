@@ -323,7 +323,7 @@ Qty,Qté
 "Show map","Afficher la carte"
 "Hide map","Masquer la carte"
 "Opening hours","Horaires d'ouverture"
-"Closed","Fermée"
+"Closed all day","Fermé toute la journée"
 "Pick up in store","Retrait en magasin"
 "Who collects the order","Qui retire la commande"
 "Find a store","Trouver un magasin"
@@ -359,3 +359,4 @@ Qty,Qté
 "%1 items","%1 articles"
 "%1 items (few)","%1 items (few)"
 "%1 items (many)","%1 items (many)"
+"In-store pickup is not available, the address requires a field that cannot be entered here: {fields}.","Le retrait en magasin n'est pas disponible, l'adresse exige un champ qui ne peut pas être renseigné ici : {fields}."

@@ -3,7 +3,7 @@
     "description": "Hyperion: automatic WebP and AVIF generation for Magento catalog images. Part of the Hyperion theme by Magentofullstackdev.",
     "type": "magento2-module",
     "license": "MIT",
-    "version": "0.9.0-beta.8",
+    "version": "0.9.0-beta.9",
     "homepage": "https://hyperionfront.dev",
     "archive": {
         "exclude": ["/Test"]

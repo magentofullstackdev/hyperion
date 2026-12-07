@@ -313,4 +313,23 @@ describe('<checkout-shipping> and the delivery mode', () => {
         expect(el.querySelector('hc-section-status[section="shipping-methods"]')).not.toBeNull();
         expect(el.querySelector('hc-slot-outlet[name="after-shipping-methods"]')).not.toBeNull();
     });
+
+    it('keeps the control and the focus on "Ship it" when a pickup quote can no longer be collected, the pickup segment closed', async () => {
+        configure([{ ...PICKUP_ENTRY, options: { ...PICKUP_ENTRY.options, available: false } }]);
+        store.deliveryMode.set('pickup');
+        const el = await mount('checkout-shipping');
+        const control = el.querySelector('delivery-mode');
+        expect(control).not.toBeNull();
+        const ship = el.querySelector<HTMLInputElement>('input[name="delivery_mode"][value="ship"]')!;
+        ship.focus();
+        ship.click();
+        expect(flow.setDeliveryMode).toHaveBeenCalledWith('ship');
+        store.deliveryMode.set('ship');
+        await settle(el);
+        expect(el.querySelector('delivery-mode')).toBe(control);
+        expect(document.activeElement).toBe(ship);
+        expect(ship.checked).toBe(true);
+        const pickup = el.querySelector<HTMLInputElement>('input[name="delivery_mode"][value="pickup"]')!;
+        expect(pickup.disabled).toBe(true);
+    });
 });

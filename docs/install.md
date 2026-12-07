@@ -39,13 +39,13 @@ the Magento root:
 composer config repositories.hyperion composer https://magentofullstackdev.github.io/hyperion/
 composer config minimum-stability beta
 composer config prefer-stable true
-composer require magentofullstackdev/theme-hyperion:^0.9.0-beta.8
-composer require magentofullstackdev/module-hyperion-sample-data:^0.9.0-beta.8   # optional, see below
+composer require magentofullstackdev/theme-hyperion:^0.9.0-beta.9
+composer require magentofullstackdev/module-hyperion-sample-data:^0.9.0-beta.9   # optional, see below
 ```
 
 `minimum-stability beta` is needed while the release is a beta: the theme
-requires its modules at the exact version `0.9.0-beta.8`, and a stability
-flag on the root constraint (`^0.9.0-beta.8`) does not reach those
+requires its modules at the exact version `0.9.0-beta.9`, and a stability
+flag on the root constraint (`^0.9.0-beta.9`) does not reach those
 transitive requirements. `prefer-stable` keeps every other package on its
 stable release, and Magento projects already ship with it set. The step
 disappears with the first stable release.
@@ -178,6 +178,14 @@ WHERE theme_path = 'Magentofullstackdev/hyperion';`). On the clean 2.4.8
 install the id was 4; it depends on how many themes the store already had.
 `config:set` writes the default scope; add `--scope=stores --scope-code=<code>`
 for one store view.
+
+With `module-hyperion-sample-data` installed, run `bin/magento setup:upgrade`
+once more after assigning the theme. The module takes the Luma sample
+stylesheet link out of the head includes only for the store views that run
+Hyperion, and at the `setup:upgrade` of step 2 none did yet. Until that
+second run the pages load both stylesheets, and the sample promo blocks of
+the home page and of the category landing pages are laid out wrongly (images
+narrower than their cards, text cut off on a phone).
 
 ## 3b. Warm the product image cache (optional)
 
@@ -316,6 +324,9 @@ Anti-Abuse Shield ([Configuration](./configuration.md)).
 - **Trusted proxies** (`hyperion/security/trusted_proxies`), the Varnish
   purge ACL and the edge rule that refuses `PURGE`: see step 5 above and
   [Varnish](./varnish.md).
+- **Crawlers**: `robots.txt` rules for listing parameters, session areas and
+  the `/hyperion/` routes, and an nginx limit for declared crawlers: see
+  [Varnish](./varnish.md#crawlers).
 - **Store name**: the header and footer wordmark print Stores >
   Configuration > General > Store Information > Store Name (then the store
   group name, the website name, the host). Set it, or upload a logo.

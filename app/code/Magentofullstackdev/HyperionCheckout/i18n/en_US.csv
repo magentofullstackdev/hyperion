@@ -325,7 +325,7 @@ Searching...,Searching...
 "Show map","Show map"
 "Hide map","Hide map"
 "Opening hours","Opening hours"
-Closed,Closed
+"Closed all day","Closed all day"
 "Pick up in store","Pick up in store"
 "Who collects the order","Who collects the order"
 "Find a store","Find a store"
@@ -361,3 +361,4 @@ Closed,Closed
 "%1 items","%1 items"
 "%1 items (few)","%1 items (few)"
 "%1 items (many)","%1 items (many)"
+"In-store pickup is not available, the address requires a field that cannot be entered here: {fields}.","In-store pickup is not available, the address requires a field that cannot be entered here: {fields}."

@@ -3,7 +3,7 @@
     "description": "Hyperion Sample Extension - a fake pickup locker carrier with its checkout picker, a generic checkout extension (slot, request filter, gate, address field), a cart total and marker blocks in every storefront extension point. Shows how a module extends Hyperion through its public pools and containers. Development and test aid, never published.",
     "type": "magento2-module",
     "license": "MIT",
-    "version": "0.9.0-beta.8",
+    "version": "0.9.0-beta.9",
     "homepage": "https://hyperionfront.dev",
     "authors": [
         {

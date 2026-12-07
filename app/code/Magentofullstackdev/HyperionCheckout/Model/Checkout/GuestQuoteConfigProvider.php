@@ -9,6 +9,7 @@ use Magento\Checkout\Model\ConfigProviderInterface;
 use Magento\Checkout\Model\Session as CheckoutSession;
 use Magento\Customer\Model\Session as CustomerSession;
 use Magento\Quote\Model\Quote;
+use Magentofullstackdev\HyperionCheckout\Model\Cart\RememberedCart;
 use Psr\Log\LoggerInterface;
 
 /**
@@ -46,7 +47,8 @@ class GuestQuoteConfigProvider implements ConfigProviderInterface
         private readonly CustomerSession $customerSession,
         private readonly LoggerInterface $logger,
         private readonly QuoteAddressExporter $addressExporter,
-        private readonly AddressFieldsValues $addressFieldsValues
+        private readonly AddressFieldsValues $addressFieldsValues,
+        private readonly RememberedCart $rememberedCart
     ) {
     }
 
@@ -77,7 +79,7 @@ class GuestQuoteConfigProvider implements ConfigProviderInterface
         // A quote with a customer id whose visitor is not logged in was
         // restored from the persistent cart cookie: its data belongs to the
         // customer, not to whoever holds the cookie.
-        if (!$quote->getId() || $quote->getData('customer_id')) {
+        if (!$quote->getId() || $this->rememberedCart->isRemembered($quote)) {
             return null;
         }
 

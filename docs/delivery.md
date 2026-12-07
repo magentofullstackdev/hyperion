@@ -94,6 +94,18 @@ Core settings it reads: `carriers/instore/*` and
   store step: who collects the order (not in `store` mode), a search field,
   "Show stores without all items", the map button when a map adapter is set,
   one status line and the stores as a radio group with "Collect here".
+- Who collects the order: First Name and Last Name are required; the Phone
+  Number is optional, unless the store requires a telephone on addresses
+  (`customer/address/telephone_show`) and the chosen store has no phone of
+  its own, then it is required (a missing telephone otherwise falls back to
+  the store's). A built-in address field the store requires and the pickup
+  address cannot carry (Company, Fax, Name Prefix, Middle Name/Initial, Name
+  Suffix, and the telephone too in `store` mode when neither the store nor
+  the address the shopper typed or chose has one) makes pickup at that store
+  unavailable: the shopper reads one sentence
+  that names the fields, and the order cannot be placed with that store.
+  Give every pickup source a phone number, and do not require Company or
+  Fax while pickup is offered.
 - The first search uses the postcode and the country of the delivery address
   the shopper had; with no term, the first render lists every location when
   there are at most "Stores per Search" of them. Typing searches 350 ms after
@@ -116,6 +128,11 @@ Core settings it reads: `carriers/instore/*` and
   before. Leaving pickup with an incomplete delivery address keeps the cart a
   pickup cart on the server until the address is complete: a reload in the
   meantime starts in pickup mode.
+- The shipping estimator of the cart page never offers the pickup rate. An
+  estimate there on a cart collected in store makes it a delivery cart of
+  the posted destination: the pickup method, the pickup location and the
+  store's street and city leave the shipping address before the cart is
+  saved, and the checkout opens in "Ship it" mode.
 - When core refuses the store at the shipping save or at the order (the store
   can no longer fulfill the cart), the search opens again with that sentence.
 - After the order, the success page says that an order and pick-up
@@ -128,13 +145,22 @@ Core settings it reads: `carriers/instore/*` and
 The checkout searches with core's anonymous web API route
 `POST /rest/<store>/V1/inventory/in-store-pickup/pickup-locations/` (core
 also declares it for `GET`), sending the leaf SKUs of the cart with their
-quantities. Varnish passes it (a `POST` is never cached, and Magento answers
+quantities. Magento 2.4.8 (`magento/module-inventory-in-store-pickup-api`
+1.1.4) declares that search for `GET` only, so the module declares the
+`POST` route itself in its `etc/webapi.xml`, identical to the one of
+Magento 2.4.9; where core declares it too, the two merge into one route.
+Varnish passes it (a `POST` is never cached, and Magento answers
 web API requests uncacheable), and nothing Hyperion adds stores the answer.
 The module enriches the answer: `extension_attributes.hyperion_distance_km`
 when the request names an area, `hyperion_availability` (`all`, `partial`,
 `none`) and `hyperion_unavailable_skus` when quantities were sent and the
 availability setting is on (request key
-`productsInfo[].extensionAttributes.hyperionQty`).
+`productsInfo[].extensionAttributes.hyperionQty`). The route is anonymous,
+so the availability answers anyone, for any SKU and quantity sent, whether
+each source covers it: repeated requests within the request limit below can
+narrow down the quantity a source holds. A store that does not want to
+disclose that sets "Show Availability per Store"
+(`hyperion_checkout/store_pickup/show_availability`) to No.
 
 The route is anonymous in core and, with the `google` distance provider,
 every new search term can be a paid call to Google. Hyperion limits it on
@@ -378,7 +404,9 @@ selectable days.
 **Device clock.** "Today" and the countdown come from the clock of the
 visitor's device. A device whose clock is wrong shows dates for its own
 idea of now. The countdown ticks once a minute while today's cutoff is
-ahead and pauses while the tab is hidden. Before the script runs (or
+ahead; after the cutoff the sentence is computed again at the next midnight
+of the store's time zone, so a page left open shows the dates of the new
+day. Both timers pause while the tab is hidden. Before the script runs (or
 without it) the element shows a sentence that is true at any time:
 "Delivery in 1 to 2 working days after dispatch".
 

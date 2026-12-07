@@ -245,8 +245,12 @@ two menu fragments at Varnish (`/hyperion/navigation/menu` and its
 `device/mobile/` form, [Varnish](./varnish.md#the-two-menu-fragments)). Both
 are tagged with the group, the categories, the products, the pages and the
 blocks the menu shows: saving any of them, or anything in the builder,
-purges them, and only them (the pages that include the menu are not
-purged). A category item whose category lies outside the store view's root
+purges them; the menu itself purges no page. The footer of every page
+carries tags of its own (`HyperionNavigation\Block\Footer`): a category
+added, deleted or taken into or out of the menu, a save of one of the top
+level categories the footer lists (at most four), a save of its about
+block (`hyperion-footer-about`) and a save of its privacy or terms page
+purge every cached page. A category item whose category lies outside the store view's root
 category is not shown. The SKU of a product item and the identifier of a
 CMS page item are matched without regard to letter case. A menu that failed
 to build is never cached.

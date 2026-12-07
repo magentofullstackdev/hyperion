@@ -35,7 +35,7 @@ Built and maintained by [Sergiu Ro](https://magentofullstack.dev).
 
 | | |
 |---|---|
-| Release | <!-- hyperion-version -->0.9.0-beta.8<!-- /hyperion-version -->, public beta |
+| Release | <!-- hyperion-version -->0.9.0-beta.9<!-- /hyperion-version -->, public beta |
 | Website | [hyperionfront.dev](https://hyperionfront.dev) |
 | Live demo | [demo.hyperionfront.dev](https://demo.hyperionfront.dev) |
 | License | [MIT](./LICENSE) |
@@ -64,12 +64,12 @@ candidate; each row shows the release and the date of its run.
 
 | Tier | Platform | PHP | Varnish | Mode | Release | Date | E2E suite |
 |---|---|---|---|---|---|---|---|
-| 1 | Magento Open Source 2.4.9 (clean install on Luma sample data) | 8.4 | 7.7 | developer | 0.9.0-beta.8 | 2026-11-29 | 89 / 89 |
-| 1 | Magento Open Source 2.4.9, same install, JS, CSS and HTML minification on | 8.4 | 7.7 | production | 0.9.0-beta.8 | 2026-11-29 | 89 / 89 |
-| 1 | Mage-OS 4.0.0 (clean install on Luma sample data, OpenSearch 3.9, Valkey 8.1, MariaDB 12.3) | 8.5 | 7.7 | developer | 0.9.0-beta.8 | 2026-11-30 | 89 / 89 |
+| 1 | Magento Open Source 2.4.9 (clean install on Luma sample data) | 8.4 | 7.7 | developer | 0.9.0-beta.9 | 2026-12-06 | 89 / 89 |
+| 1 | Magento Open Source 2.4.9, same install, JS, CSS and HTML minification on | 8.4 | 7.7 | production | 0.9.0-beta.9 | 2026-12-06 | 89 / 89 |
+| 1 | Mage-OS 4.0.0 (clean install on Luma sample data, OpenSearch 3.9, Valkey 8.1, MariaDB 12.3) | 8.5 | 7.7 | developer | 0.9.0-beta.9 | 2026-12-06 | 89 / 89 |
 | 1 | Magento Open Source 2.4.9 (clean install on Luma sample data, OpenSearch 3.9, Valkey 9, MariaDB 12.3) | 8.5 | 8 | developer and production | 0.9.0-beta.8 | 2026-12-02 | 89 / 89 |
-| 2 | Magento Open Source 2.4.8-p5 (clean install on Luma sample data)| 8.3 | 7.6 | developer | 0.9.0-beta.8 | 2026-11-30 | 89 / 89 |
-| 2 | Mage-OS 3.6.0 (clean install on Luma sample data, OpenSearch 3.9, Valkey)| 8.4 | 7.7 | developer | 0.9.0-beta.8 | 2026-11-30 | 89 / 89 |
+| 2 | Magento Open Source 2.4.8-p5 (clean install on Luma sample data)| 8.3 | 7.6 | developer | 0.9.0-beta.9 | 2026-12-06 | 89 / 89 |
+| 2 | Mage-OS 3.6.0 (clean install on Luma sample data, OpenSearch 3.9, Valkey)| 8.4 | 7.7 | developer | 0.9.0-beta.9 | 2026-12-06 | 89 / 89 |
 
 The Magento 2.4.9 / PHP 8.5 / Varnish 8 row installs from the published
 Composer repository, so its battery runs after a release is published.
@@ -109,8 +109,8 @@ The verified procedure, run from the Magento root (details and every option in
 composer config repositories.hyperion composer https://magentofullstackdev.github.io/hyperion/
 composer config minimum-stability beta      # beta release; prefer-stable keeps everything else stable
 composer config prefer-stable true
-composer require magentofullstackdev/theme-hyperion:^0.9.0-beta.8
-composer require magentofullstackdev/module-hyperion-sample-data:^0.9.0-beta.8   # optional, Luma sample data stores only
+composer require magentofullstackdev/theme-hyperion:^0.9.0-beta.9
+composer require magentofullstackdev/module-hyperion-sample-data:^0.9.0-beta.9   # optional, Luma sample data stores only
 bin/magento setup:upgrade
 bin/magento setup:di:compile
 bin/magento setup:static-content:deploy -f
@@ -298,6 +298,7 @@ The short version; the full list is in [Known limitations](./docs/known-limitati
 - [How the storefront behaves](./docs/storefront.md)
 - [Analytics and consent](./docs/analytics.md)
 - [Varnish and caching](./docs/varnish.md)
+- [Crawlers: robots.txt and rate limits](./docs/varnish.md#crawlers)
 - [Child themes](./docs/child-themes.md)
 - [Checkout and payment renderers](./docs/checkout.md)
 - [Extending Hyperion](./docs/extensions.md)

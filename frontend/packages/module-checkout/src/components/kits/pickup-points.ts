@@ -652,7 +652,7 @@ export class PickupPointsElement extends LitElement {
             open24: this._t('Open 24 hours'),
             opensAt: this._t('Opens at {time}'),
             closesAt: this._t('Closes at {time}'),
-            closed: this._t('Closed'),
+            closed: this._t('Closed all day'),
         };
     }
 

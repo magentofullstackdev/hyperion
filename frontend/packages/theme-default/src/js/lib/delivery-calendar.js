@@ -217,6 +217,22 @@ export function computeEstimate(payload, now) {
 }
 
 /**
+ * The instant the next day begins in the store zone, in milliseconds: the
+ * order day, and with it the estimate, can change there. Null for a zone the
+ * browser does not know or an invalid instant. Where a clock change skips
+ * midnight the instant found may lie before the change, so it can be at or
+ * before `now`: a caller schedules from it only when it is ahead.
+ *
+ * @param {string} tz
+ * @param {number} now milliseconds
+ */
+export function nextMidnight(tz, now) {
+    const clock = typeof tz === 'string' && tz !== '' ? storeClock(tz) : null;
+    if (!clock || !Number.isFinite(now)) return null;
+    return instantOfWallTime(clock, nextDay(wallTime(clock, now).date), 0, now);
+}
+
+/**
  * Whole minutes left before a cutoff instant, floored; 0 once less than one
  * minute is left (the countdown then counts as passed).
  *

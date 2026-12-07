@@ -566,6 +566,35 @@ try {
         }));
         check(`${path}: every full-bleed promo image fills its card (${promoImages.length} images, ${promoImages.filter((p) => p.picture).length} in <picture>)`, promoImages.length > 0 && promoImages.every((p) => p.fills), JSON.stringify(promoImages.filter((p) => !p.fills)));
     }
+    // ---- product tile images: the browser gets a file at least as wide as the tile is drawn.
+    // `sizes` states the width of the image, and that width depends on the breakpoint, on a rail beside the
+    // grid and on the list mode. A width stated too narrow makes the browser pick a narrow file and stretch
+    // it (a 240 px file in a 356 px tile on a 1920 px screen). A file of 600 px, the widest tile image the
+    // theme makes, is accepted where the tile needs more.
+    for (const [width, dpr] of [[1024, 1], [1366, 1], [1920, 1], [1366, 2], [390, 2]]) {
+        const tileCtx = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width, height: 900 }, deviceScaleFactor: dpr });
+        const tilePage = await tileCtx.newPage();
+        for (const [name, target] of [['category grid', u('/women/tops-women.html')], ['category list', u('/women/tops-women.html') + '?product_list_mode=list'], ['search grid', '/catalogsearch/result/?q=jacket'], ['home widgets', '/']]) {
+            await tilePage.goto(base + target, { waitUntil: 'load' });
+            // The images below the first row are lazy: walk the page once so each one loads.
+            await tilePage.evaluate(async () => {
+                for (let y = 0; y < document.body.scrollHeight; y += 600) { window.scrollTo(0, y); await new Promise((resolve) => setTimeout(resolve, 100)); }
+                window.scrollTo(0, 0);
+            });
+            await tilePage.waitForFunction(() => [...document.querySelectorAll('[data-tile-image]')].every((img) => img.complete), null, { timeout: 15000 }).catch(() => {});
+            const tiles = await tilePage.evaluate(async () => Promise.all([...document.querySelectorAll('[data-tile-image]')].filter((img) => img.naturalWidth > 0 && img.getBoundingClientRect().width > 0).map(async (img) => {
+                // naturalWidth is density corrected for a candidate with a width descriptor: read the file's own pixels.
+                const bitmap = await createImageBitmap(await (await fetch(img.currentSrc || img.src)).blob());
+                const file = bitmap.width;
+                bitmap.close();
+                return { drawn: Math.round(img.getBoundingClientRect().width), need: Math.round(img.getBoundingClientRect().width * window.devicePixelRatio), file };
+            })));
+            const stretched = tiles.filter((tile) => tile.file < tile.need * 0.98 && tile.file < 600);
+            check(`tile images at ${width} px, pixel ratio ${dpr} (${name}): none is stretched from a narrower file (${tiles.length} images)`, tiles.length > 0 && stretched.length === 0,
+                stretched.length ? `${stretched.length} stretched, first: drawn ${stretched[0].drawn} px, needs ${stretched[0].need} px, file ${stretched[0].file} px` : `drawn ${tiles[0]?.drawn} px from ${tiles[0]?.file} px`);
+        }
+        await tileCtx.close();
+    }
     // ---- icons: one inlined sprite per page, and every sprite reference of the page resolves to one of its symbols
     for (const [name, target] of [['home', '/'], ['category', u('/women/tops-women.html')], ['product', u('/joust-duffle-bag.html')], ['cart', '/checkout/cart/']]) {
         await page.goto(base + target, { waitUntil: 'networkidle' });

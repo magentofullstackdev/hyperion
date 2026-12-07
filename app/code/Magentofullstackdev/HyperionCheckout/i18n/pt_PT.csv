@@ -323,7 +323,7 @@ Qty,Qtd.
 "Show map","Mostrar mapa"
 "Hide map","Ocultar mapa"
 "Opening hours","Horário de funcionamento"
-"Closed","Fechado"
+"Closed all day","Fechado todo o dia"
 "Pick up in store","Levantamento em loja"
 "Who collects the order","Quem levanta a encomenda"
 "Find a store","Procurar uma loja"
@@ -359,3 +359,4 @@ Qty,Qtd.
 "%1 items","%1 artigos"
 "%1 items (few)","%1 items (few)"
 "%1 items (many)","%1 items (many)"
+"In-store pickup is not available, the address requires a field that cannot be entered here: {fields}.","O levantamento em loja não está disponível, a morada exige um campo que não pode ser preenchido aqui: {fields}."

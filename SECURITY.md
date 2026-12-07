@@ -20,8 +20,8 @@ Please do not open a public issue for security problems. Send a report to
 the maintainer through GitHub's private vulnerability reporting on this
 repository (Security tab, "Report a vulnerability").
 
-- Acknowledgement within 5 working days.
-- Within 30 days of the acknowledgement: a released fix, or a disclosed plan
+- Acknowledgment within 5 working days.
+- Within 30 days of the acknowledgment: a released fix, or a disclosed plan
   with a date when a fix needs longer.
 - Fixes are announced through a GitHub Security Advisory of this repository
   and under a `### Security` heading of the release in `CHANGELOG.md`, and

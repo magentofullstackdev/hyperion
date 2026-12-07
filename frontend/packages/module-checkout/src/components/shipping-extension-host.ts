@@ -46,7 +46,8 @@
  *     every active entry, `value.address` into
  *     `shipping_address.extension_attributes` and `value.information` into
  *     `addressInformation.extension_attributes`. An inactive entry adds
- *     nothing, so its keys leave the quote with the next save; neither does
+ *     nothing (while the order is delivered, the in-store pickup location
+ *     is sent empty, see `applyShippingExtensionValues()`); neither does
  *     an entry whose element reported `hyperion-shipping:invalid` and has
  *     reported neither `valid` nor `data` since (a restored draft value the
  *     element refuses is not sent). A key two
@@ -150,7 +151,7 @@ import {
     sliceOf,
     type DraftAddressSlice,
 } from '../store/drafts.js';
-import { isPickupMode, PICKUP_RATE } from '../store/delivery-mode-actions.js';
+import { isPickupMode, PICKUP_RATE, storePickupEntry } from '../store/delivery-mode-actions.js';
 import { flowActions } from '../store/flow-actions.js';
 import { getStore } from '../store/index.js';
 import { isShippingAddressComplete } from '../store/selectors.js';
@@ -220,6 +221,21 @@ const announcement = new Signal.State('');
 let announcedFor: string | null = null;
 /** Elements are being asked by a press of Place Order (`validateActive()` running). */
 let pressChecks = 0;
+/**
+ * The wrapper of the address editor while the editor is held: from the
+ * moment the focus entered it until the focus left it and no pointer
+ * gesture is in progress. An override address that became complete waits
+ * for that before the read-only card takes the editor's place.
+ */
+const editorFocus = new Signal.State<HTMLElement | null>(null);
+/** The pointers pressed on the page while the editor is held. */
+const pressedPointers = new Set<number>();
+/** The page listeners of the held editor are attached. */
+let followingPointers = false;
+/** The check that lets the editor go, waiting for the next task. */
+let editorSettleTimer: ReturnType<typeof setTimeout> | null = null;
+/** The override the address step last saw, and whether the address was complete when it arrived. */
+let overrideSeen: { readonly extensionId: string; readonly completeOnArrival: boolean } | null = null;
 
 /** Empties the status line when it speaks for the entry `id`. */
 function silence(id: string): void {
@@ -840,7 +856,14 @@ function mergeInto(
     target.extension_attributes = bag;
 }
 
-/** The shipping-information body with the values of the active entries. */
+/**
+ * The shipping-information body with the values of the active entries.
+ * While the order is delivered on a page that offers in-store pickup, the
+ * shipping address names no store, explicitly (`pickup_location_code` empty):
+ * core merges the posted address into the quote address
+ * (`Quote::setShippingAddress()`), so an address without the key would keep
+ * the store of an earlier pickup on a delivered quote.
+ */
 export function applyShippingExtensionValues<T extends { addressInformation: Record<string, unknown> }>(payload: T): T {
     const information = payload.addressInformation;
     const shipping = isPlainObject(information.shipping_address) ? information.shipping_address : null;
@@ -853,6 +876,10 @@ export function applyShippingExtensionValues<T extends { addressInformation: Rec
         if (value.information) {
             mergeInto(information, value.information, informationOwners, id, 'addressInformation.extension_attributes');
         }
+    }
+    if (shipping !== null && !isPickupMode(getStore()) && storePickupEntry() !== null) {
+        const bag = isPlainObject(shipping.extension_attributes) ? shipping.extension_attributes : {};
+        if (!('pickup_location_code' in bag)) shipping.extension_attributes = { ...bag, pickup_location_code: '' };
     }
     return payload;
 }
@@ -989,6 +1016,9 @@ export function resetShippingExtensionsForTests(): void {
     announcement.set('');
     announcedFor = null;
     pressChecks = 0;
+    stopFollowingPointers();
+    editorFocus.set(null);
+    overrideSeen = null;
     validatedForOrder = false;
     typedBeforeReload = null;
     hydratedAddress = null;
@@ -1000,24 +1030,146 @@ export function resetShippingExtensionsForTests(): void {
     bump();
 }
 
+/*
+ * The editor is held from the first focus inside it, and let go only when
+ * the focus is outside AND no pointer is pressed on the page. A mouse moves
+ * the focus at the press: letting the tall editor go then would pull the
+ * controls below it up under the pointer before the release, and the click
+ * would land elsewhere or nowhere. So while the editor is held, the page
+ * listens to pointer gestures (capture phase, attached only while held):
+ * a press marks the pointer, its release or its cancel unmarks it, and the
+ * check runs one task later, after the `click` the release dispatched. A
+ * release the page never saw (the button let go over another window, a
+ * context menu that took the release) ends with the next move of that
+ * pointer without a pressed button. A touch scroll ends in `pointercancel`
+ * and keeps the editor while the field it started in keeps the focus.
+ */
+const POINTER_OPTIONS: AddEventListenerOptions = { capture: true, passive: true };
+
+function onPagePointerDown(event: PointerEvent): void {
+    pressedPointers.add(event.pointerId);
+}
+
+function onPagePointerEnd(event: PointerEvent): void {
+    if (pressedPointers.delete(event.pointerId) && pressedPointers.size === 0) settleEditorSoon();
+}
+
+function onPagePointerMove(event: PointerEvent): void {
+    if (event.buttons === 0 && pressedPointers.delete(event.pointerId) && pressedPointers.size === 0) settleEditorSoon();
+}
+
+/** The focus went somewhere on the page without leaving a control of the editor first (it was already out with the window). */
+function onPageFocusIn(event: FocusEvent): void {
+    const wrapper = editorFocus.get();
+    if (wrapper !== null && !(event.target instanceof Node && wrapper.contains(event.target))) settleEditorSoon();
+}
+
+function followPointers(): void {
+    if (followingPointers) return;
+    followingPointers = true;
+    document.addEventListener('pointerdown', onPagePointerDown, POINTER_OPTIONS);
+    document.addEventListener('pointerup', onPagePointerEnd, POINTER_OPTIONS);
+    document.addEventListener('pointercancel', onPagePointerEnd, POINTER_OPTIONS);
+    document.addEventListener('pointermove', onPagePointerMove, POINTER_OPTIONS);
+    document.addEventListener('focusin', onPageFocusIn, true);
+}
+
+/** Detaches the page listeners and forgets the pressed pointers and the pending check. Writes no signal. */
+function stopFollowingPointers(): void {
+    if (editorSettleTimer !== null) clearTimeout(editorSettleTimer);
+    editorSettleTimer = null;
+    pressedPointers.clear();
+    if (!followingPointers) return;
+    followingPointers = false;
+    document.removeEventListener('pointerdown', onPagePointerDown, true);
+    document.removeEventListener('pointerup', onPagePointerEnd, true);
+    document.removeEventListener('pointercancel', onPagePointerEnd, true);
+    document.removeEventListener('pointermove', onPagePointerMove, true);
+    document.removeEventListener('focusin', onPageFocusIn, true);
+}
+
+/** Runs the check that may let the editor go in the next task. */
+function settleEditorSoon(): void {
+    if (editorSettleTimer !== null) clearTimeout(editorSettleTimer);
+    editorSettleTimer = setTimeout(settleEditor, 0);
+}
+
+/**
+ * Lets the editor go when nothing holds it any more: no pointer pressed,
+ * and the focus outside it (a window that lost the focus with the cursor
+ * in a field keeps it). A wrapper no longer in the page holds nothing.
+ */
+function settleEditor(): void {
+    editorSettleTimer = null;
+    const wrapper = editorFocus.get();
+    if (wrapper === null) return;
+    if (wrapper.isConnected && (pressedPointers.size > 0 || wrapper.contains(document.activeElement))) return;
+    stopFollowingPointers();
+    editorFocus.set(null);
+}
+
+function onEditorFocusIn(event: FocusEvent): void {
+    editorFocus.set(event.currentTarget as HTMLElement);
+    followPointers();
+}
+
+/** The focus left a control of the editor. Another control of it keeps the editor; otherwise the check runs once the focus settled. */
+function onEditorFocusOut(event: FocusEvent): void {
+    const wrapper = event.currentTarget as HTMLElement;
+    const next = event.relatedTarget;
+    if (next instanceof Node && wrapper.contains(next)) return;
+    settleEditorSoon();
+}
+
+/**
+ * The step of the checkout left the page: the page listeners go at once.
+ * The signal is reset in a microtask, outside any render that removed the
+ * step, unless the editor is back in the page by then (the step was moved).
+ */
+function onAddressStepDisconnected(): void {
+    stopFollowingPointers();
+    queueMicrotask(() => {
+        const wrapper = editorFocus.get();
+        if (wrapper !== null && !wrapper.isConnected) editorFocus.set(null);
+    });
+}
+
+/** The editor is held (see `settleEditor()`), not only focused: a render in the middle of a pointer gesture keeps it. Reads a signal. */
+function editorHeld(): boolean {
+    const wrapper = editorFocus.get();
+    return wrapper !== null && wrapper.isConnected;
+}
+
 /**
  * The address step of `<checkout-shipping>` around its `editor`: the host of
  * an active `replaces-address` entry takes the place of the editor; an
  * address an extension put in place of the typed one is shown read only
  * once it is complete (until then the editor stays, for the name and the
- * telephone the override may keep from the typed address). One status line
- * announces the replacement, a second one the refusal of an optional entry.
- * Reads signals.
+ * telephone the override may keep from the typed address). The card never
+ * takes the editor's place under the focus: while the shopper is in the
+ * editor (typing the last missing field) it waits until the focus left it
+ * and the pointer that may have moved the focus was released, unless the
+ * address was complete already when the override arrived. The
+ * editor sits in a wrapper without a box of its own (`contents`) that
+ * follows the focus. One status line announces the replacement, a second
+ * one the refusal of an optional entry. Reads signals.
  */
 export function renderAddressStep(editor: unknown): unknown {
     const store = getStore();
     const selected = store.selectedShippingMethod.get();
     const override = store.shippingAddressOverride.get();
     const effective = effectiveShippingAddress(store);
-    let shown = editor;
+    const complete = override !== null && isShippingAddressComplete(store, effective);
+    if (override === null) overrideSeen = null;
+    else if (overrideSeen?.extensionId !== override.extensionId) {
+        overrideSeen = { extensionId: override.extensionId, completeOnArrival: complete };
+    }
+    let shown = html`<div class="contents" data-shipping-address-editor
+                          @focusin=${onEditorFocusIn}
+                          @focusout=${onEditorFocusOut}>${editor}</div>`;
     if (entries.some((entry) => entry.slot === 'replaces-address' && activeRateKey(entry, selected) !== null)) {
         shown = html`<shipping-extension-host placement="replaces-address"></shipping-extension-host>`;
-    } else if (override !== null && isShippingAddressComplete(store, effective)) {
+    } else if (complete && (overrideSeen?.completeOnArrival === true || !editorHeld())) {
         shown = html`<div class="rounded-control border border-subtle bg-surface p-3" data-shipping-address-replaced>
             <address-card .address=${effective}></address-card>
         </div>`;
@@ -1131,6 +1283,7 @@ export function installShippingExtensions(list: readonly ShippingExtensionConfig
         validate: validateForOrder,
         sync,
         clearValue,
+        disconnected: onAddressStepDisconnected,
     });
     // Saves held until the chunk arrived go out now when nothing holds them.
     flowActions().flushShippingForm();

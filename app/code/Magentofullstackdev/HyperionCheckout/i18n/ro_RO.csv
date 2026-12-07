@@ -323,7 +323,7 @@ Qty,Cant.
 "Show map","Afișează harta"
 "Hide map","Ascunde harta"
 "Opening hours","Program de funcționare"
-"Closed","Închis"
+"Closed all day","Închis toată ziua"
 "Pick up in store","Ridicare din magazin"
 "Who collects the order","Cine ridică comanda"
 "Find a store","Găsește un magazin"
@@ -359,3 +359,4 @@ Qty,Cant.
 "%1 items","%1 de produse"
 "%1 items (few)","%1 produse"
 "%1 items (many)","%1 items (many)"
+"In-store pickup is not available, the address requires a field that cannot be entered here: {fields}.","Ridicarea din magazin nu este disponibilă, adresa necesită un câmp care nu poate fi completat aici: {fields}."

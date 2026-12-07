@@ -265,12 +265,22 @@ class CartData implements ArgumentInterface
      * The key the estimator script stores the last destination under: the
      * store code of the quote.
      *
+     * Empty (the script neither fills in nor stores a destination) while the
+     * estimator hides what the quote carries: a customer's cart of a session
+     * that is not signed in, until this session entered the destination
+     * itself (`EstimateDestination::mayShow()`): the destination the browser
+     * remembers may be the customer's. Empty on a failure too.
+     *
      * @return string
      */
     public function getEstimateKey(): string
     {
         try {
-            return (string) $this->checkoutSession->getQuote()->getStore()->getCode();
+            $quote = $this->checkoutSession->getQuote();
+            if (!$this->estimateDestination->mayShow($quote)) {
+                return '';
+            }
+            return (string) $quote->getStore()->getCode();
         } catch (\Throwable $e) {
             $this->logger->error('CartData::getEstimateKey -- ' . $e->getMessage());
             return '';

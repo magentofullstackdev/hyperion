@@ -1,6 +1,6 @@
 # Known limitations
 
-State of 0.9.0-beta.8: 187 native storefront features of Magento Open
+State of 0.9.0-beta.9: 187 native storefront features of Magento Open
 Source were checked one by one against the theme, and the list below is
 what is left.
 Every default-configuration flow exercised by the end-to-end suite works
@@ -40,7 +40,13 @@ tested with this checkout.
    reads of the web API over REST and SOAP (`GET /V1/guest-carts/:cartId`
    and its `billing-address`, `quoteGuestCartRepositoryV1Get`,
    `quoteGuestBillingAddressManagementV1Get`)
-   ([Checkout](./checkout.md#persistent-shopping-cart)). What stays readable
+   ([Checkout](./checkout.md#persistent-shopping-cart)). Neither do the
+   values the customer stored for the shipping extensions (a note for the
+   courier, a delivery date, the name and telephone of a pickup collector:
+   the extensions reach the checkout with a null value), nor a destination
+   the cart estimator remembered in the browser, which is neither filled in
+   nor stored until the visitor enters one and is removed by the signed out
+   page. What stays readable
    with the cart id is core's guest cart contract: the items, quantities,
    prices, totals, shipping rates and payment methods of the cart, its gift
    messages with their sender and recipient names and the id of the customer
@@ -179,6 +185,21 @@ See [Delivery and in-store pickup](./delivery.md).
 - **The pickup search of SOAP and GraphQL is not rate limited** by
   Hyperion; only its REST route used by the checkout is
   ([Varnish](./varnish.md#how-caching-works)).
+- **Pickup needs an address the store can accept.** A built-in address
+  field the store requires and the pickup address cannot carry (Company,
+  Fax, Name Prefix, Middle Name/Initial, Name Suffix, and the telephone in
+  the `store` name mode when the pickup source has no phone and the address
+  the shopper typed or chose has none either, since that mode draws no
+  collector fields) makes pickup at that store unavailable: the shopper reads one sentence that names the
+  fields. In the `collector` mode the Phone Number becomes required when the
+  store requires a telephone and the source has none. Give every pickup
+  source a phone number, and do not require Company or Fax while pickup is
+  offered.
+- **The store's name after a cart estimate.** An estimate in the cart on a
+  cart collected in store turns it into a delivery to the posted
+  destination. With "Name on the Pickup Address" set to `store`, the
+  store's name stays on the shipping address as first name and "Store" as
+  last name until the shopper edits the address in the checkout.
 - **A shipped product can drop out of the search on a pickup stock (a
   defect of the platform's stock index, not of the theme).** In-store pickup
   needs a custom stock, and on a stock other than the Default Stock the
@@ -218,6 +239,15 @@ See [Delivery and in-store pickup](./delivery.md).
 - **No slot capacity and no surcharge.** Time slots have no limit of orders
   per slot and no price of their own; a date or slot never changes the
   shipping price.
+- **The pickup points kit has no end-to-end coverage yet.** The kit for
+  carriers that deliver to pickup points or parcel lockers (`kit` =
+  `pickup-points`, see [Shipping extensions](./shipping-extensions.md#the-pickup-points-kit))
+  is covered by unit tests and by the extension contract suite. No sample
+  carrier registers it, so none of the end-to-end scripts runs it in a
+  browser, and the Leaflet example adapter was never run against the
+  library. Test an integration on your own rate before it goes live. The
+  in-store pickup, delivery date and courier note kits run in
+  `pw-instore-pickup.mjs` and `pw-delivery.mjs`.
 
 ## Checkout and cart behavior to know
 

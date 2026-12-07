@@ -133,6 +133,15 @@ class DeliveryOptionsValidatorTest extends TestCase
         $this->validator()->validate(5, 'flatrate_flatrate', ['hyperion_courier_note' => str_repeat('a', 501)]);
     }
 
+    public function testATabCountsTowardTheMaximumLength(): void
+    {
+        $this->expectException(InputException::class);
+        $this->expectExceptionMessage('The note for the courier can have at most 500 characters.');
+        $this->validator()->validate(5, 'flatrate_flatrate', [
+            'hyperion_courier_note' => str_repeat('a', 250) . "\t" . str_repeat('b', 250),
+        ]);
+    }
+
     /**
      * @return array<string, array{0: string}>
      */
@@ -144,6 +153,10 @@ class DeliveryOptionsValidatorTest extends TestCase
             'an unclosed script' => ['Hello <script'],
             'a style' => ['< style>body{}'],
             'an attribute' => ['<img src=x onerror=alert(1)>'],
+            'a script split by a control character' => ["<scr\x01ipt"],
+            'a style after a null byte' => ["<\x00style"],
+            'a script after a tab' => ["Hello <\tscript"],
+            'a tag split by a tab' => ["<scr\tipt>"],
         ];
     }
 
@@ -155,13 +168,33 @@ class DeliveryOptionsValidatorTest extends TestCase
         $this->validator()->validate(5, 'flatrate_flatrate', ['hyperion_courier_note' => $note]);
     }
 
-    public function testControlCharactersAreStrippedAndLineBreaksKept(): void
+    /**
+     * @return array<string, array{0: string, 1: string}>
+     */
+    public static function keptNotes(): array
     {
-        $row = $this->validator()->validate(5, 'flatrate_flatrate', [
-            'hyperion_courier_note' => "  Gate code 12\x0734\r\nRing twice\x00  ",
-        ]);
+        return [
+            'control characters stripped, line breaks kept' => [
+                "  Gate code 12\x0734\r\nRing twice\x00  ",
+                "Gate code 1234\nRing twice",
+            ],
+            'a tab between words becomes a space' => ["Gate\tcode 1234", 'Gate code 1234'],
+            'every tab becomes one space, next to a space too' => ["Gate \tcode\t\t1234", 'Gate  code  1234'],
+            'tabs at the ends are trimmed' => ["\tRing twice\t", 'Ring twice'],
+            'a word split by a tab stays split, as with a space' => ["Hello <scr\tipt", 'Hello <scr ipt'],
+            'a tab counts as one character' => [
+                str_repeat('a', 249) . "\t" . str_repeat('b', 250),
+                str_repeat('a', 249) . ' ' . str_repeat('b', 250),
+            ],
+        ];
+    }
 
-        self::assertSame("Gate code 1234\nRing twice", $row['courier_note']);
+    #[DataProvider('keptNotes')]
+    public function testTheNoteIsKeptAsPlainText(string $note, string $expected): void
+    {
+        $row = $this->validator()->validate(5, 'flatrate_flatrate', ['hyperion_courier_note' => $note]);
+
+        self::assertSame($expected, $row['courier_note']);
     }
 
     public function testLeaveSafeIsKeptOnlyWhenOffered(): void

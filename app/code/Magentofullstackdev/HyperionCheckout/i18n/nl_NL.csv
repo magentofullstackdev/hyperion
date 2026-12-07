@@ -323,7 +323,7 @@ Qty,Aantal
 "Show map","Kaart tonen"
 "Hide map","Kaart verbergen"
 "Opening hours","Openingstijden"
-"Closed","Gesloten"
+"Closed all day","De hele dag gesloten"
 "Pick up in store","Afhalen in de winkel"
 "Who collects the order","Wie haalt de bestelling op"
 "Find a store","Zoek een winkel"
@@ -359,3 +359,4 @@ Qty,Aantal
 "%1 items","%1 artikelen"
 "%1 items (few)","%1 items (few)"
 "%1 items (many)","%1 items (many)"
+"In-store pickup is not available, the address requires a field that cannot be entered here: {fields}.","Afhalen in de winkel is niet beschikbaar, het adres vereist een veld dat hier niet kan worden ingevuld: {fields}."

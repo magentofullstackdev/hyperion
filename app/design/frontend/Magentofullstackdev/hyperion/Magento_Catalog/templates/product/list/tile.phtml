@@ -179,7 +179,11 @@ $reviewsHtml = trim((string) $block->getReviewsSummaryHtml(
 // Image: the grid image with its siblings as srcset candidates, each companion format only when
 // every candidate has its companion file (a <source> URL that 404s shows a broken image, and a
 // partial set serves its narrowest file to a wide slot).
-$imageIds = $isList ? [$s['list'][0] => 'category_page_list'] : $s['candidates'];
+// List mode: the list image, and the wider grid images for dense screens (its box is 128 or 192 px wide).
+$imageIds = $isList
+    ? [$s['list'][0] => 'category_page_list']
+        + array_filter($s['candidates'], static fn (int $width): bool => $width > $s['list'][0], ARRAY_FILTER_USE_KEY)
+    : $s['candidates'];
 $byWidth = [];
 foreach ($imageIds as $width => $imageId) {
     $candidateUrl = $vm->getProductImageUrl($product, $imageId);
@@ -200,7 +204,16 @@ $srcset = static function (array $urls, callable $map): string {
 
     return implode(', ', $parts);
 };
-$sizes = '(min-width: 1024px) 222px, (min-width: 768px) 30vw, 45vw';
+// The width `sizes` states per breakpoint. The browser picks the file for that width and stretches it
+// over the box, so it is never narrower than the box: it is the widest box a tile gets in any layout
+// that uses this template. Grid: four columns without a rail from 1280 px (search, widgets), two
+// columns beside the layered navigation from 1024 to 1279 px, three columns from 768 px, two columns
+// that share the screen below 656 px (the container is 16 px wider than its breakpoint; the numbers
+// include the gaps, the 16rem rail and the card border). List mode: the w-32 / sm:w-48 box.
+$sizes = $isList
+    ? '(min-width: 640px) 192px, 128px'
+    : '(min-width: 1536px) 356px, (min-width: 1280px) 292px, (min-width: 1024px) 342px,'
+        . ' (min-width: 768px) 228px, (min-width: 656px) 294px, calc(50vw - 33px)';
 $sources = [];
 if ($imageCfg !== null && $src !== '') {
     foreach (['image/avif' => 'avif', 'image/webp' => 'webp'] as $type => $format) {

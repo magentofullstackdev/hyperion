@@ -158,12 +158,23 @@ reload.
 | `target` | `target` | `address` | `address`: `shipping_address.extension_attributes`; `information`: `addressInformation.extension_attributes` |
 | `payload` | `payload` | `id` | `id`: the point id; `object`: `{ id, name, type }` |
 | `override_address` | `overrideAddress` | false | the point's address replaces the typed one (the shopper's name and telephone stay) |
-| `separate_billing` | `separateBilling` | false | with `overrideAddress`: the billing address is entered on its own |
+| `separate_billing` | `separateBilling` | false | with `overrideAddress`: the billing address is entered on its own. Set it on a store that declares a required billing field (`address_fields`): see the note under the table |
 | `search_by` | `searchBy` | `postcode`, `city` | a string or a list of `postcode`, `city`, `geolocation`; `geolocation` adds "Use my location" |
 | `point_types` | `pointTypes` | none | the types the shopper may filter by: `PickupPoint.type` codes, or `{ code, label }` |
 | `limit` | `limit` | 20 | the most points one search shows, 1 to 50 |
 | `labels` | `labels` | the kit's texts | `heading` and `select`: the carrier's own words for the list heading and the select button, already translated |
 | `map_adapter` | `map` | no map | a code of `Model\Shipping\MapAdapterPool`, resolved by the server into `{ adapter, moduleUrl, options }`; `moduleUrl` null means no map |
+
+With `override_address`, the point's address is checked for the built-in
+fields the store requires and is never asked the fields the store declares
+through `address_fields`
+([Address fields](./extensions.md#address-fields)): a point carries none of
+them. While `separate_billing` is off and "My billing and shipping address
+are the same" stays ticked, the point's address is the billing address too,
+and the billing copy is checked with the declared billing fields: on a
+store with a required one, Place Order stays closed and asks for a billing
+address until the shopper unticks the box and enters one. Set
+`separate_billing` on a store that declares a required billing field.
 
 ### The endpoint contract
 
@@ -204,6 +215,13 @@ A point of `points`:
 | `available` | no | `false`: listed, not selectable; true when absent |
 | `unavailable_note` | no | plain text, why the point cannot be chosen |
 | `phone`, `note` | no | plain text |
+
+The kit parses this answer into the `PickupPoint` type of `extension-api.d.ts`,
+the shape the point components receive: the same data in camelCase
+(`distanceM`, `openingHours`, `openingHoursText`, `alwaysOpen`,
+`unavailableNote`) and the street always a list of lines. Write the endpoint
+in snake_case as above, never in the shape of that type. A day of
+`opening_hours` marked `closed` reads "Closed all day" in the week table.
 
 The rules of the kit:
 

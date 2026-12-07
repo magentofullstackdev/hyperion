@@ -17,19 +17,19 @@ const REGIONS = JSON.stringify({
     IT: { 300: { code: 'RM', name: 'Roma' } },
 });
 
-function cart({ outcome = 'none', country = 'US', regionId = '', postcode = '', rates = [], checked = '', key = 'default' } = {}) {
+function cart({ outcome = 'none', country = 'US', regionId = '', region = '', postcode = '', rates = [], checked = '', key = 'default', lazy = false } = {}) {
     const wrapper = document.createElement('div');
     wrapper.id = 'hyperion-cart-items';
     const regionOptions = country === 'US'
-        ? '<option value="">Select</option><option value="12">California</option><option value="21">Hawaii</option>'
+        ? `<option value="">Select</option><option value="12"${regionId === '12' ? ' selected' : ''}>California</option><option value="21"${regionId === '21' ? ' selected' : ''}>Hawaii</option>`
         : '<option value="">Select</option>';
     wrapper.innerHTML = `
         <form id="hyperion-cart-form"><input type="number" name="cart[1][qty]" value="1"></form>
-        <details open data-hyperion-cart-estimate data-hyperion-estimate-key="${key}" data-hyperion-estimate-outcome="${outcome}">
+        <details open data-hyperion-cart-estimate${key === null ? '' : ` data-hyperion-estimate-key="${key}"`} data-hyperion-estimate-outcome="${outcome}">
             <summary>Estimate Shipping and Tax</summary>
             <form data-hyperion-cart-estimate-form>
                 <input type="hidden" name="form_key" value="abc">
-                <hyperion-region-select regions='${REGIONS}' required-countries='["US"]' region-id="${regionId}">
+                <hyperion-region-select regions='${REGIONS}' required-countries='["US"]' region-id="${regionId}" region="${region}">
                     <select name="country_id" id="estimate_country_id" data-country-select>
                         <option value="US"${country === 'US' ? ' selected' : ''}>United States</option>
                         <option value="IT"${country === 'IT' ? ' selected' : ''}>Italy</option>
@@ -38,16 +38,19 @@ function cart({ outcome = 'none', country = 'US', regionId = '', postcode = '', 
                     <div data-region-field>
                         <label data-region-label for="estimate_region_id">State/Province</label>
                         <select name="region_id" id="estimate_region_id" data-region-select>${regionOptions}</select>
-                        <input type="text" name="" id="estimate_region" data-region-input hidden>
+                        <input type="text" name="" id="estimate_region" data-region-input value="${region}" hidden>
                     </div>
                     <input type="text" name="postcode" id="estimate_postcode" data-postcode-input value="${postcode}">
                 </hyperion-region-select>
                 <button type="submit">Estimate</button>
-                <div data-hyperion-cart-estimate-rates-slot>
+                <div data-hyperion-cart-estimate-rates-slot${lazy ? ' data-hyperion-cart-estimate-lazy hx-get="/hyperion/cart/estimate/?prefill=1" hx-trigger="toggle from:closest details once"' : ''}>
                     ${rates.length === 0 ? '' : `<fieldset data-hyperion-cart-estimate-rates>${rates.map((code) => `<label><input type="radio" name="estimate_method" value="${code}"${code === checked ? ' checked' : ''}> ${code}</label>`).join('')}</fieldset>`}
                 </div>
             </form>
         </details>`;
+    // happy-dom selects the wrong option when the third one is printed
+    // `selected`; a browser selects the printed one.
+    wrapper.querySelector('#estimate_country_id').value = country;
     return wrapper;
 }
 
@@ -233,6 +236,26 @@ describe('estimate memory: focus after the swap', () => {
     });
 });
 
+describe('estimate memory: requests of other elements', () => {
+    test.each([
+        ['a quantity update', () => document.getElementById('hyperion-cart-form')],
+        ['a coupon submit', () => document.getElementById('coupon-form')],
+        ['the header state refresh', () => document.getElementById('header-state')],
+    ])('%s that starts during an estimate leaves the destination saved and the focus on the rate', (_name, other) => {
+        const current = cart({ outcome: 'rates', rates: RATES });
+        current.insertAdjacentHTML('beforeend', '<form id="coupon-form"><input type="text" name="coupon_code"></form>');
+        document.body.appendChild(current);
+        document.body.insertAdjacentHTML('afterbegin', '<div id="header-state"></div>');
+        installEstimateMemory(document);
+        radio('tablerate_bestway').focus();
+        const request = estimateRequest(form());
+        estimateRequest(other());
+        request.swap(cart({ outcome: 'rates', ...DESTINATION, regionId: '21', rates: RATES, checked: 'tablerate_bestway' }));
+        expect(JSON.parse(localStorage.getItem(KEY))).toEqual(DESTINATION);
+        expect(document.activeElement).toBe(radio('tablerate_bestway'));
+    });
+});
+
 describe('estimate memory: the busy rate group', () => {
     const group = () => document.querySelector('[data-hyperion-cart-estimate-rates]');
 
@@ -374,6 +397,45 @@ describe('estimate memory: the last destination', () => {
         document.body.appendChild(cart());
         expect(() => installEstimateMemory(document)).not.toThrow();
         expect(() => estimateRequest(form()).swap(cart({ outcome: 'rates', ...DESTINATION, regionId: '21', rates: RATES }))).not.toThrow();
+    });
+
+    test.each([
+        ['an empty key', ''],
+        ['no key attribute', null],
+    ])('an estimator with %s neither puts a destination back nor stores one', (_name, key) => {
+        localStorage.setItem(KEY, JSON.stringify(DESTINATION));
+        localStorage.setItem('hyperion_estimate_dest:', JSON.stringify(DESTINATION));
+        document.body.appendChild(cart({ country: 'IT', key }));
+        installEstimateMemory(document);
+        expect(readDestination(form()).country_id).toBe('IT');
+        expect(readDestination(form()).postcode).toBe('');
+
+        localStorage.clear();
+        estimateRequest(form()).swap(cart({ outcome: 'rates', ...DESTINATION, regionId: '21', rates: RATES, key }));
+        expect(localStorage.length).toBe(0);
+    });
+
+    test.each([
+        ['a region chosen from the list', { country: 'US', regionId: '12' }, { country_id: 'US', region_id: '12', region: '', postcode: '' }],
+        ['a region typed as text', { country: 'DE', region: 'Bayern' }, { country_id: 'DE', region_id: '', region: 'Bayern', postcode: '' }],
+    ])('a destination the server printed with %s and no postcode is not replaced', async (_name, options, printed) => {
+        localStorage.setItem(KEY, JSON.stringify(DESTINATION));
+        document.body.appendChild(cart(options));
+        await customElements.whenDefined('hyperion-region-select');
+        // The region control rebuilt the list with `defaultSelected`, which a
+        // browser reflects as the `selected` attribute and happy-dom does not.
+        for (const option of document.getElementById('estimate_region_id').options) {
+            option.toggleAttribute('selected', option.selected);
+        }
+        installEstimateMemory(document);
+        expect(readDestination(form())).toEqual(printed);
+    });
+
+    test('an estimator that will load the rates of a printed address on opening is not filled', () => {
+        localStorage.setItem(KEY, JSON.stringify(DESTINATION));
+        document.body.appendChild(cart({ country: 'IT', lazy: true }));
+        installEstimateMemory(document);
+        expect(readDestination(form()).country_id).toBe('IT');
     });
 
     test('a stored entry that is no destination is ignored', () => {

@@ -341,9 +341,14 @@ export interface ShippingEvents {
 /* ------------------------------------------------------------------ shipping kits */
 
 /**
- * A pickup point or a parcel locker, as a carrier's search endpoint answers
- * it. Every text is plain text except `descriptionHtml`, which is sanitized
- * before it is rendered.
+ * A pickup point or a parcel locker as the point components receive it:
+ * the shape the `pickup-points` kit parses an endpoint answer into (and the
+ * `store-pickup` kit builds from a pickup location), camelCase. It is NOT
+ * the answer of a carrier's search endpoint, whose keys are snake_case
+ * (`distance_m`, `opening_hours`, `opening_hours_text`, `always_open`,
+ * `unavailable_note`, a street given as a string or a list of lines): that
+ * answer is described in `docs/shipping-extensions.md`, "A point of
+ * `points`". Every text is plain text.
  */
 export interface PickupPoint {
     id: string; name: string; type?: string;
@@ -354,7 +359,6 @@ export interface PickupPoint {
     /** `day` 1 is Monday, 7 is Sunday; `open` and `close` are local times of the point (`HH:MM`). */
     openingHours?: readonly { day: 1|2|3|4|5|6|7; open?: string; close?: string; closed?: boolean }[];
     openingHoursText?: string | null;       // plain text
-    descriptionHtml?: string | null;        // sanitized before render (in-store pickup only)
     alwaysOpen?: boolean;
     features?: readonly string[];
     available: boolean;                     // false = listed, not selectable

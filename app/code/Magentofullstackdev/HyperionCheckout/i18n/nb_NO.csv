@@ -323,7 +323,7 @@ Qty,Antall
 "Show map","Vis kart"
 "Hide map","Skjul kart"
 "Opening hours","Åpningstider"
-"Closed","Stengt"
+"Closed all day","Stengt hele dagen"
 "Pick up in store","Hent i butikk"
 "Who collects the order","Den som henter bestillingen"
 "Find a store","Finn en butikk"
@@ -359,3 +359,4 @@ Qty,Antall
 "%1 items","%1 varer"
 "%1 items (few)","%1 items (few)"
 "%1 items (many)","%1 items (many)"
+"In-store pickup is not available, the address requires a field that cannot be entered here: {fields}.","Henting i butikk er ikke tilgjengelig, adressen krever et felt som ikke kan fylles ut her: {fields}."

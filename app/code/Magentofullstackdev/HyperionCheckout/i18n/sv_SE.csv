@@ -323,7 +323,7 @@ Qty,Antal
 "Show map","Visa karta"
 "Hide map","Dölj karta"
 "Opening hours","Öppettider"
-"Closed","Stängt"
+"Closed all day","Stängt hela dagen"
 "Pick up in store","Hämta i butik"
 "Who collects the order","Den som hämtar ordern"
 "Find a store","Hitta en butik"
@@ -359,3 +359,4 @@ Qty,Antal
 "%1 items","%1 artiklar"
 "%1 items (few)","%1 items (few)"
 "%1 items (many)","%1 items (many)"
+"In-store pickup is not available, the address requires a field that cannot be entered here: {fields}.","Hämtning i butik är inte tillgänglig, adressen kräver ett fält som inte kan fyllas i här: {fields}."

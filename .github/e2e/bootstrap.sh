@@ -235,6 +235,11 @@ cmd_hyperion() {
     magento config:set hyperion_checkout/general/enabled 1
     magento config:set hyperion/catalog/add_to_cart_from_listing 1
     magento config:set hyperion/security/trusted_proxies "$WEB_IP,$VARNISH_IP"
+    # The sample data module takes the Luma sample stylesheet link out of the
+    # head includes for the store views that run Hyperion, and it does so at
+    # setup:upgrade: the theme is assigned now, so run it once more
+    # (docs/install.md, "Assign the theme").
+    magento setup:upgrade --keep-generated
 
     step "images, indexes, compile, static content"
     # The prebuilt image carries the resized catalog images (about one per

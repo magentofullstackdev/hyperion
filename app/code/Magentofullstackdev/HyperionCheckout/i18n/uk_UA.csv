@@ -323,7 +323,7 @@ Qty,К-сть
 "Show map","Показати карту"
 "Hide map","Сховати карту"
 "Opening hours","Години роботи"
-"Closed","Зачинено"
+"Closed all day","Зачинено весь день"
 "Pick up in store","Самовивіз із магазину"
 "Who collects the order","Хто отримає замовлення"
 "Find a store","Знайти магазин"
@@ -359,3 +359,4 @@ Qty,К-сть
 "%1 items","%1 товару"
 "%1 items (few)","%1 товари"
 "%1 items (many)","%1 товарів"
+"In-store pickup is not available, the address requires a field that cannot be entered here: {fields}.","Самовивіз із магазину недоступний, адреса потребує поля, яке тут не можна заповнити: {fields}."

@@ -16,13 +16,21 @@
 #   * 127.0.0.1:6081: the address Varnish listens on;
 #   * 127.0.0.1:9000: the php-fpm pool (a unix socket works too:
 #     `server unix:/run/php/php-fpm.sock;`);
-#   * listen 127.0.0.1:8080: the backend must be reachable by Varnish only.
+#   * listen 127.0.0.1:8080: the backend must be reachable by Varnish only;
+#   * the `debug` ACL of the shipped VCL: with the edge on the Varnish host (the
+#     layout of this file) every visitor reaches Varnish from the loopback
+#     address, so remove its "localhost" and "127.0.0.1" entries (an empty ACL
+#     matches nobody), or every visitor could ask for a debug exchange.
 #
 # Three rules matter for Hyperion and are easy to lose when this file is merged
 # into an existing configuration:
 #   1. PURGE is refused at the edge. Magento sends its purges to Varnish
-#      directly; a purge relayed by this proxy would carry the proxy's address,
-#      which the purge ACL of the VCL must never list.
+#      directly. In this layout the edge reaches Varnish from the loopback
+#      address, which the shipped purge ACL lists for a Magento on the same
+#      host: refusing the method here is what keeps a visitor's PURGE from
+#      arriving with an address the ACL accepts (the VCL also refuses a PURGE
+#      relayed by a proxy). Never add the address of a proxy in front of
+#      Varnish to that ACL.
 #   2. Proxy buffers above the 4k default on EVERY proxied location: Magento
 #      sends large response headers (cookies, Content-Security-Policy, Link),
 #      and a header block over the buffer size answers 502 (typically the

@@ -25,6 +25,7 @@ use Magentofullstackdev\HyperionCheckout\Model\Config\Source\RateFields;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\Stub;
 use PHPUnit\Framework\TestCase;
+use Magentofullstackdev\HyperionCheckout\Model\Cart\RememberedCart;
 use Psr\Log\LoggerInterface;
 
 /**
@@ -335,7 +336,8 @@ class InitialStateConfigProviderTest extends TestCase
             new RateFields(),
             $scopeConfig,
             $logger ?? $this->createStub(LoggerInterface::class),
-            $this->declaredValues()
+            $this->declaredValues(),
+            new RememberedCart($customerSession, $this->createStub(LoggerInterface::class))
         );
     }
 

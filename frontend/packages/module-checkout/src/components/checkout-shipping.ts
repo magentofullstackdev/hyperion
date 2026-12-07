@@ -34,6 +34,7 @@
 import { LitElement, html, nothing } from 'lit';
 import { unsafeHTML } from 'lit/directives/unsafe-html.js';
 import { SignalWatcher } from '@lit-labs/signals';
+import { Signal } from 'signal-polyfill';
 
 import type { Address } from '../types/address.js';
 import { getStore } from '../store/index.js';
@@ -59,7 +60,10 @@ import { availableStorePickup, isPickupMode, storePickupEntry } from '../store/d
 /**
  * `<delivery-mode>` is drawn when the order can be collected in store, and
  * on a quote already collected in store (to give the delivery back). Reads
- * signals.
+ * signals. Once drawn, `<checkout-shipping>` keeps it (`_modeControl`): a
+ * pickup quote that can no longer be collected goes back to delivery
+ * through it, and the control stays under the focus with its pickup segment
+ * closed.
  */
 function hasDeliveryModeControl(): boolean {
     const store = getStore();
@@ -67,6 +71,9 @@ function hasDeliveryModeControl(): boolean {
 }
 
 export class CheckoutShipping extends SignalWatcher(LitElement) {
+    /** The delivery mode control was drawn: it stays for the life of the element. */
+    private _modeControl = false;
+
     public override createRenderRoot(): HTMLElement { return this; }
 
     public override connectedCallback(): void {
@@ -97,6 +104,12 @@ export class CheckoutShipping extends SignalWatcher(LitElement) {
         }
     }
 
+    public override disconnectedCallback(): void {
+        super.disconnectedCallback();
+        // Untracked: a parent may remove this element during its own render.
+        Signal.subtle.untrack(() => shippingExtensionView.get())?.disconnected?.();
+    }
+
     /**
      * The control rendered (or could not be loaded): its placeholder leaves
      * with the next render, in the same turn, before a frame is painted.
@@ -112,6 +125,9 @@ export class CheckoutShipping extends SignalWatcher(LitElement) {
         if (store.isVirtual.get()) return null;
         const view = shippingExtensionView.get();
         const pickup = isPickupMode(store);
+        // Read on every render (it reads signals), kept once true.
+        const modeControl = hasDeliveryModeControl() || this._modeControl;
+        this._modeControl = modeControl;
         let step: unknown;
         if (view !== null) {
             step = view.address(pickup ? nothing : this._renderEditor());
@@ -126,7 +142,7 @@ export class CheckoutShipping extends SignalWatcher(LitElement) {
         // of the shipping save stays.
         return html`
             <div>
-                ${hasDeliveryModeControl()
+                ${modeControl
                     ? html`${skeletonPart('delivery-mode') ?? nothing}<delivery-mode class="contents"></delivery-mode>`
                     : nothing}
                 ${pickup

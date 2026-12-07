@@ -323,7 +323,7 @@ Searching...,"Ricerca in corso..."
 "Show map","Mostra mappa"
 "Hide map","Nascondi mappa"
 "Opening hours","Orari di apertura"
-Closed,Chiuso
+"Closed all day","Chiuso tutto il giorno"
 "Pick up in store","Ritiro in negozio"
 "Who collects the order","Chi ritira l'ordine"
 "Find a store","Trova un negozio"
@@ -359,3 +359,4 @@ Closed,Chiuso
 "%1 items","%1 articoli"
 "%1 items (few)","%1 items (few)"
 "%1 items (many)","%1 items (many)"
+"In-store pickup is not available, the address requires a field that cannot be entered here: {fields}.","Il ritiro in negozio non è disponibile, l'indirizzo richiede un campo che qui non si può compilare: {fields}."
