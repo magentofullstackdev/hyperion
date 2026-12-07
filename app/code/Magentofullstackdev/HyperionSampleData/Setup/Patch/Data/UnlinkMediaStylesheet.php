@@ -15,7 +15,10 @@ use Magentofullstackdev\HyperionSampleData\Model\MediaStylesheetCleanup;
  * (Model\MediaStylesheetCleanup): those store views load the sheet as a
  * static view file of the module, on the sample content pages only. Store
  * views on another theme keep their link. Setup\RecurringData repeats the
- * same idempotent step on every setup:upgrade.
+ * same idempotent step on every setup:upgrade, so a store view assigned to
+ * Hyperion after this patch ran gets its rows cleaned at the next one; its
+ * pages never print the link in the meantime
+ * (Plugin\Framework\View\Page\ConfigPlugin).
  */
 class UnlinkMediaStylesheet implements DataPatchInterface
 {

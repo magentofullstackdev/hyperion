@@ -49,7 +49,7 @@ directives and PageBuilder background images render in product descriptions.
 | Map | `data-locations`, `data-show-controls`, markers and info windows | Google Maps JS API loaded lazily when `cms/pagebuilder/google_maps_api_key` is set; without a key a keyless Google embed of the first location replaces core's error box |
 | Block | | Dynamic Blocks are Adobe Commerce only and not covered |
 | Products (grid) | as configured | Renders the Hyperion product cards |
-| Products (carousel) | `data-autoplay`, `data-autoplay-speed`, `data-infinite-loop`, `data-show-arrows`, `data-show-dots`, `data-carousel-mode="continuous"`, `data-center-padding` | Theme template `Magento_PageBuilder::catalog/product/widget/content/carousel.phtml`. "Infinite loop" wraps at the ends instead of a cloned endless track; continuous mode is side padding with neighbors peeking in |
+| Products (carousel) | `data-autoplay`, `data-autoplay-speed`, `data-infinite-loop`, `data-show-arrows`, `data-show-dots`, `data-carousel-mode="continuous"`, `data-center-padding` | Theme template `Magento_PageBuilder::catalog/product/widget/content/carousel.phtml`. Two to five products per view by width (2, 3 from 640 px, 4 from 1024 px, 5 from 1280 px). "Infinite loop" wraps at the ends instead of a cloned endless track; continuous mode shows one product fewer per view, with side padding (`data-center-padding`) through which the neighbors peek in: they ignore the pointer and stay reachable by keyboard. With autoplay and more than one page, a pause / play button sits in a row above the track |
 | Widget (Mage-OS) | | Rendered through the normal CMS filter |
 | Hidden elements ("Hide" per breakpoint) | | Generated CSS |
 

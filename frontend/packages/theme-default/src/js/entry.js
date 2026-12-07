@@ -580,8 +580,11 @@ function init() {
         lifecycle = m;
         m.installPageLifecycle(document, whenDeferredScriptsRan());
     }).catch((error) => console.error('[hyperion] a script chunk failed to load', error));
-    // The sign-out page: the checkout's typed data of the tab and the
-    // estimator's remembered destinations go with the session.
+    // The sign-out page: the checkout's typed data of the tab, the
+    // estimator's remembered destinations, the recent searches, the recently
+    // viewed and the recently compared products go with the session, before
+    // the entry requests any component chunk. A class a child theme defined
+    // or queued before this entry ran is upgraded earlier and can read them.
     forgetCheckoutDraftsAfterSignOut(document);
     autoSubmitForms();
     installChunkLoader(

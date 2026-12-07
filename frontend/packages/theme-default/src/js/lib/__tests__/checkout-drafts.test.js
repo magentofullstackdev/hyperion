@@ -2,14 +2,20 @@
 // Copyright (c) 2026 Sergiu Ro -- magentofullstackdev
 
 // checkout-drafts -- the sign-out page removes the checkout's typed data of
-// the tab and the destinations the cart's shipping estimator remembered.
+// the tab, the destinations the cart's shipping estimator remembered, the
+// recent searches, the recently viewed and the recently compared products.
 
 import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
-import { CHECKOUT_STORAGE_PREFIX, forgetCheckoutDrafts, forgetCheckoutDraftsAfterSignOut } from '../checkout-drafts.js';
+import {
+    CHECKOUT_STORAGE_PREFIX, RECENT_SEARCHES_KEY, RECENTLY_COMPARED_KEY, RECENTLY_VIEWED_KEY, forgetCheckoutDrafts,
+    forgetCheckoutDraftsAfterSignOut,
+} from '../checkout-drafts.js';
 import { installEstimateMemory } from '../estimate-memory.js';
+import { STORAGE_KEY, getRecentSearches, recordSearch } from '../search-history.js';
+import { COMPARED_KEY, VIEWED_KEY, getHistory, recordCompared, recordViewed } from '../product-history.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const CHECKOUT_DRAFTS = resolve(here, '../../../../../module-checkout/src/store/drafts.ts');
@@ -116,6 +122,84 @@ describe('checkout drafts at a sign-out', () => {
 
         expect(() => forgetCheckoutDraftsAfterSignOut(document)).not.toThrow();
         for (const key of CHECKOUT_KEYS) expect(window.sessionStorage.getItem(key)).toBeNull();
+    });
+
+    test('the sign-out page removes the recent searches, the recently viewed and the recently compared products the storefront recorded', () => {
+        recordSearch('Joust Duffle', '/');
+        recordSearch('jacket', '/it/');
+        recordViewed({ id: 7, name: 'Joust Duffle Bag', url: '/joust-duffle-bag.html', scope: 'default-USD' });
+        recordCompared({ id: 9, name: 'Fusion Backpack', url: '/fusion-backpack.html', scope: 'default-USD' });
+        expect(getRecentSearches('/')).toEqual(['joust duffle']);
+        expect(getHistory(VIEWED_KEY, 'default-USD')).toHaveLength(1);
+        expect(getHistory(COMPARED_KEY, 'default-USD')).toHaveLength(1);
+        document.body.innerHTML = '<div data-hyperion-signed-out><h1>You are signed out</h1></div>';
+
+        forgetCheckoutDraftsAfterSignOut(document);
+
+        expect(getRecentSearches('/')).toEqual([]);
+        expect(getRecentSearches('/it/')).toEqual([]);
+        expect(getHistory(VIEWED_KEY, 'default-USD')).toEqual([]);
+        expect(getHistory(COMPARED_KEY, 'default-USD')).toEqual([]);
+        expect(window.localStorage.getItem(STORAGE_KEY)).toBeNull();
+        expect(window.localStorage.getItem(VIEWED_KEY)).toBeNull();
+        expect(window.localStorage.getItem(COMPARED_KEY)).toBeNull();
+        expect(window.localStorage.getItem('hyperion.checkout.local')).toBe('kept');
+    });
+
+    test('any other page keeps the recent searches, the recently viewed and the recently compared products', () => {
+        recordSearch('jacket', '/');
+        recordViewed({ id: 7, name: 'Joust Duffle Bag', url: '/joust-duffle-bag.html', scope: 'default-USD' });
+        recordCompared({ id: 9, name: 'Fusion Backpack', url: '/fusion-backpack.html', scope: 'default-USD' });
+        document.body.innerHTML = '<main><h1>Home</h1></main>';
+
+        forgetCheckoutDraftsAfterSignOut(document);
+
+        expect(getRecentSearches('/')).toEqual(['jacket']);
+        expect(getHistory(VIEWED_KEY, 'default-USD')).toHaveLength(1);
+        expect(getHistory(COMPARED_KEY, 'default-USD')).toHaveLength(1);
+    });
+
+    test('a local storage that refuses to remove an entry does not break the sign-out page', () => {
+        // happy-dom's storage is a proxy that hides its own methods from
+        // `vi.restoreAllMocks()`: a spy on `removeItem` of the instance would
+        // outlive this test, so the storage is replaced through its getter.
+        const storage = window.localStorage;
+        storage.setItem(RECENT_SEARCHES_KEY, '{"/":["jacket"]}');
+        const removeItem = vi.fn(() => {
+            throw new DOMException('denied', 'SecurityError');
+        });
+        vi.spyOn(window, 'localStorage', 'get').mockReturnValue({
+            get length() { return storage.length; },
+            key: (index) => storage.key(index),
+            removeItem,
+        });
+        document.body.innerHTML = '<div data-hyperion-signed-out></div>';
+
+        expect(() => forgetCheckoutDraftsAfterSignOut(document)).not.toThrow();
+        expect(removeItem).toHaveBeenCalled();
+        for (const key of CHECKOUT_KEYS) expect(window.sessionStorage.getItem(key)).toBeNull();
+    });
+
+    test('the sign-out page keeps a longer key that only starts with the name of a list', () => {
+        const lists = [RECENT_SEARCHES_KEY, RECENTLY_VIEWED_KEY, RECENTLY_COMPARED_KEY];
+        for (const key of lists) {
+            window.localStorage.setItem(key, '{}');
+            window.localStorage.setItem(`${key}_archive`, 'kept');
+        }
+        document.body.innerHTML = '<div data-hyperion-signed-out></div>';
+
+        forgetCheckoutDraftsAfterSignOut(document);
+
+        for (const key of lists) {
+            expect(window.localStorage.getItem(key)).toBeNull();
+            expect(window.localStorage.getItem(`${key}_archive`)).toBe('kept');
+        }
+    });
+
+    test('the history keys are the ones the two history libraries write', () => {
+        expect(RECENT_SEARCHES_KEY).toBe(STORAGE_KEY);
+        expect(RECENTLY_VIEWED_KEY).toBe(VIEWED_KEY);
+        expect(RECENTLY_COMPARED_KEY).toBe(COMPARED_KEY);
     });
 
     test('the sign-out template prints the marker', () => {

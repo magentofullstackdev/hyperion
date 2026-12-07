@@ -26,7 +26,11 @@ const explicitBoolean = {
  * appearance, the settings core's slick widget reads from the content type
  * element win: `data-autoplay`, `data-autoplay-speed`, `data-infinite-loop`,
  * `data-show-arrows`, `data-show-dots`, `data-carousel-mode` and
- * `data-center-padding` ("continuous" mode lets the neighbors peek in).
+ * `data-center-padding`. "Continuous" mode (the host then carries
+ * `data-continuous`) shows one item fewer per view and lets the two
+ * neighbors peek in through the center padding: a peeking neighbor stays in
+ * the Tab order and the accessibility tree (the focus scrolls the track to
+ * it) and is only out of the pointer's reach, marked `data-peeking`.
  *
  * Semantics: the host is a `region` with `aria-roledescription` and the
  * name of `label`. The ends of the track are read from the rects of the
@@ -39,12 +43,25 @@ const explicitBoolean = {
  * swipe).
  *
  * A slide the track cuts at an edge is `inert` (neither a pointer target
- * nor a Tab stop) until a move brings it fully into view.
+ * nor a Tab stop) until a move brings it fully into view; in continuous mode
+ * it carries `data-peeking` instead (no pointer target, still a Tab stop).
+ * One page is the content box of the track (its width without the center
+ * paddings) plus one gap: the arrows, the dots and the page count all use it.
  *
  * Autoplay runs only while it is wanted and seen: never under reduced
- * motion, with a visible pause / play button, held while the pointer or the
- * focus is on the carousel, while it is off screen or the tab is hidden, and
- * stopped for good by the first use of an arrow or a dot.
+ * motion, with a visible pause / play button, held while the pointer is over
+ * the slides or the arrows, while the focus is on a slide, an arrow or a dot,
+ * while it is off screen or the tab is hidden, and stopped for good by the
+ * first use of an arrow or a dot. The pause / play button holds nothing: a
+ * press of play starts the rotation while the pointer and the focus stay on
+ * the button.
+ *
+ * Controls row: above the track, at the inline end, first in the reading and
+ * Tab order (the button, the slides, the arrows, the dots), and never over a
+ * slide: the inline-end top corner of a product tile holds its wish list and
+ * compare buttons. It is rendered while autoplay can run (more than one page,
+ * no reduced motion); the first measure of the track, which sets the page
+ * count, runs before the first paint.
  */
 export class HyperionCarousel extends LitElement {
     static properties = {
@@ -70,7 +87,7 @@ export class HyperionCarousel extends LitElement {
     static styles = [css`
         :host {
             /* Items per viewport size -- overridable per-instance with
-               style="--items-base: 1; --items-md: 4;" if a usage
+               style="--items-base: 1; --items-sm: 2;" if a usage
                needs a different ramp. The CSS-var approach keeps the
                component declarative without growing the JS API
                surface (no extra attributes, no Lit re-renders on
@@ -95,8 +112,17 @@ export class HyperionCarousel extends LitElement {
                adjusts smoothly to the viewport. */
             --items-per-view: var(--items-base);
 
+            /* Continuous mode shows one item fewer per view: that room goes
+               to the two neighbors that peek in through the center padding. */
+            --items-peek: 0;
+            --items-shown: max(1, var(--items-per-view) - var(--items-peek));
+
             display: block;
             position: relative;
+        }
+
+        :host([data-continuous]) {
+            --items-peek: 1;
         }
 
         @media (min-width: 640px) {
@@ -144,16 +170,27 @@ export class HyperionCarousel extends LitElement {
         }
 
         ::slotted(*) {
-            /* (track width - total gaps) / items-per-view. The
-               (n - 1) gap count makes the math correct regardless
-               of how many items the slot ends up with. */
-            width: calc(
-                (100% - var(--carousel-gap) * (var(--items-per-view) - 1))
-                / var(--items-per-view)
+            /* (track width - total gaps) / items shown. The (n - 1) gap
+               count makes the math correct regardless of how many items
+               the slot ends up with. The size is the flex basis, never a
+               width: a width the page gives a slide (a product card is
+               full width in its grid) outranks a slotted rule, and the
+               basis of a flex item outranks that width. */
+            flex: 0 0 calc(
+                (100% - var(--carousel-gap) * (var(--items-shown) - 1))
+                / var(--items-shown)
             );
-            flex-shrink: 0;
+            /* Wide content that cannot break (a bare image with a width)
+               must not raise the slide above its basis. */
+            min-width: 0;
             scroll-snap-align: start;
             scroll-snap-stop: normal;
+        }
+
+        /* A neighbor peeking in (continuous mode) is out of the pointer's
+           reach only: it stays a Tab stop. */
+        ::slotted([data-peeking]) {
+            pointer-events: none;
         }
 
         [part="viewport"] {
@@ -205,16 +242,18 @@ export class HyperionCarousel extends LitElement {
             }
         }
 
+        [part="controls"] {
+            display: flex;
+            justify-content: flex-end;
+            padding-block-end: 0.5rem;
+        }
+
         [part="autoplay-toggle"] {
-            position: absolute;
-            top: 0.5rem;
-            inset-inline-end: 0.5rem;
-            z-index: 11;
             display: inline-flex;
             align-items: center;
             justify-content: center;
-            width: 2rem;
-            height: 2rem;
+            inline-size: var(--carousel-arrow-size);
+            block-size: var(--carousel-arrow-size);
             padding: 0;
             border: none;
             border-radius: 9999px;
@@ -224,13 +263,14 @@ export class HyperionCarousel extends LitElement {
         }
 
         [part="autoplay-toggle"] svg {
-            width: 1rem;
-            height: 1rem;
+            inline-size: 1rem;
+            block-size: 1rem;
             fill: currentColor;
         }
 
         [part="dots"] {
             display: flex;
+            flex-wrap: wrap;
             gap: 10px;
             justify-content: center;
             padding: 15px 0;
@@ -252,6 +292,37 @@ export class HyperionCarousel extends LitElement {
 
         [part="dot"][aria-current="true"] {
             background: var(--carousel-dot-active-color);
+        }
+
+        /* Forced colors drop the fills: the buttons get a boundary, the dots
+           keep a system color, the current dot is Highlight with an outline
+           (a fill alone is a weak cue on some contrast themes), and every
+           focus ring is a thicker Highlight outline. */
+        @media (forced-colors: active) {
+            [part="prev-button"],
+            [part="next-button"],
+            [part="autoplay-toggle"] {
+                outline: 1px solid ButtonText;
+            }
+
+            [part="dot"] {
+                forced-color-adjust: none;
+                background: CanvasText;
+            }
+
+            [part="dot"][aria-current="true"] {
+                background: Highlight;
+                outline: 1px solid Highlight;
+                outline-offset: 2px;
+            }
+
+            [part="prev-button"]:focus-visible,
+            [part="next-button"]:focus-visible,
+            [part="autoplay-toggle"]:focus-visible,
+            [part="dot"]:focus-visible {
+                outline: 2px solid Highlight;
+                outline-offset: 2px;
+            }
         }
     `, reducedMotion];
 
@@ -288,10 +359,13 @@ export class HyperionCarousel extends LitElement {
         super.connectedCallback();
         this._readPageBuilderSettings();
         if (!this.hasAttribute('role')) this.setAttribute('role', 'region');
-        this.addEventListener('pointerenter', this._onPointerEnter);
-        this.addEventListener('pointerleave', this._onPointerLeave);
         this.addEventListener('focusin', this._onFocusIn);
         this.addEventListener('focusout', this._onFocusOut);
+        // A move of the focus between two controls of the shadow tree (an
+        // arrow or a dot, then the pause / play button) is not reported to
+        // the host: both ends retarget to it, so the event stops at the
+        // shadow root. The same listener on the root sees those moves.
+        this.renderRoot.addEventListener('focusin', this._onFocusIn);
         this.ownerDocument.addEventListener('visibilitychange', this._updateAutoplay);
         if (this.autoplay && typeof IntersectionObserver === 'function') {
             this._visibilityObserver = new IntersectionObserver((entries) => {
@@ -301,6 +375,10 @@ export class HyperionCarousel extends LitElement {
             this._visibilityObserver.observe(this);
         }
         this._updateAutoplay();
+        // A carousel moved in the page keeps its shadow tree: measure it again
+        // (the mode may have changed with its new place) instead of waiting
+        // for a resize that the disconnected observer would never report.
+        if (this.hasUpdated) this._observeTrack();
     }
 
     disconnectedCallback() {
@@ -310,19 +388,24 @@ export class HyperionCarousel extends LitElement {
         this._resizeObserver = null;
         this._visibilityObserver?.disconnect();
         this._visibilityObserver = null;
-        this.removeEventListener('pointerenter', this._onPointerEnter);
-        this.removeEventListener('pointerleave', this._onPointerLeave);
+        this._hovered = false;
         this.removeEventListener('focusin', this._onFocusIn);
         this.removeEventListener('focusout', this._onFocusOut);
+        this.renderRoot?.removeEventListener('focusin', this._onFocusIn);
         this.ownerDocument.removeEventListener('visibilitychange', this._updateAutoplay);
     }
 
     firstUpdated() {
+        this._observeTrack();
+    }
+
+    _observeTrack() {
         if (typeof ResizeObserver === 'function' && this._track) {
             // The observer reports the track once right after it is observed,
             // after the browser's own layout: that first report is the initial
             // measure. Reading the track here, straight after the first render,
             // would force a synchronous layout instead.
+            this._resizeObserver?.disconnect();
             this._resizeObserver = new ResizeObserver(() => this._measure());
             this._resizeObserver.observe(this._track);
             return;
@@ -364,19 +447,60 @@ export class HyperionCarousel extends LitElement {
         if ('infiniteLoop' in data) this.loop = data.infiniteLoop === 'true';
         if ('showArrows' in data) this.showArrows = data.showArrows === 'true';
         if ('showDots' in data) this.showDots = data.showDots === 'true';
-        if (data.carouselMode === 'continuous') {
-            // Core's center mode always wraps around.
-            this.loop = true;
-            if (data.centerPadding) {
-                this.style.setProperty('--carousel-center-padding', data.centerPadding);
-            }
+        if (!('carouselMode' in data)) return;
+        const continuous = data.carouselMode === 'continuous';
+        // Read at every connection, before the track is measured: the next
+        // measure sets both marks of every slide (inert, peeking) for the mode.
+        this.toggleAttribute('data-continuous', continuous);
+        if (!continuous) {
+            this.style.removeProperty('--carousel-center-padding');
+            return;
         }
+        // Core's center mode always wraps around.
+        this.loop = true;
+        if (data.centerPadding) {
+            this.style.setProperty('--carousel-center-padding', data.centerPadding);
+        }
+    }
+
+    /**
+     * The geometry of one page. `view` is the content box of the track (its
+     * width without the center paddings), `step` the distance from one page to
+     * the next (a view plus one gap), `content` the width the items take
+     * (from the first to the last). The arrows, the dots, the page count and
+     * the current page all read it, so they agree in both modes.
+     *
+     * Both widths come from rects, which keep the fraction of a pixel:
+     * `clientWidth` and `scrollWidth` are integers, and over a few pages their
+     * rounding adds up to a page that does not exist (a phone that lays the
+     * page out at 411.43 px, a zoomed page, a column sized in percent).
+     *
+     * @returns {{ gap: number, view: number, step: number, content: number }}
+     */
+    _page() {
+        const track = this._track;
+        const style = getComputedStyle(track);
+        const px = (name) => parseFloat(style.getPropertyValue(name)) || 0;
+        const paddings = px('padding-inline-start') + px('padding-inline-end');
+        const gap = px('column-gap');
+        const view = Math.max(1, track.getBoundingClientRect().width - paddings);
+        const items = track.querySelector('slot')?.assignedElements() ?? [];
+        let content = 0;
+        if (items.length > 0) {
+            const first = items[0].getBoundingClientRect();
+            const last = items[items.length - 1].getBoundingClientRect();
+            content = Math.max(first.right, last.right) - Math.min(first.left, last.left);
+        }
+        return { gap, view, step: view + gap, content };
     }
 
     _measure() {
         const track = this._track;
         if (!track || !track.clientWidth) return;
-        this._pageCount = Math.max(1, Math.ceil((track.scrollWidth - 1) / track.clientWidth));
+        // m full views take m widths and m - 1 gaps: adding one gap to both
+        // sides counts them exactly, and a last view that is not full counts.
+        const { gap, step, content } = this._page();
+        this._pageCount = Math.max(1, Math.ceil((content + gap - 1) / step));
         this._onScroll();
         this._placeArrows();
     }
@@ -414,7 +538,7 @@ export class HyperionCarousel extends LitElement {
         const atEnd = this._direction() > 0 ? ends.right : ends.left;
         this._currentPage = atEnd
             ? this._pageCount - 1
-            : Math.round(Math.abs(track.scrollLeft) / track.clientWidth);
+            : Math.min(this._pageCount - 1, Math.round(Math.abs(track.scrollLeft) / this._page().step));
         this._updateInert();
     }
 
@@ -428,6 +552,11 @@ export class HyperionCarousel extends LitElement {
      * move (scroll events) and size change (`_measure()`). The slide holding
      * the focus (`holder`) is left alone until the focus leaves it.
      *
+     * In continuous mode the two neighbors always cross the edges at rest:
+     * making them inert would take every other item out of the Tab order and
+     * the accessibility tree. There a cut slide carries `data-peeking`
+     * instead, which only takes it out of the pointer's reach.
+     *
      * @param {Element|null} [holder]
      */
     _updateInert(holder = this.ownerDocument.activeElement) {
@@ -435,12 +564,16 @@ export class HyperionCarousel extends LitElement {
         const items = track?.querySelector('slot')?.assignedElements() ?? [];
         if (!track || !track.clientWidth || items.length === 0) return;
         const box = track.getBoundingClientRect();
+        const continuous = this.hasAttribute('data-continuous');
         for (const item of items) {
             const rect = item.getBoundingClientRect();
             const visible = rect.right > box.left + 1 && rect.left < box.right - 1;
-            const cut = visible && (rect.left < box.left - 1 || rect.right > box.right + 1);
-            const inert = cut && !(holder instanceof Node && item.contains(holder));
+            const cut = visible && (rect.left < box.left - 1 || rect.right > box.right + 1)
+                && !(holder instanceof Node && item.contains(holder));
+            const inert = cut && !continuous;
+            const peeking = cut && continuous;
             if (item.hasAttribute('inert') !== inert) item.toggleAttribute('inert', inert);
+            if (item.hasAttribute('data-peeking') !== peeking) item.toggleAttribute('data-peeking', peeking);
         }
     }
 
@@ -458,7 +591,7 @@ export class HyperionCarousel extends LitElement {
         const track = this._track;
         if (!track) return;
         this._stopForGood();
-        track.scrollTo({ left: this._direction() * page * track.clientWidth, behavior: scrollBehavior() });
+        track.scrollTo({ left: this._direction() * page * this._page().step, behavior: scrollBehavior() });
     }
 
     get _track() {
@@ -469,15 +602,23 @@ export class HyperionCarousel extends LitElement {
         return this.autoplay && !this._paused && !prefersReducedMotion();
     }
 
+    // The pointer holds autoplay over the viewport (the slides and the
+    // arrows) only: the listeners sit on it, not on the host, so the pause /
+    // play button and the dots never hold.
     _onPointerEnter = () => { this._hovered = true; this._updateAutoplay(); };
 
     _onPointerLeave = () => { this._hovered = false; this._updateAutoplay(); };
 
-    _onFocusIn = () => { this._focusWithin = true; this._updateAutoplay(); };
+    /** The focus holds autoplay anywhere in the carousel except on the pause / play button. */
+    _onFocusIn = (event) => {
+        this._focusWithin = event.composedPath()[0]?.getAttribute?.('part') !== 'autoplay-toggle';
+        this._updateAutoplay();
+    };
 
     _onFocusOut = (event) => {
         const next = event.relatedTarget;
-        // The slide the focus leaves becomes inert when the track cuts it.
+        // The slide the focus leaves takes its mark again when the track
+        // cuts it (inert, or peeking in the continuous mode).
         this._updateInert(next);
         if (next && (this.contains(next) || this.shadowRoot?.contains(next))) return;
         this._focusWithin = false;
@@ -550,7 +691,7 @@ export class HyperionCarousel extends LitElement {
             if (this.loop) track.scrollTo({ left: this._direction() > 0 ? track.scrollWidth : 0, behavior: scrollBehavior() });
             return;
         }
-        track.scrollBy({ left: -track.clientWidth, behavior: scrollBehavior() });
+        track.scrollBy({ left: -this._page().step, behavior: scrollBehavior() });
     }
 
     _next() {
@@ -561,7 +702,7 @@ export class HyperionCarousel extends LitElement {
             if (this.loop) track.scrollTo({ left: this._direction() > 0 ? 0 : -track.scrollWidth, behavior: scrollBehavior() });
             return;
         }
-        track.scrollBy({ left: track.clientWidth, behavior: scrollBehavior() });
+        track.scrollBy({ left: this._page().step, behavior: scrollBehavior() });
     }
 
     _renderArrows() {
@@ -588,8 +729,13 @@ export class HyperionCarousel extends LitElement {
         `;
     }
 
+    /** The pause / play button is shown while autoplay can run and move something. */
+    get _toggleVisible() {
+        return this.autoplay && this._pageCount > 1 && !prefersReducedMotion();
+    }
+
     _renderAutoplayToggle() {
-        if (!this.autoplay || prefersReducedMotion()) return nothing;
+        if (!this._toggleVisible) return nothing;
         return html`
             <button
                 part="autoplay-toggle"
@@ -628,8 +774,8 @@ export class HyperionCarousel extends LitElement {
 
     render() {
         return html`
-            ${this._renderAutoplayToggle()}
-            <div part="viewport">
+            ${this._toggleVisible ? html`<div part="controls">${this._renderAutoplayToggle()}</div>` : nothing}
+            <div part="viewport" @pointerenter=${this._onPointerEnter} @pointerleave=${this._onPointerLeave}>
                 <div part="track" data-fade=${this._fade} @scroll=${this._onScroll}>
                     <slot @slotchange=${this._measure}></slot>
                 </div>

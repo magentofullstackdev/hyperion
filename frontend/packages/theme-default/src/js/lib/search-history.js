@@ -14,7 +14,8 @@
 // store view served under its own path keeps its own list) and capped.
 // The pills are options of the suggestions listbox (lib/search-combobox.js
 // moves the active option over them); the section's clear control empties
-// the list of the store.
+// the list of the store. The sign-out page removes the whole list
+// (lib/checkout-drafts.js, which holds the same key).
 
 export const STORAGE_KEY = 'hyperion_recent_searches';
 export const MAX_ITEMS = 5;

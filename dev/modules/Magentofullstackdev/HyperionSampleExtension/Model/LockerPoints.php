@@ -7,7 +7,8 @@ namespace Magentofullstackdev\HyperionSampleExtension\Model;
 
 /**
  * The fake carrier's pickup points: a fixed list, the one source of truth
- * for the search controller, the validation plugin and the value provider.
+ * for the search controller, the validation plugin, the order address
+ * plugin and the value provider.
  */
 class LockerPoints
 {
@@ -75,7 +76,9 @@ class LockerPoints
         $needle = mb_strtolower(trim($query));
         $found = [];
         foreach (self::POINTS as $point) {
-            $haystack = mb_strtolower(implode(' ', [$point['name'], $point['street'], $point['city'], $point['postcode']]));
+            $haystack = mb_strtolower(
+                implode(' ', [$point['name'], $point['street'], $point['city'], $point['postcode']])
+            );
             if ($needle === '' || str_contains($haystack, $needle)) {
                 $found[] = $point;
             }
@@ -92,6 +95,10 @@ class LockerPoints
      */
     public function summaryLines(array $point): array
     {
-        return [$point['name'], $point['street'], sprintf('%s, %s %s', $point['city'], $point['region_code'], $point['postcode'])];
+        return [
+            $point['name'],
+            $point['street'],
+            sprintf('%s, %s %s', $point['city'], $point['region_code'], $point['postcode']),
+        ];
     }
 }

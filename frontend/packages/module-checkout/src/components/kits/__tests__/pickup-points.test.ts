@@ -11,8 +11,9 @@ import {
     type MockShippingContext,
     type Mounted,
 } from '../../../../testing/index.js';
+import type { PickupPoint } from '../../../types/pickup-point.js';
 import '../pickup-points.js';
-import { PICKUP_POINTS_TAG, SEARCH_TIMEOUT_MS, type PickupPointsElement } from '../pickup-points.js';
+import { PICKUP_POINTS_TAG, SEARCH_TIMEOUT_MS, addressText, pointAddress, type PickupPointsElement } from '../pickup-points.js';
 
 const ENDPOINT = 'acme/lockers/search';
 
@@ -44,6 +45,28 @@ const RAW_POINTS = [
     },
     { id: 'IT3', name: 'Missing address' },
 ];
+
+const HOSTILE_NAME = '<img src="x" onerror="window.__sampleHostilePoint=1"><script>window.__sampleHostilePoint=2</script>Riverside Drive Locker';
+const HOSTILE_COMPANY = 'img src="x" onerror="window.__sampleHostilePoint=1" script window.__sampleHostilePoint=2 /script Riverside Drive Locker';
+
+const HOSTILE_POINT = {
+    id: 'HK-104', name: HOSTILE_NAME, type: 'locker',
+    address: { street: ['Riverside Drive 4', 'Unit 2'], city: 'Hull', postcode: 'HU1 2AA', country_id: 'GB' },
+    available: true,
+};
+
+function hostileValue(): ShippingExtensionValue {
+    return { address: { acme_point_id: 'HK-104' }, state: { point: HOSTILE_POINT } } as ShippingExtensionValue;
+}
+
+function pointOf(overrides: { name?: string; address?: Partial<PickupPoint['address']> } = {}): PickupPoint {
+    return {
+        id: 'P1',
+        name: overrides.name ?? 'Locker',
+        address: { street: ['Main Street 1'], city: 'Milano', postcode: '20124', country_id: 'IT', ...overrides.address },
+        available: true,
+    } as PickupPoint;
+}
 
 type Kit = PickupPointsElement & HTMLElement;
 
@@ -133,6 +156,23 @@ describe('<hc-pickup-points> search', () => {
         expect(String(warn.mock.calls[0]![0])).toContain('1 point(s)');
         expect(text(element.querySelector('[role="status"]'))).toBe('Pickup points found: 2');
         expect(selectButton(element, 'IT2').disabled).toBe(true);
+    });
+
+    it('drops a point whose city or postcode is empty once cleaned as an address field', async () => {
+        const context = contextWith();
+        const base = RAW_POINTS[0]!;
+        context.answerStorefront(/^acme\/lockers\/search\?/, {
+            points: [
+                base,
+                { ...base, id: 'BAD-CITY', address: { ...base.address, city: '<>' } },
+                { ...base, id: 'BAD-POSTCODE', address: { ...base.address, postcode: '\u0000\u0007' } },
+            ],
+            total: 3,
+        });
+        const { element } = await mountKit({ context });
+        expect([...element.querySelectorAll('[data-point-id]')].map((row) => row.getAttribute('data-point-id'))).toEqual(['IT12345']);
+        expect(warn).toHaveBeenCalledTimes(1);
+        expect(String(warn.mock.calls[0]![0])).toContain('2 point(s)');
     });
 
     it('makes no call for 2 characters and searches 350 ms after the third', async () => {
@@ -393,6 +433,14 @@ describe('<hc-pickup-points> restore', () => {
         expect(element.validate()).toBe(true);
     });
 
+    it('restores only the id of a stored point whose city is empty once cleaned, and sends no override', async () => {
+        const context = contextWith();
+        const point = { ...RAW_POINTS[0]!, address: { ...RAW_POINTS[0]!.address, city: '<>' } };
+        const { element, events } = await mountKit({ context, value: { address: { acme_point_id: 'IT12345' }, state: { point } } });
+        expect(text(element.querySelector('[data-point-card] [data-point-name]'))).toBe('IT12345');
+        expect(events.all.map((entry) => entry.type)).toEqual(['hyperion-shipping:valid']);
+    });
+
     it('resets when the host sets value to null', async () => {
         const { element, events } = await mountKit({ value: { address: { acme_point_id: 'IT12345' } } });
         events.clear();
@@ -413,5 +461,167 @@ describe('<hc-pickup-points> restore', () => {
         await settle(element);
         expect(events.all).toHaveLength(0);
         expect(element.validate()).toBe(true);
+    });
+
+    it('sends no override when the quote holds the cleaned name and a street folded into one line', async () => {
+        const context = contextWith({
+            snapshot: {
+                shippingAddress: {
+                    firstname: 'Anna', lastname: 'Rossi', company: HOSTILE_COMPANY, street: ['Riverside Drive 4 Unit 2'],
+                    city: 'Hull', postcode: 'HU1 2AA', country_id: 'GB',
+                },
+            },
+        });
+        const { events } = await mountKit({ context, value: hostileValue() });
+        expect(events.all.map((entry) => entry.type)).toEqual(['hyperion-shipping:valid']);
+    });
+
+    it('sends no override when only the line breaks of the street differ', async () => {
+        const context = contextWith({
+            snapshot: {
+                shippingAddress: {
+                    firstname: 'Anna', lastname: 'Rossi', company: 'Locker Porta Venezia', street: ['Corso Buenos Aires 1 Scala B'],
+                    city: 'Milano', postcode: '20124', country_id: 'IT',
+                },
+            },
+        });
+        const point = { ...RAW_POINTS[0]!, address: { ...RAW_POINTS[0]!.address, street: ['Corso Buenos Aires 1', 'Scala B'] }, available: true };
+        const { events } = await mountKit({ context, value: { address: { acme_point_id: 'IT12345' }, state: { point } } });
+        expect(events.all.map((entry) => entry.type)).toEqual(['hyperion-shipping:valid']);
+    });
+
+    it('sends the cleaned override when the quote holds another street', async () => {
+        const context = contextWith({
+            snapshot: {
+                shippingAddress: {
+                    firstname: 'Anna', lastname: 'Rossi', company: HOSTILE_COMPANY, street: ['Riverside Drive 5'],
+                    city: 'Hull', postcode: 'HU1 2AA', country_id: 'GB',
+                },
+            },
+        });
+        const { events } = await mountKit({ context, value: hostileValue() });
+        expect(events.all.map((entry) => entry.type)).toEqual(['hyperion-shipping:address-override', 'hyperion-shipping:valid']);
+        const detail = events.last('hyperion-shipping:address-override')!.detail as { address: { company: string; street: string[] } };
+        expect(detail.address.company).toBe(HOSTILE_COMPANY);
+        expect(detail.address.street).toEqual(['Riverside Drive 4', 'Unit 2']);
+    });
+});
+
+const codePoints = (value: string): number => Array.from(value).length;
+
+describe('addressText()', () => {
+    it('turns markup-shaped text into one plain line without angle brackets', () => {
+        const out = addressText(HOSTILE_NAME, 255);
+        expect(out).toBe(HOSTILE_COMPANY);
+        expect(out).toHaveLength(119);
+        expect(out).not.toMatch(/[<>]/);
+    });
+
+    it('cuts to the given length', () => {
+        expect(addressText('a'.repeat(300), 255)).toBe('a'.repeat(255));
+    });
+
+    it('folds line breaks, tabs, control characters and runs of spaces into single spaces', () => {
+        expect(addressText('  Locker\r\nPorta\tVenezia\u0000 \n\n Nord  ', 255)).toBe('Locker Porta Venezia Nord');
+    });
+
+    it('keeps an emoji and counts the cut in code points', () => {
+        expect(addressText('Locker \u{1F4E6} Nord', 255)).toBe('Locker \u{1F4E6} Nord');
+        const out = addressText('\u{1F4E6}'.repeat(256), 255);
+        expect(codePoints(out)).toBe(255);
+        expect(out).toBe('\u{1F4E6}'.repeat(255));
+        expect(out).not.toMatch(/[\uD800-\uDFFF]/u);
+    });
+
+    it('turns a lone surrogate into a space and keeps a complete emoji', () => {
+        expect(addressText('Locker \ud83d', 255)).toBe('Locker');
+        expect(addressText('Locker \udc00 Nord', 255)).toBe('Locker Nord');
+        expect(addressText('\ud83dLocker📦', 255)).toBe('Locker\u{1F4E6}');
+        expect(JSON.stringify(addressText('Locker \ud83d Nord \u{1F4E6}', 255))).toBe('"Locker Nord \u{1F4E6}"');
+    });
+
+    it('gives the empty string for an empty or blank text', () => {
+        expect(addressText('', 255)).toBe('');
+        expect(addressText(' \n\t <> ', 255)).toBe('');
+    });
+
+    it('trims the space a cut leaves at the end', () => {
+        expect(addressText('abc def', 4)).toBe('abc');
+    });
+});
+
+describe('pointAddress()', () => {
+    it('writes the cleaned name, city, postcode and region and keeps the ids', () => {
+        const address = pointAddress(pointOf({
+            name: HOSTILE_NAME,
+            address: { city: 'c'.repeat(120), postcode: '1'.repeat(25), region: `<b>${'r'.repeat(300)}`, region_id: 12, country_id: 'IT' },
+        })) as unknown as Record<string, unknown>;
+        expect(address.company).toBe(HOSTILE_COMPANY);
+        expect(address.city).toBe('c'.repeat(100));
+        expect(address.postcode).toBe('1'.repeat(20));
+        expect(address.region).toBe(`b ${'r'.repeat(253)}`);
+        expect(address.region_id).toBe(12);
+        expect(address.country_id).toBe('IT');
+    });
+
+    it('cuts the street so that its lines joined by a line break fit the stored length', () => {
+        const street = pointAddress(pointOf({ address: { street: ['a'.repeat(100), 'b'.repeat(100), 'c'.repeat(100)] } })).street;
+        expect(street.slice(0, 2)).toEqual(['a'.repeat(100), 'b'.repeat(100)]);
+        expect(codePoints(street.join('\n'))).toBeLessThanOrEqual(255);
+        expect(street.join('\n')).toBe(`${'a'.repeat(100)}\n${'b'.repeat(100)}\n${'c'.repeat(53)}`);
+    });
+
+    it('cleans each street line and drops the lines left empty', () => {
+        const street = pointAddress(pointOf({ address: { street: ['Main\tStreet  1', ' <> ', 'Unit\n2'] } })).street;
+        expect(street).toEqual(['Main Street 1', 'Unit 2']);
+    });
+});
+
+describe('<hc-pickup-points> point text from the endpoint', () => {
+    it('shows a markup-shaped name as text and sends it cleaned only in the address', async () => {
+        const context = contextWith();
+        context.answerStorefront(/^acme\/lockers\/search\?/, { points: [HOSTILE_POINT], total: 1 });
+        const { element, events } = await mountKit({ context, options: { ...OPTIONS, payload: 'object' } });
+        expect(element.querySelector('[data-point-id="HK-104"] [data-point-name]')!.textContent).toBe(HOSTILE_NAME);
+        expect(element.querySelector('img[src="x"], script')).toBeNull();
+
+        events.clear();
+        selectButton(element, 'HK-104').click();
+        await settle(element);
+        expect(element.querySelector('[data-point-card] [data-point-name]')!.textContent).toBe(HOSTILE_NAME);
+        expect(element.querySelector('img[src="x"], script')).toBeNull();
+        expect((window as unknown as Record<string, unknown>).__sampleHostilePoint).toBeUndefined();
+
+        const override = events.last('hyperion-shipping:address-override')!.detail as { address: Record<string, unknown> };
+        expect(override.address.company).toBe(HOSTILE_COMPANY);
+        expect(override.address.street).toEqual(['Riverside Drive 4', 'Unit 2']);
+        const data = events.last('hyperion-shipping:data')!.detail as ShippingExtensionValue;
+        expect(data.summary?.lines[0]).toBe(HOSTILE_NAME);
+        expect(data.address).toEqual({ acme_point_id: { id: 'HK-104', name: HOSTILE_COMPANY, type: 'locker' } });
+        expect((data.state as { point: { name: string } }).point.name).toBe(HOSTILE_NAME);
+    });
+
+    it('sends the name and the type of the object payload cleaned like the address', async () => {
+        const context = contextWith();
+        context.answerStorefront(/^acme\/lockers\/search\?/, {
+            points: [
+                { ...HOSTILE_POINT, type: '<script>locker</script>' },
+                { ...HOSTILE_POINT, id: 'HK-105', name: 'Quay Locker', type: '<>' },
+            ],
+            total: 2,
+        });
+        const { element, events } = await mountKit({ context, options: { endpoint: ENDPOINT, attribute: 'acme_point', target: 'information', payload: 'object' } });
+        selectButton(element, 'HK-104').click();
+        await settle(element);
+        let data = events.last('hyperion-shipping:data')!.detail as ShippingExtensionValue;
+        expect(data.information).toEqual({ acme_point: { id: 'HK-104', name: HOSTILE_COMPANY, type: 'script locker /script' } });
+        expect((data.state as { point: { name: string; type: string } }).point).toMatchObject({ name: HOSTILE_NAME, type: '<script>locker</script>' });
+
+        element.querySelector<HTMLButtonElement>('[data-point-change]')!.click();
+        await settle(element);
+        selectButton(element, 'HK-105').click();
+        await settle(element);
+        data = events.last('hyperion-shipping:data')!.detail as ShippingExtensionValue;
+        expect(data.information).toEqual({ acme_point: { id: 'HK-105', name: 'Quay Locker', type: null } });
     });
 });

@@ -88,8 +88,17 @@ describe('parsePoint', () => {
         ['no postcode', { ...VALID, address: { ...VALID.address, postcode: '' } }],
         ['no country', { ...VALID, address: { ...VALID.address, country_id: null } }],
         ['no address', { ...VALID, address: 'Milano' }],
+        ['a city made only of angle brackets', { ...VALID, address: { ...VALID.address, city: '<>' } }],
+        ['a postcode made only of control characters', { ...VALID, address: { ...VALID.address, postcode: '\u0000\u0007\u001b' } }],
+        ['street lines that are empty once cleaned', { ...VALID, address: { ...VALID.address, street: ['<>', ' \u0001 '] } }],
     ])('drops a point with %s', (_name, raw) => {
         expect(parsePoint(raw)).toBeNull();
+    });
+
+    it('keeps the text of an address that holds text once cleaned, as answered', () => {
+        const parsed = parsePoint({ ...VALID, address: { ...VALID.address, street: ['<>', 'Corso\tBuenos Aires 1'], city: '<Milano>' } });
+        expect(parsed?.address.street).toEqual(['<>', 'Corso\tBuenos Aires 1']);
+        expect(parsed?.address.city).toBe('<Milano>');
     });
 
     it('keeps an unavailable point and leaves out fields of the wrong type', () => {

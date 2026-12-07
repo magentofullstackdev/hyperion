@@ -13,7 +13,8 @@
 // compare on success. Entries are kept per `scope` (store code + display
 // currency), newest first, capped at MAX_ITEMS, and
 // `<hyperion-recently-viewed>` renders them. A `hyperion:product-history`
-// event on `document` announces every write.
+// event on `document` announces every write. The sign-out page removes both
+// lists (lib/checkout-drafts.js, which holds the same keys).
 //
 // Reading is defensive, the storage being writable by any script of the
 // origin and outliving prices: a record older than the widget's lifetime is

@@ -346,12 +346,15 @@ store's privacy notice should say so where that is required.
   and cart, removed 60 minutes after its last change, when the order is
   placed, when the shopper leaves for the cart from a notice of the
   checkout, and when the shopper signs out: the sign-out page removes every
-  `hyperion.checkout.*` entry of the tab (a child theme that overrides
-  `Magento_Customer::logout.phtml` keeps the `data-hyperion-signed-out`
-  attribute on an element of that page). Entries of other carts are cleaned
-  up at the next visit. The same sign-out page also removes every
-  destination the cart estimator remembered in the browser's `localStorage`
-  (`hyperion_estimate_dest:<store code>`, [Cart page](#cart-page)).
+  `hyperion.checkout.*` entry of the tab. Entries of other carts are cleaned
+  up at the next visit. The same sign-out page also removes from the
+  browser's `localStorage` every destination the cart estimator remembered
+  (`hyperion_estimate_dest:<store code>`, [Cart page](#cart-page)), the
+  recent searches and the recently viewed and compared products (when they
+  stay: [Known limitations](./known-limitations.md#other-notes)). A child
+  theme that overrides `Magento_Customer::logout.phtml` keeps the
+  `data-hyperion-signed-out` attribute on an element of that page, or none
+  of this is removed.
 - **Sign-in:** a sign-in replaces the guest cart with the customer's, so the
   draft is copied to a second entry first, with who wrote it: the signed-in
   customer, or nobody. The next checkout of the same store view takes that

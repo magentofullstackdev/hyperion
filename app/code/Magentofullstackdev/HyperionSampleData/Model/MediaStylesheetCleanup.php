@@ -10,9 +10,17 @@ use Psr\Log\LoggerInterface;
 /**
  * Keeps the Luma sample data stylesheet `pub/media/styles.css` off the
  * Hyperion store views, which load the module's sample content sheet
- * through layout instead: the `{{MEDIA_URL}}styles.css` link leaves their
- * `design/head/includes` (MediaStylesheetUnlinker), then the module's copy
- * in the media file is given back (MediaStylesheet::neutralize()).
+ * through layout instead, in the stored data: the `{{MEDIA_URL}}styles.css`
+ * link leaves their `design/head/includes` rows (MediaStylesheetUnlinker),
+ * then the module's copy in the media file is given back
+ * (MediaStylesheet::neutralize()).
+ *
+ * The pages do not wait for it: Plugin\Framework\View\Page\ConfigPlugin
+ * drops the link at render time on every store view that runs Hyperion, from
+ * the moment the theme is assigned. This step makes the configuration match,
+ * and covers the store views that were already on Hyperion when it runs; a
+ * store view assigned to Hyperion later gets its rows cleaned at the next
+ * setup:upgrade.
  *
  * Nothing changes while the media file is a stylesheet of the merchant.
  * Idempotent: the data patch Setup\Patch\Data\UnlinkMediaStylesheet runs it

@@ -30,11 +30,15 @@ use Psr\Log\LoggerInterface;
  * without the link is written at the scope of each Hyperion store view that
  * inherits from it. A store view whose theme cannot be resolved counts as
  * not Hyperion. A second run writes nothing.
+ *
+ * The link is the one MediaStylesheetLink matches. The rows hold it until
+ * this runs (MediaStylesheetCleanup, at `setup:upgrade`); until then
+ * Plugin\Framework\View\Page\ConfigPlugin keeps it out of the pages of the
+ * Hyperion store views.
  */
 class MediaStylesheetUnlinker
 {
     public const PATH = 'design/head/includes';
-    private const LINK_PATTERN = '/\s*<link\b[^>]*\{\{MEDIA_URL\}\}styles\.css[^>]*>/i';
 
     /**
      * @param ResourceConnection $resource
@@ -43,6 +47,7 @@ class MediaStylesheetUnlinker
      * @param DesignInterface $design
      * @param ThemeProviderInterface $themeProvider
      * @param LoggerInterface $logger
+     * @param MediaStylesheetLink $link
      */
     public function __construct(
         private readonly ResourceConnection $resource,
@@ -50,7 +55,8 @@ class MediaStylesheetUnlinker
         private readonly StoreManagerInterface $storeManager,
         private readonly DesignInterface $design,
         private readonly ThemeProviderInterface $themeProvider,
-        private readonly LoggerInterface $logger
+        private readonly LoggerInterface $logger,
+        private readonly MediaStylesheetLink $link
     ) {
     }
 
@@ -169,7 +175,7 @@ class MediaStylesheetUnlinker
         }
         $rows = [];
         foreach ($values as $key => [$scope, $scopeId, $value]) {
-            $unlinked = (string) preg_replace(self::LINK_PATTERN, '', $value);
+            $unlinked = $this->link->remove($value);
             $rows[$key] = [
                 'scope' => $scope,
                 'scope_id' => $scopeId,

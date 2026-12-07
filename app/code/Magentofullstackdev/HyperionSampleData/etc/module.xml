@@ -17,12 +17,12 @@
         their layout links to Magentofullstackdev/hyperion; any other
         widget or layout update bound to Luma is not touched;
       - takes the {{MEDIA_URL}}styles.css link of the sample data out of
-        design/head/includes for the store views on Hyperion and gives
-        pub/media/styles.css back when it holds the copy of the sample
-        content styles an earlier release of the module wrote there (the
-        Luma original from styles.css.luma.bak); store views on another
-        theme keep their link (Model/MediaStylesheetCleanup, also run once
-        by a data patch);
+        the design/head/includes rows of the store views on Hyperion and
+        gives pub/media/styles.css back when it holds the copy of the
+        sample content styles an earlier release of the module wrote there
+        (the Luma original from styles.css.luma.bak); store views on
+        another theme keep their link (Model/MediaStylesheetCleanup, also
+        run once by a data patch);
       - adds three sample products (bundle, virtual, customizable
         options) when the Luma sample catalog is present.
 
@@ -33,6 +33,15 @@
     included) and the category pages only, through the layout handle
     hyperion_sample_content (Observer/AddSampleContentHandle). The theme
     itself does not style the sample content.
+
+    The styles.css link is handled in two layers. At render time a plugin
+    after Magento\Framework\View\Page\Config::getIncludes()
+    (Plugin/Framework/View/Page/ConfigPlugin, frontend area) leaves the
+    link out of the head of every store view that runs Hyperion or a child
+    theme, from the moment the theme is assigned, while
+    pub/media/styles.css is a sample file or missing; a stylesheet of the
+    merchant under that name keeps its link. The configuration rows are
+    cleaned at the next setup:upgrade, as described above.
 
     Data patches, applied once: the store name, the footer about block,
     the product page blocks hyperion_pdp_buybox and hyperion_size_guide

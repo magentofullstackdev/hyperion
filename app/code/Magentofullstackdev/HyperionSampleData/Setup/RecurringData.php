@@ -50,7 +50,8 @@ class RecurringData implements InstallDataInterface
         } catch (\Throwable $e) {
             $this->logger->error('HyperionSampleData: widgets not rebound -- ' . $e->getMessage());
         }
-        // Keeps the Luma sample data stylesheet link off the Hyperion store views; logs and never throws.
+        // Takes the Luma sample data stylesheet link out of the stored configuration of the Hyperion store views
+        // (the pages already leave it out at render time); logs and never throws.
         $this->stylesheetCleanup->run();
         // Completes the sample products when the sample catalog arrived after the data patches ran.
         $this->sampleProducts->create();

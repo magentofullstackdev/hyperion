@@ -23,7 +23,9 @@
 // sideways; a toast raised while the quick add dialog is open is painted
 // and clickable above it and goes back to its place when the dialog closes;
 // the first key typed right after the search toggle or Ctrl+K lands in the
-// search field.
+// search field; the signed-out page removes the recent searches and the
+// recently viewed and compared products the browser kept, an ordinary page
+// keeps them.
 // node e2e/pw-ui-polish.mjs <baseUrl> [<slotDir>]
 // With the URL only nothing is changed on the store. With the Magento install
 // directory the store settings part runs too, each setting changed for its
@@ -586,8 +588,13 @@ try {
                 // naturalWidth is density corrected for a candidate with a width descriptor: read the file's own pixels.
                 const bitmap = await createImageBitmap(await (await fetch(img.currentSrc || img.src)).blob());
                 const file = bitmap.width;
+                const ratio = bitmap.width / bitmap.height;
                 bitmap.close();
-                return { drawn: Math.round(img.getBoundingClientRect().width), need: Math.round(img.getBoundingClientRect().width * window.devicePixelRatio), file };
+                // An image that covers a box taller than its own shape (the list mode) is scaled by the box height:
+                // the width the file is drawn at is what it has to cover, not the width of the box that crops it.
+                const box = img.getBoundingClientRect();
+                const drawn = getComputedStyle(img).objectFit === 'cover' ? Math.max(box.width, box.height * ratio) : box.width;
+                return { drawn: Math.round(drawn), need: Math.round(drawn * window.devicePixelRatio), file };
             })));
             const stretched = tiles.filter((tile) => tile.file < tile.need * 0.98 && tile.file < 600);
             check(`tile images at ${width} px, pixel ratio ${dpr} (${name}): none is stretched from a narrower file (${tiles.length} images)`, tiles.length > 0 && stretched.length === 0,
@@ -681,6 +688,46 @@ try {
                 first.focused && first.value === 'j' && typed === 'jacket', JSON.stringify({ ...first, typed }));
         }
         await sp.close();
+    }
+
+    // ---- the sign-out page removes the recent searches and the recently viewed and compared products. The
+    // storefront writes the first two lists itself (a results page landing, a product page view) and an
+    // ordinary page keeps them; the compared list, written only by a compare request, is seeded here.
+    // The page core shows after a sign-out (`logoutSuccess`) also answers a visitor without a session, so
+    // no customer has to sign in: what the page removes depends on its markup only.
+    {
+        const soCtx = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1366, height: 800 } });
+        try {
+            const so = await soCtx.newPage();
+            watchProblems(so);
+            const HISTORY_KEYS = ['hyperion_recent_searches', 'hyperion_recently_viewed'];
+            const stored = () => so.evaluate((keys) => Object.fromEntries(keys.map((key) => [key, localStorage.getItem(key)])), HISTORY_KEYS);
+            const bothStored = (keys) => keys.every((key) => (localStorage.getItem(key) ?? '').length > 2);
+            await so.goto(base + '/catalogsearch/result/?q=jacket', { waitUntil: 'networkidle' });
+            // The results page records the search from a chunk of its own: wait for it here, before leaving.
+            await so.waitForFunction((key) => (localStorage.getItem(key) ?? '').includes('jacket'), HISTORY_KEYS[0], { timeout: 10000 })
+                .catch(() => {});
+            await so.goto(base + u('/joust-duffle-bag.html'), { waitUntil: 'networkidle' });
+            await so.waitForFunction(bothStored, HISTORY_KEYS, { timeout: 10000 }).catch(() => {});
+            const written = await stored();
+            await so.goto(base + '/', { waitUntil: 'networkidle' });
+            const kept = await stored();
+            const keptBoth = HISTORY_KEYS.every((key) => kept[key] !== null && kept[key] === written[key]);
+            check('sign-out: the storefront records the recent search and the viewed product, and an ordinary page keeps both lists',
+                HISTORY_KEYS.every((key) => (written[key] ?? '').includes(key === 'hyperion_recent_searches' ? 'jacket' : '"id"')) && keptBoth,
+                JSON.stringify({ written: Object.fromEntries(HISTORY_KEYS.map((key) => [key, (written[key] ?? 'null').slice(0, 60)])), keptBoth }));
+            const COMPARED_KEY = 'hyperion_recently_compared';
+            await so.evaluate((key) => localStorage.setItem(key, JSON.stringify({ seeded: [{ id: 1 }] })), COMPARED_KEY);
+            const response = await so.goto(base + '/customer/account/logoutSuccess/', { waitUntil: 'networkidle' });
+            const signedOut = await so.evaluate(() => !!document.querySelector('[data-hyperion-signed-out]'));
+            const after = { ...await stored(), [COMPARED_KEY]: await so.evaluate((key) => localStorage.getItem(key), COMPARED_KEY) };
+            const left = Object.keys(after).filter((key) => after[key] !== null);
+            check('sign-out: the signed-out page removes the recent searches and the recently viewed and compared products',
+                response?.status() === 200 && signedOut && left.length === 0,
+                JSON.stringify({ status: response?.status(), signedOut, left }));
+        } finally {
+            await soCtx.close();
+        }
     }
 
     // ---- store settings (with the install directory only)

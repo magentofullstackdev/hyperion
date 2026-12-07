@@ -444,7 +444,11 @@ override of the footer keeps that `id`.
 `[data-hyperion-recent-searches-list]` list that the parent's
 `lib/search-history.js` fills from `localStorage` (key
 `hyperion_recent_searches`, per store path) after every swap, with DOM calls
-only. The aside hides itself through a `:has()` rule in the parent's
+only; the signed-out page removes that key, with the recently viewed and
+compared products, as long as an override of
+`Magento_Customer::logout.phtml` keeps `data-hyperion-signed-out`
+([Checkout](./checkout.md#drafts-typed-data-kept-in-the-browser)). The
+aside hides itself through a `:has()` rule in the parent's
 `_components.css` when every section in it is hidden. An override of
 `Magentofullstackdev_HyperionSearch::suggest.phtml` keeps those three
 attributes to keep the recent searches.

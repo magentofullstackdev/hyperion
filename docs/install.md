@@ -76,14 +76,14 @@ on its own:
 | `magentofullstackdev/module-hyperion-delivery` | optional: delivery date, time slots and courier note in the checkout, delivery estimate on the product page |
 
 Install `module-hyperion-sample-data` only on a store that has the Luma
-sample data and shows it with Hyperion: it is a demo helper. At
-`setup:upgrade` it does the following:
+sample data and shows it with Hyperion: it is a demo helper. It does the
+following:
 
-- While `Magento_WidgetSampleData` is enabled, it moves the 17 CMS block
-  widgets the Luma sample data creates (matched by type and title) and their
-  layout links from `Magento/luma` to the Hyperion theme; bound to Luma they
-  would never render. Other widgets and the custom layout updates of
-  categories, products and CMS pages are not touched.
+- At `setup:upgrade`, while `Magento_WidgetSampleData` is enabled, it moves
+  the 17 CMS block widgets the Luma sample data creates (matched by type and
+  title) and their layout links from `Magento/luma` to the Hyperion theme;
+  bound to Luma they would never render. Other widgets and the custom
+  layout updates of categories, products and CMS pages are not touched.
 - Its sample content styles (the home promo grid, the content headings, the
   category menus, the sample privacy page) are a static view file of the
   module, `view/frontend/web/css/sample-content.css`, linked through the
@@ -91,18 +91,27 @@ sample data and shows it with Hyperion: it is a demo helper. At
   included) and the category pages of store views that run Hyperion or a
   child of it. Product, cart, checkout and account pages never load it. In
   production mode it is published by `setup:static-content:deploy`.
-- On every `setup:upgrade` it takes the `{{MEDIA_URL}}styles.css` link of
-  the Luma sample data out of `design/head/includes` for the Hyperion store
-  views (a row shared with a store view on another theme stays as it is; the
-  value without the link is written for the Hyperion store views that
-  inherit it), and when `pub/media/styles.css` holds the copy an earlier
-  release of the module wrote there, gives the file back: the Luma original
-  from `styles.css.luma.bak`, else a sheet without rules (only while no
-  store view links it). A stylesheet of your own under that name is never
-  changed.
-- It creates the products `HYP-BUNDLE-TRAVEL-KIT`, `HYP-VIRTUAL-GIFT-WRAP`
-  and `HYP-CUSTOM-ENGRAVED-BOTTLE` when the Luma catalog is present; a
-  failure is logged and never aborts the deploy.
+- It keeps the `{{MEDIA_URL}}styles.css` link of the Luma sample data out
+  of the pages of the store views that run Hyperion or a child of it, from
+  the moment the theme is assigned: the link is left out of the head when
+  the page renders, whatever `design/head/includes` holds, as long as
+  `pub/media/styles.css` is the Luma sample sheet, the copy an earlier
+  release of the module wrote there, the module's own sheet without rules
+  (recognized by its marker comment), or missing. On every
+  `setup:upgrade` it also takes the link out of the configuration rows
+  of those store views (a row shared with a store view on another theme
+  stays as it is; the value without the link is written for the Hyperion
+  store views that inherit it), and when `pub/media/styles.css` holds the
+  copy an earlier release of the module wrote there, gives the file back:
+  the Luma original from `styles.css.luma.bak`, else that sheet without
+  rules (only while no store view links it). A file of your own under that
+  name, an empty one or one PHP cannot read included, is never changed, and
+  its link stays. A page already stored in the page cache keeps the head it
+  was rendered with: after replacing `pub/media/styles.css` with a
+  stylesheet of your own, or removing yours, clean the full page cache.
+- At `setup:upgrade` it creates the products `HYP-BUNDLE-TRAVEL-KIT`,
+  `HYP-VIRTUAL-GIFT-WRAP` and `HYP-CUSTOM-ENGRAVED-BOTTLE` when the Luma
+  catalog is present; a failure is logged and never aborts the deploy.
 - Two data patches, applied once, give the sample store its look: the store
   name `HYPERION` (Store Information > Store Name, only when the store has no
   name yet), which the theme prints as the wordmark while no logo image is
@@ -178,14 +187,6 @@ WHERE theme_path = 'Magentofullstackdev/hyperion';`). On the clean 2.4.8
 install the id was 4; it depends on how many themes the store already had.
 `config:set` writes the default scope; add `--scope=stores --scope-code=<code>`
 for one store view.
-
-With `module-hyperion-sample-data` installed, run `bin/magento setup:upgrade`
-once more after assigning the theme. The module takes the Luma sample
-stylesheet link out of the head includes only for the store views that run
-Hyperion, and at the `setup:upgrade` of step 2 none did yet. Until that
-second run the pages load both stylesheets, and the sample promo blocks of
-the home page and of the category landing pages are laid out wrongly (images
-narrower than their cards, text cut off on a phone).
 
 ## 3b. Warm the product image cache (optional)
 

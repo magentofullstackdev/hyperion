@@ -7,31 +7,45 @@
     Storefront registration. The Hyperion pools are declared and filled in
     etc/frontend/di.xml only: an item registered in the global etc/di.xml
     would be dropped on the storefront, because the frontend array replaces
-    the global one by argument name. Class names inside pool items are
-    strings, resolved when the page configuration is built.
+    the global one by argument name. Providers and renderers are class
+    names given as strings, built when the page configuration is; a map
+    adapter's options are an object, built with the pool.
 -->
 <config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:noNamespaceSchemaLocation="urn:magento:framework:ObjectManager/etc/config.xsd">
     <!--
         Switched off (hyperion_sample_extension/general/enabled = 0), the
-        module adds nothing to the checkout: the options providers of the
-        locker picker and of the generic extension throw
+        module adds no entry to the checkout: the options providers of the
+        locker picker, of the kit entry and of the generic extension throw
         SkipExtensionException, and Plugin\CheckoutConfigPlugin drops the
-        address field (an address field has no provider).
+        address field (an address field has no provider). One trace is
+        left: the shipping extension pool resolves the kit entry's map
+        adapter before it asks the entry's options provider, so the sample
+        adapter's module URL is still built on every checkout page and its
+        static origin, when the store has another one, is still listed.
     -->
     <type name="Magento\Checkout\Model\CompositeConfigProvider">
         <plugin name="hyperion_sample_extension_switch"
                 type="Magentofullstackdev\HyperionSampleExtension\Plugin\CheckoutConfigPlugin"/>
     </type>
 
-    <!-- The pickup point picker under the locker rate. -->
+    <!--
+        The pickup point picker of the module under the locker rate, and the
+        first-party pickup-points kit under the locker_kit rate (switch
+        hyperion_sample_extension/general/locker_kit). The kit has no
+        JavaScript of this module: its endpoint is Controller\Kit\Points,
+        the point id travels in shipping_address.extension_attributes under
+        the locker method's key and is stored by the same plugins, the
+        point's address replaces the typed one and the billing address is
+        entered on its own.
+    -->
     <type name="Magentofullstackdev\HyperionCheckout\Model\Shipping\ExtensionPool">
         <arguments>
             <argument name="extensions" xsi:type="array">
                 <item name="hyperion_sample_locker" xsi:type="array">
                     <item name="match" xsi:type="array">
                         <item name="carrier" xsi:type="string">hyperionlocker</item>
-                        <item name="method" xsi:type="string">*</item>
+                        <item name="method" xsi:type="string">locker</item>
                     </item>
                     <item name="slot" xsi:type="string">below-method</item>
                     <item name="tag" xsi:type="string">sample-locker-picker</item>
@@ -52,8 +66,55 @@
                         <item name="retry" xsi:type="string" translate="true">Retry</item>
                     </item>
                 </item>
+                <item name="hyperion_sample_locker_kit" xsi:type="array">
+                    <item name="match" xsi:type="array">
+                        <item name="carrier" xsi:type="string">hyperionlocker</item>
+                        <item name="method" xsi:type="string">locker_kit</item>
+                    </item>
+                    <item name="slot" xsi:type="string">below-method</item>
+                    <item name="kit" xsi:type="string">pickup-points</item>
+                    <item name="required" xsi:type="boolean">true</item>
+                    <item name="sort_order" xsi:type="number">20</item>
+                    <item name="options" xsi:type="array">
+                        <item name="endpoint" xsi:type="string">hyperionsample/kit/points</item>
+                        <item name="attribute" xsi:type="string">hyperion_sample_locker_id</item>
+                        <item name="target" xsi:type="string">address</item>
+                        <item name="payload" xsi:type="string">id</item>
+                        <item name="override_address" xsi:type="boolean">true</item>
+                        <item name="separate_billing" xsi:type="boolean">true</item>
+                        <item name="search_by" xsi:type="array">
+                            <item name="0" xsi:type="string">postcode</item>
+                            <item name="1" xsi:type="string">city</item>
+                        </item>
+                        <item name="limit" xsi:type="number">20</item>
+                        <item name="map_adapter" xsi:type="string">hyperion_sample_map</item>
+                    </item>
+                    <item name="options_provider" xsi:type="string">Magentofullstackdev\HyperionSampleExtension\Model\Hyperion\LockerKitOptions</item>
+                    <item name="value_provider" xsi:type="string">Magentofullstackdev\HyperionSampleExtension\Model\Hyperion\LockerKitValue</item>
+                </item>
             </argument>
         </arguments>
+    </type>
+
+    <!--
+        The sample map adapter of the kit: a plain DOM module without any
+        request. It is always declared, so the admin lists it wherever a map
+        adapter is chosen; Plugin\MapAdapterPoolPlugin makes resolve()
+        answer no map for it while hyperion_sample_extension/general/
+        locker_kit_map is off, whoever chose it.
+    -->
+    <type name="Magentofullstackdev\HyperionCheckout\Model\Shipping\MapAdapterPool">
+        <arguments>
+            <argument name="adapters" xsi:type="array">
+                <item name="hyperion_sample_map" xsi:type="array">
+                    <item name="label" xsi:type="string" translate="true">Sample map</item>
+                    <item name="module" xsi:type="string">Magentofullstackdev_HyperionSampleExtension::js/hyperion/pickup-map.js</item>
+                    <item name="options" xsi:type="object">Magentofullstackdev\HyperionSampleExtension\Model\Hyperion\SampleMapOptions</item>
+                </item>
+            </argument>
+        </arguments>
+        <plugin name="hyperion_sample_map_switch"
+                type="Magentofullstackdev\HyperionSampleExtension\Plugin\MapAdapterPoolPlugin"/>
     </type>
 
     <!-- The generic checkout API: a required module with a slot element, a filter and a gate; one address field. -->

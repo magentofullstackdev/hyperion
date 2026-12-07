@@ -520,7 +520,7 @@ sample extension module
             <item name="hyperion_sample_locker" xsi:type="array">
                 <item name="match" xsi:type="array">
                     <item name="carrier" xsi:type="string">hyperionlocker</item>
-                    <item name="method" xsi:type="string">*</item>
+                    <item name="method" xsi:type="string">locker</item>
                 </item>
                 <item name="slot" xsi:type="string">below-method</item>
                 <item name="tag" xsi:type="string">sample-locker-picker</item>
@@ -1138,8 +1138,11 @@ against the public contract only:
   provider with a card (hosted field iframe, 3D Secure challenge, stored
   cards), a hosted page redirect, a declarative form and an express button.
 - `dev/modules/Magentofullstackdev/HyperionSampleExtension`: a pickup locker
-  carrier with its picker, a generic extension (slot, gate, request filter),
-  an address field, a cart total with its row renderer, and marker blocks in
+  carrier with two methods, one served by its own picker element and one by
+  the first-party `pickup-points` kit (a sample points endpoint,
+  `/hyperionsample/kit/points`, and a fake map adapter registered in
+  `MapAdapterPool`), a generic extension (slot, gate, request filter), an
+  address field, a cart total with its row renderer, and marker blocks in
   every storefront container and both events.
 
 They are development and test aids: they are not part of the Composer

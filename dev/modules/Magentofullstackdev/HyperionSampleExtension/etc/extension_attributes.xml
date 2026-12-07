@@ -8,7 +8,8 @@
     declared here, or the REST input processor refuses the request.
 
     - hyperion_sample_locker_id: the pickup point, in
-      shipping_address.extension_attributes (the locker picker);
+      shipping_address.extension_attributes (the locker picker of the
+      locker method, the pickup-points kit of the locker_kit method);
     - hyperion_sample_tax_code: the declarative address field, in the
       billing address extension_attributes;
     - hyperion_sample_confirmation: added by the generic extension's

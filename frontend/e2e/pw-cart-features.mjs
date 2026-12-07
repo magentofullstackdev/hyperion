@@ -22,6 +22,14 @@
 // lands on the cart page with the success message, guest and customer, while the add of an express
 // button (marked `X-Hyperion-Express: 1`) is answered with the toast; with the setting back as found
 // the add shows the toast again.
+// Shipping summary, guest and customer: with the store defaults no free shipping line; with a threshold the line of
+// the cart and of the mini-cart (sentence, `progress` value, the reached state after a quantity change, its box and
+// the rows under it unmoved by the swap, the amount converted into another display currency at an unchanged share),
+// the Free Shipping carrier's minimum order amount when no threshold is set; the mini-cart teaser without and with a
+// method; the "Shipping from" row and its order total label after an estimate, the note line before it. Its settings
+// (`hyperion/cart/*` of the free shipping line and of the totals row, `carriers/freeshipping/*`) are put back as found.
+// The part signs in a customer of its own, so it starts from an empty cart without a shipping method whatever ran
+// before it; on a store with one display currency it reads the currency of the store view's configuration.
 // The estimator answers 429 with Retry-After above its request budget (last check of the run: the
 // budget of this client stays spent for the window).
 // Usage: node e2e/pw-cart-features.mjs <baseUrl> <slotDir> [--with-fpt] [--with-custom-total] [--keep-recaptcha] [--only=<part,...>]
@@ -29,7 +37,8 @@
 // Toggles the needed store settings for the run (VAT visibility, shipping policy, coupon
 // reCAPTCHA v3, carrier and tax display settings, the minimum order amount) and restores them
 // through e2e/lib/config-snapshot.mjs. The customer journeys use a customer created for the run
-// (e2e/fixtures/customer-fixture.php) and deleted at the end.
+// (e2e/fixtures/customer-fixture.php) and deleted at the end; part shipping summary creates and deletes a second
+// one of its own the same way.
 //   --with-fpt           applies the FPT demo (e2e/fixtures/weee-demo.php, then a price reindex; removed at the end
 //                        when the run created its attribute); turns `tax/weee/*` on for the run, checks the FPT lines
 //                        of the cart, the mini-cart and the checkout, the price box of the product page and of the
@@ -43,7 +52,8 @@
 //                        follow the setting found).
 //   --only=<part,...>    runs only the named parts (guest, quantity, minimum order, lines, multi-currency, error rate,
 //                        tax display, decimal quantity, customer, custom total, fpt display, fpt variants,
-//                        toast action, redirect to cart, rate limit).
+//                        toast action, redirect to cart, shipping summary, rate limit); also `--only <part,...>`.
+//                        Quote a name with a space (--only='shipping summary'); an unknown name exits 2 with the list.
 // Clear the customer_login reCAPTCHA type for the run beforehand (see docs/development.md),
 // as for pw-suite.mjs. Exit code 1 on any failure.
 import { createRequire } from 'node:module';
@@ -64,11 +74,24 @@ if (!/^https?:\/\//.test(base)) {
     console.error('usage: node ' + process.argv[1].split('/').pop() + ' <baseUrl> <slotDir> ...');
     process.exit(2);
 }
-const slot = args.find((a) => !a.startsWith('http') && !a.startsWith('--')) ?? '.';
+// The parts of the script, by the label of their block.
+const PARTS = ['guest', 'quantity', 'minimum order', 'lines', 'multi-currency', 'error rate', 'tax display', 'decimal quantity', 'customer',
+    'custom total', 'fpt display', 'fpt variants', 'toast action', 'redirect to cart', 'shipping summary', 'rate limit'];
+// `--only=<part,...>` or `--only <part,...>`. A name with a space needs quotes: unquoted, the shell splits it and the
+// first word is an unknown name, refused below with the list instead of a run of no part at all.
+const onlyAt = args.findIndex((a) => a === '--only' || a.startsWith('--only='));
+const onlyValue = onlyAt === -1 ? null : args[onlyAt] === '--only' ? (args[onlyAt + 1] ?? '') : args[onlyAt].slice('--only='.length);
+const only = (onlyValue ?? '').split(',').map((part) => part.trim()).filter(Boolean);
+const unknownParts = only.filter((part) => !PARTS.includes(part));
+if (onlyValue !== null && (only.length === 0 || unknownParts.length > 0)) {
+    console.error(`--only takes: ${PARTS.join(', ')} (unknown: ${unknownParts.join(', ') || '(none named)'}); quote a name with a space`);
+    process.exit(2);
+}
+// The install directory: the first argument that is neither the base URL, an option nor the value of `--only <parts>`.
+const slot = args.find((a, at) => !a.startsWith('http') && !a.startsWith('--') && !(args[onlyAt] === '--only' && at === onlyAt + 1)) ?? '.';
 const withFpt = args.includes('--with-fpt');
 const withCustomTotal = args.includes('--with-custom-total');
 const keepRecaptcha = args.includes('--keep-recaptcha');
-const only = (args.find((a) => a.startsWith('--only=')) ?? '').slice('--only='.length).split(',').map((part) => part.trim()).filter(Boolean);
 const slotDir = path.resolve(slot);
 // The customer of the run: created by the fixture, deleted at the end.
 const CUSTOMER = { email: `hyperion.e2e.cart.${Date.now()}@example.com`, password: `Hyp-${Date.now().toString(36)}-Cart9!` };
@@ -103,6 +126,25 @@ const { configSnapshot, configValue, restoreConfig } = makeConfigSnapshot(sql);
 // Writes a value for the run through the same statement the restore uses (no bin/magento start per setting).
 const setConfig = (configPath, value) => restoreConfig(configPath, { state: 'value', value: String(value) });
 const sameSnapshot = (a, b) => a.state === b.state && a.value === b.value;
+// The effective value of a setting (a stored row, else the value of a module's config.xml), read through the store's
+// own configuration object: `configValue()` above only reads the row of the default scope. With a store base URL (the
+// origin and the store path of a page) the value is read for the store view that URL serves, so a value stored for
+// that view or its website wins: the default store view is tried first, then the default view of each store group,
+// then the others, and the default store view answers when no base URL matches.
+const effectiveReader = 'require "app/bootstrap.php"; $om = \\Magento\\Framework\\App\\Bootstrap::create(BP, $_SERVER)->getObjectManager(); '
+    + '$config = $om->get(\\Magento\\Framework\\App\\Config\\ScopeConfigInterface::class); '
+    + 'if (!isset($argv[2])) { echo (string) $config->getValue($argv[1]); return; } '
+    + '$manager = $om->get(\\Magento\\Store\\Model\\StoreManagerInterface::class); $default = $manager->getDefaultStoreView(); '
+    + '$rank = fn ($s) => [(int) $s->getId() !== (int) $default->getId(), (int) $s->getGroup()->getDefaultStoreId() !== (int) $s->getId(), (int) $s->getId()]; '
+    + '$stores = array_values($manager->getStores()); usort($stores, fn ($a, $b) => $rank($a) <=> $rank($b)); $store = $default; '
+    + 'foreach ($stores as $candidate) { foreach ([false, true] as $secure) { '
+    + 'if (rtrim($candidate->getBaseUrl(\\Magento\\Framework\\UrlInterface::URL_TYPE_LINK, $secure), "/") === rtrim($argv[2], "/")) { $store = $candidate; break 2; } } } '
+    + 'echo (string) $config->getValue($argv[1], \\Magento\\Store\\Model\\ScopeInterface::SCOPE_STORE, $store->getCode());';
+const effective = (configPath, storeBaseUrl) => {
+    if (storeBaseUrl !== undefined && !/^https?:\/\/[^\s'"\\]+$/.test(storeBaseUrl)) throw new Error(`not a store base URL: ${storeBaseUrl}`);
+    const store = storeBaseUrl === undefined ? '' : ` '${storeBaseUrl}'`;
+    return compose('php-fpm', `cd /var/www/html && php -r '${effectiveReader}' -- ${configPath}${store}`, 'www-data').trim();
+};
 const lastJsonLine = (output) => JSON.parse(output.trim().split('\n').pop());
 const copyFixture = (name) => execFileSync('docker', ['compose', '--project-directory', slotDir, 'cp', path.join(FIXTURE_DIR, name), `php-fpm:/tmp/${name}`]);
 const runFixture = (name, fixtureArgs = '') => lastJsonLine(compose('php-fpm', `cd /var/www/html && php /tmp/${name} /var/www/html ${fixtureArgs}`, 'www-data'));
@@ -139,6 +181,7 @@ for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(signal, () => a
 for (const event of ['uncaughtException', 'unhandledRejection']) process.on(event, (error) => abortRun(`${event}: ${String(error?.stack ?? error).slice(0, 600)}`, 1));
 // Runs one part of the script: an error thrown inside is a failed check of that part, the parts after it still run.
 async function block(label, run) {
+    if (!PARTS.includes(label)) throw new Error(`block "${label}" is missing from PARTS`);
     if (only.length && !only.includes(label)) return;
     try {
         await run();
@@ -187,10 +230,10 @@ async function addToCart(page, urlPath) {
     await page.click('#product_addtocart_form button[type="submit"]');
     await toast(page);
 }
-async function login(page) {
+async function login(page, account = CUSTOMER) {
     await page.goto(base + '/customer/account/login/', { waitUntil: 'networkidle' });
-    await page.fill('#email', CUSTOMER.email);
-    await page.fill('#pass', CUSTOMER.password);
+    await page.fill('#email', account.email);
+    await page.fill('#pass', account.password);
     await page.click('#login-form button[type="submit"]');
     await page.waitForURL((u) => !u.toString().includes('/login'), { timeout: 30000 }).catch(() => {});
     return !page.url().includes('/login');
@@ -1644,13 +1687,431 @@ try {
         }
     });
 
+    // ------------------------------------------------------------ guest and customer: free shipping line, mini-cart shipping teaser, shipping rows of the totals
+    // What the part starts from, whatever ran before it: each guest is a new browser context, so its cart is empty;
+    // the customer is one of the part's own (e2e/fixtures/customer-fixture.php: the default address is the destination
+    // of the estimates), created when the part starts and deleted when it ends, so it has no quote yet: no line, no
+    // stored rate, no shipping method until the part adds its product. The customer of the run, whose cart and quote
+    // the parts before keep (lines, an applied method), is not touched here.
+    await block('shipping summary', async () => {
+        const BAR = 'hyperion/cart/free_shipping_bar';
+        const THRESHOLD = 'hyperion/cart/free_shipping_threshold';
+        const BASIS = 'hyperion/cart/free_shipping_basis';
+        const ESTIMATE_ROW = 'hyperion/cart/show_shipping_estimate_row';
+        const AUTOSELECT = 'hyperion/cart/estimate_autoselect_cheapest';
+        const CARRIER = 'carriers/freeshipping/active';
+        const CARRIER_SUBTOTAL = 'carriers/freeshipping/free_shipping_subtotal';
+        const PATHS = [BAR, THRESHOLD, BASIS, ESTIMATE_ROW, AUTOSELECT, CARRIER, CARRIER_SUBTOTAL];
+        // The part writes the default scope only: a website or store view value would win over it.
+        const scoped = Number(sql(`select count(*) from core_config_data where scope <> 'default' and path in (${PATHS.map((configPath) => `'${configPath}'`).join(', ')})`) || 0);
+        if (scoped > 0) {
+            console.log(`SKIP  shipping summary: ${scoped} of its settings are stored for a website or a store view, which the part does not change`);
+            return;
+        }
+        const found = Object.fromEntries(PATHS.map((configPath) => [configPath, configSnapshot(configPath)]));
+        const putBack = () => {
+            for (const [configPath, snapshot] of Object.entries(found)) restoreConfig(configPath, snapshot);
+            magento('cache:clean config');
+        };
+        // Registered before the first change: an interrupted run puts the settings back too.
+        const abortEntry = ['shipping summary settings restored', putBack];
+        abortExtras.push(abortEntry);
+        // null removes the row, so the value of the module's config.xml applies.
+        const apply = (values) => {
+            for (const [configPath, value] of Object.entries(values)) restoreConfig(configPath, value === null ? { state: 'absent', value: null } : { state: 'value', value: String(value) });
+            magento('cache:clean config');
+        };
+        const TEXT = {
+            note: 'Shipping and taxes calculated at checkout',
+            notIncluded: 'Order Total (shipping not included)',
+            reached: 'You get free shipping',
+            progress: /^Add (.+) more for free shipping$/,
+            from: /^Shipping from (.+) \((.+)\)$/,
+            method: /^Shipping: (.+) \((.+)\)$/,
+        };
+        // The first of these that can be added (the sample stock runs out): the same product for every journey of the part.
+        const PRODUCTS = ['/joust-duffle-bag.html', '/strive-shoulder-pack.html', '/push-it-messenger-bag.html'];
+        const baseCurrency = configValue('currency/options/base') ?? 'USD';
+        const display = (configValue('currency/options/allow') ?? '').split(',').filter(Boolean).find((code) => code !== baseCurrency
+            && Number(sql(`select rate from directory_currency_rate where currency_from = '${baseCurrency}' and currency_to = '${code}'`) || 0) > 0);
+        const displayRate = display ? Number(sql(`select rate from directory_currency_rate where currency_from = '${baseCurrency}' and currency_to = '${display}'`)) : 0;
+        // A signed amount of a totals row (a discount prints a minus sign).
+        const signed = (text) => (/[-−]/.test(text) ? -1 : 1) * amountOf(text);
+        const near = (a, b, tolerance = 0.005) => Number.isFinite(a) && Number.isFinite(b) && Math.abs(a - b) < tolerance;
+        // Two frames, then the finite animations of the page and of the mini-cart's shadow root (the swap fade, the drawer), 3 s at most.
+        const quiet = (page) => page.evaluate(async () => {
+            await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+            const roots = [document, document.querySelector('hyperion-mini-cart')?.shadowRoot].filter(Boolean);
+            const finite = roots.flatMap((root) => root.getAnimations()).filter((a) => a.effect?.getComputedTiming().endTime !== Infinity);
+            await Promise.race([Promise.all(finite.map((a) => a.finished.catch(() => null))), new Promise((resolve) => setTimeout(resolve, 3000))]);
+        });
+        const openCart = async (page) => {
+            await page.goto(base + '/checkout/cart/', { waitUntil: 'networkidle' });
+            await quiet(page);
+        };
+        // The display currency of the page: the current entry of the currency switcher. A store with one display currency
+        // gets no switcher (Magento_Directory/templates/currency.phtml) and shows the default display currency of its
+        // store view, else the base currency. A switcher without a current entry answers '' and fails the checks.
+        const configuredCurrency = new Map();
+        const activeCurrency = async (page) => {
+            const switcher = await page.evaluate(() => ({
+                forms: document.querySelectorAll('form[action*="directory/currency/switch"]').length,
+                current: document.querySelector('form[action*="directory/currency/switch"] button[aria-current="true"]')?.closest('form')?.querySelector('input[name="currency"]')?.value ?? '',
+            }));
+            if (switcher.forms > 0) return switcher.current;
+            const storeBaseUrl = new URL(page.url()).origin + await storePathOf(page);
+            if (!configuredCurrency.has(storeBaseUrl)) configuredCurrency.set(storeBaseUrl, effective('currency/options/default', storeBaseUrl) || baseCurrency);
+            return configuredCurrency.get(storeBaseUrl);
+        };
+        const switchCurrency = (page, code) => Promise.all([
+            page.waitForNavigation({ waitUntil: 'networkidle', timeout: 30000 }).catch(() => {}),
+            page.evaluate((currency) => document.querySelector(`form[action*="directory/currency/switch"] input[name="currency"][value="${currency}"]`)?.form.requestSubmit(), code),
+        ]);
+        // The free shipping line of the cart summary: state, sentence, bar, and the boxes that must not move.
+        const freeLine = (page) => page.evaluate(() => {
+            const all = document.querySelectorAll('[data-hyperion-free-shipping]');
+            const line = all[0];
+            if (!line) return { count: 0 };
+            const sentence = line.querySelector('p');
+            const bar = line.querySelector('progress');
+            const card = line.closest('[data-hyperion-cart-totals]');
+            const cardTop = card?.getBoundingClientRect().top ?? 0;
+            const next = line.nextElementSibling;
+            return {
+                count: all.length,
+                inTotals: !!card,
+                state: line.getAttribute('data-hyperion-free-shipping') ?? '',
+                sentence: (sentence?.textContent ?? '').replace(/\s+/g, ' ').trim(),
+                sentenceId: sentence?.id ?? '',
+                value: bar ? bar.value : null,
+                max: bar ? bar.max : null,
+                labelledBy: bar?.getAttribute('aria-labelledby') ?? '',
+                height: line.getBoundingClientRect().height,
+                nextOffset: next ? next.getBoundingClientRect().top - cardTop : null,
+                rowsOffset: card?.querySelector('dl') ? card.querySelector('dl').getBoundingClientRect().top - cardTop : null,
+            };
+        });
+        // The footer of the opened mini-cart: the free shipping line and the shipping teaser. The drawer is closed again.
+        const miniShipping = async (page) => {
+            await page.evaluate(async () => {
+                const host = document.querySelector('hyperion-mini-cart');
+                await host?.openPanel?.();
+                await host?.updateComplete;
+            });
+            await page.waitForFunction(() => !!document.querySelector('hyperion-mini-cart')?.shadowRoot?.querySelector('[data-hyperion-minicart-footer]'), null, { timeout: 20000 }).catch(() => {});
+            await quiet(page);
+            const facts = await page.evaluate(() => {
+                const root = document.querySelector('hyperion-mini-cart')?.shadowRoot;
+                const lines = [...(root?.querySelectorAll('[data-hyperion-free-shipping]') ?? [])];
+                const line = lines[0];
+                const sentence = line?.querySelector('p');
+                const bar = line?.querySelector('progress');
+                const teasers = [...(root?.querySelectorAll('[data-hyperion-minicart-shipping]') ?? [])];
+                return {
+                    items: root?.querySelectorAll('[data-hyperion-minicart-item]').length ?? 0,
+                    lines: lines.length,
+                    state: line?.getAttribute('data-hyperion-free-shipping') ?? '',
+                    sentence: (sentence?.textContent ?? '').replace(/\s+/g, ' ').trim(),
+                    value: bar ? bar.value : null,
+                    named: !!bar && bar.getAttribute('aria-labelledby') === sentence?.id && sentence.id !== '',
+                    height: line ? line.getBoundingClientRect().height : null,
+                    teasers: teasers.length,
+                    teaser: (teasers[0]?.textContent ?? '').replace(/\s+/g, ' ').trim(),
+                };
+            });
+            await page.evaluate(() => document.querySelector('hyperion-mini-cart')?.close?.());
+            // Closed: the host lost `open` and the panel's closing slide has ended (it takes no box again).
+            await page.waitForFunction(() => {
+                const host = document.querySelector('hyperion-mini-cart');
+                const panel = host?.shadowRoot?.querySelector('[part="panel"]');
+                return !!host && !host.hasAttribute('open') && !!panel && getComputedStyle(panel).display === 'none';
+            }, null, { timeout: 10000 }).catch(() => {});
+            return facts;
+        };
+        // Adds the first product of the list that has a live Add to Cart button; the cart page is open afterwards.
+        const addLine = async (page, paths) => {
+            for (const productUrl of paths) {
+                await page.goto(base + u(productUrl), { waitUntil: 'networkidle' });
+                const button = page.locator('#product_addtocart_form button[type="submit"]');
+                if (await button.count() === 0 || !(await button.isEnabled())) continue;
+                await button.click();
+                await toast(page);
+                await openCart(page);
+                const [line] = await cartLines(page);
+                if (line) return { path: productUrl, line };
+            }
+            return null;
+        };
+        // Removes every line through the cart's own remove control; answers the number of lines left.
+        const emptyCart = async (page) => {
+            for (let attempt = 0; attempt < 8; attempt++) {
+                await openCart(page);
+                const [line] = await cartLines(page);
+                if (!line) return 0;
+                await page.locator(`[data-hyperion-cart-item][data-item-id="${line.id}"] [data-hyperion-cart-remove]`).first().click();
+                const ok = page.locator('hyperion-confirm [data-hyperion-confirm-ok]');
+                await ok.waitFor({ state: 'visible', timeout: 10000 }).catch(() => {});
+                await Promise.all([
+                    page.waitForResponse((r) => r.request().method() === 'POST' && /\/checkout\/cart\/delete/.test(r.url()), { timeout: 20000 }).catch(() => null),
+                    ok.click().catch(() => {}),
+                ]);
+            }
+            await openCart(page);
+            return (await cartLines(page)).length;
+        };
+        // The customer of the part, created by the fixture the run already copied into the install.
+        const shopper = { email: `hyperion.e2e.ship.${Date.now()}@example.com`, password: `Hyp-${Date.now().toString(36)}-Ship9!` };
+        let shopperCreated = null;
+        const shopperAbort = ['customer of the shipping summary part deleted', () => runFixture('customer-fixture.php', `${shopper.email} --remove`)];
+        const removeShopper = () => {
+            const answer = runFixture('customer-fixture.php', `${shopper.email} --remove`);
+            if (shopperCreated?.applied === true && answer.removed !== true) throw new Error(`customer fixture: ${JSON.stringify(answer)}`);
+            if (abortExtras.includes(shopperAbort)) abortExtras.splice(abortExtras.indexOf(shopperAbort), 1);
+        };
+        const customerLines = () => Number(sql(`select count(*) from quote_item qi join quote q on q.entity_id = qi.quote_id where q.customer_email = '${shopper.email}' and q.is_active = 1 and qi.parent_item_id is null`) || 0);
+        // Usable rates stored on the shipping address of the customer's active quote.
+        const customerStoredRates = () => Number(sql(`select count(*) from quote q join quote_address a on a.quote_id = q.entity_id and a.address_type = 'shipping' join quote_shipping_rate r on r.address_id = a.address_id where q.customer_email = '${shopper.email}' and q.is_active = 1 and (r.error_message is null or r.error_message = '')`) || 0);
+
+        const guests = [];
+        let customer = null;
+        let customerLinesBefore;
+        let product = null;
+        try {
+            // Registered before the customer exists: an interrupted run deletes it too.
+            abortExtras.push(shopperAbort);
+            shopperCreated = runFixture('customer-fixture.php', `${shopper.email} '${shopper.password}' --apply`);
+            customer = await newJourney();
+            const signedIn = await login(customer.page, shopper);
+            check(
+                'shipping summary (customer): a customer created for the part signs in',
+                shopperCreated.applied === true && shopperCreated.created === true && signedIn,
+                JSON.stringify({ fixture: shopperCreated, url: customer.page.url().replace(base, '') })
+            );
+            customerLinesBefore = customerLines();
+
+            // ---- the store defaults: no free shipping line; the teaser and the totals rows of a cart without a method
+            apply({ [BAR]: null, [ESTIMATE_ROW]: null, [AUTOSELECT]: null });
+            const guest1 = await newJourney();
+            guests.push(guest1);
+            for (const [who, { page }] of [['guest', guest1], ['customer', customer]]) {
+                const added = await addLine(page, product ? [product.path] : PRODUCTS);
+                if (!product && added) product = { path: added.path, price: amountOf(added.line.rowTotal), currency: await activeCurrency(page) };
+                const cartLine = await freeLine(page);
+                const before = await cartTotalRows(page);
+                const storedBefore = who === 'customer' ? customerStoredRates() : 0;
+                const mini = await miniShipping(page);
+                check(
+                    `free shipping (${who}): with the store defaults neither the cart nor the mini-cart prints a free shipping line`,
+                    !!added && cartLine.count === 0 && mini.items > 0 && mini.lines === 0,
+                    JSON.stringify({ product: added?.path, cart: cartLine, mini })
+                );
+                if (storedBefore > 0) {
+                    console.log(`SKIP  totals (${who}): the quote already holds ${storedBefore} rates before any estimate, so the note line is not expected`);
+                } else {
+                    const note = before.filter((r) => r.code === 'shipping_note');
+                    const grand = before.find((r) => r.code === 'grand_total');
+                    check(
+                        `totals (${who}): ${who === 'guest' ? 'without a destination' : 'without a stored rate'} the totals print the note "${TEXT.note}" without an amount, no "Shipping from" row and a plain order total label`,
+                        note.length === 1 && note[0].label === TEXT.note && note[0].value === '' && !before.some((r) => r.code === 'shipping_estimate' || r.code === 'shipping' || r.code === 'shipping_incl')
+                            && !!grand && grand.label !== '' && grand.label !== TEXT.notIncluded,
+                        JSON.stringify(before)
+                    );
+                }
+
+                if (who === 'customer') {
+                    // The panel of a customer with a default address asks for its rates when it opens: let that answer land first.
+                    await Promise.all([waitEstimate(page).catch(() => null), page.click('[data-hyperion-cart-estimate] summary')]);
+                    // The answer has replaced the content of `[data-hyperion-cart-estimate-rates-slot]` and htmx has settled
+                    // it, so that element no longer changes under the estimate that follows.
+                    await page.waitForFunction(() => {
+                        const slot = document.querySelector('[data-hyperion-cart-estimate-rates-slot]');
+                        return !!slot && !slot.matches('.htmx-request, .htmx-swapping, .htmx-settling') && slot.querySelector('.htmx-added') === null
+                            && slot.querySelector('[data-hyperion-cart-estimate-rates], [data-hyperion-cart-estimate-empty]') !== null;
+                    }, null, { timeout: 15000 }).catch(() => {});
+                }
+                await estimate(page);
+                const rates = (await readRates(page)).filter((r) => r.code !== '' && r.amount !== '');
+                const cheapest = rates.reduce((min, r) => (min === null || amountOf(r.amount) < amountOf(min.amount) ? r : min), null);
+                const estimated = await cartTotalRows(page);
+                const from = estimated.filter((r) => r.code === 'shipping_estimate');
+                const fromParts = TEXT.from.exec(from[0]?.label ?? '');
+                const grand = estimated.find((r) => r.code === 'grand_total');
+                const counted = estimated.filter((r) => !r.code.startsWith('grand_total') && !r.code.startsWith('shipping')).reduce((sum, r) => sum + signed(r.value), 0);
+                check(
+                    `totals (${who}): after an estimate, with no method chosen, a "Shipping from" row names the cheapest rate, and the order total reads "${TEXT.notIncluded}" and leaves the rate out`,
+                    !!cheapest && rates.every((r) => !r.checked) && from.length === 1 && !!fromParts && near(amountOf(fromParts[1]), amountOf(cheapest.amount)) && from[0].value === ''
+                        && !estimated.some((r) => r.code === 'shipping_note' || r.code === 'shipping' || r.code === 'shipping_incl')
+                        && grand?.label === TEXT.notIncluded && near(amountOf(grand.value), counted),
+                    JSON.stringify({ rates, rows: estimated })
+                );
+                await openCart(page);
+                const miniEstimated = await miniShipping(page);
+                check(
+                    `teaser (${who}): with no method applied the mini-cart says "${TEXT.note}", before and after an estimate`,
+                    mini.teasers === 1 && mini.teaser === TEXT.note && miniEstimated.teasers === 1 && miniEstimated.teaser === TEXT.note && miniEstimated.lines === 0,
+                    JSON.stringify({ before: mini.teaser, after: miniEstimated.teaser })
+                );
+
+                if (cheapest) await pickRate(page, cheapest.code);
+                const applied = await cartTotalRows(page);
+                const shippingRow = applied.find((r) => r.code === 'shipping' || r.code === 'shipping_incl');
+                check(
+                    `totals (${who}): once a method is applied the Shipping row takes the place of "Shipping from" and the order total label is plain again`,
+                    !!shippingRow && shippingRow.value !== '' && !applied.some((r) => r.code === 'shipping_estimate' || r.code === 'shipping_note')
+                        && applied.find((r) => r.code === 'grand_total')?.label !== TEXT.notIncluded,
+                    JSON.stringify(applied)
+                );
+                await openCart(page);
+                const miniMethod = await miniShipping(page);
+                const teaserParts = TEXT.method.exec(miniMethod.teaser);
+                check(
+                    `teaser (${who}): with a method applied the mini-cart shows "Shipping: <amount> (<method>)" with the amount of the Shipping totals row`,
+                    miniMethod.teasers === 1 && !!teaserParts && teaserParts[1] === shippingRow?.value && teaserParts[2].trim() !== '' && miniMethod.lines === 0,
+                    JSON.stringify({ teaser: miniMethod.teaser, shippingRow })
+                );
+            }
+            await guest1.ctx.close();
+            check('free shipping: the product of the part was added and the cart shows the base currency',
+                !!product && product.price > 0 && product.currency === baseCurrency, JSON.stringify({ product, baseCurrency }));
+            if (!product || product.price <= 0) throw new Error('no product of the list could be added');
+            const removedAfterDefaults = await emptyCart(customer.page);
+
+            // ---- an explicit threshold: one unit stays under it, two units reach it
+            const threshold = Math.round(product.price * 150) / 100;
+            apply({ [BAR]: 1, [THRESHOLD]: threshold, [BASIS]: 'excl', [CARRIER]: 0 });
+            const guest2 = await newJourney();
+            guests.push(guest2);
+            for (const [who, { page }] of [['guest', guest2], ['customer', customer]]) {
+                const added = await addLine(page, [product.path]);
+                const price = amountOf(added?.line.rowTotal ?? '');
+                const share = Math.max(0, Math.min(99, Math.floor(price / threshold * 100)));
+                await page.evaluate(() => { window.hyperionShippingSummaryCheck = true; });
+                const progress = await freeLine(page);
+                const left = TEXT.progress.exec(progress.sentence ?? '');
+                check(
+                    `free shipping (${who}): with ${price} in the cart and a threshold of ${threshold} the cart prints "Add <amount left> more for free shipping" and a progress bar at the share reached, named by the sentence`,
+                    !!added && (await activeCurrency(page)) === baseCurrency && progress.count === 1 && progress.inTotals && progress.state === 'progress' && !!left && near(amountOf(left[1]), threshold - price)
+                        && progress.value === share && progress.max === 100 && progress.labelledBy !== '' && progress.labelledBy === progress.sentenceId,
+                    JSON.stringify({ price, threshold, share, progress })
+                );
+                const miniProgress = await miniShipping(page);
+                check(
+                    `free shipping (${who}): the mini-cart prints the same line with its bar, and no shipping teaser beside it`,
+                    miniProgress.lines === 1 && miniProgress.state === 'progress' && miniProgress.sentence === progress.sentence && miniProgress.value === progress.value && miniProgress.named && miniProgress.teasers === 0,
+                    JSON.stringify(miniProgress)
+                );
+
+                await setQty(page, added?.line.qtyName ?? '', 2);
+                await page.waitForFunction(() => document.querySelector('[data-hyperion-free-shipping]')?.getAttribute('data-hyperion-free-shipping') === 'reached', null, { timeout: 15000 }).catch(() => {});
+                await quiet(page);
+                const reached = await freeLine(page);
+                const sameDocument = await page.evaluate(() => window.hyperionShippingSummaryCheck === true);
+                check(
+                    `free shipping (${who}): a quantity change that reaches the threshold swaps the line to "${TEXT.reached}" with a full bar, without a reload`,
+                    sameDocument && reached.count === 1 && reached.state === 'reached' && reached.sentence === TEXT.reached && reached.value === 100 && reached.labelledBy === reached.sentenceId,
+                    JSON.stringify(reached)
+                );
+                const miniReached = await miniShipping(page);
+                check(
+                    `free shipping (${who}): after the quantity change the mini-cart line shows the reached state at the same height, still without a teaser`,
+                    miniReached.lines === 1 && miniReached.state === 'reached' && miniReached.sentence === TEXT.reached && miniReached.value === 100 && miniReached.teasers === 0
+                        && miniProgress.height > 0 && near(miniReached.height, miniProgress.height, 0.5),
+                    JSON.stringify({ before: miniProgress.height, after: miniReached.height, miniReached })
+                );
+
+                await setQty(page, added?.line.qtyName ?? '', 1);
+                await page.waitForFunction(() => document.querySelector('[data-hyperion-free-shipping]')?.getAttribute('data-hyperion-free-shipping') === 'progress', null, { timeout: 15000 }).catch(() => {});
+                await quiet(page);
+                const back = await freeLine(page);
+                const boxes = [progress, reached, back].map((facts) => ({ height: facts.height, next: facts.nextOffset, rows: facts.rowsOffset }));
+                check(
+                    `free shipping (${who}): the line keeps its height and the rows under it keep their place across both quantity swaps (progress, reached, progress)`,
+                    progress.height > 0 && progress.nextOffset !== null && back.state === 'progress' && back.sentence === progress.sentence && back.value === progress.value
+                        && boxes.every((b) => near(b.height, boxes[0].height, 0.5) && near(b.next, boxes[0].next, 0.5) && near(b.rows, boxes[0].rows, 0.5)),
+                    JSON.stringify(boxes)
+                );
+
+                if (!display) {
+                    console.log(`SKIP  free shipping (${who}): one display currency only (base ${baseCurrency}), nothing to convert`);
+                } else {
+                    await switchCurrency(page, display);
+                    await openCart(page);
+                    const converted = await freeLine(page);
+                    const convertedLeft = TEXT.progress.exec(converted.sentence ?? '');
+                    const expected = Math.round((threshold - price) * displayRate * 100) / 100;
+                    check(
+                        `free shipping (${who}): in the display currency ${display} the amount left is the base amount converted once, and the bar stays at the same share`,
+                        (await activeCurrency(page)) === display && converted.state === 'progress' && !!convertedLeft && near(amountOf(convertedLeft[1]), expected, 0.011)
+                            && converted.sentence !== progress.sentence && converted.value === progress.value,
+                        JSON.stringify({ base: progress.sentence, expected, rate: displayRate, converted })
+                    );
+                    await switchCurrency(page, baseCurrency);
+                }
+            }
+            await guest2.ctx.close();
+            const removedAfterThreshold = await emptyCart(customer.page);
+
+            // ---- no threshold of its own: the minimum order amount of the Free Shipping carrier, only while the carrier is active
+            const carrierAmount = Math.round(product.price * 250) / 100;
+            apply({ [THRESHOLD]: null, [CARRIER]: 0, [CARRIER_SUBTOTAL]: carrierAmount });
+            const guest3 = await newJourney();
+            guests.push(guest3);
+            const inactive = {};
+            for (const [who, { page }] of [['guest', guest3], ['customer', customer]]) {
+                const added = await addLine(page, [product.path]);
+                inactive[who] = { added: !!added, price: amountOf(added?.line.rowTotal ?? ''), line: await freeLine(page) };
+            }
+            apply({ [CARRIER]: 1 });
+            for (const [who, { page }] of [['guest', guest3], ['customer', customer]]) {
+                await openCart(page);
+                const active = await freeLine(page);
+                const left = TEXT.progress.exec(active.sentence ?? '');
+                const { price } = inactive[who];
+                check(
+                    `free shipping (${who}): without a threshold of its own the line follows the Free Shipping carrier: none while the carrier is inactive, its minimum order amount (${carrierAmount}) while it is active`,
+                    inactive[who].added && inactive[who].line.count === 0 && active.count === 1 && active.state === 'progress' && !!left && near(amountOf(left[1]), carrierAmount - price)
+                        && active.value === Math.max(0, Math.min(99, Math.floor(price / carrierAmount * 100))),
+                    JSON.stringify({ inactive: inactive[who], active })
+                );
+            }
+            await guest3.ctx.close();
+            const removedAtEnd = await emptyCart(customer.page);
+            check(
+                'shipping summary (customer): every line the part added is removed again, the cart is as empty as before the part',
+                customerLinesBefore === 0 && removedAfterDefaults === 0 && removedAfterThreshold === 0 && removedAtEnd === 0 && customerLines() === 0,
+                JSON.stringify({ before: customerLinesBefore, leftAfterEachPhase: [removedAfterDefaults, removedAfterThreshold, removedAtEnd], stored: customerLines() })
+            );
+        } finally {
+            // A read that fails here must not skip the restore below: the cart is then emptied anyway.
+            let linesLeft = true;
+            try {
+                linesLeft = customerLines() > 0;
+            } catch { /* counted as lines left */ }
+            if (customer && linesLeft) await emptyCart(customer.page).catch(() => {});
+            const guestProblems = guests.flatMap((j) => j.problems);
+            check('shipping summary (guest): no page errors / HTTP 5xx', guestProblems.length === 0, guestProblems.slice(0, 4).join(' | '));
+            if (customer) check('shipping summary (customer): no page errors / HTTP 5xx', customer.problems.length === 0, customer.problems.slice(0, 4).join(' | '));
+            for (const j of [...guests, customer].filter(Boolean)) await j.ctx.close().catch(() => {});
+            await restoreAll([
+                // The entry of an interrupted run goes only once the settings are back: a restore that
+                // threw stays registered, so a signal after it tries again.
+                ['shipping summary settings restored', () => {
+                    putBack();
+                    if (abortExtras.includes(abortEntry)) abortExtras.splice(abortExtras.indexOf(abortEntry), 1);
+                }],
+                ...(abortExtras.includes(shopperAbort) ? [['customer of the shipping summary part deleted', removeShopper]] : []),
+            ]);
+            check(
+                `shipping summary: the settings of the part are back as found (free shipping bar ${found[BAR].state === 'value' ? found[BAR].value : found[BAR].state})`,
+                PATHS.every((configPath) => sameSnapshot(configSnapshot(configPath), found[configPath])),
+                PATHS.map((configPath) => `${configPath} ${JSON.stringify(configSnapshot(configPath))}`).join(', ')
+            );
+        }
+    });
+
     // ------------------------------------------------------------ guest: the request budget of the estimator (last: it stays spent for the window)
     await block('rate limit', async () => {
-        // The effective values (the budget has a default in the module configuration and no row in the database),
-        // read through the store's own configuration object.
-        const reader = 'require "app/bootstrap.php"; $b = \\Magento\\Framework\\App\\Bootstrap::create(BP, $_SERVER); '
-            + 'echo (string) $b->getObjectManager()->get(\\Magento\\Framework\\App\\Config\\ScopeConfigInterface::class)->getValue($argv[1]);';
-        const effective = (configPath) => compose('php-fpm', `cd /var/www/html && php -r '${reader}' -- ${configPath}`, 'www-data').trim();
+        // The effective values: the budget has a default in the module configuration and no row in the database.
         const budget = Number(effective('hyperion/security/cart_estimate_limit') || 0);
         if (effective('hyperion/security/rate_limit_enabled') === '0' || budget <= 0) {
             console.log('SKIP  rate limit: the rate limiter is off or the estimator has no budget on this store');

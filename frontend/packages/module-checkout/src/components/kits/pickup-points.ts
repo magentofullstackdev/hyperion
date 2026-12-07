@@ -14,7 +14,8 @@
  * `attribute` (the extension attribute that carries the choice), `target`
  * (`address`: shipping_address.extension_attributes, or `information`:
  * addressInformation.extension_attributes), `payload` (`id`, or `object`:
- * `{ id, name, type }`), `overrideAddress` (the parcel goes to the point's
+ * `{ id, name, type }`, name and type cleaned like an address field),
+ * `overrideAddress` (the parcel goes to the point's
  * address, name and telephone stay), `separateBilling`, `searchBy`
  * (`postcode`, `city`, `geolocation`), `pointTypes` (codes, or `{ code, label }`),
  * `limit` (1 to 50, 20 by default), `labels` (`heading`, `select`: the
@@ -67,7 +68,19 @@ import type { PickupListStatus, PickupPoint, PickupPointType, PickupSearchBy } f
 import type { PickupMapConfig } from '../../types/pickup-map.js';
 import type { OpeningHoursLabels } from '../../utils/opening-hours.js';
 import { haversineKm } from '../../utils/distance.js';
-import { PointsCache, cacheKey, clampLimit, parseAnswer, parsePoint, queryString, type PointQuery } from '../points/endpoint.js';
+import {
+    MAX_ADDRESS_TEXT,
+    MAX_CITY,
+    MAX_POSTCODE,
+    PointsCache,
+    addressText,
+    cacheKey,
+    clampLimit,
+    parseAnswer,
+    parsePoint,
+    queryString,
+    type PointQuery,
+} from '../points/endpoint.js';
 import { addressLine } from '../points/point-text.js';
 import type { PointCard } from '../points/point-card.js';
 import type { PointSearch, PointSearchDetail } from '../points/point-search.js';
@@ -186,18 +199,50 @@ function statePointOf(value: ShippingExtensionValue | null | undefined): PickupP
     });
 }
 
-/** The point's address as the address the parcel goes to; name and telephone come from the shopper. */
+export { addressText };
+
+/** The street lines, each cleaned, empty ones dropped, cut so that the lines joined by a line break fit. */
+function streetLines(lines: readonly string[]): string[] {
+    const kept: string[] = [];
+    let used = 0;
+    for (const raw of lines) {
+        const line = addressText(raw, MAX_ADDRESS_TEXT);
+        if (line === '') continue;
+        const separator = kept.length > 0 ? 1 : 0;
+        const room = MAX_ADDRESS_TEXT - used - separator;
+        const cut = room > 0 ? addressText(line, room) : '';
+        if (cut === '') break;
+        kept.push(cut);
+        used += separator + Array.from(cut).length;
+        if (cut !== line) break;
+    }
+    return kept;
+}
+
+/** Street lines as one whitespace-collapsed string, so a street folded into fewer lines compares equal. */
+function streetText(lines: readonly string[] | null | undefined): string {
+    return (lines ?? []).join(' ').replace(/\s+/gu, ' ').trim();
+}
+
+/**
+ * The point's address as the address the parcel goes to; name and telephone
+ * come from the shopper. Only this address and the `object` payload are
+ * cleaned: the list, the card, the summary and `state` keep the point as
+ * the endpoint answered it. `parsePoint()` keeps only points whose street,
+ * city and postcode are not empty once cleaned.
+ */
 export function pointAddress(point: PickupPoint): AddressSnapshot {
     const address: Record<string, unknown> = {
         firstname: '',
         lastname: '',
-        company: point.name,
-        street: [...point.address.street],
-        city: point.address.city,
-        postcode: point.address.postcode,
+        company: addressText(point.name, MAX_ADDRESS_TEXT),
+        street: streetLines(point.address.street),
+        city: addressText(point.address.city, MAX_CITY),
+        postcode: addressText(point.address.postcode, MAX_POSTCODE),
         country_id: point.address.country_id,
     };
-    if (typeof point.address.region === 'string' && point.address.region !== '') address.region = point.address.region;
+    const region = typeof point.address.region === 'string' ? addressText(point.address.region, MAX_ADDRESS_TEXT) : '';
+    if (region !== '') address.region = region;
     if (typeof point.address.region_id === 'number') address.region_id = point.address.region_id;
     return address as unknown as AddressSnapshot;
 }
@@ -456,8 +501,11 @@ export class PickupPointsElement extends LitElement {
             state: { point: plainPoint(point) },
         };
         if (settings.attribute !== null) {
+            // The platform refuses markup-shaped text in any string of a typed
+            // extension attribute too, so name and type go cleaned like the address.
+            const type = typeof point.type === 'string' ? addressText(point.type, MAX_ADDRESS_TEXT) : '';
             const payload = settings.payload === 'object'
-                ? { id: point.id, name: point.name, type: point.type ?? null }
+                ? { id: point.id, name: addressText(point.name, MAX_ADDRESS_TEXT), type: type === '' ? null : type }
                 : point.id;
             value[settings.target] = { [settings.attribute]: payload };
         }
@@ -606,6 +654,8 @@ export class PickupPointsElement extends LitElement {
     /**
      * Send the chosen point's address again unless the checkout already
      * ships to it. A point known only by its id has no address to send.
+     * The quote holds the cleaned address, possibly with the street in
+     * fewer lines, so the street compares as one collapsed string.
      */
     private _restoreOverride(): void {
         const point = this._selected;
@@ -617,7 +667,7 @@ export class PickupPointsElement extends LitElement {
             && current.postcode === wanted.postcode
             && current.city === wanted.city
             && (current.company ?? '') === (wanted.company ?? '')
-            && current.street.join('\n') === wanted.street.join('\n');
+            && streetText(current.street) === streetText(wanted.street);
         if (!same) this._emitOverride(point);
     }
 

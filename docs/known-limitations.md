@@ -239,15 +239,20 @@ See [Delivery and in-store pickup](./delivery.md).
 - **No slot capacity and no surcharge.** Time slots have no limit of orders
   per slot and no price of their own; a date or slot never changes the
   shipping price.
-- **The pickup points kit has no end-to-end coverage yet.** The kit for
+- **Pickup points kit: a page reload and a refused address.** The kit for
   carriers that deliver to pickup points or parcel lockers (`kit` =
   `pickup-points`, see [Shipping extensions](./shipping-extensions.md#the-pickup-points-kit))
-  is covered by unit tests and by the extension contract suite. No sample
-  carrier registers it, so none of the end-to-end scripts runs it in a
-  browser, and the Leaflet example adapter was never run against the
-  library. Test an integration on your own rate before it goes live. The
-  in-store pickup, delivery date and courier note kits run in
-  `pw-instore-pickup.mjs` and `pw-delivery.mjs`.
+  runs end to end in `pw-shipping-extensions.mjs` with a sample carrier, a
+  sample endpoint and a fake map adapter; the Leaflet example adapter was
+  never run against the library. Two things to know before an integration
+  goes live. After the checkout page is loaded again, a point chosen with
+  `override_address` keeps its point, its card and its summary line, but the
+  address step shows the point's address in the editable form and the "same
+  as shipping" box is offered again even with `separate_billing`: from then
+  on the checkout treats that address like a typed one. And a pickup point
+  whose address Magento refuses (a city written with a slash on Magento
+  2.4.9, for example) cannot be used: the shipping section shows Magento's
+  sentence, and the shopper chooses another point or another method.
 
 ## Checkout and cart behavior to know
 
@@ -446,6 +451,16 @@ What [Analytics and consent](./analytics.md) does not cover:
   block: it renders nothing with an empty history and appears at the end
   of the dashboard content once the history is read, which can move the
   footer on a short dashboard.
+- **Browsing lists are removed by the signed-out page only.** The recent
+  searches and the recently viewed and compared products belong to the
+  browser (`localStorage`), not to an account: a guest's lists persist like
+  a customer's. They are removed when the browser shows the signed-out page, and
+  stay when the session expires (the cookie lifetime, one hour by default),
+  when core signs the customer out and opens the sign-in page instead
+  (after a password or email change, a password reset, a locked account),
+  when another module signs out without that page, and on the other hosts
+  of store views that share a session across hosts (storage is per
+  origin). A page already open in another tab keeps what it shows.
 - **Colors and link texts of PageBuilder content are the editor's.** The
   body text color of the theme on a tinted row background can fall under
   the 4.5 : 1 contrast ratio, so give the text of such a row a darker color

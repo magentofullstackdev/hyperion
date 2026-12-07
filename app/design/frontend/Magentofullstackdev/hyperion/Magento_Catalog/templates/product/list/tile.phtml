@@ -209,9 +209,11 @@ $srcset = static function (array $urls, callable $map): string {
 // that uses this template. Grid: four columns without a rail from 1280 px (search, widgets), two
 // columns beside the layered navigation from 1024 to 1279 px, three columns from 768 px, two columns
 // that share the screen below 656 px (the container is 16 px wider than its breakpoint; the numbers
-// include the gaps, the 16rem rail and the card border). List mode: the w-32 / sm:w-48 box.
+// include the gaps, the 16rem rail and the card border). List mode: the image covers a box as high as
+// its row (w-32 / sm:w-48 wide), so the file is scaled by that height, not by the box width: 240 px is
+// the width of the 4:5 image in a row of 300 px.
 $sizes = $isList
-    ? '(min-width: 640px) 192px, 128px'
+    ? '240px'
     : '(min-width: 1536px) 356px, (min-width: 1280px) 292px, (min-width: 1024px) 342px,'
         . ' (min-width: 768px) 228px, (min-width: 656px) 294px, calc(50vw - 33px)';
 $sources = [];

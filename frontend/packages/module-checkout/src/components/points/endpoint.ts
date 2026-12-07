@@ -12,9 +12,12 @@
  * point without `id` (a string of at most 64 characters), `name` or the
  * four address fields (`street`, `city`, `postcode`, `country_id`) is
  * dropped, an unknown key is ignored, a field of the wrong type is left
- * out, at most 50 points are kept. Every string stays text: nothing here
- * or in the components that draw a point reads HTML from the endpoint.
- * An answer without a `points` list is a failure; its `message` is shown
+ * out, at most 50 points are kept. A street, city or postcode counts only
+ * when it still holds text once cleaned as an address field
+ * (`addressText()`), because that is what the checkout sends when the
+ * parcel goes to the point. Every string stays text: nothing here or in
+ * the components that draw a point reads HTML from the endpoint. An
+ * answer without a `points` list is a failure; its `message` is shown
  * when it is a string of at most 300 characters.
  */
 import type { PickupOpeningHours, PickupPoint } from '../../types/pickup-point.js';
@@ -24,6 +27,25 @@ export const MAX_ID_LENGTH = 64;
 export const MAX_MESSAGE_LENGTH = 300;
 export const DEFAULT_LIMIT = 20;
 export const CACHE_SIZE = 20;
+
+/** What the quote stores per address text. */
+export const MAX_ADDRESS_TEXT = 255;
+/** The length the platform's city rule allows. */
+export const MAX_CITY = 100;
+export const MAX_POSTCODE = 20;
+
+/**
+ * A text of the carrier's endpoint as an address field: one line (control
+ * characters, unpaired surrogates and runs of whitespace become one space),
+ * no `<` or `>`, at most `max` code points. The platform checks this
+ * address like a typed one and refuses markup-shaped values, the quote
+ * cuts longer ones silently, and an unpaired surrogate makes the JSON body
+ * unreadable for PHP, so a third party text must not reach it as answered.
+ */
+export function addressText(value: string, max: number): string {
+    const text = value.replace(/[\p{Cc}\p{Cs}<>]/gu, ' ').replace(/\s+/gu, ' ').trim();
+    return Array.from(text).slice(0, max).join('').trim();
+}
 
 /** Everything one search sends. */
 export interface PointQuery {
@@ -144,7 +166,12 @@ export function parsePoint(raw: unknown): PickupPoint | null {
     const city = text(source.city);
     const postcode = text(source.postcode);
     const country = text(source.country_id);
-    if (street.length === 0 || city === null || postcode === null || country === null) return null;
+    if (city === null || postcode === null || country === null) return null;
+    // The address the parcel would go to: a field empty once cleaned would be
+    // refused by the checkout's completeness rule after the point was chosen.
+    if (!street.some((line) => addressText(line, MAX_ADDRESS_TEXT) !== '')
+        || addressText(city, MAX_CITY) === ''
+        || addressText(postcode, MAX_POSTCODE) === '') return null;
 
     const address: Record<string, unknown> = { street, city, postcode, country_id: country };
     const region = text(source.region);

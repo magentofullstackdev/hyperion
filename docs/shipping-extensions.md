@@ -176,6 +176,25 @@ store with a required one, Place Order stays closed and asks for a billing
 address until the shopper unticks the box and enters one. Set
 `separate_billing` on a store that declares a required billing field.
 
+The address the kit sends is built from the point: `name` becomes the
+Company line and `address` the street, city, postcode, region and country,
+while the shopper's first name, last name and telephone stay. The name, the
+street lines, the city, the postcode and the region each go out on one line,
+without control characters, `<` and `>`, and cut to what Magento accepts and
+the quote stores (255 characters for the name, for the street lines together
+and for the region, 100 for the city, 20 for the postcode); the country code
+and the point's `id` are sent as the endpoint answered them. The list, the
+card and the order summary show the point as the endpoint answered it. A point whose street, city or postcode is empty after
+this cleaning is not offered (it is dropped like a point without them).
+With `payload` `object`, the `name` and `type` of the payload are cleaned
+the same way. Magento checks this
+address like one the shopper typed, and a refusal shows Magento's own
+sentence in the shipping section until the shopper chooses another point or
+another method. Magento 2.4.9 and Mage-OS 3.6 and 4.0, for example, accept
+in a `city` only letters, digits, spaces and `- _ ' . , & ( )`
+(`Biel/Bienne` is refused when the shipping step is saved): answer city
+names the platform accepts.
+
 ### The endpoint contract
 
 ```
@@ -203,7 +222,7 @@ A point of `points`:
 | Key | Required | Meaning |
 |---|---|---|
 | `id` | yes | a string of at most 64 characters, unique in the answer |
-| `name` | yes | plain text |
+| `name` | yes | plain text; with `override_address` also the Company line of the shipping address |
 | `address` | yes | `street` (a string or a list of lines), `city`, `postcode`, `country_id` required; `region`, `region_id` optional |
 | `type` | no | a type code (the filter of `point_types`) |
 | `lat`, `lng` | no | numbers; a point without both is listed but not drawn on a map |

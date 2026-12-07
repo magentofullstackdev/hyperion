@@ -14,7 +14,8 @@ use Magentofullstackdev\HyperionSampleExtension\Plugin\ShippingInformationManage
 
 /**
  * What the quote already holds for the picker: the stored point of the
- * locker method, so a reload restores the choice and its summary.
+ * `locker` method, so a reload restores the choice and its summary. The
+ * point of the `locker_kit` method is `LockerKitValue`'s.
  */
 class LockerValue implements ShippingExtensionValueProviderInterface
 {
@@ -35,7 +36,7 @@ class LockerValue implements ShippingExtensionValueProviderInterface
             return null;
         }
         $address = $quote->getShippingAddress();
-        if (!str_starts_with((string) $address->getShippingMethod(), Locker::CODE . '_')) {
+        if ((string) $address->getShippingMethod() !== Locker::CODE . '_' . Locker::METHOD) {
             return null;
         }
         $point = $this->lockerPoints->get((string) $address->getData(ShippingInformationManagementPlugin::COLUMN));

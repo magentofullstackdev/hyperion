@@ -22,7 +22,7 @@ class CheckoutConfigPlugin
      */
     private const ENTRIES = [
         'extensions' => ['name', ['hyperion_sample_checkout']],
-        'shippingExtensions' => ['id', ['hyperion_sample_locker']],
+        'shippingExtensions' => ['id', ['hyperion_sample_locker', 'hyperion_sample_locker_kit']],
         'addressFields' => ['code', ['hyperion_sample_tax_code']],
     ];
 

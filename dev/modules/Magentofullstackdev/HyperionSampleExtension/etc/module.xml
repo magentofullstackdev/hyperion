@@ -12,7 +12,9 @@
       - a fake pickup locker carrier (hyperionlocker) with its checkout
         picker, registered on the shipping extension pool, and its server
         half (extension attribute, validation plugin, quote and order
-        address column);
+        address column), and a second method of the carrier (locker_kit)
+        served by the first-party pickup-points kit, with its points
+        endpoint and a map adapter drawn in plain DOM;
       - a generic checkout extension: a slot element, a request filter, a
         gate and an address field;
       - a cart total and its row renderer;
@@ -20,8 +22,10 @@
         link, and observers of the two Hyperion events.
 
     Everything is inert until hyperion_sample_extension/general/enabled is 1
-    (and the carrier, marker and fee flags for their parts). Development and
-    test aid: it lives under dev/modules/, is never part of a release
+    (and the carrier, marker, fee, kit method and map flags for their parts),
+    apart from the one harmless trace declared in etc/frontend/di.xml (the
+    static origin of the kit's map adapter is still recorded). Development
+    and test aid: it lives under dev/modules/, is never part of a release
     archive and never published as a Composer package.
 -->
 <config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"

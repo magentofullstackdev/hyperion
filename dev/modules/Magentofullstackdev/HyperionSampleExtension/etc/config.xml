@@ -14,6 +14,10 @@
                 <markers>0</markers>
                 <!-- The hyperion_sample_fee quote total (1.00 in the base currency). -->
                 <sample_fee>0</sample_fee>
+                <!-- The second locker method, locker_kit, served by the pickup-points kit (needs the carrier on). -->
+                <locker_kit>0</locker_kit>
+                <!-- The sample map adapter answers its module, else no map (needs locker_kit on). -->
+                <locker_kit_map>0</locker_kit_map>
             </general>
         </hyperion_sample_extension>
         <carriers>
@@ -23,6 +27,8 @@
                 <title>Sample Lockers</title>
                 <name>Pickup locker</name>
                 <price>4.00</price>
+                <kit_name>Pickup point</kit_name>
+                <kit_price>4.50</kit_price>
                 <sallowspecific>0</sallowspecific>
                 <showmethod>0</showmethod>
                 <sort_order>900</sort_order>

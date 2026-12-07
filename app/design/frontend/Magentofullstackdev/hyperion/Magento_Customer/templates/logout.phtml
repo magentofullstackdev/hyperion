@@ -10,8 +10,10 @@
  * and the link make the page read as a proper farewell.
  *
  * `data-hyperion-signed-out` tells the theme script that this is the
- * sign-out page: it removes the checkout's typed data (drafts) from the
- * tab's session storage (`lib/checkout-drafts.js` of the theme package).
+ * sign-out page: it removes the checkout's typed data (drafts) of the tab,
+ * the shipping estimator's remembered destinations, the recent searches
+ * and the recently viewed and compared products
+ * (`lib/checkout-drafts.js` of the theme package).
  *
  * @var \Magento\Framework\View\Element\Template $block
  * @var \Magento\Framework\Escaper $escaper

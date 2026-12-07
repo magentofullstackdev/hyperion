@@ -14,6 +14,7 @@ use Magento\Framework\View\Design\ThemeInterface;
 use Magento\Framework\View\DesignInterface;
 use Magento\Store\Api\Data\StoreInterface;
 use Magento\Store\Model\StoreManagerInterface;
+use Magentofullstackdev\HyperionSampleData\Model\MediaStylesheetLink;
 use Magentofullstackdev\HyperionSampleData\Model\MediaStylesheetUnlinker;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
@@ -237,7 +238,8 @@ class MediaStylesheetUnlinkerTest extends TestCase
             $storeManager,
             $design,
             $themeProvider,
-            $this->createStub(LoggerInterface::class)
+            $this->createStub(LoggerInterface::class),
+            new MediaStylesheetLink()
         );
     }
 

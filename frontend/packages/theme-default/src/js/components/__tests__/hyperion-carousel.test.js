@@ -311,15 +311,67 @@ describe('hyperion-carousel -- semantics and ends', () => {
         expect(cssText).toMatch(/@media \(pointer: coarse\)\s*\{[^}]*\[part="prev-button"\]/);
         expect(cssText).toMatch(/scroll-snap-stop:\s*normal/);
     });
+
+    test('a slide is sized by its flex basis, so a width class of the page cannot stretch it over the track', () => {
+        const cssText = [].concat(HyperionCarousel.styles).map((style) => style.cssText).join('\n');
+        const rule = cssText.match(/::slotted\(\*\)\s*\{([^}]*)\}/)[1].replace(/\/\*[\s\S]*?\*\//g, '');
+        expect(rule).toMatch(/flex:\s*0 0 calc\(\s*\(100% - var\(--carousel-gap\) \* \(var\(--items-shown\) - 1\)\)\s*\/ var\(--items-shown\)\s*\)/);
+        expect(rule).not.toMatch(/(^|[;\s])width\s*:/);
+        // Unbreakable wide content (a bare image with a width) cannot raise the slide above its basis.
+        expect(rule).toMatch(/min-width:\s*0;/);
+    });
+
+    test('continuous mode shows one item fewer per view, never less than one', async () => {
+        const cssText = [].concat(HyperionCarousel.styles).map((style) => style.cssText).join('\n');
+        expect(cssText).toMatch(/--items-shown:\s*max\(1, var\(--items-per-view\) - var\(--items-peek\)\)/);
+        expect(cssText).toMatch(/--items-peek:\s*0;/);
+        expect(cssText).toMatch(/:host\(\[data-continuous\]\)\s*\{\s*--items-peek:\s*1;/);
+
+        document.body.innerHTML = `
+            <div data-content-type="products" data-carousel-mode="continuous" data-center-padding="90px">
+                <hyperion-carousel><div>1</div><div>2</div></hyperion-carousel>
+            </div>
+            <div data-content-type="products" data-carousel-mode="default">
+                <hyperion-carousel><div>1</div><div>2</div></hyperion-carousel>
+            </div>`;
+        const [continuous, plain] = document.querySelectorAll('hyperion-carousel');
+        await continuous.updateComplete;
+        await plain.updateComplete;
+        expect(continuous.hasAttribute('data-continuous')).toBe(true);
+        expect(continuous.style.getPropertyValue('--carousel-center-padding')).toBe('90px');
+        expect(plain.hasAttribute('data-continuous')).toBe(false);
+    });
 });
 
 describe('hyperion-carousel -- autoplay control', () => {
     afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); });
 
+    const cssOf = () => [].concat(HyperionCarousel.styles).map((style) => style.cssText).join('\n');
+    /** The declarations of the first rule whose selector list is exactly `selector`, comments removed. */
+    const ruleOf = (cssText, selector) => {
+        const escaped = selector.replace(/[[\]().*+?^$|\\]/g, '\\$&');
+        const match = cssText.match(new RegExp(`(?:^|[}/])\\s*${escaped}\\s*\\{([^}]*)\\}`, 'm'));
+        return match ? match[1].replace(/\/\*[\s\S]*?\*\//g, '') : null;
+    };
+    const PHYSICAL = /(^|[\s;])(left|right|top|bottom|margin-left|margin-right|padding-left|padding-right|float|text-align)\s*:/;
+
+    /** An autoplay carousel whose track was measured (three pages). */
+    async function autoplayCarousel(attrs = {}) {
+        const made = await carouselWithTrack({ attrs: { autoplay: '', 'autoplay-interval': '1000', ...attrs } });
+        made.el._measure();
+        await made.el.updateComplete;
+        return made;
+    }
+
+    /** The boundary events a browser fires on every flat tree ancestor the pointer enters or leaves. */
+    const pointer = (type, ...targets) => targets.forEach((target) => target.dispatchEvent(new Event(type)));
+    const focusIn = (target) => target.dispatchEvent(new FocusEvent('focusin', { bubbles: true, composed: true }));
+    const focusOut = (target, relatedTarget) => target.dispatchEvent(new FocusEvent('focusout', { bubbles: true, composed: true, relatedTarget }));
+
     test('autoplay shows a pause button that stops and restarts it', async () => {
         vi.useFakeTimers();
         stubMatchMedia(false);
-        const { el } = await carouselWithTrack({ attrs: { autoplay: '', 'autoplay-interval': '1000', 'pause-label': 'Pausa', 'play-label': 'Avvia' } });
+        const { el } = await autoplayCarousel({ 'pause-label': 'Pausa', 'play-label': 'Avvia' });
         const toggle = () => el.shadowRoot.querySelector('[part="autoplay-toggle"]');
         expect(toggle().getAttribute('aria-label')).toBe('Pausa');
         toggle().click();
@@ -343,13 +395,16 @@ describe('hyperion-carousel -- autoplay control', () => {
     test('pointer and focus hold autoplay and release it symmetrically', async () => {
         vi.useFakeTimers();
         stubMatchMedia(false);
-        const { el } = await carouselWithTrack({ attrs: { autoplay: '', 'autoplay-interval': '1000' } });
-        el.dispatchEvent(new Event('pointerenter'));
+        const { el } = await autoplayCarousel();
+        const viewport = el.shadowRoot.querySelector('[part="viewport"]');
+        el.firstElementChild.innerHTML = '<a href="/a.html">A</a>';
+        const link = el.firstElementChild.firstElementChild;
+        pointer('pointerenter', el, viewport);
         expect(el._autoplayTimer).toBeNull();
-        el.dispatchEvent(new FocusEvent('focusin'));
-        el.dispatchEvent(new Event('pointerleave'));
+        focusIn(link);
+        pointer('pointerleave', viewport, el);
         expect(el._autoplayTimer).toBeNull();
-        el.dispatchEvent(new FocusEvent('focusout', { relatedTarget: document.body }));
+        focusOut(link, document.body);
         expect(el._autoplayTimer).not.toBeNull();
     });
 
@@ -366,15 +421,429 @@ describe('hyperion-carousel -- autoplay control', () => {
         state.mockRestore();
     });
 
+    test('the pause button has a row of its own above the track, at the inline end, never over a slide', async () => {
+        stubMatchMedia(false);
+        const { el } = await autoplayCarousel();
+        const root = el.shadowRoot;
+        const toggle = root.querySelector('[part="autoplay-toggle"]');
+        const row = root.querySelector('[part="controls"]');
+        expect(toggle.parentElement).toBe(row);
+        expect([...row.children]).toEqual([toggle]);
+        expect([...root.children].map((node) => node.getAttribute('part'))).toEqual(['controls', 'viewport', 'dots']);
+
+        const cssText = cssOf();
+        const rowRule = ruleOf(cssText, '[part="controls"]');
+        expect(rowRule).toMatch(/display:\s*flex;/);
+        expect(rowRule).toMatch(/justify-content:\s*flex-end;/);
+        expect(rowRule).toMatch(/padding-block-end:\s*0\.5rem;/);
+        const button = ruleOf(cssText, '[part="autoplay-toggle"]');
+        expect(button).not.toMatch(/position:\s*absolute/);
+        expect(button).not.toMatch(/(^|[\s;])(inset[\w-]*|z-index)\s*:/);
+        // A 44 px target, the size of the arrows.
+        expect(button).toMatch(/inline-size:\s*var\(--carousel-arrow-size\)/);
+        expect(button).toMatch(/block-size:\s*var\(--carousel-arrow-size\)/);
+        expect(cssText).toMatch(/--carousel-arrow-size:\s*2\.75rem/);
+    });
+
+    test.each([
+        // [autoplay, reduce, dots, pages, button shown]
+        [true, false, false, 3, true],
+        [true, false, true, 3, true],
+        [false, false, true, 3, false],
+        [false, false, false, 3, false],
+        [true, true, false, 3, false],
+        [true, true, true, 3, false],
+        [true, false, true, 1, false],
+    ])('autoplay=%s reduce=%s dots=%s pages=%s: the pause button and its row are shown=%s', async (autoplay, reduce, dots, pages, shown) => {
+        stubMatchMedia(reduce);
+        const { el } = await carouselWithTrack({ attrs: autoplay ? { autoplay: '' } : {} });
+        el.showDots = dots;
+        el._pageCount = pages;
+        await el.updateComplete;
+        const root = el.shadowRoot;
+        const row = root.querySelector('[part="controls"]');
+        expect(Boolean(row)).toBe(shown);
+        expect(Boolean(root.querySelector('[part="autoplay-toggle"]'))).toBe(shown);
+        expect(root.firstElementChild.getAttribute('part')).toBe(shown ? 'controls' : 'viewport');
+        // The dots keep their own host-wide row under the track, wrapping when they do not fit.
+        const dotsRow = root.querySelector('[part="dots"]');
+        expect(dotsRow.parentNode).toBe(root);
+        expect(dotsRow.previousElementSibling.getAttribute('part')).toBe('viewport');
+        expect(dotsRow.hidden).toBe(!(dots && pages > 1));
+        expect(dotsRow.querySelectorAll('[part="dot"]')).toHaveLength(dots && pages > 1 ? pages : 0);
+        const dotsRule = ruleOf(cssOf(), '[part="dots"]');
+        expect(dotsRule).toMatch(/flex-wrap:\s*wrap;/);
+        expect(dotsRule).toMatch(/justify-content:\s*center;/);
+        expect(dotsRule).toMatch(/padding:\s*15px 0;/);
+    });
+
+    test('the row appears and leaves with the measured page count', async () => {
+        stubMatchMedia(false);
+        const { el, track } = await carouselWithTrack({ attrs: { autoplay: '' } });
+        expect(el.shadowRoot.querySelector('[part="controls"]')).toBeNull();
+        el._measure();
+        await el.updateComplete;
+        expect(el._pageCount).toBe(3);
+        expect(el.shadowRoot.firstElementChild.getAttribute('part')).toBe('controls');
+        // The track grows until everything fits in one view: nothing to rotate, no button.
+        Object.defineProperty(track, 'clientWidth', { value: 600, configurable: true });
+        track.getBoundingClientRect = () => rect(0, 600);
+        el._measure();
+        await el.updateComplete;
+        expect(el._pageCount).toBe(1);
+        expect(el.shadowRoot.querySelector('[part="controls"]')).toBeNull();
+    });
+
+    test('Tab order: the pause button in its row, the slides, the arrows, the dots', async () => {
+        stubMatchMedia(false);
+        const { el } = await autoplayCarousel();
+        el.showDots = true;
+        await el.updateComplete;
+        const order = [...el.shadowRoot.querySelectorAll('slot, button')].map((node) => (node.localName === 'slot'
+            ? 'slides'
+            : `${node.parentElement?.getAttribute('part') ?? 'root'} > ${node.getAttribute('part')}`));
+        expect(order).toEqual([
+            'controls > autoplay-toggle',
+            'slides',
+            'viewport > prev-button',
+            'viewport > next-button',
+            'dots > dot', 'dots > dot', 'dots > dot',
+        ]);
+    });
+
+    test('right to left: the row and the button are placed on the inline axis only', async () => {
+        stubMatchMedia(false);
+        const { el } = await autoplayCarousel({ dir: 'rtl' });
+        expect(el.getAttribute('dir')).toBe('rtl');
+        expect(el.shadowRoot.firstElementChild.getAttribute('part')).toBe('controls');
+        const cssText = cssOf();
+        const rowRule = ruleOf(cssText, '[part="controls"]');
+        const button = ruleOf(cssText, '[part="autoplay-toggle"]');
+        // flex-end of a row is the inline end: the right in LTR, the left in RTL.
+        expect(rowRule).toMatch(/justify-content:\s*flex-end;/);
+        expect(rowRule).not.toMatch(/flex-direction|row-reverse/);
+        expect(rowRule).toMatch(/padding-block-end/);
+        expect(rowRule).not.toMatch(PHYSICAL);
+        expect(rowRule).not.toMatch(/padding-bottom|margin-bottom/);
+        expect(button).not.toMatch(PHYSICAL);
+        expect(button).not.toMatch(/(^|[\s;])(width|height)\s*:/);
+    });
+
+    test('forced colors: boundaries, visible dots, Highlight for the current dot and for every focus ring', () => {
+        const cssText = cssOf();
+        const start = cssText.indexOf('@media (forced-colors: active)');
+        expect(start).toBeGreaterThan(-1);
+        const block = cssText.slice(start);
+        expect(block).toMatch(/\[part="autoplay-toggle"\]\s*\{[^}]*outline:\s*1px solid ButtonText/);
+        expect(block).toMatch(/\[part="dot"\]\s*\{[^}]*forced-color-adjust:\s*none/);
+        const current = block.match(/\[part="dot"\]\[aria-current="true"\]\s*\{([^}]*)\}/)[1];
+        expect(current).toMatch(/background:\s*Highlight/);
+        expect(current).toMatch(/outline:\s*1px solid Highlight/);
+        const focus = block.match(/((?:\[part="[\w-]+"\]:focus-visible,?\s*)+)\{([^}]*)\}/);
+        for (const part of ['prev-button', 'next-button', 'autoplay-toggle', 'dot']) {
+            expect(focus[1]).toContain(`[part="${part}"]:focus-visible`);
+        }
+        expect(focus[2]).toMatch(/outline:\s*2px solid Highlight/);
+        // Same specificity as the base focus rule and the boundary rule, and later than both.
+        expect(block.indexOf(focus[0])).toBeGreaterThan(block.indexOf('outline: 1px solid ButtonText'));
+        expect(block.indexOf(focus[0])).toBeGreaterThan(block.indexOf('[part="dot"][aria-current="true"]'));
+    });
+
+    test('the pointer holds autoplay over the slides and the arrows, not over the pause button row', async () => {
+        vi.useFakeTimers();
+        stubMatchMedia(false);
+        const { el } = await autoplayCarousel();
+        const root = el.shadowRoot;
+        const row = root.querySelector('[part="controls"]');
+        const viewport = root.querySelector('[part="viewport"]');
+        pointer('pointerenter', el, row);
+        expect(el._autoplayTimer).not.toBeNull();
+        pointer('pointerleave', row);
+        pointer('pointerenter', viewport);
+        expect(el._autoplayTimer).toBeNull();
+        pointer('pointerleave', viewport, el);
+        expect(el._autoplayTimer).not.toBeNull();
+    });
+
+    test('after a press of play the rotation runs while the button keeps the focus; a slide or an arrow still holds it', async () => {
+        vi.useFakeTimers();
+        stubMatchMedia(false);
+        const { el, track } = await autoplayCarousel();
+        const root = el.shadowRoot;
+        const toggle = root.querySelector('[part="autoplay-toggle"]');
+        el.firstElementChild.innerHTML = '<button type="button">Add to Wish List</button>';
+        const slideControl = el.firstElementChild.firstElementChild;
+
+        pointer('pointerenter', el, root.querySelector('[part="controls"]'));
+        focusIn(toggle);
+        expect(el._autoplayTimer).not.toBeNull();
+        // Pause still stops.
+        toggle.click();
+        await el.updateComplete;
+        expect(el._autoplayTimer).toBeNull();
+        // Play runs at once, with the pointer and the focus still on the button.
+        toggle.click();
+        await el.updateComplete;
+        expect(el._autoplayTimer).not.toBeNull();
+        vi.advanceTimersByTime(1000);
+        expect(track.scrollBy).toHaveBeenCalledTimes(1);
+
+        focusOut(toggle, slideControl);
+        focusIn(slideControl);
+        expect(el._autoplayTimer).toBeNull();
+        focusOut(slideControl, root.querySelector('[part="next-button"]'));
+        focusIn(root.querySelector('[part="next-button"]'));
+        expect(el._autoplayTimer).toBeNull();
+        focusIn(toggle);
+        expect(el._autoplayTimer).not.toBeNull();
+    });
+
+    test('play starts the rotation when the focus came to the button from an arrow of the same shadow tree', async () => {
+        vi.useFakeTimers();
+        stubMatchMedia(false);
+        const { el, track } = await autoplayCarousel();
+        const root = el.shadowRoot;
+        const toggle = root.querySelector('[part="autoplay-toggle"]');
+        const next = root.querySelector('[part="next-button"]');
+        // A browser reports a move of the focus between two controls of one
+        // shadow tree to that tree only: the event never reaches the host.
+        const focusInsideTree = (target) => target.dispatchEvent(new FocusEvent('focusin', { bubbles: true, composed: false }));
+
+        focusIn(next);
+        next.click();
+        await el.updateComplete;
+        expect(el._autoplayTimer).toBeNull();
+        expect(toggle.getAttribute('aria-label')).toBe('Start automatic slide show');
+
+        track.scrollBy.mockClear();
+        focusInsideTree(toggle);
+        toggle.click();
+        await el.updateComplete;
+        expect(el._autoplayTimer).not.toBeNull();
+        vi.advanceTimersByTime(1000);
+        expect(track.scrollBy).toHaveBeenCalledTimes(1);
+
+        // The other way round still holds: from the button back to an arrow.
+        focusInsideTree(root.querySelector('[part="prev-button"]'));
+        expect(el._autoplayTimer).toBeNull();
+    });
+
     test('the first use of an arrow stops autoplay for good', async () => {
         vi.useFakeTimers();
         stubMatchMedia(false);
-        const { el } = await carouselWithTrack({ attrs: { autoplay: '', 'autoplay-interval': '1000' } });
+        const { el } = await autoplayCarousel();
         el.shadowRoot.querySelector('[part="next-button"]').click();
         await el.updateComplete;
         expect(el._autoplayTimer).toBeNull();
-        el.dispatchEvent(new Event('pointerleave'));
+        pointer('pointerleave', el.shadowRoot.querySelector('[part="viewport"]'), el);
         expect(el._autoplayTimer).toBeNull();
         expect(el.shadowRoot.querySelector('[part="autoplay-toggle"]').getAttribute('aria-label')).toBe('Start automatic slide show');
+    });
+});
+
+describe('hyperion-carousel -- pages and continuous mode', () => {
+    afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); trackStyles.clear(); });
+
+    /** The computed style of each track: happy-dom resolves neither the gap nor the paddings of a shadow sheet. */
+    const realComputedStyle = globalThis.getComputedStyle;
+    const trackStyles = new Map();
+    function stubTrackStyle(track, { gap, padding }) {
+        trackStyles.set(track, { 'column-gap': `${gap}px`, 'padding-inline-start': `${padding}px`, 'padding-inline-end': `${padding}px` });
+        vi.spyOn(globalThis, 'getComputedStyle').mockImplementation((node, pseudo) => (trackStyles.has(node)
+            ? { getPropertyValue: (name) => trackStyles.get(node)[name] ?? '' }
+            : realComputedStyle.call(globalThis, node, pseudo)));
+    }
+
+    /**
+     * A measured carousel of `items` slides, `perView` whole slides in a view
+     * of `view` px between two center paddings of `padding` px, laid out from
+     * the scroll position as a browser would.
+     */
+    async function pagedCarousel({ items = 8, perView = 4, view = 1000, gap = 16, padding = 0, attrs = {}, wrapper = null } = {}) {
+        const el = document.createElement('hyperion-carousel');
+        Object.entries(attrs).forEach(([name, value]) => el.setAttribute(name, value));
+        el.innerHTML = Array.from({ length: items }, (_, index) => `<div>${index}</div>`).join('');
+        if (wrapper) {
+            wrapper.append(el);
+            await mount(wrapper);
+            await el.updateComplete;
+        } else {
+            await mount(el);
+        }
+        const width = (view - gap * (perView - 1)) / perView;
+        const track = el.shadowRoot.querySelector('[part="track"]');
+        let scrollLeft = 0;
+        Object.defineProperty(track, 'scrollLeft', { get: () => scrollLeft, set: (value) => { scrollLeft = value; }, configurable: true });
+        // A browser reports both widths as integers; the rects keep the fraction.
+        Object.defineProperty(track, 'clientWidth', { value: Math.round(view + 2 * padding), configurable: true });
+        Object.defineProperty(track, 'scrollWidth', { value: Math.round(items * width + (items - 1) * gap + 2 * padding), configurable: true });
+        track.getBoundingClientRect = () => rect(0, view + 2 * padding);
+        [...el.children].forEach((item, index) => {
+            item.getBoundingClientRect = () => rect(padding + index * (width + gap) - scrollLeft, width);
+        });
+        track.scrollTo = vi.fn();
+        track.scrollBy = vi.fn();
+        stubTrackStyle(track, { gap, padding });
+        el._measure();
+        await el.updateComplete;
+        const scrollTo = async (value) => {
+            scrollLeft = value;
+            el._onScroll();
+            await el.updateComplete;
+        };
+        return { el, track, width, scrollTo, maxScroll: track.scrollWidth - track.clientWidth };
+    }
+
+    const marks = (el, name) => [...el.children].map((item) => item.hasAttribute(name));
+
+    test('the page count counts the gaps: full views are never one page too many, a last partial view still counts', async () => {
+        const cases = [
+            // [items, per view, pages]
+            [8, 5, 2], [8, 4, 2], [8, 3, 3], [8, 2, 4],
+            [9, 4, 3],
+            [4, 4, 1], [3, 4, 1],
+        ];
+        const counted = [];
+        for (const [items, perView] of cases) {
+            const { el } = await pagedCarousel({ items, perView });
+            counted.push(el._pageCount);
+            el.remove();
+        }
+        expect(counted).toEqual(cases.map(([, , pages]) => pages));
+    });
+
+    test('a track with a fractional width counts its pages from the unrounded widths', async () => {
+        // A phone that lays the page out at 411.43 px: the track reports 379 and
+        // 1566 px for 379.43 and 1565.72 px, and over four pages the two
+        // roundings add up to more than the tolerance of the count.
+        const phone = await pagedCarousel({ items: 8, perView: 2, view: 379.43, attrs: { 'show-dots': 'true' } });
+        expect(phone.track.clientWidth).toBe(379);
+        expect(phone.track.scrollWidth).toBe(1566);
+        expect(phone.el._pageCount).toBe(4);
+        expect(phone.el.shadowRoot.querySelectorAll('[part="dot"]')).toHaveLength(4);
+        phone.el.remove();
+
+        // Continuous mode, one whole slide per view between the center paddings.
+        const continuous = await pagedCarousel({ items: 8, perView: 1, view: 199.43, padding: 90, attrs: { 'data-continuous': '' } });
+        expect(continuous.el._pageCount).toBe(8);
+        continuous.el.remove();
+
+        const counted = [];
+        for (const view of [330.46, 357.42, 384.38, 394.49]) {
+            const { el } = await pagedCarousel({ items: 8, perView: 2, view });
+            counted.push(el._pageCount);
+            el.remove();
+        }
+        expect(counted).toEqual([4, 4, 4, 4]);
+    });
+
+    test('a last view that is not full lights the last dot at the end of the track', async () => {
+        // Nine slides at four per view: the third page holds one slide, so the
+        // track ends less than half a page after the second stop.
+        const { el, scrollTo, maxScroll } = await pagedCarousel({ items: 9, perView: 4, attrs: { 'show-dots': 'true' } });
+        const current = () => [...el.shadowRoot.querySelectorAll('[part="dot"]')]
+            .findIndex((dot) => dot.getAttribute('aria-current') === 'true');
+        expect(el._pageCount).toBe(3);
+        expect(maxScroll).toBe(1270);
+        const seen = [];
+        for (const position of [0, 1016, maxScroll]) {
+            await scrollTo(position);
+            seen.push(current());
+        }
+        expect(seen).toEqual([0, 1, 2]);
+    });
+
+    test('default mode: one page is the view plus one gap for the arrows and the dots, and the last page lights the last dot', async () => {
+        const { el, track, maxScroll } = await pagedCarousel({ items: 12, perView: 4, attrs: { 'show-dots': 'true' } });
+        expect(el._pageCount).toBe(3);
+        el.shadowRoot.querySelector('[part="next-button"]').click();
+        expect(track.scrollBy).toHaveBeenLastCalledWith({ left: 1016, behavior: 'smooth' });
+        const dots = () => [...el.shadowRoot.querySelectorAll('[part="dot"]')];
+        expect(dots()).toHaveLength(3);
+        dots()[2].click();
+        expect(track.scrollTo).toHaveBeenLastCalledWith({ left: 2032, behavior: 'smooth' });
+        expect(maxScroll).toBe(2032);
+    });
+
+    test('continuous mode pages by the content box of the track, without the center paddings', async () => {
+        const { el, track, scrollTo, maxScroll } = await pagedCarousel({
+            items: 12, perView: 4, padding: 90, attrs: { 'data-continuous': '', 'show-dots': 'true' },
+        });
+        expect(el._pageCount).toBe(3);
+        await scrollTo(1016);
+        el.shadowRoot.querySelector('[part="next-button"]').click();
+        expect(track.scrollBy).toHaveBeenLastCalledWith({ left: 1016, behavior: 'smooth' });
+        el.shadowRoot.querySelector('[part="prev-button"]').click();
+        expect(track.scrollBy).toHaveBeenLastCalledWith({ left: -1016, behavior: 'smooth' });
+        el.shadowRoot.querySelectorAll('[part="dot"]')[1].click();
+        expect(track.scrollTo).toHaveBeenLastCalledWith({ left: 1016, behavior: 'smooth' });
+
+        // The current dot follows the same page at every stop and at the end of the track.
+        const current = () => [...el.shadowRoot.querySelectorAll('[part="dot"]')]
+            .findIndex((dot) => dot.getAttribute('aria-current') === 'true');
+        const seen = [];
+        for (const position of [0, 1016, maxScroll]) {
+            await scrollTo(position);
+            seen.push(current());
+        }
+        expect(seen).toEqual([0, 1, 2]);
+    });
+
+    test('continuous mode: a peeking neighbor stays reachable by keyboard and is out of the pointer\'s reach; the default mode keeps it inert', async () => {
+        // One whole slide per view (a phone) between two peeking neighbors.
+        const geometry = { items: 4, perView: 1, view: 200, padding: 90 };
+        const continuous = await pagedCarousel({ ...geometry, attrs: { 'data-continuous': '' } });
+        await continuous.scrollTo(216);
+        expect(marks(continuous.el, 'inert')).toEqual([false, false, false, false]);
+        expect(marks(continuous.el, 'data-peeking')).toEqual([true, false, true, false]);
+        // A move that makes a neighbor whole takes the mark away from it.
+        await continuous.scrollTo(432);
+        expect(marks(continuous.el, 'inert')).toEqual([false, false, false, false]);
+        expect(marks(continuous.el, 'data-peeking')).toEqual([false, true, false, true]);
+        continuous.el.remove();
+
+        const plain = await pagedCarousel(geometry);
+        await plain.scrollTo(216);
+        expect(marks(plain.el, 'inert')).toEqual([true, false, true, false]);
+        expect(marks(plain.el, 'data-peeking')).toEqual([false, false, false, false]);
+    });
+
+    test('continuous mode leaves the slide holding the focus alone', async () => {
+        const { el, scrollTo } = await pagedCarousel({ items: 4, perView: 1, view: 200, padding: 90, attrs: { 'data-continuous': '' } });
+        el.children[0].innerHTML = '<button type="button">Add to Wish List</button>';
+        el.children[0].firstElementChild.focus();
+        await scrollTo(216);
+        expect(marks(el, 'data-peeking')).toEqual([false, false, true, false]);
+    });
+
+    test('a slide never keeps the inert mark of a mode read before: a moved carousel measures again', async () => {
+        // The browser reports an observed element once, right after observe().
+        vi.stubGlobal('ResizeObserver', class {
+            constructor(callback) { this.callback = callback; }
+            observe() { queueMicrotask(() => this.callback([])); }
+            disconnect() {}
+        });
+        const wrapper = document.createElement('div');
+        wrapper.dataset.contentType = 'products';
+        wrapper.dataset.carouselMode = 'default';
+        const { el, scrollTo } = await pagedCarousel({ items: 4, perView: 1, view: 200, padding: 90, wrapper });
+        await scrollTo(216);
+        expect(marks(el, 'inert')).toEqual([true, false, true, false]);
+
+        wrapper.dataset.carouselMode = 'continuous';
+        wrapper.remove();
+        document.body.append(wrapper);
+        await Promise.resolve();
+        await el.updateComplete;
+        expect(el.hasAttribute('data-continuous')).toBe(true);
+        expect(marks(el, 'inert')).toEqual([false, false, false, false]);
+        expect(marks(el, 'data-peeking')).toEqual([true, false, true, false]);
+    });
+
+    test('the sheet takes a peeking slide out of the pointer\'s reach only', () => {
+        const cssText = [].concat(HyperionCarousel.styles).map((style) => style.cssText).join('\n');
+        const rule = cssText.match(/::slotted\(\[data-peeking\]\)\s*\{([^}]*)\}/);
+        expect(rule).not.toBeNull();
+        expect(rule[1].trim()).toBe('pointer-events: none;');
     });
 });

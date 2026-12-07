@@ -3,30 +3,51 @@
 // Copyright (c) 2026 Sergiu Ro -- magentofullstackdev
 // Live check of the shipping extension contract with the fake locker carrier of the sample extension module
 // (dev/modules/Magentofullstackdev/HyperionSampleExtension).
-// Usage: node e2e/pw-shipping-extensions.mjs <baseUrl> <slotDir> [--only guest,customer,load-failure] [--shots dir]
+// Usage: node e2e/pw-shipping-extensions.mjs <baseUrl> <slotDir> [--only <part,...>] [--shots dir]
 //   node e2e/pw-shipping-extensions.mjs https://shop.example <slotDir>
 // <slotDir> is the Magento install directory (docker compose project with the services php-fpm and db).
 //
-//   guest, customer  selecting the locker method shows the picker inside its row; Place Order is blocked with the
-//                    extension's message and the element's validate() puts the focus on the search field; a search
-//                    and a pick; the summary names the point; the address editor turns read only and the billing
-//                    address is forced separate; the shipping-information request carries
+//   guest, customer  the locker method with the module's own element, while the kit method of the same carrier is
+//                    offered too: selecting the locker method shows the picker inside its row; Place Order is blocked
+//                    with the extension's message and the element's validate() puts the focus on the search field; a
+//                    search and a pick; the summary names the point; the address editor turns read only and the
+//                    billing address is forced separate; the shipping-information request carries
 //                    shipping_address.extension_attributes.<locker id key>; a reload restores the pick from the quote;
 //                    another method takes the key out of the next request and gives the address back; the order is
 //                    placed and the locker id is stored on the order's shipping address
 //   load-failure     the picker module answers 404 (page.route): the inline error, Place Order stays blocked, Retry
 //                    loads the module once the route is gone
+//   kit-guest,       the locker_kit method served by the first-party pickup-points kit (no JavaScript of the module):
+//   kit-customer     its pool entry; selecting it loads the kit's own chunk and no carrier module; the kit searches
+//                    the typed postcode by itself; a point name made of markup renders as text; the unavailable point
+//                    cannot be chosen; Place Order is blocked until a point is chosen; a search and a choice; the
+//                    shipping-information request carries the extension attribute and the point's address with the
+//                    typed name and telephone; the summary names the point; the billing address is entered on its
+//                    own; a reload restores the card and the summary without asking the endpoint (what the address
+//                    editor and the billing form show then is printed as NOTE lines); another method clears the
+//                    point from the next save and from the quote; the order is placed and stores the point
+//   kit-hostile      the point whose name is markup is chosen by a guest: the rates estimate and the
+//                    shipping-information request carry its name as the address company without "<" and ">" and are
+//                    accepted; the card and the summary show the name as the endpoint answered it, as text, also after
+//                    a reload, and nothing is made of it; no failure line; the order is placed and its shipping
+//                    address stores the point and the plain company. A refused choice is recorded (NOTE lines and a
+//                    screenshot with --shots) and the part ends red
+//   kit-map          the sample map adapter: nothing of it is requested before "Show map", the click mounts it with
+//                    its options and one marker per point, a marker of the unavailable point is ignored, a marker
+//                    click chooses its point; with the adapter taken out of the pool the kit shows no map button
 //
 // Needs the sample modules (node e2e/install-dev-modules.mjs <slotDir>); the script never installs them. It switches
-// the sample module and the locker carrier on for the run and puts both settings back as it found them. Orders
-// stay on the install, as for the other scripts. Prints numbered PASS / FAIL lines and a JSON summary, exit code 1
-// on any failure, page error, HTTP 5xx or Content Security Policy violation.
+// the sample module, the locker carrier and, for the parts that need them, the kit method and its map adapter on for
+// the run and puts every setting back as it found it. Orders stay on the install, as for the other scripts; a line a
+// customer part added to the sample customer's cart and did not order is removed at the end of the part. Prints
+// numbered PASS / FAIL lines, NOTE lines for observed facts and a JSON summary, exit code 1 on any failure, page
+// error, HTTP 5xx or Content Security Policy violation.
 // The customer part logs in: clear the customer_login reCAPTCHA type for the run beforehand (see
 // docs/development.md), as for pw-suite.mjs.
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { createHarness, deepActiveElementDescription } from './lib/harness.mjs';
+import { KIT_SOURCES, builtChunkPatterns, createHarness, deepActiveElementDescription } from './lib/harness.mjs';
 import { requireDevModules } from './lib/dev-modules.mjs';
 
 // ---------------------------------------------------------------- names of the contract and of the sample module
@@ -34,7 +55,49 @@ const DEV_MODULES = ['Magentofullstackdev_HyperionSampleExtension'];
 const CONFIG = {
     sampleEnabled: 'hyperion_sample_extension/general/enabled',
     carrierActive: 'carriers/hyperionlocker/active',
+    kitMethod: 'hyperion_sample_extension/general/locker_kit',
+    kitMap: 'hyperion_sample_extension/general/locker_kit_map',
 };
+// The second method of the sample carrier, served by the first-party pickup-points kit.
+const KIT = {
+    carrier: 'hyperionlocker',
+    method: 'locker_kit',
+    entryId: 'hyperion_sample_locker_kit',
+    kit: 'pickup-points',
+    endpoint: 'hyperionsample/kit/points',
+    route: '/hyperionsample/kit/points',
+    attribute: 'hyperion_sample_locker_id',
+    price: '4.50',
+    mapAdapter: 'hyperion_sample_map',
+    mapTitle: 'Sample map',
+    requiredMessage: 'Choose a pickup point.',
+    cardHeading: 'Your pickup point',
+    refusal: 'The selected pickup point is not available.',
+};
+// JavaScript of the sample module: its locker picker and its map adapter are carrier code; its generic checkout
+// extension loads on every checkout while the module is on.
+const SAMPLE_JS = {
+    dir: '/Magentofullstackdev_HyperionSampleExtension/js/hyperion/',
+    picker: '/Magentofullstackdev_HyperionSampleExtension/js/hyperion/locker-picker.js',
+    map: '/Magentofullstackdev_HyperionSampleExtension/js/hyperion/pickup-map.js',
+};
+// The point whose name is markup. Its name is read from the endpoint's answer during the run (KitPoints::HOSTILE_NAME
+// of the module); an image with an onerror handler that sets window.__sampleHostilePoint must be part of it.
+const HOSTILE_ID = 'HK-104';
+const HOSTILE_MARKUP = /<img\b[^>]*\bonerror=/i;
+const POINTS = {
+    'HK-101': { name: 'Congress Avenue Parcel Locker', street: '200 Congress Ave', postcode: '78701' },
+    'HK-102': { name: 'Lamar Boulevard Pickup Shop', street: '1000 N Lamar Blvd', postcode: '78703' },
+    'HK-103': { name: 'South First Street Locker', street: '1500 S 1st St', postcode: '78704', unavailableNote: 'This locker is full.' },
+    'HK-104': { name: null, street: '300 E Riverside Dr', postcode: '78704' },
+    'HK-105': { name: 'Barton Springs Pickup Point', street: '2100 Barton Springs Rd', postcode: '78704' },
+};
+const ALL_POINTS = Object.keys(POINTS);
+const POINT_CITY = 'Austin';
+const POINT_REGION = { name: 'Texas', id: 57 };
+const POINT_COUNTRY = 'US';
+// Words of a server or transport failure that must never reach the shopper as they are.
+const RAW_FAILURE = /does not contains? valid value|No such entity|Internal Error|\bHTTP\s?\d{3}\b|\bstatus code\b|<img|<script|onerror=/i;
 const LOCKER = {
     carrier: 'hyperionlocker',
     method: 'locker',
@@ -70,6 +133,27 @@ const SEL = {
     addressReplaced: '[data-shipping-address-replaced]',
     summaryLine: 'summary-totals [data-shipping-extension-summary]',
 };
+// The hooks of the pickup-points kit (its tag is not public surface), inside the row of the kit's rate.
+const KIT_ROW = SEL.shippingRow(KIT.carrier, KIT.method);
+const KIT_SEL = {
+    root: `${KIT_ROW} [data-pickup-points]`,
+    input: `${KIT_ROW} input[data-point-search-input]`,
+    submit: `${KIT_ROW} button[data-point-search-submit]`,
+    searchError: `${KIT_ROW} [data-point-search-error]`,
+    status: `${KIT_ROW} [data-point-list-status]`,
+    rows: `${KIT_ROW} [data-point-list] li[data-point-id]`,
+    row: (id) => `${KIT_ROW} [data-point-list] li[data-point-id="${id}"]`,
+    select: (id) => `${KIT_ROW} button[data-point-select="${id}"]`,
+    mapToggle: `${KIT_ROW} button[data-point-map-toggle]`,
+    map: `${KIT_ROW} [data-point-map]`,
+    mapCanvas: `${KIT_ROW} [data-point-map-canvas]`,
+    mapRoot: `${KIT_ROW} [data-sample-map]`,
+    marker: (id) => `${KIT_ROW} button[data-sample-map-marker="${id}"]`,
+    markers: `${KIT_ROW} button[data-sample-map-marker]`,
+    card: `${KIT_ROW} [data-pickup-points-card]`,
+    change: `${KIT_ROW} [data-pickup-points-card] button[data-point-change]`,
+    failed: `[data-shipping-extension-failed="${KIT.entryId}"]`,
+};
 const PHRASES = {
     loadFailed: 'This delivery option could not be loaded.',
     retry: /retry|try again/i,
@@ -84,12 +168,20 @@ const MICHIGAN = { firstname: 'Locker', lastname: 'Checker', country: 'US', stre
 const FIXTURE = 'sample-locker-order.php';
 
 // ---------------------------------------------------------------- run setup
-const h = await createHarness({ usage: '<baseUrl> <slotDir> [--only guest,customer,load-failure] [--shots dir]', parts: ['guest', 'customer', 'load-failure'] });
+const PARTS = ['guest', 'customer', 'load-failure', 'kit-guest', 'kit-customer', 'kit-hostile', 'kit-map'];
+const h = await createHarness({ usage: `<baseUrl> <slotDir> [--only ${PARTS.join(',')}] [--shots dir]`, parts: PARTS });
 const { base, u, check, expectEqual, sql, quote } = h;
 requireDevModules(h.slotDir, DEV_MODULES);
 const RUN = Date.now();
 const FIXTURE_FILE = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixtures', FIXTURE);
 const orders = [];
+// Observed facts that are not judged here: printed as NOTE lines and listed in the summary.
+const notes = [];
+const note = (who, fact, detail) => {
+    const line = `${who}: ${fact}${detail === undefined ? '' : ` -- ${typeof detail === 'string' ? detail : JSON.stringify(detail)}`}`;
+    notes.push(line.slice(0, 1200));
+    console.log(`NOTE       ${line.slice(0, 600)}`);
+};
 
 // Runs in every page: the first moment the locker rate radio is checked (Lit sets the property, not the attribute).
 const PROBE_INTERVAL_MS = 25;
@@ -247,6 +339,10 @@ async function lockerJourney(j, who, email, fillBilling) {
         JSON.stringify(entry ?? (config?.shippingExtensions ?? null)).slice(0, 300));
     check(`${who}: the locker rate is offered`, await page.locator(SEL.shippingRadio(LOCKER.carrier, LOCKER.method)).count() === 1,
         await page.evaluate(() => [...document.querySelectorAll('shipping-method-row input[type="radio"]')].map((i) => i.id).join(', ')));
+    // The run keeps the kit method of the same carrier on: the module's own element must work beside it.
+    check(`${who}: the kit method of the same carrier is offered beside it, with an entry of its own`,
+        await page.locator(SEL.shippingRadio(KIT.carrier, KIT.method)).count() === 1 && (config?.shippingExtensions ?? []).some((e) => e?.id === KIT.entryId && e.kit === KIT.kit),
+        (config?.shippingExtensions ?? []).map((e) => `${e?.id}: ${JSON.stringify(e?.match)}`).join('; '));
     // The checkout may preselect the locker rate itself (the cheapest one): the module must wait for that moment.
     const selectedAt = await page.evaluate(() => window.__e2eLockerCheckedAt ?? null);
     const moduleRequests = j.requests.filter((r) => entry?.moduleUrl && r.url.startsWith(entry.moduleUrl.split('?')[0]));
@@ -371,16 +467,495 @@ async function lockerJourney(j, who, email, fillBilling) {
     expectEqual(`${who}: the order's shipping address stores the locker id (read through ${onOrder.source})`, onOrder.value, String(finalId));
 }
 
+// ---------------------------------------------------------------- the pickup-points kit
+const SHIPPING_INFO = /\/shipping-information(\?|$)/;
+// The kit's own chunk, named from the committed build manifest (the hash matched by its shape).
+const KIT_CHUNK = builtChunkPatterns({ kit: KIT_SOURCES[KIT.kit] }).kit ?? /\/pickup-points-[A-Za-z0-9_-]{8}\.js(\?|$)/;
+const shortUrl = (url) => String(url).replace(base, '').split('?')[0].replace(/^\/static\/(version[^/]+\/)?frontend\/[^/]+\/[^/]+\/[^/]+\//, '');
+/** The queries of the kit's endpoint requested since `since` (a time). */
+const endpointQueries = (j, since) => j.requests.filter((r) => r.at >= since && r.url.includes(KIT.route))
+    .map((r) => Object.fromEntries(new URL(r.url).searchParams));
+/** The masked cart id a guest journey used on REST; null for a customer. */
+const maskedIdOf = (j) => [...j.requests].reverse().map((r) => r.url.match(/\/guest-carts\/([^/?]+)/)?.[1]).find(Boolean) ?? null;
+/** The text of every surface that tells the shopper about a failure. */
+const failureText = (page) => page.evaluate(() => [...document.querySelectorAll('[data-error-banner], hc-section-status [data-section-status], [data-place-order-hint], [role="alert"], .hc-field-message')]
+    .map((e) => e.textContent.replace(/\s+/g, ' ').trim()).filter(Boolean).join(' | '));
+const sectionStatus = (page) => page.evaluate(() => [...document.querySelectorAll('hc-section-status [data-section-status]')]
+    .map((e) => e.textContent.replace(/\s+/g, ' ').trim()).filter(Boolean).join(' | '));
+
+const ESTIMATE = /\/estimate-shipping-methods(\?|$)/;
+/** A journey that also keeps the status and the body of every answer of the kit's endpoint, of the rates estimate and of shipping-information. */
+async function kitJourneyOf() {
+    const j = await journey();
+    j.answers = [];
+    j.page.on('response', (r) => {
+        const url = r.url();
+        if (!url.includes(KIT.route) && !SHIPPING_INFO.test(url) && !ESTIMATE.test(url)) return;
+        const entry = { url, status: r.status(), at: Date.now(), body: null };
+        j.answers.push(entry);
+        r.text().then((body) => { entry.body = body; }, () => {});
+    });
+    return j;
+}
+const answersSince = (j, since, pattern) => j.answers.filter((a) => a.at >= since && pattern.test(a.url));
+/** The name the endpoint answered for a point in this journey; null when no answer listed it. */
+function answeredName(j, id) {
+    for (const answer of [...j.answers].reverse()) {
+        if (!answer.url.includes(KIT.route) || answer.body === null) continue;
+        try {
+            const found = JSON.parse(answer.body)?.points?.find((p) => p?.id === id);
+            if (typeof found?.name === 'string') return found.name;
+        } catch { /* not JSON */ }
+    }
+    return null;
+}
+
+const kitRows = (page) => page.evaluate((sel) => [...document.querySelectorAll(sel)].map((li) => li.getAttribute('data-point-id')), KIT_SEL.rows);
+/** Resolves once the kit is idle with a list or a status sentence. */
+const waitForKitList = (page, timeout = 20000) => page.waitForFunction(([root, rows, status]) => {
+    const kit = document.querySelector(root);
+    if (kit === null || kit.querySelector('[data-point-search]')?.getAttribute('aria-busy') === 'true') return false;
+    return document.querySelectorAll(rows).length > 0 || (document.querySelector(status)?.textContent.trim() ?? '') !== '';
+}, [KIT_SEL.root, KIT_SEL.rows, KIT_SEL.status], { timeout }).then(() => true, () => false);
+const kitCard = (page) => page.evaluate((sel) => {
+    const card = document.querySelector(sel);
+    if (card === null) return null;
+    const read = (s) => card.querySelector(s)?.textContent.replace(/\s+/g, ' ').trim() ?? null;
+    return {
+        heading: read('[data-point-card-heading]'),
+        name: card.querySelector('[data-point-name]')?.textContent ?? null,
+        address: read('[data-point-address]'),
+        hours: read('[data-point-hours]'),
+        phone: read('[data-point-phone]'),
+        change: card.querySelector('button[data-point-change]') !== null,
+    };
+}, KIT_SEL.card);
+
+/** Types a term into the kit's search field and presses Search; answers the endpoint's answer and the rows listed then. */
+async function kitSearch(j, term) {
+    const { page } = j;
+    const since = Date.now();
+    const [answer] = await Promise.all([
+        page.waitForResponse((r) => r.url().includes(KIT.route) && new URL(r.url()).searchParams.get('q') === term, { timeout: 15000 }).catch(() => null),
+        (async () => {
+            await page.locator(KIT_SEL.input).fill(term);
+            await page.locator(KIT_SEL.submit).click();
+        })(),
+    ]);
+    let json = null;
+    try { json = answer ? await answer.json() : null; } catch { /* not JSON */ }
+    await waitForKitList(page);
+    // The journey reads the body of an answer in its own listener: wait until it holds the body of
+    // this answer, which later reads of the answered names rely on.
+    const recorded = () => (j.answers ?? []).some((a) => a.at >= since && a.url.includes(KIT.route)
+        && new URL(a.url).searchParams.get('q') === term && a.body !== null);
+    for (let waited = 0; answer && j.answers && !recorded() && waited < 5000; waited += 50) await page.waitForTimeout(50);
+    // `captured` says whether the journey holds the body of this answer (null: the journey records none).
+    return { status: answer?.status() ?? null, json, rows: await kitRows(page), queries: endpointQueries(j, since), captured: j.answers ? recorded() : null };
+}
+
+/** Presses the Select button of a point and waits for the card and the saves it causes. */
+async function kitChoose(j, id) {
+    const since = Date.now();
+    const mark = j.mark();
+    await j.page.locator(KIT_SEL.select(id)).click({ timeout: 10000 }).catch(() => {});
+    await j.page.locator(KIT_SEL.card).waitFor({ timeout: 10000 }).catch(() => {});
+    await j.settled(1500);
+    return { since, mark };
+}
+
+/** Presses the Place Order button at the center of its box (a click on an aria-disabled button would wait). */
+async function pressPlaceOrder(page) {
+    const button = page.locator(SEL.placeOrder);
+    await button.scrollIntoViewIfNeeded().catch(() => {});
+    const box = await button.boundingBox().catch(() => null);
+    if (box) await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+}
+
+/** The parts of a shipping-information body the kit decides. */
+function shippingBodyFacts(body) {
+    const info = body?.addressInformation ?? {};
+    const address = info.shipping_address ?? {};
+    return {
+        carrier: info.shipping_carrier_code, method: info.shipping_method_code, key: address.extension_attributes?.[KIT.attribute],
+        street: address.street, city: address.city, postcode: address.postcode, country_id: address.country_id,
+        region: address.region, region_id: address.region_id, company: address.company,
+        firstname: address.firstname, lastname: address.lastname, telephone: address.telephone,
+    };
+}
+/** What differs from the request expected for point `id` and the shopper's `contact`. */
+function pointRequestMismatches(facts, id, contact) {
+    const point = POINTS[id];
+    const wanted = {
+        carrier: KIT.carrier, method: KIT.method, key: id, street: [point.street], city: POINT_CITY, postcode: point.postcode,
+        country_id: POINT_COUNTRY, region: POINT_REGION.name, company: point.name,
+        firstname: contact.firstname, lastname: contact.lastname, telephone: contact.telephone,
+    };
+    const out = Object.entries(wanted).filter(([key, value]) => JSON.stringify(facts[key]) !== JSON.stringify(value))
+        .map(([key, value]) => `${key} ${JSON.stringify(facts[key])} instead of ${JSON.stringify(value)}`);
+    if (Number(facts.region_id) !== POINT_REGION.id) out.push(`region_id ${JSON.stringify(facts.region_id)} instead of ${POINT_REGION.id}`);
+    return out;
+}
+
+/** The name, telephone and postcode of the sample customer's default shipping address. */
+function customerContact() {
+    const row = sql(`select a.firstname, a.lastname, a.telephone, a.postcode from customer_entity c join customer_address_entity a on a.entity_id = c.default_shipping where c.email = ${quote(CUSTOMER.email)}`);
+    const [firstname = '', lastname = '', telephone = '', postcode = ''] = row.split('\t');
+    return { firstname, lastname, telephone, postcode };
+}
+
+/**
+ * Lines a customer part adds to the sample customer's cart and does not order are removed at the end of the
+ * part: every line of the active quote newer than the newest line before the part.
+ */
+function guardCustomerCart(label) {
+    const newest = Number(sql('select ifnull(max(item_id), 0) from quote_item')) || 0;
+    h.onCleanup(`${label}: lines the part left in the cart of ${CUSTOMER.email}`, () => {
+        const quoteId = Number(sql(`select q.entity_id from quote q join customer_entity c on c.entity_id = q.customer_id where c.email = ${quote(CUSTOMER.email)} and q.is_active = 1 order by q.entity_id desc limit 1`)) || 0;
+        if (quoteId === 0) return;
+        const left = Number(sql(`select count(*) from quote_item where quote_id = ${quoteId} and item_id > ${newest}`)) || 0;
+        if (left === 0) return;
+        sql(`delete from quote_item where quote_id = ${quoteId} and item_id > ${newest}; update quote set trigger_recollect = 1 where entity_id = ${quoteId}`);
+        console.log(`removed ${left} cart line(s) of quote ${quoteId} that the part added`);
+    });
+}
+
+/** The kit entry of the page and what of it differs from the sample module's registration. */
+function kitEntryProblems(config) {
+    const list = config?.shippingExtensions ?? [];
+    const entry = list.find((e) => e?.id === KIT.entryId);
+    const problems = [];
+    if (!entry) return { entry: null, problems: [`no entry ${KIT.entryId} among ${list.map((e) => e?.id).join(', ')}`] };
+    for (const [key, value] of Object.entries({ kit: KIT.kit, tag: null, moduleUrl: null, slot: 'below-method', required: true })) {
+        if ((entry[key] ?? null) !== value) problems.push(`${key} ${JSON.stringify(entry[key])}`);
+    }
+    if (entry.match?.carrier !== KIT.carrier || entry.match?.method !== KIT.method) problems.push(`match ${JSON.stringify(entry.match)}`);
+    const options = entry.options ?? {};
+    for (const [key, value] of Object.entries({ endpoint: KIT.endpoint, attribute: KIT.attribute, target: 'address', payload: 'id', overrideAddress: true, separateBilling: true })) {
+        if (options[key] !== value) problems.push(`options.${key} ${JSON.stringify(options[key])}`);
+    }
+    if (JSON.stringify(options.searchBy) !== JSON.stringify(['postcode', 'city'])) problems.push(`options.searchBy ${JSON.stringify(options.searchBy)}`);
+    if (Number(options.limit) !== 20) problems.push(`options.limit ${JSON.stringify(options.limit)}`);
+    const own = list.find((e) => e?.id === LOCKER.entryId);
+    if (own?.tag !== LOCKER.tag || own?.match?.carrier !== LOCKER.carrier || own?.match?.method !== LOCKER.method) {
+        problems.push(`the module's own entry: tag ${own?.tag}, match ${JSON.stringify(own?.match ?? null)}`);
+    }
+    return { entry, problems };
+}
+
+/** Selects the kit rate on an open checkout whose address is complete and waits for the kit's first list. */
+async function selectKitRate(j, who) {
+    const { page } = j;
+    const radio = SEL.shippingRadio(KIT.carrier, KIT.method);
+    await page.waitForSelector(radio, { timeout: 40000 }).catch(() => {});
+    if (await page.locator(radio).isChecked().catch(() => false)) {
+        note(who, 'the page started on the kit rate (the quote held it), so another rate is selected first');
+        await selectRate(j, ALTERNATIVE_RATE.carrier, ALTERNATIVE_RATE.method);
+    }
+    const since = Date.now();
+    const mark = j.mark();
+    await page.check(radio).catch(() => {});
+    await page.locator(KIT_SEL.root).waitFor({ timeout: 20000 }).catch(() => {});
+    await waitForKitList(page);
+    await j.settled(1200);
+    return { since, mark };
+}
+
+/**
+ * The kit journey on an open checkout whose shipping address is complete and whose rates are listed. `plan`:
+ * `guest`, `contact` (the typed name and telephone), `autoTerm` (the postcode the kit searches by itself),
+ * `searchTerm` and `searchExpect` (a search and the ids it lists), `pointId` (the point chosen).
+ */
+async function kitJourney(j, who, email, plan) {
+    const { page } = j;
+    const { entry, problems } = kitEntryProblems(await hyperionConfig(page));
+    check(`${who}: the checkout config carries the kit entry (kit ${KIT.kit}, no tag, no module URL, match ${KIT.carrier} / ${KIT.method}, below the method, required, its options) and the module's own entry matches the locker method only`,
+        problems.length === 0, problems.join('; ') || `options.limit ${JSON.stringify(entry?.options?.limit)}, map ${JSON.stringify(entry?.options?.map ?? null)}`);
+    const radio = SEL.shippingRadio(KIT.carrier, KIT.method);
+    await page.waitForSelector(radio, { timeout: 40000 }).catch(() => {});
+    const rowText = await text(page, KIT_ROW);
+    check(`${who}: the kit rate is offered (${KIT.price}) next to the locker rate`, await page.locator(radio).count() === 1 && String(rowText).includes(KIT.price)
+        && await page.locator(SEL.shippingRadio(LOCKER.carrier, LOCKER.method)).count() === 1, `kit row: ${rowText}`);
+
+    // Selecting the rate: the kit's own chunk, and no carrier JavaScript of the sample module.
+    const selected = await selectKitRate(j, who);
+    const scripts = j.requestsSince(selected.mark).map((r) => r.url).filter((url) => /\.js(\?|$)/.test(url));
+    const kitChunk = scripts.filter((url) => KIT_CHUNK.test(url));
+    const carrierJs = scripts.filter((url) => url.includes(SAMPLE_JS.picker) || url.includes(SAMPLE_JS.map));
+    const inRow = await page.locator(KIT_SEL.root).count();
+    check(`${who}: selecting the kit rate shows the kit inside its row, loads the kit's own chunk and no JavaScript of the carrier's module`,
+        inRow === 1 && kitChunk.length > 0 && carrierJs.length === 0,
+        `kit in the row: ${inRow}; scripts requested since the selection: ${scripts.map(shortUrl).join(', ') || 'none'}; failure row: ${await text(page, KIT_SEL.failed)}`);
+    const lockerCheckedAt = await page.evaluate(() => window.__e2eLockerCheckedAt ?? null);
+    note(who, 'JavaScript of the sample module requested before the kit rate was selected', {
+        files: j.requests.filter((r) => r.at < selected.since && r.url.includes(SAMPLE_JS.dir)).map((r) => shortUrl(r.url)),
+        lockerRateCheckedBeforeKit: lockerCheckedAt !== null && lockerCheckedAt < selected.since,
+        kitChunkBeforeSelection: j.requests.filter((r) => r.at < selected.since && KIT_CHUNK.test(r.url)).map((r) => shortUrl(r.url)),
+    });
+
+    // The search the kit runs by itself with the typed postcode.
+    const auto = endpointQueries(j, selected.since);
+    const autoAnswer = answersSince(j, selected.since, new RegExp(KIT.route))[0];
+    const rows = await kitRows(page);
+    const first = auto[0] ?? {};
+    const wantedCart = plan.guest ? maskedIdOf(j) : '';
+    check(`${who}: the kit searches the typed postcode by itself (country, carrier, method, limit and the guest's cart in the query) and lists the five points in order`,
+        auto.length >= 1 && first.q === plan.autoTerm && first.country === POINT_COUNTRY && first.carrier === KIT.carrier && first.method === KIT.method
+            && first.limit === '20' && (plan.guest ? Boolean(first.cart) && first.cart === wantedCart : first.cart === '')
+            && autoAnswer?.status === 200 && JSON.stringify(rows) === JSON.stringify(ALL_POINTS),
+        `queries ${JSON.stringify(auto)}; expected q ${plan.autoTerm}, cart ${plan.guest ? wantedCart : '(empty)'}; answer ${autoAnswer?.status ?? 'none'}; rows ${rows.join(', ')}; status "${await text(page, KIT_SEL.status)}"`);
+
+    // Every string of a point is text; the unavailable point cannot be chosen.
+    const hostile = await page.evaluate((row) => {
+        const li = document.querySelector(row);
+        return {
+            found: li !== null,
+            text: li?.querySelector('[data-point-name]')?.textContent ?? null,
+            elements: li ? li.querySelectorAll('img, script').length : null,
+            injected: document.querySelectorAll('img[src="x"]').length,
+            flag: window.__sampleHostilePoint ?? null,
+        };
+    }, KIT_SEL.row(HOSTILE_ID));
+    const hostileName = answeredName(j, HOSTILE_ID);
+    check(`${who}: the point whose name is markup shows that markup as text (no element made of it, no script run)`,
+        hostile.found && HOSTILE_MARKUP.test(String(hostileName)) && hostile.text === hostileName && hostile.elements === 0 && hostile.injected === 0 && hostile.flag === null,
+        JSON.stringify({ answered: hostileName, ...hostile }));
+    const unavailable = await page.evaluate(([button, row]) => ({
+        disabled: document.querySelector(button)?.disabled ?? null,
+        note: document.querySelector(row)?.querySelector('[data-point-unavailable]')?.textContent.trim() ?? null,
+    }), [KIT_SEL.select('HK-103'), KIT_SEL.row('HK-103')]);
+    check(`${who}: the unavailable point is listed with its reason and its Select button is disabled`,
+        unavailable.disabled === true && unavailable.note === POINTS['HK-103'].unavailableNote, JSON.stringify(unavailable));
+
+    // Required: Place Order waits for a point.
+    await selectPayment(j);
+    check(`${who}: Place Order is blocked while no point is chosen`, !(await gateOpen(page)), await text(page, SEL.placeOrderHint));
+    await pressPlaceOrder(page);
+    // The hint renders first, the focus moves to the first missing field one task later: wait for both.
+    await page.waitForFunction(([selector, message]) => (document.querySelector(selector)?.textContent ?? '').includes(message)
+        && (document.activeElement?.matches('input[data-point-search-input]') ?? false), [SEL.placeOrderHint, KIT.requiredMessage], { timeout: 10000 }).catch(() => {});
+    const hint = await text(page, SEL.placeOrderHint);
+    const focused = await page.evaluate(() => document.activeElement?.matches('input[data-point-search-input]') ?? false);
+    check(`${who}: an early Place Order names "${KIT.requiredMessage}" and puts the focus on the kit's search field`, String(hint).includes(KIT.requiredMessage) && focused,
+        `hint: ${hint}; focus on the search field: ${focused}; message under the field: ${await text(page, KIT_SEL.searchError)}`);
+    check(`${who}: no order request left while no point was chosen`, !j.bodies.some((b) => /\/payment-information(\?|$)/.test(b.url)));
+
+    // A search of the shopper, then the choice.
+    const search = await kitSearch(j, plan.searchTerm);
+    check(`${who}: a search for "${plan.searchTerm}" asks the endpoint with that term and lists ${plan.searchExpect.join(', ')}`,
+        search.status === 200 && search.queries.some((q) => q.q === plan.searchTerm) && JSON.stringify(search.rows) === JSON.stringify(plan.searchExpect),
+        JSON.stringify({ status: search.status, rows: search.rows, queries: search.queries }));
+    const point = POINTS[plan.pointId];
+    const chosen = await kitChoose(j, plan.pointId);
+    const card = await kitCard(page);
+    check(`${who}: choosing ${plan.pointId} replaces the list with the card of the point`,
+        card !== null && card.heading === KIT.cardHeading && card.name === point.name && String(card.address).includes(point.street) && card.change, JSON.stringify(card));
+    const saves = shippingRequests(j, chosen.mark);
+    const facts = shippingBodyFacts(saves.at(-1)?.body);
+    const mismatches = saves.length ? pointRequestMismatches(facts, plan.pointId, plan.contact) : ['no shipping-information request'];
+    const accepted = answersSince(j, chosen.since, SHIPPING_INFO).at(-1);
+    check(`${who}: the shipping-information request carries ${KIT.attribute} and the point's address as the shipping address with the typed name and telephone, and the server accepts it`,
+        mismatches.length === 0 && accepted?.status === 200,
+        `${saves.length} request(s); ${mismatches.join('; ') || 'body as expected'}; answer ${accepted?.status ?? 'none'} ${String(accepted?.body ?? '').slice(0, 160)}`);
+    const summary = await text(page, SEL.summaryLine);
+    check(`${who}: the order summary names the chosen point`, String(summary).includes(point.name), `summary line: ${summary}`);
+    const replaced = await text(page, SEL.addressReplaced);
+    const editor = await addressState(page);
+    check(`${who}: the address step shows the point's address in place of the typed one`, replaced !== null && replaced.includes(point.street),
+        `replaced address: ${replaced}; editor ${JSON.stringify(editor)}`);
+
+    // The billing address is entered on its own.
+    await selectPayment(j);
+    await page.locator(SAMPLE_CONFIRMATION).first().check().catch(() => {});
+    await j.settled(1000);
+    check(`${who}: the billing address is entered on its own (no "same as shipping" box)`, editor.sameAsShippingOffered === false, JSON.stringify(editor));
+    if (plan.guest) {
+        const billingEmpty = await page.evaluate((s) => (document.querySelector(s)?.value ?? '') === '', SEL.field('billing', 'firstname'));
+        const closed = !(await gateOpen(page));
+        const staleHint = await text(page, SEL.placeOrderHint);
+        // The hint keeps what the last press found missing until the next press: press again to read what is missing now.
+        await pressPlaceOrder(page);
+        // The hint of the earlier press is still there: the end of this press is the focus leaving the
+        // button the mouse put it on (it goes to the first missing field or to the hint).
+        await page.waitForFunction(([hintSelector, buttonSelector]) => (document.querySelector(hintSelector)?.textContent ?? '').trim() !== ''
+            && !(document.activeElement?.matches(buttonSelector) ?? false), [SEL.placeOrderHint, SEL.placeOrder], { timeout: 5000 }).catch(() => {});
+        const pressFacts = await page.evaluate(() => ({
+            hint: document.querySelector('[data-place-order-hint]')?.textContent.replace(/\s+/g, ' ').trim() ?? null,
+            focus: document.activeElement?.id || document.activeElement?.localName || null,
+        }));
+        check(`${who}: the billing form is shown and Place Order waits for it`, editor.billingFormShown === true && billingEmpty && closed,
+            `form shown ${editor.billingFormShown}, empty ${billingEmpty}, Place Order closed ${closed}; hint before a new press "${staleHint}", after it "${pressFacts.hint}", focus ${pressFacts.focus}`);
+        await fillAddress(page, 'billing', MICHIGAN);
+        await j.settled(1500);
+    } else {
+        note(who, 'the billing step after the choice', { ...(await addressState(page)), billingAddressCards: await page.locator('input[name^="saved-billing-address"]').count() });
+    }
+    const open = await waitForGate(page, true, 10000);
+    check(`${who}: Place Order opens with a point chosen and a billing address`, open, `${await text(page, SEL.placeOrderHint)} ${await visibleErrors(page)} payment ${await checkedPayment(page)}`);
+    const stored = storedLockerOnQuote(j);
+    expectEqual(`${who}: the quote's shipping address stores the chosen point (quote ${stored.quoteId})`, stored.error ?? stored.value, plan.pointId);
+
+    // A reload restores the card and the summary from the quote, without asking the endpoint.
+    const reloadAt = Date.now();
+    await page.reload({ waitUntil: 'load' });
+    await page.waitForSelector(SEL.placeOrder, { timeout: 30000 }).catch(() => {});
+    await page.locator(KIT_SEL.card).waitFor({ timeout: 25000 }).catch(() => {});
+    await j.settled(2000);
+    const cardAfter = await kitCard(page);
+    const askedAfter = endpointQueries(j, reloadAt);
+    check(`${who}: after a reload the card of the point is back without a request to the endpoint`,
+        cardAfter?.name === point.name && String(cardAfter?.address).includes(point.street) && askedAfter.length === 0,
+        `card ${JSON.stringify(cardAfter)}; endpoint requests ${JSON.stringify(askedAfter)}`);
+    const summaryAfter = await text(page, SEL.summaryLine);
+    check(`${who}: after a reload the summary still names the point`, String(summaryAfter).includes(point.name), `summary line: ${summaryAfter}`);
+    const afterReload = await addressState(page);
+    note(who, 'after a reload, the address step and the billing step show', {
+        replacedAddress: await text(page, SEL.addressReplaced),
+        editorShown: afterReload.streetValue !== null,
+        editorEditable: afterReload.streetEditable,
+        editorStreet: afterReload.streetValue,
+        editorCompany: await page.evaluate((s) => document.querySelector(s)?.value ?? null, SEL.field('shipping', 'company')),
+        savedCardChecked: afterReload.savedCardChecked,
+        sameAsShippingOffered: afterReload.sameAsShippingOffered,
+        sameAsShippingTicked: await page.evaluate((s) => document.querySelector(s)?.checked ?? null, SEL.sameAsShipping),
+        billingFormShown: afterReload.billingFormShown,
+        billingFirstname: await page.evaluate((s) => document.querySelector(s)?.value ?? null, SEL.field('billing', 'firstname')),
+        billingStreet: await page.evaluate((s) => document.querySelector(s)?.value ?? null, SEL.field('billing', 'street_0')),
+        placeOrderOpen: await gateOpen(page),
+        hint: await text(page, SEL.placeOrderHint),
+        savesAfterReload: j.bodies.filter((b) => b.at >= reloadAt && SHIPPING_INFO.test(b.url)).map((b) => shippingBodyFacts(b.body)).map((f) => ({ key: f.key, street: f.street, company: f.company })),
+    });
+
+    // Another method: the point leaves the next save and the quote.
+    const switchMark = j.mark();
+    await selectRate(j, ALTERNATIVE_RATE.carrier, ALTERNATIVE_RATE.method);
+    await j.settled(1800);
+    const switched = shippingRequests(j, switchMark);
+    const storedAfterSwitch = storedLockerOnQuote(j);
+    check(`${who}: switching to ${ALTERNATIVE_RATE.carrier} sends shipping-information without ${KIT.attribute} and clears it from the quote`,
+        switched.length > 0 && switched.every((b) => lockerKeyOf(b) === undefined) && storedAfterSwitch.value === '',
+        `${switched.length} request(s), extension_attributes ${JSON.stringify(switched.map((b) => b.body?.addressInformation?.shipping_address?.extension_attributes ?? null))}; quote column ${JSON.stringify(storedAfterSwitch.error ?? storedAfterSwitch.value)}`);
+    const given = await addressState(page);
+    note(who, `after switching to ${ALTERNATIVE_RATE.carrier}, the address step shows`, {
+        ...given,
+        replacedAddress: await text(page, SEL.addressReplaced),
+        streetSent: switched.map((b) => b.body?.addressInformation?.shipping_address?.street ?? null),
+        companySent: switched.map((b) => b.body?.addressInformation?.shipping_address?.company ?? null),
+    });
+
+    // Back to the kit rate and the order.
+    await selectRate(j, KIT.carrier, KIT.method);
+    await page.locator(`${KIT_SEL.card}, ${KIT_SEL.root}`).first().waitFor({ timeout: 20000 }).catch(() => {});
+    await j.settled(1500);
+    const cardBack = await kitCard(page);
+    note(who, 'back on the kit rate, the kit shows', cardBack ? `the card of ${cardBack.name}` : `the list (${(await kitRows(page)).join(', ')})`);
+    if (cardBack?.name !== point.name) {
+        await waitForKitList(page);
+        if (await page.locator(KIT_SEL.select(plan.pointId)).count() === 0) await kitSearch(j, plan.searchTerm);
+        await kitChoose(j, plan.pointId);
+    }
+    await selectPayment(j);
+    await page.locator(SAMPLE_CONFIRMATION).first().check().catch(() => {});
+    const billing = await addressState(page);
+    if (plan.guest && billing.billingFormShown && await page.evaluate((s) => (document.querySelector(s)?.value ?? '') === '', SEL.field('billing', 'firstname'))) {
+        await fillAddress(page, 'billing', MICHIGAN);
+    }
+    await j.settled(1500);
+    const usable = await waitForGate(page);
+    check(`${who}: Place Order usable on the kit rate with the point chosen`, usable, `${await text(page, SEL.placeOrderHint)} ${await visibleErrors(page)} payment ${await checkedPayment(page)}`);
+    if (!usable) { await h.shot(page, `kit-gate-${who}`); return; }
+    const before = lastOrder(email)?.id ?? 0;
+    await page.locator(SEL.placeOrder).click();
+    await page.waitForURL((url) => url.toString().includes('/checkout/onepage/success'), { timeout: 60000 }).catch(() => {});
+    const order = lastOrder(email);
+    const placed = page.url().includes('/checkout/onepage/success') && order !== null && order.id > before;
+    check(`${who}: order placed with the kit method`, placed && order.method === `${KIT.carrier}_${KIT.method}`,
+        placed ? `order ${order.increment}, ${order.method}` : `${page.url().replace(base, '')} ${await visibleErrors(page)}`);
+    if (!placed) { await h.shot(page, `kit-order-failed-${who}`); return; }
+    orders.push(`${order.increment} (${who}, ${email})`);
+    const onOrder = storedLockerOnOrder(order);
+    expectEqual(`${who}: the order's shipping address stores the chosen point (read through ${onOrder.source})`, onOrder.value, plan.pointId);
+    note(who, "the order's shipping address", sql(`select concat_ws(' | ', firstname, lastname, ifnull(company, '(no company)'), replace(street, '\\n', ' / '), city, postcode, ifnull(region, ''), telephone) from sales_order_address where parent_id = ${order.id} and address_type = 'shipping'`));
+}
+
+/** Guest checkout with the typed Michigan address and its rates, for the parts that do not order. */
+async function openGuestCheckout(j, label) {
+    await addToCart(j.page, PRODUCTS.guest);
+    await openCheckout(j);
+    await j.page.fill(SEL.email, `e2e.shipping-extensions.${label}.${RUN}@example.com`);
+    await j.page.locator(SEL.email).blur();
+    await fillAddress(j.page, 'shipping', MICHIGAN);
+    check('rates for the typed address', await waitForRates(j.page));
+    await j.settled();
+}
+
+/** Facts of the page after a choice: what the shopper reads and whether anything was made of point markup. */
+const choiceScreen = async (page) => ({
+    failure: await failureText(page),
+    sectionStatus: await sectionStatus(page),
+    rawOnScreen: (await page.evaluate(() => document.body.innerText.match(/does not contains? valid value|No such entity|Internal Error/i)?.[0] ?? null)),
+    injected: await page.evaluate(() => document.querySelectorAll('img[src="x"]').length),
+    flag: await page.evaluate(() => window.__sampleHostilePoint ?? null),
+    card: (await kitCard(page))?.name ?? null,
+    list: await kitRows(page),
+    replacedAddress: await text(page, SEL.addressReplaced),
+    placeOrderOpen: await gateOpen(page),
+    hint: await text(page, SEL.placeOrderHint),
+});
+
+/** The rate list and the kit as the page holds them. */
+const shippingStepFacts = (page) => page.evaluate(() => ({
+    radios: [...document.querySelectorAll('shipping-method-row input[type="radio"]')].map((i) => `${i.id}${i.checked ? ' (checked)' : ''}`),
+    estimateState: document.querySelector('shipping-method-list [data-estimate-state]')?.getAttribute('data-estimate-state') ?? null,
+    kitElements: document.querySelectorAll('hc-pickup-points').length,
+    kitList: document.querySelector('[data-pickup-points]') !== null,
+    kitCard: document.querySelector('[data-pickup-points-card]') !== null,
+    statusActions: [...document.querySelectorAll('hc-section-status [data-section-status-action]')].map((b) => b.textContent.trim()),
+    rateListText: (document.querySelector('shipping-method-list')?.textContent ?? '').replace(/\s+/g, ' ').trim().slice(0, 240),
+}));
+
+/**
+ * Chooses HK-102 from the kit when the page offers a way to it (Change on the card, the search of the list):
+ * `ok` when the save carrying it was accepted and the quote stores it.
+ */
+async function chooseAnotherPoint(j) {
+    const { page } = j;
+    const facts = { how: [] };
+    if (await page.locator(KIT_SEL.change).count()) {
+        await page.locator(KIT_SEL.change).click({ timeout: 5000 }).catch(() => {});
+        await waitForKitList(page, 10000);
+        facts.how.push('Change on the card');
+    }
+    if (await page.locator(KIT_SEL.input).count() === 0) return { ok: false, ...facts, reason: 'the kit offers no search field', step: await shippingStepFacts(page) };
+    if (await page.locator(KIT_SEL.select('HK-102')).count() === 0) {
+        const found = await kitSearch(j, 'lamar');
+        facts.how.push(`search "lamar": ${found.status} ${found.rows.join(', ')}`);
+    }
+    if (await page.locator(KIT_SEL.select('HK-102')).count() === 0) return { ok: false, ...facts, reason: 'HK-102 is not listed', step: await shippingStepFacts(page) };
+    const chosen = await kitChoose(j, 'HK-102');
+    const saves = shippingRequests(j, chosen.mark);
+    const answer = answersSince(j, chosen.since, SHIPPING_INFO).at(-1);
+    const stored = storedLockerOnQuote(j);
+    const card = (await kitCard(page))?.name ?? null;
+    return {
+        ok: answer?.status === 200 && lockerKeyOf(saves.at(-1)) === 'HK-102' && stored.value === 'HK-102' && card === POINTS['HK-102'].name,
+        ...facts, keys: saves.map(lockerKeyOf), answer: answer ? `${answer.status} ${String(answer.body ?? '').slice(0, 160)}` : null,
+        quoteColumn: stored.error ?? stored.value, card, failure: await failureText(page),
+    };
+}
+
 // ---------------------------------------------------------------- scenarios
-const sampleOn = () => {
-    const overrides = h.scopedOverrides(Object.values(CONFIG));
+const sampleOn = ({ kit = false, map = false } = {}) => {
+    const values = { [CONFIG.sampleEnabled]: '1', [CONFIG.carrierActive]: '1' };
+    if (kit) Object.assign(values, { [CONFIG.kitMethod]: '1', [CONFIG.kitMap]: map ? '1' : '0' });
+    const overrides = h.scopedOverrides(Object.keys(values));
     if (overrides.length) console.log(`note: settings stored for a website or a store view win over this run's default scope values: ${overrides.join('; ')}`);
-    return h.withConfig('sample extension and locker carrier', { [CONFIG.sampleEnabled]: '1', [CONFIG.carrierActive]: '1' });
+    return h.withConfig(kit ? 'sample extension, locker carrier, kit method and its map adapter' : 'sample extension and locker carrier', values);
 };
 
 await h.runScenarios({
     guest: async () => {
-        sampleOn();
+        sampleOn({ kit: true, map: true });
         const j = await journey();
         try {
             const email = `e2e.shipping-extensions.guest.${RUN}@example.com`;
@@ -396,10 +971,11 @@ await h.runScenarios({
         } finally { await j.close(); }
     },
     customer: async () => {
-        sampleOn();
+        sampleOn({ kit: true, map: true });
         const j = await journey();
         try {
             await login(j.page);
+            guardCustomerCart('customer');
             await addToCart(j.page, PRODUCTS.customer);
             await openCheckout(j);
             check('customer: rates for the default saved address', await waitForRates(j.page));
@@ -445,4 +1021,223 @@ await h.runScenarios({
             h.noProblems(j, 'load failure');
         } finally { await j.close(); }
     },
-}, () => ({ orders }));
+    'kit-guest': async () => {
+        sampleOn({ kit: true, map: true });
+        const j = await kitJourneyOf();
+        try {
+            const email = `e2e.shipping-extensions.kit-guest.${RUN}@example.com`;
+            await addToCart(j.page, PRODUCTS.guest);
+            await openCheckout(j);
+            await j.page.fill(SEL.email, email);
+            await j.page.locator(SEL.email).blur();
+            await fillAddress(j.page, 'shipping', MICHIGAN);
+            check('kit-guest: rates for the typed address', await waitForRates(j.page));
+            await j.settled();
+            await kitJourney(j, 'kit-guest', email, {
+                guest: true, contact: MICHIGAN, autoTerm: MICHIGAN.postcode, searchTerm: 'lamar', searchExpect: ['HK-102'], pointId: 'HK-102',
+            });
+            check('kit-guest: nothing of the map adapter was requested (the map was never opened)', !j.requests.some((r) => r.url.includes(SAMPLE_JS.map)));
+            h.noProblems(j, 'kit-guest');
+        } finally { await j.close(); }
+    },
+    'kit-customer': async () => {
+        sampleOn({ kit: true, map: true });
+        const j = await kitJourneyOf();
+        try {
+            await login(j.page);
+            guardCustomerCart('kit-customer');
+            await addToCart(j.page, PRODUCTS.customer);
+            await openCheckout(j);
+            check('kit-customer: rates for the default saved address', await waitForRates(j.page));
+            await j.settled();
+            const contact = customerContact();
+            await kitJourney(j, 'kit-customer', CUSTOMER.email, {
+                guest: false, contact, autoTerm: contact.postcode, searchTerm: 'Austin', searchExpect: ALL_POINTS, pointId: 'HK-101',
+            });
+            check('kit-customer: nothing of the map adapter was requested (the map was never opened)', !j.requests.some((r) => r.url.includes(SAMPLE_JS.map)));
+            h.noProblems(j, 'kit-customer');
+        } finally { await j.close(); }
+    },
+    'kit-hostile': async () => {
+        sampleOn({ kit: true, map: false });
+        const j = await kitJourneyOf();
+        const { page } = j;
+        const who = 'kit-hostile';
+        try {
+            const email = `e2e.shipping-extensions.kit-hostile.${RUN}@example.com`;
+            await addToCart(page, PRODUCTS.guest);
+            await openCheckout(j);
+            await page.fill(SEL.email, email);
+            await page.locator(SEL.email).blur();
+            await fillAddress(page, 'shipping', MICHIGAN);
+            check('rates for the typed address', await waitForRates(page));
+            await j.settled();
+            await selectKitRate(j, who);
+            const found = await kitSearch(j, 'riverside');
+            const name = answeredName(j, HOSTILE_ID);
+            check('a search for "riverside" lists only the point whose name is markup, and its name holds an image with an onerror handler',
+                found.status === 200 && JSON.stringify(found.rows) === JSON.stringify([HOSTILE_ID]) && HOSTILE_MARKUP.test(String(name)),
+                JSON.stringify({ status: found.status, rows: found.rows, name, answerBodyCaptured: found.captured }));
+            const normalized = String(name ?? '').replace(/[<>]/g, ' ').replace(/\s+/g, ' ').trim();
+
+            // The choice: the address the kit writes for the point carries its name as plain text.
+            await selectPayment(j);
+            const chosen = await kitChoose(j, HOSTILE_ID);
+            await j.settled(2000);
+            const saves = shippingRequests(j, chosen.mark).map((b) => shippingBodyFacts(b.body));
+            const answers = answersSince(j, chosen.since, SHIPPING_INFO).map((a) => ({ status: a.status, body: String(a.body ?? '').slice(0, 300) }));
+            const estimates = j.bodiesSince(chosen.mark).filter((b) => ESTIMATE.test(b.url)).map((b) => b.body?.address?.company ?? null);
+            const estimateAnswers = answersSince(j, chosen.since, ESTIMATE).map((a) => ({ status: a.status, body: String(a.body ?? '').slice(0, 300) }));
+            const last = saves.at(-1);
+            check('the rates estimate and the shipping-information request for the point send its name as the company without "<" and ">", and the server accepts both',
+                last !== undefined && last.key === HOSTILE_ID && last.company === normalized && !/[<>]/.test(String(last.company))
+                    && estimates.some((company) => company === normalized) && estimates.every((company) => company === null || !/[<>]/.test(String(company)))
+                    && answers.length > 0 && answers.every((a) => a.status === 200)
+                    && estimateAnswers.length > 0 && estimateAnswers.every((a) => a.status === 200),
+                JSON.stringify({ expected: normalized, companies: saves.map((f) => f.company), keys: saves.map((f) => f.key), estimateCompanies: estimates, estimateAnswers, answers }));
+            const screen = await choiceScreen(page);
+            const summary = await text(page, SEL.summaryLine);
+            const card = await kitCard(page);
+            check('the card and the summary show the name as the endpoint answered it, as text, and nothing was made of it',
+                card?.name === name && String(summary).includes(String(name)) && screen.injected === 0 && screen.flag === null,
+                JSON.stringify({ card: card?.name, summary, injected: screen.injected, flag: screen.flag }));
+            check('no failure line in the shipping section after the choice', screen.sectionStatus === '' && !RAW_FAILURE.test(screen.failure),
+                JSON.stringify({ sectionStatus: screen.sectionStatus, failure: screen.failure }));
+            if (answers.some((a) => a.status !== 200) || estimateAnswers.some((a) => a.status !== 200)) {
+                // A refused choice: what the shopper is left with, for the record.
+                note(who, 'the shipping step after the refused choice', { screen, step: await shippingStepFacts(page) });
+                note(who, 'choosing another point on the same page', await chooseAnotherPoint(j));
+                await h.shot(page, 'kit-hostile-refused');
+                return;
+            }
+
+            // Billing, then a reload: the point comes back with its name still text.
+            // The payment methods are listed once the shipping method is confirmed: choose one now.
+            await selectPayment(j);
+            await fillAddress(page, 'billing', MICHIGAN);
+            await page.locator(SAMPLE_CONFIRMATION).first().check().catch(() => {});
+            await j.settled(1500);
+            check('Place Order opens once the billing address is filled', await waitForGate(page, true, 10000),
+                `${await text(page, SEL.placeOrderHint)} ${await visibleErrors(page)} payment ${await checkedPayment(page)}`);
+            await page.reload({ waitUntil: 'load' });
+            await page.waitForSelector(SEL.placeOrder, { timeout: 30000 }).catch(() => {});
+            await page.locator(KIT_SEL.card).waitFor({ timeout: 25000 }).catch(() => {});
+            await j.settled(2000);
+            const reloaded = await choiceScreen(page);
+            const summaryAfter = await text(page, SEL.summaryLine);
+            const cardAfter = await kitCard(page);
+            check('after a reload the card and the summary show the name as text again, nothing was made of it and no failure line shows',
+                cardAfter?.name === name && String(summaryAfter).includes(String(name)) && reloaded.injected === 0 && reloaded.flag === null && reloaded.sectionStatus === '',
+                JSON.stringify({ card: cardAfter?.name, summary: summaryAfter, injected: reloaded.injected, flag: reloaded.flag, sectionStatus: reloaded.sectionStatus }));
+            const afterReload = await addressState(page);
+            note(who, 'after a reload, the address step and the billing step show', {
+                replacedAddress: await text(page, SEL.addressReplaced), editorEditable: afterReload.streetEditable, editorStreet: afterReload.streetValue,
+                editorCompany: await page.evaluate((s) => document.querySelector(s)?.value ?? null, SEL.field('shipping', 'company')),
+                sameAsShippingOffered: afterReload.sameAsShippingOffered, billingFormShown: afterReload.billingFormShown,
+                billingFirstname: await page.evaluate((s) => document.querySelector(s)?.value ?? null, SEL.field('billing', 'firstname')),
+            });
+
+            // The order.
+            await selectPayment(j);
+            await page.locator(SAMPLE_CONFIRMATION).first().check().catch(() => {});
+            if (await page.evaluate((s) => { const f = document.querySelector(s); return f !== null && f.getClientRects().length > 0 && f.value === ''; }, SEL.field('billing', 'firstname'))) {
+                await fillAddress(page, 'billing', MICHIGAN);
+            }
+            await j.settled(1500);
+            const usable = await waitForGate(page);
+            check('Place Order usable with the point chosen', usable, `${await text(page, SEL.placeOrderHint)} ${await visibleErrors(page)} payment ${await checkedPayment(page)}`);
+            if (!usable) { await h.shot(page, 'kit-hostile-gate'); return; }
+            const before = lastOrder(email)?.id ?? 0;
+            await page.locator(SEL.placeOrder).click();
+            await page.waitForURL((url) => url.toString().includes('/checkout/onepage/success'), { timeout: 60000 }).catch(() => {});
+            const order = lastOrder(email);
+            const placed = page.url().includes('/checkout/onepage/success') && order !== null && order.id > before;
+            check('order placed with the kit method', placed && order.method === `${KIT.carrier}_${KIT.method}`,
+                placed ? `order ${order.increment}, ${order.method}` : `${page.url().replace(base, '')} ${await visibleErrors(page)}`);
+            if (!placed) { await h.shot(page, 'kit-hostile-order-failed'); return; }
+            orders.push(`${order.increment} (${who}, ${email})`);
+            const onOrder = storedLockerOnOrder(order);
+            expectEqual(`the order's shipping address stores the point (read through ${onOrder.source})`, onOrder.value, HOSTILE_ID);
+            expectEqual("the order's shipping address company is the point's name as plain text",
+                sql(`select ifnull(company, '') from sales_order_address where parent_id = ${order.id} and address_type = 'shipping'`), normalized);
+            check('nothing was made of the name on the success page', await page.evaluate(() => document.querySelectorAll('img[src="x"]').length === 0 && window.__sampleHostilePoint === undefined));
+            h.noProblems(j, who);
+        } finally { await j.close(); }
+    },
+    'kit-map': async () => {
+        sampleOn({ kit: true, map: true });
+        const j = await kitJourneyOf();
+        const { page } = j;
+        try {
+            await openGuestCheckout(j, 'kit-map');
+            const map = (await hyperionConfig(page))?.shippingExtensions?.find((e) => e?.id === KIT.entryId)?.options?.map ?? null;
+            check('the kit entry carries the sample map adapter (code, module URL and options resolved by the server)',
+                map?.adapter === KIT.mapAdapter && String(map?.moduleUrl ?? '').split('?')[0].endsWith(SAMPLE_JS.map) && map?.options?.title === KIT.mapTitle, JSON.stringify(map));
+            await selectKitRate(j, 'kit-map');
+            const toggle = async () => page.evaluate((sel) => {
+                const button = document.querySelector(sel);
+                return button ? { text: button.textContent.trim(), expanded: button.getAttribute('aria-expanded') } : null;
+            }, KIT_SEL.mapToggle);
+            const beforeClick = await toggle();
+            const mapBefore = j.requests.filter((r) => r.url.includes(SAMPLE_JS.map)).map((r) => shortUrl(r.url));
+            check('before "Show map" the kit shows the button and nothing of the adapter module was requested',
+                beforeClick?.text === 'Show map' && beforeClick.expanded === 'false' && mapBefore.length === 0, JSON.stringify({ toggle: beforeClick, requested: mapBefore }));
+            const clickAt = Date.now();
+            await page.locator(KIT_SEL.mapToggle).click().catch(() => {});
+            await page.locator(KIT_SEL.mapRoot).waitFor({ timeout: 15000 }).catch(() => {});
+            await j.settled(800);
+            const drawn = await page.evaluate(([root, markers, canvas]) => {
+                const box = document.querySelector(root);
+                const list = [...document.querySelectorAll(markers)];
+                return {
+                    title: box?.getAttribute('data-sample-map-title') ?? null,
+                    count: box?.getAttribute('data-sample-map-count') ?? null,
+                    markers: list.map((m) => m.getAttribute('data-sample-map-marker')),
+                    names: list.map((m) => m.getAttribute('aria-label')),
+                    outOfTabOrder: list.length > 0 && list.every((m) => m.getAttribute('tabindex') === '-1'),
+                    canvasHidden: document.querySelector(canvas)?.getAttribute('aria-hidden') ?? null,
+                };
+            }, [KIT_SEL.mapRoot, KIT_SEL.markers, KIT_SEL.mapCanvas]);
+            const mapAfter = j.requests.filter((r) => r.at >= clickAt && r.url.includes(SAMPLE_JS.map)).map((r) => shortUrl(r.url));
+            const afterClick = await toggle();
+            check('"Show map" imports the adapter module and mounts it with its options and one marker per point',
+                mapAfter.length > 0 && afterClick?.expanded === 'true' && drawn.title === KIT.mapTitle && drawn.count === String(ALL_POINTS.length)
+                    && JSON.stringify(drawn.markers) === JSON.stringify(ALL_POINTS) && drawn.names[3] === answeredName(j, HOSTILE_ID),
+                JSON.stringify({ requested: mapAfter, toggle: afterClick, ...drawn, names: undefined }));
+            check('the map box is hidden from assistive technology and its markers are out of the tab order', drawn.canvasHidden === 'true' && drawn.outOfTabOrder, JSON.stringify(drawn));
+            const ignoredMark = j.mark();
+            await page.locator(KIT_SEL.marker('HK-103')).click({ timeout: 5000 }).catch(() => {});
+            await j.settled(800);
+            check('a click on the marker of the unavailable point chooses nothing', await page.locator(KIT_SEL.card).count() === 0 && shippingRequests(j, ignoredMark).length === 0,
+                `card ${JSON.stringify(await kitCard(page))}; saves ${shippingRequests(j, ignoredMark).length}`);
+            const markerMark = j.mark();
+            await page.locator(KIT_SEL.marker('HK-101')).click({ timeout: 5000 }).catch(() => {});
+            await page.locator(KIT_SEL.card).waitFor({ timeout: 10000 }).catch(() => {});
+            await j.settled(1500);
+            const card = await kitCard(page);
+            const sent = shippingRequests(j, markerMark).map(lockerKeyOf).filter((v) => v !== undefined);
+            const stored = storedLockerOnQuote(j);
+            check('a click on a marker chooses its point like the list does (card, saved value, quote)',
+                card?.name === POINTS['HK-101'].name && sent.at(-1) === 'HK-101' && stored.value === 'HK-101',
+                `card ${JSON.stringify(card)}; keys sent ${JSON.stringify(sent)}; quote ${stored.error ?? stored.value}`);
+            // The adapter out of the pool: no map at all.
+            h.withConfig('sample map adapter out of the pool', { [CONFIG.kitMap]: '0' });
+            const reloadAt = Date.now();
+            await page.reload({ waitUntil: 'load' });
+            await page.waitForSelector(SEL.placeOrder, { timeout: 30000 }).catch(() => {});
+            await page.locator(`${KIT_SEL.card}, ${KIT_SEL.root}`).first().waitFor({ timeout: 25000 }).catch(() => {});
+            const off = (await hyperionConfig(page))?.shippingExtensions?.find((e) => e?.id === KIT.entryId)?.options?.map ?? null;
+            if (await page.locator(KIT_SEL.change).count()) await page.locator(KIT_SEL.change).click().catch(() => {});
+            await waitForKitList(page);
+            await j.settled(800);
+            const without = await page.evaluate(([toggleSel, wrapper, rows]) => ({
+                toggle: document.querySelectorAll(toggleSel).length, wrapper: document.querySelectorAll(wrapper).length, rows: document.querySelectorAll(rows).length,
+            }), [KIT_SEL.mapToggle, KIT_SEL.map, KIT_SEL.rows]);
+            check('with the adapter taken out of the pool the server sends no module URL and the kit lists the points with no map button',
+                (off?.moduleUrl ?? null) === null && without.toggle === 0 && without.wrapper === 0 && without.rows > 0
+                    && !j.requests.some((r) => r.at >= reloadAt && r.url.includes(SAMPLE_JS.map)),
+                JSON.stringify({ map: off, ...without }));
+            h.noProblems(j, 'kit-map');
+        } finally { await j.close(); }
+    },
+}, () => ({ orders, notes }));
