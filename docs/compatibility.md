@@ -52,12 +52,12 @@ level 5 and four scripts: `pw-suite.mjs`, `pw-a11y.mjs`, `pw-cls.mjs` and
 
 | Tier | Platform | PHP | Varnish | Install | Mode | Release | Date | E2E suite | Feature scripts | PHPUnit | phpstan L5 errors | phpcs errors |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
-| 1 | Magento Open Source 2.4.9 (MariaDB, OpenSearch 3) | 8.4 | 7.7 | Composer, copied, clean install on Luma sample data | developer | `0.9.0-beta.9` | 2026-12-06, part again on 2026-12-07 | 89 / 89 | all green, counts below | 3104 (PHPUnit 12) | 0 | 0 |
+| 1 | Magento Open Source 2.4.9 (MariaDB, OpenSearch 3) | 8.4 | 7.7 | Composer, copied, clean install on Luma sample data | developer | `0.9.0-beta.9` | 2026-12-08 | 89 / 89 | all green, counts below | 3104 (PHPUnit 12) | 0 | 0 |
 | 1 | Magento Open Source 2.4.9, same install, JS, CSS and HTML minification on | 8.4 | 7.7 | Composer, copied, `setup:static-content:deploy` | production | `0.9.0-beta.9` | 2026-12-06 | 89 / 89 | all green: the full battery without the two optional modules, five scripts with them, see "Production mode" below | the run of the row above | the run of the row above | the run of the row above |
-| 1 | Mage-OS 4.0.0 (MariaDB 12.3, OpenSearch 3.9, Valkey 8.1) | 8.5 | 7.7 | Composer, copied, `create-project` from repo.mage-os.org + Luma sample data | developer | `0.9.0-beta.9` | 2026-12-06 | 89 / 89 | all green, see the note on counts below | 3046 (PHPUnit 12) | 0 | 0 |
+| 1 | Mage-OS 4.0.0 (MariaDB 12.3, OpenSearch 3.9, Valkey 8.1) | 8.5 | 7.7 | Composer, copied, `create-project` from repo.mage-os.org + Luma sample data | developer | `0.9.0-beta.9` | 2026-12-08 | 89 / 89 | all green, see the note on counts below | 3104 (PHPUnit 12) | 0 | 0 |
 | 1 | Magento Open Source 2.4.9 (MariaDB 12.3, OpenSearch 3.9, Valkey 9) | 8.5 | 8 | Composer, from the published Composer repository, clean install on Luma sample data | developer (battery), production (checked by hand) | `0.9.0-beta.8` | 2026-12-02 | 89 / 89 | all green, see the note on counts below | 2082 (PHPUnit 12) | 0 | 0 |
-| 2 | Magento Open Source 2.4.8-p5 | 8.3 | 7.6 | Composer, copied, clean install on Luma sample data | developer | `0.9.0-beta.9` | 2026-12-06, part again on 2026-12-07 | 89 / 89 | smoke set: `pw-a11y` 352, `pw-keyboard` 273, `pw-cls` 388, `pw-listing-state` 46; also `pw-delivery` 126 and `pw-instore-pickup` 97 (see the note below) | 3090 (PHPUnit 10) | 0 | not in the smoke battery |
-| 2 | Mage-OS 3.6.0 (OpenSearch 3.9, Valkey 8.1) | 8.4 | 7.7 | Composer, copied, `create-project` from repo.mage-os.org + Luma sample data | developer | `0.9.0-beta.9` | 2026-12-06, part again on 2026-12-07 | 89 / 89 | smoke set: `pw-a11y` 356 (see the note below), `pw-keyboard` 273, `pw-cls` 388, `pw-listing-state` 46 | 3046 (PHPUnit 12) | 0 | not in the smoke battery |
+| 2 | Magento Open Source 2.4.8-p5 | 8.3 | 7.6 | Composer, copied, clean install on Luma sample data | developer | `0.9.0-beta.9` | 2026-12-08 | 89 / 89 | smoke set: `pw-a11y` 352, `pw-keyboard` 273, `pw-cls` 388, `pw-listing-state` 46 (see the note below) | 3104 (PHPUnit 10) | 0 | not in the smoke battery |
+| 2 | Mage-OS 3.6.0 (OpenSearch 3.9, Valkey 8.1) | 8.4 | 7.7 | Composer, copied, `create-project` from repo.mage-os.org + Luma sample data | developer | `0.9.0-beta.9` | 2026-12-08 | 89 / 89 | smoke set: `pw-a11y` 356 (see the note below), `pw-keyboard` 273, `pw-cls` 388, `pw-listing-state` 46 | 3104 (PHPUnit 12) | 0 | not in the smoke battery |
 
 The plugin target check passed on every row run for this release (every
 plugin method of the modules targets an existing public method of its
@@ -84,21 +84,20 @@ The shipped VCL changed in `0.9.0-beta.8`: it compiled (`varnishd -C`) and
 passed its 13 `varnishtest` cases on Varnish 8.0, 7.7, 7.6 and 7.4 on
 2026-11-30. It is unchanged in `0.9.0-beta.9`.
 
-On the Mage-OS 4.0 row the full battery ran on 2026-12-06, with the two
+On the Mage-OS 4.0 row the full battery ran on 2026-12-08, with the two
 optional modules installed, and every step passed on its first run.
 Thirteen scripts count differently there because the install has one store
 view, one currency, no reCAPTCHA v3 keys, no Braintree module and no PayPal
 Express method, and because the platform SEO module prints the Open Graph
 tags and the JSON-LD documents (`pw-a11y.mjs` 338, `pw-keyboard.mjs` 258,
 `pw-reflow.mjs` 496, `pw-megamenu.mjs` 39, `pw-megamenu-admin.mjs` 30,
-`pw-cart-features.mjs` 106, `pw-fallback-pages.mjs` 84,
+`pw-cart-features.mjs` 136 with the parts that need a second display
+currency skipped, `pw-fallback-pages.mjs` 84,
 `pw-catalog-completeness.mjs` 70, `pw-checkout-flow.mjs` 160 without the
 Braintree card orders, `pw-payment-api.mjs` 129,
 `pw-extension-points.mjs` 209, `pw-instore-pickup.mjs` 99 without the part
-on the payment methods blocked in pickup mode, `pw-captcha.mjs` 93 with
-the reCAPTCHA v3 parts skipped and three checks of the reCAPTCHA v2
-checkbox journey skipped, because Google's widget did not confirm the tick
-for the headless browser). On that install no request of the checkout
+on the payment methods blocked in pickup mode, `pw-captcha.mjs` 96 with
+the reCAPTCHA v3 parts skipped). On that install no request of the checkout
 left the store's origin while a guest chose in-store pickup, searched a
 postcode and confirmed a store (48 requests, no map adapter configured). At
 `0.9.0-beta.8` two steps of this row's battery ran twice, PHPUnit and
@@ -118,70 +117,30 @@ the same way; the checkout shows that refusal at the CAPTCHA field on both.
 On that row the Open Graph and JSON-LD checks ran against the platform SEO
 module, see "Mage-OS 4.0 SEO module" below.
 
-Five rows were run for `0.9.0-beta.9` on 2026-12-06, on the release tree.
-The row of the published Composer repository still shows `0.9.0-beta.8`:
-its battery runs on the published packages, after the publication. The
-first Magento 2.4.9 row is one full battery. Two of its steps failed and
-passed when repeated: the installer of the two sample modules (a storefront
-request generated a class while the installer emptied the generated code;
-the modules were enabled, and the three scripts that need them passed in
-the same run) and one check of `pw-instore-pickup.mjs`, whose expectation
-predated a fix of this release (the script was corrected, no shipped code
-changed). The production mode row is described under "Production mode"
-below. The Mage-OS 4.0 row is one full battery; the two Tier 2 rows are
-smoke runs, see the notes on them below. Six things changed after the
-full batteries of the three Tier 1 rows: the route declaration of the
-store pickup module that the Magento 2.4.8 smoke run asked for (one
-configuration file and its two unit tests), the step of `pw-keyboard.mjs`
-for a payment list of one radio, one frontend unit test file, the
-versions of four development dependencies of the lint and test tools
-(two builds after it wrote the same bytes as before), the `sizes` and the
-list mode candidates of the product tile image (one template, with 20 new
-checks in `pw-ui-polish.mjs`; that script and the six others that read
-listing tiles ran again on the first Magento 2.4.9 row), and documentation
-text; none of the six touched a storefront script or a built file. With
-the route declaration PHPUnit (3046) and `pw-instore-pickup.mjs` ran again
-on the first Magento 2.4.9 row and on the Mage-OS 4.0 row, where core
-declares the same route and the two merge; the frontend unit tests ran
-after the last change. Nothing else of those batteries was repeated for
-them.
+Five rows were run for `0.9.0-beta.9`. The row of the published Composer
+repository still shows `0.9.0-beta.8`: its battery runs on the published
+packages, after the publication. On 2026-12-08 the first Magento 2.4.9 row
+and the Mage-OS 4.0 row ran one full battery each, and the two Tier 2 rows
+one smoke battery each, on the release tree; every step passed on its first
+run. The production mode row ran on 2026-12-06, on a tree that predates the
+last changes of the release (the PageBuilder products carousel and the
+controls of `<hyperion-carousel>`, the removal of the browsing lists on the
+signed-out page, the address texts of the pickup points kit and its address
+in place of the typed one across a reload of the checkout, the list mode
+`sizes` of the product tile image, the sample stylesheet link of
+`HyperionSampleData`, the `POST` route of the store pickup module), see
+"Production mode" below.
 
-A last round on 2026-12-07 did change shipped code after those batteries:
-the PageBuilder products carousel and the controls of `<hyperion-carousel>`
-(one component), the removal of the browsing lists on the signed-out page
-(one template and the theme's entry script), the address texts of the
-pickup points kit (the checkout bundle), the list mode `sizes` of the
-product tile image (the same template again) and the sample stylesheet
-link of `HyperionSampleData` (PHP), with new parts in three scripts
-(`pw-shipping-extensions.mjs`: the pickup points kit;
-`pw-cart-features.mjs`: the shipping lines of the cart and the mini-cart;
-`pw-ui-polish.mjs`: the sign-out). On that final tree the first Magento
-2.4.9 row ran again PHPUnit (3090), phpstan, phpcs, the plugin target
-check, the suite and twelve feature scripts (`pw-a11y.mjs`,
-`pw-keyboard.mjs`, `pw-reflow.mjs`, `pw-ui-polish.mjs`, `pw-cls.mjs`,
-`pw-critical.mjs`, `pw-perf.mjs --assert`, `pw-search-shield.mjs`,
-`pw-cart-features.mjs`, `pw-mobile-ux.mjs`, `pw-checkout-flow.mjs` and
-`pw-shipping-extensions.mjs`), every step green on its first run. The
-Mage-OS 3.6 row ran again `pw-a11y.mjs` (356), `pw-listing-state.mjs` (46)
-and the suite; the Magento 2.4.8 row PHPUnit (3090 on PHPUnit 10), phpstan,
-the plugin target check, `pw-listing-state.mjs` (46) and the suite; the
-Mage-OS 4.0 row the new part of `pw-cart-features.mjs` alone (30 checks, two
-more skipped with one currency). The other scripts of the batteries were
-not repeated after that round, on any row, so the counts of the Mage-OS 4.0
-row are all of 2026-12-06 (its PHPUnit count, 3046, and its
-`pw-cart-features.mjs` count, 106, predate the round). The frontend unit
-tests and the static gates ran on the final tree.
-
-One more change came after that round: with `overrideAddress`, the pickup
-points kit keeps the point's address in place of the typed one across a
-reload of the checkout (the checkout bundle, the checkout skeleton view
-model and its template). On that tree the first Magento 2.4.9 row ran
-again PHPUnit (3104), phpstan, phpcs, the plugin target check, the suite,
-`pw-cls.mjs`, `pw-checkout-flow.mjs --with-braintree`,
-`pw-shipping-extensions.mjs` (164, with new checks for the reload) and
-`pw-instore-pickup.mjs`, every step green on its first run; the other
-scripts and the other rows were not repeated for it. The frontend unit
-tests and the static gates ran after it.
+A fresh install of Mage-OS 4.0 with the Luma sample data and Hyperion
+installed from the release tree in the order of [Install](./install.md)
+(the end-to-end stack of `.github/e2e/`) ran the suite and ten feature
+scripts on 2026-12-08. `pw-megamenu-admin.mjs` failed one check there: a
+page error raised by the admin itself. The default admin theme of Mage-OS
+4.0 turns on cross-document view transitions, and a navigation that
+interrupts one rejects promises nobody on the admin page awaits. The
+script now ignores that rejection on admin pages only, and it passed 30 of
+30 checks three times on a new fresh install (the rejection came twice and
+was ignored); every other page error still fails it.
 
 At `0.9.0-beta.8` the first row was a full battery that predated the last
 part of that release's work, completed on the release tree by the static
@@ -199,26 +158,21 @@ The store pickup module now declares the `POST` route itself, see
 [Delivery](./delivery.md). With it `pw-cls.mjs` passed on that install, and
 `pw-delivery.mjs` (126) and `pw-instore-pickup.mjs` (97, without the parts
 that need PayPal Express and the sample payment module) ran there as well,
-which the smoke set does not include. PHPUnit ran again on that install on
-2026-12-07, on the final tree (3090 on PHPUnit 10, the count of the first
-row). On the same install two checks of `pw-keyboard.mjs`
+which the smoke set does not include (on 2026-12-06, before the last
+changes of the release). On the same install two checks of `pw-keyboard.mjs`
 failed on the first run because the script expected the arrow keys to
 choose a payment method in a list of one radio (Braintree is enabled
 without credentials there, so the checkout renders one method); the script
 now chooses a single radio with Space, and no shipped code changed for it.
 
-On the Mage-OS 3.6 row `pw-cls.mjs` passed when run by itself; in the smoke
-run one of its 388 checks recorded a layout shift of 0.0041 in the page
-header while the workstation was busy with other work. That install is the
-only one with the PageBuilder page that holds every content type, on which
+That install of the Mage-OS 3.6 row is the only one with the PageBuilder page that holds every content type, on which
 axe-core reported four rules at `0.9.0-beta.8`. All four are gone: the Tabs
 and Video elements and the products carousel are fixed in this release (the
 pause / play button of the carousel covered a button of a product tile,
 `target-size`, a WCAG 2.2 rule the script gained in this release), and the
 fourth was an image link without a target in that page's own content,
-corrected in the page. In the smoke run of 2026-12-06 two of the script's
-356 checks still failed on that page; `pw-a11y.mjs` ran again there on
-2026-12-07, on the final tree, and passed all 356.
+corrected in the page. The smoke battery of 2026-12-08 passed all 356
+checks of the script there.
 
 At `0.9.0-beta.7` the production mode row was a run of 2026-11-25 on a
 build that lacked the last changes of that release (the persistent cart
@@ -238,25 +192,23 @@ runs of every other `0.9.0-beta.6` row.
 
 Counts of the first row (Magento 2.4.9, PHP 8.4, developer mode, with the
 two optional modules installed), one line per script, every check passed,
-with notes under the table. The suite and the scripts marked with a star
-are the run of 2026-12-07 on the final tree, the others the battery of
-2026-12-06:
+with notes under the table, from the battery of 2026-12-08:
 
 | Script | Checks |
 |---|---|
-| `pw-suite.mjs` (guest and customer journeys) * | 89 |
-| `pw-a11y.mjs` (accessibility gate: axe-core on the page list and its states, with the forced colors and reduced motion passes) * | 392 |
-| `pw-keyboard.mjs` (the purchase path and the account with the keyboard only, guest and customer, desktop and phone) * | 275 |
-| `pw-reflow.mjs` (no sideways scrolling and no clipped content at 320 px, at 200% zoom, on a phone held sideways and with the WCAG text spacing values) * | 514 |
-| `pw-ui-polish.mjs` * | 108 |
-| `pw-cls.mjs` (layout shift, CLS 0) * | 388 |
-| `pw-critical.mjs` * | 48 |
-| `pw-search-shield.mjs` * | 74 |
+| `pw-suite.mjs` (guest and customer journeys) | 89 |
+| `pw-a11y.mjs` (accessibility gate: axe-core on the page list and its states, with the forced colors and reduced motion passes) | 392 |
+| `pw-keyboard.mjs` (the purchase path and the account with the keyboard only, guest and customer, desktop and phone) | 275 |
+| `pw-reflow.mjs` (no sideways scrolling and no clipped content at 320 px, at 200% zoom, on a phone held sideways and with the WCAG text spacing values) | 514 |
+| `pw-ui-polish.mjs` | 108 |
+| `pw-cls.mjs` (layout shift, CLS 0) | 388 |
+| `pw-critical.mjs` | 48 |
+| `pw-search-shield.mjs` | 74 |
 | `pw-catalogmode.mjs` | 38 |
 | `pw-megamenu.mjs` | 38 |
 | `pw-megamenu-admin.mjs` | 31 |
 | `pw-infinite-scroll.mjs` | 41 |
-| `pw-cart-features.mjs` * | 144 |
+| `pw-cart-features.mjs` | 144 |
 | `pw-agreements.mjs` | 15 |
 | `pw-orders-widgets-ga4.mjs` | 126 |
 | `pw-fallback-pages.mjs` | 94 |
@@ -267,12 +219,12 @@ are the run of 2026-12-07 on the final tree, the others the battery of
 | `pw-cart-edit.mjs` | 20 |
 | `pw-variant-stock.mjs` | 7 |
 | `pw-listing-state.mjs` | 46 |
-| `pw-mobile-ux.mjs` (the storefront on a phone, guest and customer) * | 148 |
-| `pw-checkout-flow.mjs --with-braintree` * | 182 |
+| `pw-mobile-ux.mjs` (the storefront on a phone, guest and customer) | 148 |
+| `pw-checkout-flow.mjs --with-braintree` | 182 |
 | `pw-checkout-resilience.mjs` | 93 |
 | `pw-captcha.mjs --with-braintree` | 127 |
 | `pw-payment-api.mjs` (payment renderer contract, sample payment module) | 149 |
-| `pw-shipping-extensions.mjs` (sample shipping extension, the module's own picker and the pickup points kit) * | 164 |
+| `pw-shipping-extensions.mjs` (sample shipping extension, the module's own picker and the pickup points kit) | 164 |
 | `pw-extension-points.mjs` (storefront containers and hooks) | 211 |
 | `pw-delivery.mjs` (delivery date, time slots and courier note in the checkout, the product page estimate, table rates) | 126 |
 | `pw-instore-pickup.mjs` (in-store pickup: the checkout, the order pages, the ready for pickup email) | 101 |

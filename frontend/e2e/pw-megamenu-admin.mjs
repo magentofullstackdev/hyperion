@@ -63,7 +63,18 @@ const browser = await chromium.launch({ headless: true });
 const ctx = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1440, height: 1000 } });
 const page = await ctx.newPage();
 const problems = [];
-page.on('pageerror', (e) => problems.push(`pageerror: ${e.message.slice(0, 120)}`));
+// An admin theme may turn on cross-document view transitions (`@view-transition`,
+// the default admin theme of Mage-OS 4.0): a navigation started while one runs
+// rejects its promises, which nobody on the admin page awaits. That rejection
+// is the admin's, not the builder's; every other page error counts.
+const adminTransitionRejection = (message) => /^Transition was (aborted|skipped)/.test(message) && /\/admin\//.test(page.url());
+page.on('pageerror', (e) => {
+    if (adminTransitionRejection(String(e.message))) {
+        console.log(`NOTE  admin view transition rejection ignored -- ${new URL(page.url()).pathname.replace(/\/key\/[0-9a-f]+/, '/key/...').slice(0, 100)}: ${String(e.message).slice(0, 80)}`);
+        return;
+    }
+    problems.push(`pageerror ${page.url().replace(base, '')}: ${e.message.slice(0, 120)}`);
+});
 page.on('response', (r) => { if (r.status() >= 500) problems.push(`HTTP ${r.status()} ${r.url().replace(base, '').slice(0, 80)}`); });
 const rowByTitle = (title) => page.locator('[data-hmm-tree] .hmm-row').filter({ has: page.locator('.hmm-title', { hasText: new RegExp('^' + title + '$') }) });
 // Submits the inspector form and answers with the JSON of the save endpoint (the builder then fetches the form again).
