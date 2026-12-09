@@ -175,9 +175,14 @@ jobs:
   core-without-optional:
     # HyperionCore suggests reCAPTCHA UI, review and wish list instead of requiring
     # them: Core alone must install and compile on a project that replaced them
-    # (and every package that depends on them). Non-blocking.
+    # (and every package that depends on them). Non-blocking, scheduled runs
+    # only: the release workflow calls this file and waits for every job of it,
+    # so a slow dependency resolution here must never hold a release, a push or
+    # a pull request (in a called workflow the event is the caller's).
     name: Core without reCAPTCHA UI, review, wish list / Mage-OS 4.0.* / PHP 8.4
+    if: github.event_name == 'schedule'
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     continue-on-error: true
     services:
       mysql:
