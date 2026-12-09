@@ -83,7 +83,7 @@
         "signal-polyfill": "^0.2.0"
     },
     "devDependencies": {
-        "@playwright/test": "^1.40.0",
+        "@playwright/test": "^1.65.2",
         "@types/node": "^22.0.0",
         "@vitest/coverage-v8": "^4.1.12",
         "autoprefixer": "^10.4.0",
