@@ -55,7 +55,7 @@ level 5 and four scripts: `pw-suite.mjs`, `pw-a11y.mjs`, `pw-cls.mjs` and
 | 1 | Magento Open Source 2.4.9 (MariaDB, OpenSearch 3) | 8.4 | 7.7 | Composer, copied, clean install on Luma sample data | developer | `0.9.0-beta.9` | 2026-12-08 | 89 / 89 | all green, counts below | 3104 (PHPUnit 12) | 0 | 0 |
 | 1 | Magento Open Source 2.4.9, same install, JS, CSS and HTML minification on | 8.4 | 7.7 | Composer, copied, `setup:static-content:deploy` | production | `0.9.0-beta.9` | 2026-12-06 | 89 / 89 | all green: the full battery without the two optional modules, five scripts with them, see "Production mode" below | the run of the row above | the run of the row above | the run of the row above |
 | 1 | Mage-OS 4.0.0 (MariaDB 12.3, OpenSearch 3.9, Valkey 8.1) | 8.5 | 7.7 | Composer, copied, `create-project` from repo.mage-os.org + Luma sample data | developer | `0.9.0-beta.9` | 2026-12-08 | 89 / 89 | all green, see the note on counts below | 3104 (PHPUnit 12) | 0 | 0 |
-| 1 | Magento Open Source 2.4.9 (MariaDB 12.3, OpenSearch 3.9, Valkey 9) | 8.5 | 8 | Composer, from the published Composer repository, clean install on Luma sample data | developer (battery), production (checked by hand) | `0.9.0-beta.8` | 2026-12-02 | 89 / 89 | all green, see the note on counts below | 2082 (PHPUnit 12) | 0 | 0 |
+| 1 | Magento Open Source 2.4.9 (MariaDB 12.3, OpenSearch 3.9, Valkey 9) | 8.5 | 8 | Composer, from the published Composer repository, clean install on Luma sample data | developer (battery), production (checked by hand) | `0.9.0-beta.9` | 2026-12-09 | 89 / 89 | all green, see the note on counts below | 3104 (PHPUnit 12) | 0 | 0 |
 | 2 | Magento Open Source 2.4.8-p5 | 8.3 | 7.6 | Composer, copied, clean install on Luma sample data | developer | `0.9.0-beta.9` | 2026-12-08 | 89 / 89 | smoke set: `pw-a11y` 352, `pw-keyboard` 273, `pw-cls` 388, `pw-listing-state` 46 (see the note below) | 3104 (PHPUnit 10) | 0 | not in the smoke battery |
 | 2 | Mage-OS 3.6.0 (OpenSearch 3.9, Valkey 8.1) | 8.4 | 7.7 | Composer, copied, `create-project` from repo.mage-os.org + Luma sample data | developer | `0.9.0-beta.9` | 2026-12-08 | 89 / 89 | smoke set: `pw-a11y` 356 (see the note below), `pw-keyboard` 273, `pw-cls` 388, `pw-listing-state` 46 | 3104 (PHPUnit 12) | 0 | not in the smoke battery |
 
@@ -65,21 +65,25 @@ subject).
 
 The Magento 2.4.9 / PHP 8.5 / Varnish 8 row is an install that takes the
 packages from the published Composer repository, so its battery runs after
-the publication of a release: the full battery passed there on 2026-12-02,
-on the published `0.9.0-beta.8` packages. Six scripts count fewer checks
-than on the first row because that install has no reCAPTCHA v3 keys and no
-active Braintree method (`pw-cart-features.mjs` 106, `pw-fallback-pages.mjs`
-88, `pw-checkout-flow.mjs` 160 without the Braintree card orders,
+the publication of a release: the full battery passed there on 2026-12-09,
+on the published `0.9.0-beta.9` packages, with the two optional modules
+installed, and every step passed on its first run. Eleven scripts count
+differently than on the first row because that install has no reCAPTCHA v3
+keys, no active Braintree method, no PayPal Express method, one display
+currency, order cancellation off and no sign-in prompt in the guest
+checkout (`pw-a11y.mjs` 373, `pw-keyboard.mjs` 258, `pw-reflow.mjs` 500
+with the Cancel tooltips of the order list skipped, `pw-cart-features.mjs` 136, `pw-fallback-pages.mjs` 89,
+`pw-checkout-flow.mjs` 160 without the Braintree card orders,
 `pw-captcha.mjs` 96 with the reCAPTCHA v3 parts skipped,
-`pw-payment-api.mjs` 135, `pw-extension-points.mjs` 209), and
-`pw-megamenu.mjs` counts 27: its two checks of the category tree drawer run
-there, while the install of the first row has a menu group of its own in
-the header. PHPUnit reports 2082 tests on that row: its run includes the
-unit test of a script inside a PageBuilder slide, which the runs of the
-other rows predate. Production mode was checked by hand on a storefront
-deployed from the same packages (home, category, product, cart, search,
-checkout with a product in the cart and sign-in pages, two more store
-views: no console error, no failed request of the store).
+`pw-payment-api.mjs` 135, `pw-extension-points.mjs` 209,
+`pw-instore-pickup.mjs` 99 without the part on the payment methods blocked
+in pickup mode), and `pw-megamenu.mjs` counts 40: its two checks of the
+category tree drawer run there, while the install of the first row has a
+menu group of its own in the header. Production mode was checked by hand on
+the public demo, deployed from the same packages (home, category, category
+with marketing parameters, product, cart, search, sign-in and checkout
+pages, the three other store views: no console error, no page error, no
+failed request).
 The shipped VCL changed in `0.9.0-beta.8`: it compiled (`varnishd -C`) and
 passed its 13 `varnishtest` cases on Varnish 8.0, 7.7, 7.6 and 7.4 on
 2026-11-30. It is unchanged in `0.9.0-beta.9`.
@@ -117,9 +121,9 @@ the same way; the checkout shows that refusal at the CAPTCHA field on both.
 On that row the Open Graph and JSON-LD checks ran against the platform SEO
 module, see "Mage-OS 4.0 SEO module" below.
 
-Five rows were run for `0.9.0-beta.9`. The row of the published Composer
-repository still shows `0.9.0-beta.8`: its battery runs on the published
-packages, after the publication. On 2026-12-08 the first Magento 2.4.9 row
+Six rows were run for `0.9.0-beta.9`. The row of the published Composer
+repository ran on 2026-12-09, on the published packages, after the
+publication. On 2026-12-08 the first Magento 2.4.9 row
 and the Mage-OS 4.0 row ran one full battery each, and the two Tier 2 rows
 one smoke battery each, on the release tree; every step passed on its first
 run. The production mode row ran on 2026-12-06, on a tree that predates the
