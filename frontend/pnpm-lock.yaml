@@ -79,8 +79,8 @@ importers:
         specifier: ^16.1.0
         version: 16.2.0(postcss@8.5.28)
       rollup-plugin-license:
-        specifier: ^3.7.1
-        version: 3.7.1(picomatch@4.0.7)(rollup@4.63.5)
+        specifier: ^3.7.2
+        version: 3.7.2(picomatch@4.0.7)(rollup@4.63.5)
       tailwindcss:
         specifier: ^3.4.3
         version: 3.4.19
@@ -134,8 +134,8 @@ importers:
         specifier: ^8.4.0
         version: 8.5.28
       rollup-plugin-license:
-        specifier: ^3.7.1
-        version: 3.7.1(picomatch@4.0.7)(rollup@4.63.5)
+        specifier: ^3.7.2
+        version: 3.7.2(picomatch@4.0.7)(rollup@4.63.5)
       tailwindcss:
         specifier: ^3.4.0
         version: 3.4.19
@@ -211,8 +211,8 @@ importers:
         specifier: ^8.4.38
         version: 8.5.28
       rollup-plugin-license:
-        specifier: ^3.7.1
-        version: 3.7.1(picomatch@4.0.7)(rollup@4.63.5)
+        specifier: ^3.7.2
+        version: 3.7.2(picomatch@4.0.7)(rollup@4.63.5)
       tailwindcss:
         specifier: ^3.4.3
         version: 3.4.19
@@ -2003,6 +2003,9 @@ packages:
   magic-string@0.30.21:
     resolution: {integrity: sha512-vd2F4YUyEXKGcLHoq+TEyCjxueSeHnFxyyjNp80yg0XV4vUhnDer/lvvlqM/arB5bXQN5K2/3oinyCRyx8T2CQ==}
 
+  magic-string@1.4.5:
+    resolution: {integrity: sha512-oLLC2+YvQUfAa+vxoufE/yc1icb87M9iXIRqAoR/2EhE/8cb3SF/+Gi0c2By1B+5Vz2e2vQtUvHiu1+63Znh+w==}
+
   magicast@0.5.5:
     resolution: {integrity: sha512-UicdXN8zQ3JHlxVq+28afMXPr1z7WNY6+7EJnzTdQWkTAlMLF5fNCCKxJHBQwGaNGR11581EiQmQzx73+MvszA==}
 
@@ -2442,8 +2445,8 @@ packages:
     resolution: {integrity: sha512-smea6j7PZr2EACspuJLX6wlA1OfRSYcLjmMPiQOttvXaSjju8NLfi5xScYYM2tqz0011OUOYO+QDiLD1Z53UgA==}
     engines: {node: '>=10.0.0'}
 
-  rollup-plugin-license@3.7.1:
-    resolution: {integrity: sha512-FcGXUbAmPvRSLxjVdjp/r/MUtKBlttVQd+ApUyvKfREnsoAfAZA6Ic2fE1Tz4RL0f9XqEQU9UIRNUMdtQtliDw==}
+  rollup-plugin-license@3.7.2:
+    resolution: {integrity: sha512-xsEifZTR9xIFzgXqhNEoWmdM8mwLyEynXr50krGTCv/OhBAXS8+YFDWpD7pdT3Q1DZdt9T9yu7sACEfYiRdq8A==}
     engines: {node: '>=14.0.0'}
     peerDependencies:
       rollup: ^1.0.0 || ^2.0.0 || ^3.0.0 || ^4.0.0
@@ -3478,7 +3481,7 @@ snapshots:
       '@sentry/core': 11.23.0
       dotenv: 17.4.2
       glob: 14.0.7
-      magic-string: 0.30.21
+      magic-string: 1.4.5
       oxc-parser: 0.152.0
       sentry: 0.50.0
     optionalDependencies:
@@ -4738,6 +4741,10 @@ snapshots:
     dependencies:
       '@jridgewell/sourcemap-codec': 1.6.0
 
+  magic-string@1.4.5:
+    dependencies:
+      '@jridgewell/sourcemap-codec': 1.6.0
+
   magicast@0.5.5:
     dependencies:
       '@babel/parser': 7.29.9
@@ -5142,7 +5149,7 @@ snapshots:
 
   robots-parser@3.1.2: {}
 
-  rollup-plugin-license@3.7.1(picomatch@4.0.7)(rollup@4.63.5):
+  rollup-plugin-license@3.7.2(picomatch@4.0.7)(rollup@4.63.5):
     dependencies:
       commenting: 1.1.0
       fdir: 6.5.0(picomatch@4.0.7)
