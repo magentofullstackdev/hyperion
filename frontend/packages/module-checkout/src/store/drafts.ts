@@ -378,7 +378,7 @@ export function restoreDraft(store: Store, config: CheckoutConfig): void {
     const virtual = store.isVirtual.get();
     let shippingRestored = false;
     if (!virtual && (draft.shipping.dirty || fromHandoff || store.shippingAddress.get() === null)) {
-        const restored = addressOfSlice(store, draft.shipping);
+        const restored = heldOrRestored(store.shippingAddress.get(), addressOfSlice(store, draft.shipping));
         if (restored !== null) {
             store.shippingAddress.set(restored);
             store.selectedShippingAddressId.set(restored.id ?? null);
@@ -396,7 +396,7 @@ export function restoreDraft(store: Store, config: CheckoutConfig): void {
             store.billingSynced.set(false);
         }
     } else if (billing.dirty || fromHandoff || store.billingSameAsShipping.get() || store.billingAddress.get() === null) {
-        const restored = addressOfSlice(store, billing);
+        const restored = heldOrRestored(store.billingAddress.get(), addressOfSlice(store, billing));
         if (restored !== null) {
             store.billingAddress.set(restored);
             store.selectedBillingAddressId.set(restored.id ?? null);
@@ -419,6 +419,17 @@ export function restoreDraft(store: Store, config: CheckoutConfig): void {
     couponDraft.set(draft.couponDraft);
     giftDrafts.set(draft.giftDrafts);
     restoredShippingExtensions.set(draft.shippingExtensions ?? {});
+}
+
+/**
+ * A draft names a saved address by its id only. When the store already
+ * holds the address of that id, it is the one hydrated with the quote: it
+ * carries the values the quote keeps with the order for the declared
+ * address fields, which the address book entry does not have. That one stays.
+ */
+function heldOrRestored(held: Address | null, restored: Address | null): Address | null {
+    if (restored === null || restored.id == null || restored.id === '') return restored;
+    return held !== null && held.id != null && String(held.id) === String(restored.id) ? held : restored;
 }
 
 /**

@@ -7,10 +7,13 @@
  *
  * The options (`DeliveryDateKitOptions`) list the selectable civil dates
  * (`YYYY-MM-DD`) per `carrier_method` code and the time slots. For the
- * selected method the shopper picks a day from a radio list (up to
- * `RADIO_LIST_LIMIT` days) or a native date input (more days), then
- * optionally a time slot valid for that day and method. "No preference"
- * comes first when a date is not required.
+ * selected method the shopper picks a day from a select (up to
+ * `DAY_LIST_LIMIT` days) or a native date input (more days), then
+ * optionally a time slot valid for that day and method: radio buttons up to
+ * `SLOT_RADIO_LIMIT` slots, a select above it, so neither control grows
+ * into a long list. "No preference" comes first when a date is not
+ * required, and always for the time slot; a required date starts on an
+ * empty "Please select" option.
  *
  * Every change reports `{ information: { hyperion_delivery_date,
  * hyperion_delivery_slot }, summary }`, or `{ information: {} }` when no
@@ -48,8 +51,11 @@ import type {
 
 export const DELIVERY_DATE_TAG = 'hc-delivery-date';
 
-/** Up to this many selectable days the shopper gets a radio list, above it a date input. */
-export const RADIO_LIST_LIMIT = 14;
+/** Up to this many selectable days the shopper gets a select, above it a date input. */
+export const DAY_LIST_LIMIT = 14;
+
+/** Up to this many time slots of a day the shopper gets radio buttons, above it a select. */
+export const SLOT_RADIO_LIMIT = 4;
 
 const CIVIL_DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
 
@@ -224,10 +230,7 @@ export class DeliveryDateKit extends LitElement implements ShippingExtensionElem
         this._reportValidity();
         if (problem === null) return true;
         await this.updateComplete;
-        const target = this.querySelector<HTMLInputElement>(
-            this._typed !== null ? 'input[type="date"]' : `input[name="${this._id}-day"], input[type="date"]`
-        );
-        target?.focus();
+        this.querySelector<HTMLElement>(`[id="${this._id}-input"]`)?.focus();
         return false;
     }
 
@@ -358,8 +361,8 @@ export class DeliveryDateKit extends LitElement implements ShippingExtensionElem
     }
 
     private _onDay(event: Event): void {
-        const input = event.currentTarget as HTMLInputElement;
-        if (input.checked) this._choose(input.value === '' ? null : input.value);
+        const value = (event.currentTarget as HTMLSelectElement).value;
+        this._choose(value === '' ? null : value);
     }
 
     private _onTyped(event: Event): void {
@@ -370,28 +373,28 @@ export class DeliveryDateKit extends LitElement implements ShippingExtensionElem
     }
 
     private _onSlot(event: Event): void {
-        const input = event.currentTarget as HTMLInputElement;
-        if (!input.checked) return;
+        const input = event.currentTarget as HTMLInputElement | HTMLSelectElement;
+        if (input instanceof HTMLInputElement && !input.checked) return;
         this._slot = input.value === '' ? null : input.value;
         this._report();
         this._reportValidity();
     }
 
-    private _radio(name: string, value: string, label: string, checked: boolean, onChange: (event: Event) => void,
-        describedBy: string | null = null, id: string | null = null): unknown {
-        // A day has an id, so the error summary under Place Order can link to
-        // the list; while its message shows, every day is marked invalid.
+    private _radio(name: string, value: string, label: string, checked: boolean, onChange: (event: Event) => void): unknown {
         return html`
             <label class="flex min-h-6 cursor-pointer items-center gap-2 text-sm text-brand">
-                <input type="radio" id=${id ?? nothing} name=${name} .value=${value} .checked=${checked}
+                <input type="radio" name=${name} .value=${value} .checked=${checked}
                        class="h-4 w-4 shrink-0 text-accent focus:ring-2 focus:ring-accent"
                        ?disabled=${this._placing}
-                       aria-invalid=${describedBy !== null ? 'true' : nothing}
-                       aria-describedby=${describedBy ?? nothing}
                        @change=${onChange} />
                 <span>${label}</span>
             </label>
         `;
+    }
+
+    /** An option of a select; `selected` is a property, so a choice cleared by the kit shows at once. */
+    private _option(value: string, label: string, selected: boolean): unknown {
+        return html`<option value=${value} .selected=${selected}>${label}</option>`;
     }
 
     protected override render(): unknown {
@@ -417,47 +420,67 @@ export class DeliveryDateKit extends LitElement implements ShippingExtensionElem
         const error = shown !== null
             ? html`<p id=${errorId} class="hc-error" data-delivery-date-error>${shown}</p>`
             : nothing;
-        const dayPicker = days.length <= RADIO_LIST_LIMIT
+        // The select and the date input share their id (the error summary
+        // under Place Order links to it) and their geometry.
+        const inputId = `${this._id}-input`;
+        const dayControl = days.length <= DAY_LIST_LIMIT
             ? html`
-                <fieldset class="hc-field" aria-describedby=${describedBy ?? nothing} data-delivery-date-days>
-                    <legend class="hc-label">${this._t('Choose a delivery day')}</legend>
-                    <div class="mt-1.5 space-y-1">
-                        ${required ? nothing : this._radio(`${this._id}-day`, '', this._t('No preference'), this._date === null,
-                            (event) => this._onDay(event), describedBy, `${this._id}-day-none`)}
-                        ${days.map((day) => this._radio(`${this._id}-day`, day.date, formatCivilDate(day.date, locale),
-                            this._date === day.date, (event) => this._onDay(event), describedBy, `${this._id}-day-${day.date}`))}
-                    </div>
-                    ${error}
-                </fieldset>
+                <select id=${inputId} class="hc-select"
+                        ?disabled=${this._placing}
+                        aria-required=${required ? 'true' : 'false'}
+                        aria-invalid=${shown !== null ? 'true' : 'false'}
+                        aria-describedby=${describedBy ?? nothing}
+                        @change=${(event: Event) => this._onDay(event)}>
+                    ${this._option('', this._t(required ? 'Please select' : 'No preference'), this._date === null)}
+                    ${days.map((day) => this._option(day.date, formatCivilDate(day.date, locale), this._date === day.date))}
+                </select>
             `
             : html`
-                <div class="hc-field" data-delivery-date-days>
-                    <label class="hc-label" for=${`${this._id}-input`}>${this._t('Choose a delivery day')}</label>
-                    <input id=${`${this._id}-input`} type="date" class="hc-input"
-                           min=${days[0]?.date ?? nothing} max=${days[days.length - 1]?.date ?? nothing}
-                           .value=${this._typed ?? this._date ?? ''}
-                           ?disabled=${this._placing}
-                           aria-invalid=${shown !== null ? 'true' : 'false'}
-                           aria-describedby=${describedBy ?? nothing}
-                           @change=${(event: Event) => this._onTyped(event)} />
-                    ${error}
-                </div>
+                <input id=${inputId} type="date" class="hc-input"
+                       min=${days[0]?.date ?? nothing} max=${days[days.length - 1]?.date ?? nothing}
+                       .value=${this._typed ?? this._date ?? ''}
+                       ?disabled=${this._placing}
+                       aria-required=${required ? 'true' : 'false'}
+                       aria-invalid=${shown !== null ? 'true' : 'false'}
+                       aria-describedby=${describedBy ?? nothing}
+                       @change=${(event: Event) => this._onTyped(event)} />
             `;
+        const dayPicker = html`
+            <div class="hc-field" data-delivery-date-days>
+                <label class="hc-label" for=${inputId}>${this._t('Choose a delivery day')}</label>
+                ${dayControl}
+                ${error}
+            </div>
+        `;
+        const slotId = `${this._id}-slot`;
+        const slotPicker = slots.length === 0
+            ? nothing
+            : slots.length <= SLOT_RADIO_LIMIT
+                ? html`
+                    <fieldset class="hc-field" data-delivery-date-slots>
+                        <legend class="hc-label">${this._t('Time slot')}</legend>
+                        <div class="mt-1.5 space-y-1">
+                            ${this._radio(slotId, '', this._t('No preference'), this._slot === null, (event) => this._onSlot(event))}
+                            ${slots.map((slot) => this._radio(slotId, slot.code, slot.label, this._slot === slot.code,
+                                (event) => this._onSlot(event)))}
+                        </div>
+                    </fieldset>
+                `
+                : html`
+                    <div class="hc-field" data-delivery-date-slots>
+                        <label class="hc-label" for=${slotId}>${this._t('Time slot')}</label>
+                        <select id=${slotId} class="hc-select"
+                                ?disabled=${this._placing}
+                                @change=${(event: Event) => this._onSlot(event)}>
+                            ${this._option('', this._t('No preference'), this._slot === null)}
+                            ${slots.map((slot) => this._option(slot.code, slot.label, this._slot === slot.code))}
+                        </select>
+                    </div>
+                `;
         return html`
             <div class="space-y-3" data-delivery-date>
                 ${dayPicker}
-                ${slots.length > 0
-                    ? html`
-                        <fieldset class="hc-field" data-delivery-date-slots>
-                            <legend class="hc-label">${this._t('Time slot')}</legend>
-                            <div class="mt-1.5 space-y-1">
-                                ${this._radio(`${this._id}-slot`, '', this._t('No preference'), this._slot === null, (event) => this._onSlot(event))}
-                                ${slots.map((slot) => this._radio(`${this._id}-slot`, slot.code, slot.label, this._slot === slot.code,
-                                    (event) => this._onSlot(event)))}
-                            </div>
-                        </fieldset>
-                    `
-                    : nothing}
+                ${slotPicker}
             </div>
         `;
     }

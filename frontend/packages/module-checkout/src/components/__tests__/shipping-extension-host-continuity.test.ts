@@ -141,19 +141,19 @@ function watchRemovals(root: Node): () => Node[] {
     };
 }
 
-function dayRadios(kit: HTMLElement): HTMLInputElement[] {
-    return [...kit.querySelectorAll<HTMLInputElement>('[data-delivery-date-days] input[type="radio"]')];
+function daySelect(kit: HTMLElement): HTMLSelectElement | null {
+    return kit.querySelector<HTMLSelectElement>('[data-delivery-date-days] select');
 }
 
 function pickDay(kit: HTMLElement, date: string): void {
-    const radio = dayRadios(kit).find((input) => input.value === date);
-    if (radio === undefined) throw new Error(`no radio for ${date}`);
-    radio.checked = true;
-    radio.dispatchEvent(new Event('change', { bubbles: true }));
+    const select = daySelect(kit);
+    if (select === null || ![...select.options].some((option) => option.value === date)) throw new Error(`no option for ${date}`);
+    select.value = date;
+    select.dispatchEvent(new Event('change', { bubbles: true }));
 }
 
 function checkedDay(kit: HTMLElement): string | null {
-    return dayRadios(kit).find((input) => input.checked)?.value ?? null;
+    return daySelect(kit)?.value ?? null;
 }
 
 function typeNote(kit: HTMLElement, text: string, blur: boolean): void {

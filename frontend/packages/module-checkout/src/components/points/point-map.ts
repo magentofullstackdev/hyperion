@@ -108,7 +108,7 @@ export class PointMap extends LitElement {
             <div data-point-map>
                 <p id=${messageId} class="sr-only" role="status" data-point-map-announce>${this._open && this._failed ? this.errorText : ''}</p>
                 <button type="button"
-                        class="inline-flex min-h-11 items-center justify-center rounded-control border border-subtle bg-surface px-4 text-sm font-semibold text-brand focus:outline-none focus:ring-2 focus:ring-accent"
+                        class="inline-flex min-h-11 items-center justify-center rounded-control border border-solid border-field bg-surface-raised px-4 text-sm font-semibold text-brand hover:bg-subtle focus:outline-none focus:ring-2 focus:ring-accent"
                         aria-expanded=${this._open ? 'true' : 'false'}
                         aria-controls=${this._open ? boxId : nothing}
                         aria-describedby=${this._open && this._failed ? messageId : nothing}

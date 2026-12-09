@@ -612,6 +612,35 @@ describe('drafts', () => {
             expect(customer.billingDirty.get()).toBe(false);
         });
 
+        it('a draft of a saved address keeps the address the store holds for that id, with what the quote gave it', () => {
+            const before = customerStore('4', 'veronica@example.com');
+            before.savedAddresses.set([saved]);
+            before.shippingAddress.set(saved);
+            before.selectedShippingAddressId.set('12');
+            before.shippingDirty.set(true);
+            before.billingSameAsShipping.set(false);
+            before.billingAddress.set(saved);
+            before.selectedBillingAddressId.set('12');
+            before.billingDirty.set(true);
+            writeDraft(STORE_CODE, buildDraft(before, '465'));
+
+            // After the reload the hydration put the saved address in the store with the value the quote holds.
+            const hydrated: Address = { ...saved, extension_attributes: { tax_code: 'ABC123XYZ' } };
+            const store = customerStore('4', 'veronica@example.com');
+            store.savedAddresses.set([saved]);
+            store.shippingAddress.set(hydrated);
+            store.selectedShippingAddressId.set('12');
+            store.billingSameAsShipping.set(false);
+            store.billingAddress.set(hydrated);
+            store.selectedBillingAddressId.set('12');
+            restoreDraft(store, config());
+
+            expect(store.shippingAddress.get()).toBe(hydrated);
+            expect(store.shippingDirty.get()).toBe(true);
+            expect(store.billingAddress.get()).toBe(hydrated);
+            expect(store.billingDirty.get()).toBe(true);
+        });
+
         it('a stored card or account is not kept as the payment method: its token is not in the draft', () => {
             const before = guestStore();
             setCheckoutConfig({ vault: { braintree_cc_vault: { is_enabled: true } } } as unknown as CheckoutConfig);

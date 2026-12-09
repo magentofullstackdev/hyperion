@@ -39,6 +39,15 @@ describe('<hc-point-list>', () => {
         expect(el.querySelector('ul')!.getAttribute('aria-labelledby')).toBe(el.querySelector('h4')!.id);
     });
 
+    it('draws Select as a button: an edge and a fill for a point to choose, the accent fill for the chosen one', async () => {
+        const el = await mount({ selectedId: POINTS[1]!.id });
+        const buttons = [...el.querySelectorAll<HTMLButtonElement>('[data-point-select]')];
+        for (const button of buttons) expect(button.classList.contains('border-solid')).toBe(true);
+        expect([...buttons[0]!.classList]).toEqual(expect.arrayContaining(['border-field', 'bg-surface-raised']));
+        expect([...buttons[1]!.classList]).toEqual(expect.arrayContaining(['border-accent', 'bg-accent']));
+        expect(buttons[0]!.classList.contains('border-subtle')).toBe(false);
+    });
+
     it('lists an unavailable point with its reason and a disabled button', async () => {
         const el = await mount();
         const item = el.querySelector('[data-point-id="IT2"]')!;

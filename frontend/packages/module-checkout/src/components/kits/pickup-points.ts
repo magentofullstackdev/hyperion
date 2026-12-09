@@ -392,6 +392,7 @@ export class PickupPointsElement extends LitElement {
                     @point-search=${this._onSearch}
                     @point-locate=${this._onLocate}></hc-point-search>
                 <hc-point-map
+                    class="block"
                     .adapter=${settings.map}
                     .points=${this._points}
                     .selectedId=${this._selected?.id ?? null}
@@ -402,6 +403,7 @@ export class PickupPointsElement extends LitElement {
                     ?disabled=${this._locked}
                     @point-select=${this._onSelect}></hc-point-map>
                 <hc-point-list
+                    class="block"
                     .points=${this._points}
                     .selectedId=${this._selected?.id ?? null}
                     status=${this._status}

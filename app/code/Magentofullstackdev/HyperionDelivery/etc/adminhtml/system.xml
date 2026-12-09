@@ -59,7 +59,7 @@
                 <field id="horizon_days" translate="label comment" type="text" sortOrder="40" showInDefault="1" showInWebsite="1" showInStore="0" canRestore="1">
                     <label>Selectable Days</label>
                     <validate>validate-digits validate-digits-range digits-range-1-60</validate>
-                    <comment>How many delivery days are offered, from 1 to 60. Up to 14 days show as a list, more as a date field.</comment>
+                    <comment>How many delivery days are offered, from 1 to 60. Up to 14 days show as a drop-down list, more as a date field.</comment>
                     <depends><field id="enabled">1</field></depends>
                 </field>
                 <field id="methods" translate="label comment" sortOrder="50" showInDefault="1" showInWebsite="1" showInStore="0">

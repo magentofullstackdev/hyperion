@@ -176,7 +176,7 @@ describe('the placeholders of the server skeleton for the shipping extensions', 
 
     it('keeps the server nodes by entry id and their part by name once the skeleton left the page', () => {
         const part = serverSkeleton([
-            { id: 'hyperion_delivery_date', kit: 'delivery-date', picker: 'list', days: 2, noPreference: true, slots: [] },
+            { id: 'hyperion_delivery_date', kit: 'delivery-date', slots: [], slotPicker: 'radios' },
             NOTE_ROW,
         ]);
         expect(part.isConnected).toBe(false);

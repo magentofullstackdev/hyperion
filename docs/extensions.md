@@ -796,6 +796,18 @@ module's job. With `target` `extension_attributes`, declare the code for
 `etc/extension_attributes.xml`, as for the keys of a shipping extension:
 the web API refuses an address that carries an undeclared key.
 
+The two targets differ for a signed-in customer with saved addresses. A
+`custom_attributes` value is part of the address: the address book stores
+it, and a saved address without a required one says "This address is
+missing:" followed by the field's label, with an "Edit" that opens the
+form on a copy (the corrected address is saved as a new one). An `extension_attributes` value
+belongs to the quote address, so no saved address ever holds it: it is
+asked with every order, in a field under the cards of the saved addresses,
+for the selected address. The address keeps its id (the request carries
+`customer_address_id` and the value beside it) and no new address is
+created. Use `custom_attributes` for a value the customer should enter
+once, `extension_attributes` for one that belongs to the order.
+
 While "My billing and shipping address are the same" is ticked (a quote
 that ships), the shipping address is the billing address too: the shipping
 form then shows the fields of both forms, a `billing` only field included

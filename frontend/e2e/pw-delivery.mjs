@@ -236,7 +236,8 @@ const noProblems = (j, label) => check(`${label}: no page error or HTTP 5xx`, j.
 const SEL = {
     place: '[data-hyperion-place-order] button',
     hint: '[data-place-order-hint]',
-    days: 'hc-delivery-date [data-delivery-date-days] input[type="radio"]',
+    days: 'hc-delivery-date [data-delivery-date-days] select',
+    dayOptions: 'hc-delivery-date [data-delivery-date-days] select option',
     slots: 'hc-delivery-date [data-delivery-date-slots] input[type="radio"]',
     dayError: 'hc-delivery-date [data-delivery-date-error]',
     note: 'hc-delivery-note textarea[name="hyperion_courier_note"]',
@@ -464,12 +465,12 @@ const SERVER_MARKUP_SENTENCE = 'HTML tags are not allowed in the courier note.';
 
 /** The day, slot, note and safe place box the controls hold. */
 const heldChoices = (page) => page.evaluate((sel) => ({
-    day: [...document.querySelectorAll(sel.days)].find((r) => r.checked)?.value ?? null,
+    day: document.querySelector(sel.days)?.value || null,
     slot: [...document.querySelectorAll(sel.slots)].find((r) => r.checked)?.value ?? null,
     note: document.querySelector(sel.note)?.value ?? null,
     leaveSafe: document.querySelector(sel.leaveSafe)?.checked ?? null,
 }), SEL);
-const offeredDays = (page) => page.evaluate((sel) => [...document.querySelectorAll(sel)].map((r) => r.value).filter(Boolean), SEL.days);
+const offeredDays = (page) => page.evaluate((sel) => [...document.querySelectorAll(sel)].map((r) => r.value).filter(Boolean), SEL.dayOptions);
 
 /** Check 2 (guest) and check 6 (customer): the four choices from the checkout to every page that shows the order. */
 async function deliveryJourney(label, who, slots) {
@@ -498,7 +499,7 @@ async function deliveryJourney(label, who, slots) {
         const note = `Ring twice, ${label} ${RUN}`;
         const mark = j.sent.length;
         const markAnswers = j.rest.length;
-        await page.locator(`${SEL.days}[value="${day}"]`).check();
+        await page.selectOption(SEL.days, day);
         await page.locator(`${SEL.slots}[value="${slot.code}"]`).waitFor({ timeout: 15000 });
         await page.locator(`${SEL.slots}[value="${slot.code}"]`).check();
         await page.fill(SEL.note, note);
@@ -768,7 +769,7 @@ async function partOptions() {
                     before.held === null && before.state === 'true' && after.state === 'true' && after.hint !== '' && after.dayError !== '' && paySent === 0,
                     JSON.stringify({ before, after, paySent }));
                 const [first] = await offeredDays(page);
-                await page.locator(`${SEL.days}[value="${first}"]`).check();
+                await page.selectOption(SEL.days, first);
                 await sleep(1500);
                 await j.settled();
                 await payCheckmo(j);
@@ -814,7 +815,7 @@ async function partOptions() {
                 await chooseRate(j, SEL.flat);
                 await page.locator(SEL.days).first().waitFor({ timeout: 30000 });
                 const offered = await offeredDays(page);
-                await page.locator(`${SEL.days}[value="${offered[1] ?? offered[0]}"]`).check();
+                await page.selectOption(SEL.days, offered[1] ?? offered[0]);
                 await page.locator(`${SEL.slots}[value="${fixture.slots[0].code}"]`).waitFor({ timeout: 15000 });
                 await page.locator(`${SEL.slots}[value="${fixture.slots[0].code}"]`).check();
                 await page.fill(SEL.note, `Gate code ${RUN}`);
@@ -864,7 +865,7 @@ async function partOptions() {
                 await chooseRate(j, SEL.flat);
                 await page.locator(SEL.days).first().waitFor({ timeout: 30000 });
                 const [first] = await offeredDays(page);
-                await page.locator(`${SEL.days}[value="${first}"]`).check();
+                await page.selectOption(SEL.days, first);
                 await sleep(1500);
                 await j.settled();
                 const quoteId = guestQuoteId(maskedOf(j));
@@ -877,7 +878,7 @@ async function partOptions() {
                 await sleep(1500);
                 await j.settled();
                 const days = await page.locator(SEL.days).count();
-                check(`${label}: the date kit is gone for free shipping`, days === 0, `${days} day radios`);
+                check(`${label}: the date kit is gone for free shipping`, days === 0, `${days} day selects`);
                 const save = shipSent(j, mark).at(-1);
                 const answer = shipAnswers(j, markAnswers).at(-1);
                 check(`${label}: the next save carries no date and is accepted`,

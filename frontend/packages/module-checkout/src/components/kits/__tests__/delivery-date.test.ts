@@ -9,7 +9,7 @@ import {
     mountShippingElement,
     runShippingExtensionContract,
 } from '../../../../testing/index.js';
-import { DELIVERY_DATE_TAG, DeliveryDateKit, RADIO_LIST_LIMIT, civilDate, formatCivilDate } from '../delivery-date.js';
+import { DELIVERY_DATE_TAG, DAY_LIST_LIMIT, DeliveryDateKit, SLOT_RADIO_LIMIT, civilDate, formatCivilDate } from '../delivery-date.js';
 
 const FLAT: ShippingMethodSnapshot = {
     carrier_code: 'flatrate', method_code: 'flatrate', carrier_title: 'Flat Rate', method_title: 'Fixed', amount: 5, base_amount: 5,
@@ -53,15 +53,29 @@ function mountDate(init: { options?: DeliveryDateKitOptions; method?: ShippingMe
     });
 }
 
-function dayRadios(el: HTMLElement): HTMLInputElement[] {
-    return [...el.querySelectorAll<HTMLInputElement>('[data-delivery-date-days] input[type="radio"]')];
+function daySelect(el: HTMLElement): HTMLSelectElement | null {
+    return el.querySelector<HTMLSelectElement>('[data-delivery-date-days] select');
+}
+
+/** The choices of the day select: "No preference" and the days, without the empty option of a required date. */
+function dayOptions(el: HTMLElement): HTMLOptionElement[] {
+    const select = daySelect(el);
+    if (select === null) return [];
+    const required = select.getAttribute('aria-required') === 'true';
+    return [...select.options].filter((option) => !(required && option.value === ''));
 }
 
 function slotRadios(el: HTMLElement): HTMLInputElement[] {
     return [...el.querySelectorAll<HTMLInputElement>('[data-delivery-date-slots] input[type="radio"]')];
 }
 
-function pick(input: HTMLInputElement): void {
+function pick(input: HTMLInputElement | HTMLOptionElement): void {
+    if (input instanceof HTMLOptionElement) {
+        const select = input.closest('select')!;
+        select.value = input.value;
+        select.dispatchEvent(new Event('change', { bubbles: true }));
+        return;
+    }
     input.checked = true;
     input.dispatchEvent(new Event('change', { bubbles: true }));
 }
@@ -90,20 +104,23 @@ describe('civil dates', () => {
 });
 
 describe('<hc-delivery-date>', () => {
-    it('lists the days offered for the method in a radio list, with No preference first when a date is optional', async () => {
+    it('lists the days offered for the method in a select, with No preference first when a date is optional', async () => {
         const mounted = mountDate();
         await mounted.element.updateComplete;
-        const labels = dayRadios(mounted.element).map((input) => input.closest('label')?.textContent?.trim());
+        const labels = dayOptions(mounted.element).map((option) => option.textContent?.trim());
         expect(labels).toEqual(['No preference', 'Monday, March 1', 'Tuesday, March 2', 'Wednesday, March 3']);
-        expect(mounted.element.querySelector('legend')?.textContent?.trim()).toBe('Choose a delivery day');
-        expect(dayRadios(mounted.element)[0]?.checked).toBe(true);
+        expect(mounted.element.querySelector('[data-delivery-date-days] label')?.textContent?.trim()).toBe('Choose a delivery day');
+        expect(mounted.element.querySelector('[data-delivery-date-days] label')?.getAttribute('for')).toBe(daySelect(mounted.element)?.id);
+        expect(dayOptions(mounted.element)[0]?.selected).toBe(true);
         expect(types(mounted)).toEqual(['hyperion-shipping:valid']);
     });
 
-    it('leaves out the days another method is offered for and No preference when a date is required', async () => {
+    it('leaves out the days another method is offered for, and starts a required date on an empty Please select option', async () => {
         const mounted = mountDate({ method: TABLE, options: options({ required: true }) });
         await mounted.element.updateComplete;
-        expect(dayRadios(mounted.element).map((input) => input.value)).toEqual(['2027-03-01', '2027-03-02']);
+        expect(dayOptions(mounted.element).map((input) => input.value)).toEqual(['2027-03-01', '2027-03-02']);
+        const first = daySelect(mounted.element)!.options[0]!;
+        expect([first.value, first.textContent?.trim(), first.selected]).toEqual(['', 'Please select', true]);
         expect(mounted.events.all.map((entry) => [entry.type, entry.detail])).toEqual([
             ['hyperion-shipping:invalid', { message: 'Choose a delivery date.' }],
         ]);
@@ -112,7 +129,7 @@ describe('<hc-delivery-date>', () => {
     it('reports the date, the slot and the summary on a pick, then its validity', async () => {
         const mounted = mountDate({ options: options({ required: true }) });
         await mounted.element.updateComplete;
-        pick(dayRadios(mounted.element)[1]!);
+        pick(dayOptions(mounted.element)[1]!);
         await mounted.element.updateComplete;
         expect(mounted.events.last('hyperion-shipping:data')?.detail).toEqual({
             information: { hyperion_delivery_date: '2027-03-02', hyperion_delivery_slot: null },
@@ -137,7 +154,7 @@ describe('<hc-delivery-date>', () => {
     it('offers only the slots of the chosen weekday and method', async () => {
         const mounted = mountDate({ method: TABLE });
         await mounted.element.updateComplete;
-        pick(dayRadios(mounted.element)[2]!);
+        pick(dayOptions(mounted.element)[2]!);
         await mounted.element.updateComplete;
         expect(slotRadios(mounted.element).map((input) => input.value)).toEqual(['', 'morning']);
     });
@@ -145,8 +162,8 @@ describe('<hc-delivery-date>', () => {
     it('reports an empty information object when the shopper goes back to No preference', async () => {
         const mounted = mountDate();
         await mounted.element.updateComplete;
-        pick(dayRadios(mounted.element)[1]!);
-        pick(dayRadios(mounted.element)[0]!);
+        pick(dayOptions(mounted.element)[1]!);
+        pick(dayOptions(mounted.element)[0]!);
         expect(mounted.events.last('hyperion-shipping:data')?.detail).toEqual({ information: {} });
         expect(mounted.events.of('hyperion-shipping:valid')).toHaveLength(3);
     });
@@ -156,7 +173,7 @@ describe('<hc-delivery-date>', () => {
             value: { information: { hyperion_delivery_date: '2027-03-02', hyperion_delivery_slot: 'morning' } },
         });
         await mounted.element.updateComplete;
-        expect(dayRadios(mounted.element).find((input) => input.checked)?.value).toBe('2027-03-02');
+        expect(dayOptions(mounted.element).find((input) => input.selected)?.value).toBe('2027-03-02');
         expect(slotRadios(mounted.element).find((input) => input.checked)?.value).toBe('morning');
         expect(types(mounted)).toEqual(['hyperion-shipping:valid']);
     });
@@ -164,15 +181,15 @@ describe('<hc-delivery-date>', () => {
     it('starts again from a value the host resets, and takes its own value back without a report', async () => {
         const mounted = mountDate({ options: options({ required: true }) });
         await mounted.element.updateComplete;
-        pick(dayRadios(mounted.element)[1]!);
+        pick(dayOptions(mounted.element)[1]!);
         mounted.element.value = mounted.events.last('hyperion-shipping:data')?.detail as ShippingExtensionValue;
         await mounted.element.updateComplete;
-        expect(dayRadios(mounted.element).find((input) => input.checked)?.value).toBe('2027-03-02');
+        expect(dayOptions(mounted.element).find((input) => input.selected)?.value).toBe('2027-03-02');
         mounted.events.clear();
 
         mounted.element.value = null;
         await mounted.element.updateComplete;
-        expect(dayRadios(mounted.element).some((input) => input.checked)).toBe(false);
+        expect(dayOptions(mounted.element).some((input) => input.selected)).toBe(false);
         expect(mounted.events.all.map((entry) => [entry.type, entry.detail])).toEqual([
             ['hyperion-shipping:invalid', { message: 'Choose a delivery date.' }],
         ]);
@@ -181,7 +198,7 @@ describe('<hc-delivery-date>', () => {
     it('clears a chosen day the new method does not offer and reports the empty choice', async () => {
         const mounted = mountDate({ options: options({ required: true }) });
         await mounted.element.updateComplete;
-        pick(dayRadios(mounted.element)[2]!);
+        pick(dayOptions(mounted.element)[2]!);
         await mounted.element.updateComplete;
         mounted.events.clear();
 
@@ -191,13 +208,13 @@ describe('<hc-delivery-date>', () => {
             ['hyperion-shipping:data', { information: {} }],
             ['hyperion-shipping:invalid', { message: 'Choose a delivery date.' }],
         ]);
-        expect(dayRadios(mounted.element).some((input) => input.checked)).toBe(false);
+        expect(dayOptions(mounted.element).some((input) => input.selected)).toBe(false);
     });
 
     it('names the missing date at once when a required day goes with a change of method, and stays silent when a date is optional', async () => {
         const required = mountDate({ options: options({ required: true }) });
         await required.element.updateComplete;
-        pick(dayRadios(required.element)[2]!);
+        pick(dayOptions(required.element)[2]!);
         await required.element.updateComplete;
         expect(required.element.querySelector('[data-delivery-date-error]')).toBeNull();
 
@@ -205,15 +222,17 @@ describe('<hc-delivery-date>', () => {
         await required.element.updateComplete;
         const error = required.element.querySelector('[data-delivery-date-error]');
         expect(error?.textContent?.trim()).toBe('Choose a delivery date.');
-        expect(required.element.querySelector('fieldset')?.getAttribute('aria-describedby')).toBe(error?.id);
+        expect(daySelect(required.element)?.getAttribute('aria-describedby')).toBe(error?.id);
+        expect(daySelect(required.element)?.getAttribute('aria-invalid')).toBe('true');
+        expect(daySelect(required.element)?.value).toBe('');
 
         const optional = mountDate();
         await optional.element.updateComplete;
-        pick(dayRadios(optional.element)[3]!);
+        pick(dayOptions(optional.element)[3]!);
         await optional.element.updateComplete;
         optional.element.method = TABLE;
         await optional.element.updateComplete;
-        expect(dayRadios(optional.element)[0]!.checked).toBe(true);
+        expect(dayOptions(optional.element)[0]!.selected).toBe(true);
         expect(optional.element.querySelector('[data-delivery-date-error]')).toBeNull();
     });
 
@@ -223,7 +242,7 @@ describe('<hc-delivery-date>', () => {
         const status = mounted.element.querySelector<HTMLElement>('[role="status"]')!;
         expect(status).not.toBeNull();
         expect(status.textContent).toBe('');
-        pick(dayRadios(mounted.element)[2]!);
+        pick(dayOptions(mounted.element)[2]!);
         await mounted.element.updateComplete;
         expect(status.textContent).toBe('');
 
@@ -233,7 +252,7 @@ describe('<hc-delivery-date>', () => {
         expect(status.textContent).toBe('Choose a delivery date.');
 
         // The next choice empties it.
-        pick(dayRadios(mounted.element)[0]!);
+        pick(dayOptions(mounted.element)[0]!);
         await mounted.element.updateComplete;
         expect(status.textContent).toBe('');
     });
@@ -243,7 +262,7 @@ describe('<hc-delivery-date>', () => {
         const mounted = mountDate({ options: options({ required: true, days: [{ date: '2027-03-03', methods: ['flatrate_flatrate'] }, { date: '2027-03-04', methods: ['flatrate_flatrate'] }] }) });
         await mounted.element.updateComplete;
         const status = mounted.element.querySelector<HTMLElement>('[role="status"]')!;
-        pick(dayRadios(mounted.element)[0]!);
+        pick(dayOptions(mounted.element)[0]!);
         await mounted.element.updateComplete;
 
         // A rate of the same carrier family without that day: the day goes, the sentence is said.
@@ -260,7 +279,7 @@ describe('<hc-delivery-date>', () => {
 
         mounted.element.method = FLAT;
         await mounted.element.updateComplete;
-        expect(dayRadios(mounted.element).length).toBeGreaterThan(0);
+        expect(dayOptions(mounted.element).length).toBeGreaterThan(0);
         expect(mounted.element.querySelector('[role="status"]')).toBe(status);
         expect(status.textContent).toBe('');
     });
@@ -279,7 +298,7 @@ describe('<hc-delivery-date>', () => {
     it('keeps a chosen day the new method still offers and drops only a slot it does not', async () => {
         const mounted = mountDate();
         await mounted.element.updateComplete;
-        pick(dayRadios(mounted.element)[2]!);
+        pick(dayOptions(mounted.element)[2]!);
         await mounted.element.updateComplete;
         pick(slotRadios(mounted.element)[2]!);
         mounted.events.clear();
@@ -310,16 +329,20 @@ describe('<hc-delivery-date>', () => {
         await expect(mounted.element.validate()).resolves.toBe(true);
     });
 
-    it('switches to a native date input above the radio list limit, with min, max and a message for a day that is not offered', async () => {
-        const days = manyDays(RADIO_LIST_LIMIT + 1).filter((day) => day.date !== '2027-03-06');
+    it('switches to a native date input above the day list limit, with min, max and a message for a day that is not offered', async () => {
+        const days = manyDays(DAY_LIST_LIMIT + 1).filter((day) => day.date !== '2027-03-06');
         const mounted = mountDate({ options: options({ days: [...days, { date: '2027-03-20', methods: null }] }) });
         await mounted.element.updateComplete;
-        expect(dayRadios(mounted.element)).toHaveLength(0);
+        expect(dayOptions(mounted.element)).toHaveLength(0);
         const input = mounted.element.querySelector<HTMLInputElement>('input[type="date"]')!;
         expect(input.min).toBe('2027-03-01');
         expect(input.max).toBe('2027-03-20');
         const label = mounted.element.querySelector<HTMLLabelElement>(`label[for="${input.id}"]`);
         expect(label?.textContent?.trim()).toBe('Choose a delivery day');
+        expect(input.getAttribute('aria-required')).toBe('false');
+        const required = mountDate({ options: options({ required: true, days: [...days, { date: '2027-03-20', methods: null }] }) });
+        await required.element.updateComplete;
+        expect(required.element.querySelector('input[type="date"]')?.getAttribute('aria-required')).toBe('true');
 
         input.value = '2027-03-06';
         input.dispatchEvent(new Event('change', { bubbles: true }));
@@ -340,24 +363,47 @@ describe('<hc-delivery-date>', () => {
         expect(mounted.events.all.at(-1)?.type).toBe('hyperion-shipping:valid');
     });
 
-    it('keeps the radio list at exactly the limit', async () => {
-        const mounted = mountDate({ options: options({ days: manyDays(RADIO_LIST_LIMIT) }) });
+    it('keeps the select at exactly the limit', async () => {
+        const mounted = mountDate({ options: options({ days: manyDays(DAY_LIST_LIMIT) }) });
         await mounted.element.updateComplete;
-        expect(dayRadios(mounted.element)).toHaveLength(RADIO_LIST_LIMIT + 1);
+        expect(dayOptions(mounted.element)).toHaveLength(DAY_LIST_LIMIT + 1);
     });
 
-    it('validate() shows the message tied to the day list, focuses the first day and answers false', async () => {
+    it('offers the time slots as radio buttons up to the limit and as a select above it', async () => {
+        const slots = (count: number): DeliveryDateKitOptions['slots'] =>
+            Array.from({ length: count }, (_, index) => ({ code: `slot${index + 1}`, label: `Slot ${index + 1}`, weekdays: null, methods: null }));
+        const value = { information: { hyperion_delivery_date: '2027-03-02', hyperion_delivery_slot: null } };
+        const few = mountDate({ options: options({ slots: slots(SLOT_RADIO_LIMIT) }), value });
+        await few.element.updateComplete;
+        expect(slotRadios(few.element)).toHaveLength(SLOT_RADIO_LIMIT + 1);
+        expect(few.element.querySelector('[data-delivery-date-slots] select')).toBeNull();
+
+        const many = mountDate({ options: options({ slots: slots(SLOT_RADIO_LIMIT + 1) }), value });
+        await many.element.updateComplete;
+        expect(slotRadios(many.element)).toHaveLength(0);
+        const select = many.element.querySelector<HTMLSelectElement>('[data-delivery-date-slots] select')!;
+        expect([...select.options].map((option) => option.value)).toEqual(['', 'slot1', 'slot2', 'slot3', 'slot4', 'slot5']);
+        expect(many.element.querySelector('[data-delivery-date-slots] label')?.getAttribute('for')).toBe(select.id);
+        expect(select.value).toBe('');
+        pick(select.options[3]!);
+        expect((many.events.last('hyperion-shipping:data')?.detail as ShippingExtensionValue).information).toEqual({
+            hyperion_delivery_date: '2027-03-02',
+            hyperion_delivery_slot: 'slot3',
+        });
+    });
+
+    it('validate() shows the message tied to the day select, focuses it and answers false', async () => {
         const mounted = mountDate({ options: options({ required: true }) });
         await mounted.element.updateComplete;
         expect(mounted.element.querySelector('[data-delivery-date-error]')).toBeNull();
         await expect(mounted.element.validate()).resolves.toBe(false);
         const error = mounted.element.querySelector('[data-delivery-date-error]');
         expect(error?.textContent?.trim()).toBe('Choose a delivery date.');
-        expect(mounted.element.querySelector('fieldset')?.getAttribute('aria-describedby')).toBe(error?.id);
-        expect(document.activeElement).toBe(dayRadios(mounted.element)[0]);
+        expect(daySelect(mounted.element)?.getAttribute('aria-describedby')).toBe(error?.id);
+        expect(document.activeElement).toBe(daySelect(mounted.element));
         expect(mounted.events.of('hyperion-shipping:invalid')).toHaveLength(1);
 
-        pick(dayRadios(mounted.element)[0]!);
+        pick(dayOptions(mounted.element)[0]!);
         await expect(mounted.element.validate()).resolves.toBe(true);
     });
 
@@ -366,16 +412,16 @@ describe('<hc-delivery-date>', () => {
         await mounted.element.updateComplete;
         mounted.context.setSnapshot({ isPlacingOrder: true });
         await mounted.element.updateComplete;
-        expect(dayRadios(mounted.element).every((input) => input.disabled)).toBe(true);
+        expect(daySelect(mounted.element)?.disabled).toBe(true);
         mounted.context.setSnapshot({ isPlacingOrder: false });
         await mounted.element.updateComplete;
-        expect(dayRadios(mounted.element).some((input) => input.disabled)).toBe(false);
+        expect(daySelect(mounted.element)?.disabled).toBe(false);
     });
 
     it('never calls rest() or storefront()', async () => {
         const mounted = mountDate();
         await mounted.element.updateComplete;
-        pick(dayRadios(mounted.element)[1]!);
+        pick(dayOptions(mounted.element)[1]!);
         await mounted.element.validate();
         expect(mounted.context.calls.rest).toEqual([]);
         expect(mounted.context.calls.storefront).toEqual([]);
@@ -403,8 +449,8 @@ describe('<hc-delivery-date> contract', () => {
                 summary: { label: 'Delivery date', lines: ['Monday, March 1, 9:00-13:00'] },
             },
             interact: (element) => {
-                const radio = element.querySelector<HTMLInputElement>('[data-delivery-date-days] input[type="radio"]');
-                if (radio) pick(radio);
+                const option = element.querySelector<HTMLOptionElement>('[data-delivery-date-days] option:not([value=""])');
+                if (option) pick(option);
             },
         },
     });

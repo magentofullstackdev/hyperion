@@ -43,7 +43,7 @@
 // runs no transition at all under reduced motion.
 // The checkout kits under the shipping methods, with the Magento install
 // directory and the delivery module: the courier note with its safe place
-// row, the delivery date as a list of days, with time slots and a day the
+// row, the delivery date as a select of days, with time slots and a day the
 // quote holds, and as a date input, each as a guest and as a customer,
 // desktop and phone: the server skeleton prints a placeholder per kit, the
 // placeholder keeps the box of the kits from the skeleton through the first
@@ -1825,8 +1825,8 @@ try {
             const kitFacts = (page) => page.evaluate(() => ({
                 kits: [...document.querySelectorAll('hc-delivery-date, hc-delivery-note')].map((el) => el.localName.replace(/^hc-/, '')),
                 leaveSafe: document.querySelectorAll('hc-delivery-note input[name="hyperion_leave_safe"]').length,
-                dayRadios: document.querySelectorAll('hc-delivery-date [data-delivery-date-days] input[type="radio"]').length,
-                dayChecked: [...document.querySelectorAll('hc-delivery-date [data-delivery-date-days] input[type="radio"]')].findIndex((r) => r.checked),
+                dayOptions: document.querySelectorAll('hc-delivery-date [data-delivery-date-days] select option').length,
+                dayChosen: document.querySelector('hc-delivery-date [data-delivery-date-days] select')?.selectedIndex ?? -1,
                 dateInput: document.querySelectorAll('hc-delivery-date input[type="date"]').length,
                 slotRadios: document.querySelectorAll('hc-delivery-date [data-delivery-date-slots] input[type="radio"]').length,
             }));
@@ -1838,23 +1838,23 @@ try {
                     shows: (f) => f.leaveSafe === 1,
                 },
                 {
-                    name: 'the delivery date as a list of days',
+                    name: 'the delivery date as a select of days',
                     settings: { ...NOTE_ON, ...DATE_ON, 'hyperion_delivery/date/horizon_days': '5' },
                     kits: ['delivery-date', 'delivery-note'],
-                    shows: (f) => f.dayRadios >= 2 && f.dateInput === 0 && f.slotRadios === 0,
+                    shows: (f) => f.dayOptions >= 2 && f.dateInput === 0 && f.slotRadios === 0,
                 },
                 {
                     name: 'the delivery date with time slots and a day the quote holds',
                     settings: { ...NOTE_ON, ...DATE_ON, 'hyperion_delivery/date/horizon_days': '5', 'hyperion_delivery/slots/enabled': '1', 'hyperion_delivery/slots/rows': SLOT_ROWS },
                     kits: ['delivery-date', 'delivery-note'],
                     pickDay: true,
-                    shows: (f) => f.dayChecked > 0 && f.slotRadios === 3,
+                    shows: (f) => f.dayChosen > 0 && f.slotRadios === 3,
                 },
                 {
                     name: 'the delivery date as a date input',
                     settings: { ...NOTE_ON, ...DATE_ON, 'hyperion_delivery/date/horizon_days': '20' },
                     kits: ['delivery-date', 'delivery-note'],
-                    shows: (f) => f.dateInput === 1 && f.dayRadios === 0,
+                    shows: (f) => f.dateInput === 1 && f.dayOptions === 0,
                 },
             ];
             const customerContext = customerSession('kits', 'checkout kits');
@@ -1883,10 +1883,10 @@ try {
                     await settle();
                     let picked = !scenario.pickDay;
                     if (scenario.pickDay) {
-                        const days = page.locator('hc-delivery-date [data-delivery-date-days] input[type="radio"]');
-                        await days.first().waitFor({ timeout: 15000 }).catch(() => {});
-                        if (await days.count() > 1) {
-                            await days.nth(1).check();
+                        const days = page.locator('hc-delivery-date [data-delivery-date-days] select');
+                        await days.waitFor({ timeout: 15000 }).catch(() => {});
+                        if (await days.locator('option').count() > 1) {
+                            await days.selectOption({ index: 1 });
                             const slots = page.locator('hc-delivery-date [data-delivery-date-slots] input[type="radio"]');
                             await slots.nth(1).waitFor({ timeout: 10000 }).catch(() => {});
                             if (await slots.count() > 1) {

@@ -26,7 +26,16 @@
  * "Cancel" gives back the card that was selected when the form opened.
  * A saved address that lacks a field the store requires says which, with
  * an "Edit" (offered while the form is closed) that opens the form on a
- * copy of it without its id: the corrected address is saved as a new one. A
+ * copy of it without its id: the corrected address is saved as a new one.
+ *
+ * A declared field whose value is kept with the order (`extension_attributes`
+ * of the quote address, `components/address-fields.ts`) is no field of the
+ * address book: no saved address ever holds it, so it is not reported as
+ * missing on the cards. The selected saved address is completed with it in
+ * place, in the fields under the cards: the address keeps its id (it
+ * travels as `customer_address_id` with the value beside it) and no new
+ * address is created. What the shopper typed for an address is kept while
+ * another card is selected. A
  * saved address in a country the store does not sell to (not in
  * `directoryData`) is a disabled card with a note. With saved addresses and
  * no selection (no default address) the first one of an allowed country is
@@ -42,8 +51,15 @@ import { SignalWatcher } from '@lit-labs/signals';
 import type { Address } from '../types/address.js';
 import { getCheckoutConfig } from '../bootstrap-config.js';
 import { getStore } from '../store/index.js';
+import { validationRequests } from '../store/validation-request.js';
 import { t } from '../utils/i18n.js';
-import { isCountryAllowed, missingAddressFields, readAddressFieldConfig } from '../utils/address-validation.js';
+import {
+    declaredFields,
+    isCountryAllowed,
+    missingAddressFields,
+    readAddressFieldConfig,
+    type DeclaredFieldsHost,
+} from '../utils/address-validation.js';
 import './address-card.js';
 import './address-form.js';
 import './ui/button.js';
@@ -87,11 +103,21 @@ export class AddressSelector extends SignalWatcher(LitElement) {
      */
     private _openedAtConnect = false;
 
+    /** The fields under the cards whose error may show: they lost the focus. */
+    @state() private _touched: Readonly<Record<string, boolean>> = {};
+
+    /** Every field under the cards counts as touched once a validation was requested after this count. */
+    private _validationBaseline = 0;
+
+    /** What the shopper typed into the fields under the cards, by saved address id. */
+    private readonly _orderValues = new Map<string, Readonly<Record<string, unknown>>>();
+
     public override createRenderRoot(): HTMLElement { return this; }
 
     public override connectedCallback(): void {
         super.connectedCallback();
         this.classList.add('hc-host');
+        this._validationBaseline = validationRequests.get();
         this._adoptInitialState();
     }
 
@@ -164,6 +190,11 @@ export class AddressSelector extends SignalWatcher(LitElement) {
         }
 
         const cfg = readAddressFieldConfig();
+        const declared = declaredFields.get();
+        const current = this._currentAddress();
+        const orderFields = declared !== null && !this._showNewForm && current !== null && hasId(current)
+            ? declared.render(this._orderFieldsHost(current))
+            : nothing;
         return html`
             <div>
                 <div class="hc-field-row hc-field-row-2"
@@ -172,9 +203,12 @@ export class AddressSelector extends SignalWatcher(LitElement) {
                          ? t('Hyperion_Checkout::shipping_address_heading')
                          : t('Hyperion_Checkout::billing_address_heading')}>
                     ${addresses.map((a) => isCountryAllowed(a.country_id, cfg.directoryData)
-                        ? this._renderCard(a, selectedId, missingAddressFields(a, cfg))
+                        ? this._renderCard(a, selectedId, this._missingOfSaved(a, cfg))
                         : this._renderUnavailableCard(a))}
                 </div>
+                ${orderFields === nothing
+                    ? nothing
+                    : html`<div class="mt-4" data-hyperion-address-order-fields>${orderFields}</div>`}
                 ${this._showNewForm
                     ? html`
                           <div class="mt-4 pt-4 border-t border-subtle">
@@ -210,9 +244,10 @@ export class AddressSelector extends SignalWatcher(LitElement) {
     private _renderCard(a: Address, selectedId: string | null, missing: readonly string[]): unknown {
         const id = a.id ?? '';
         const selected = id === selectedId && !this._showNewForm;
+        // A column: the card takes the height of its row, "Edit" stays under it inside the cell.
         return html`
-            <div data-hyperion-address-card=${id}>
-                <label class="flex h-full items-start gap-3 rounded-lg border p-3 cursor-pointer ${selected
+            <div class="flex flex-col" data-hyperion-address-card=${id}>
+                <label class="flex flex-1 items-start gap-3 rounded-lg border p-3 cursor-pointer ${selected
                     ? 'border-accent bg-accent/5'
                     : 'border-subtle bg-surface hover:border-accent'}">
                     <input
@@ -278,10 +313,66 @@ export class AddressSelector extends SignalWatcher(LitElement) {
     }
 
     private _fieldNames(fields: readonly string[]): string {
+        const declared = declaredFields.get();
         return fields.map((field) => {
             const key = FIELD_LABEL_KEYS[field];
-            return key ? t(key) : field;
+            return key ? t(key) : declared?.describe(field)?.label ?? field;
         }).join(', ');
+    }
+
+    /**
+     * What a saved address lacks that only another address can give: the
+     * fields of `missingAddressFields()` for this step's form, without the
+     * declared fields kept with the order, which are asked under the cards.
+     */
+    private _missingOfSaved(a: Address, cfg: ReturnType<typeof readAddressFieldConfig>): readonly string[] {
+        const declared = declaredFields.get();
+        return missingAddressFields(a, cfg, this.mode).filter((field) => declared?.describe(field)?.orderOnly !== true);
+    }
+
+    /** The saved address as the checkout holds it: with what the shopper typed for it under the cards. */
+    private _held(a: Address): Address {
+        const current = this._currentAddress();
+        if (current !== null && hasId(current) && String(current.id) === String(a.id)) return current;
+        const typed = this._orderValues.get(String(a.id));
+        return typed === undefined ? a : { ...a, extension_attributes: { ...(a.extension_attributes ?? {}), ...typed } };
+    }
+
+    /** What the renderer of the declared fields reads and calls for the selected saved address. */
+    private _orderFieldsHost(selected: Address): DeclaredFieldsHost {
+        const reveal = validationRequests.get() > this._validationBaseline;
+        // The address is read when a control changes, not when it rendered.
+        const selector = this;
+        return {
+            mode: this.mode,
+            idPrefix: `hc-saved-${this.mode}`,
+            orderOnly: true,
+            get address(): Partial<Address> {
+                return selector._currentAddress() ?? selected;
+            },
+            isTouched: (code) => reveal || this._touched[code] === true,
+            touch: (code) => {
+                if (this._touched[code] !== true) this._touched = { ...this._touched, [code]: true };
+            },
+            change: (next) => this._completeSaved(next as Address),
+        };
+    }
+
+    /**
+     * The selected saved address with a value typed under the cards: the
+     * same address (its id stays), so it still travels as a saved pick. The
+     * step hears it as a change of the address, like one typed in the form.
+     */
+    private _completeSaved(address: Address): void {
+        if (!hasId(address)) return;
+        const store = getStore();
+        this._orderValues.set(String(address.id), { ...(address.extension_attributes ?? {}) });
+        if (this.mode === 'shipping') {
+            store.shippingAddress.set(address);
+        } else {
+            store.billingAddress.set(address);
+        }
+        this.dispatchEvent(new CustomEvent<Address>('address-change', { detail: address, bubbles: true, composed: true }));
     }
 
     private _currentAddress(): Address | null {
@@ -336,7 +427,7 @@ export class AddressSelector extends SignalWatcher(LitElement) {
 
     /** The form on a copy of a saved address, without what identifies it. */
     private _editSaved(a: Address): void {
-        const copy: Address = { ...a };
+        const copy: Address = { ...this._held(a) };
         delete copy.id;
         delete copy.customer_id;
         delete copy.default_shipping;
@@ -357,12 +448,19 @@ export class AddressSelector extends SignalWatcher(LitElement) {
         }
     };
 
-    private _selectSaved(a: Address): void {
+    private _selectSaved(saved: Address): void {
         this._openedAtConnect = false;
         const store = getStore();
+        // The address that gives way keeps what it holds for the order (typed here, or restored with the quote).
+        const leaving = this._currentAddress();
+        if (leaving !== null && hasId(leaving) && leaving.extension_attributes !== undefined) {
+            this._orderValues.set(String(leaving.id), { ...leaving.extension_attributes });
+        }
+        const a = this._held(saved);
         this._showNewForm = false;
         this._newAddressSeed = null;
         this._previous = null;
+        this._touched = {};
         if (this.mode === 'shipping') {
             store.selectedShippingAddressId.set(a.id ?? null);
             store.shippingAddress.set(a);

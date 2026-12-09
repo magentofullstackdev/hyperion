@@ -77,8 +77,9 @@
  *     (ViewModel\CheckoutSkeleton::getShippingKitRows()): the courier note
  *     (a label line, the text area of three rows, 90px: 3 x 24px lines, 16px
  *     padding, 2px border, the 20px counter line, the safe place checkbox
- *     row) and the delivery date (the day list or the date input, the time
- *     slots of the day the quote holds). One node per kit, marked with its
+ *     row) and the delivery date (the field of the day, a select or a date
+ *     input, then the time slots of the day the quote holds: radio rows, or
+ *     one select when they are many). One node per kit, marked with its
  *     entry id: the application keeps that node in place until the kit's
  *     element is mounted, so the node lays out no box of its own
  *     (`contents`), like the kit element, which is inline;
@@ -309,7 +310,7 @@ $addressCard = $isVirtual ? 'payment' : 'shipping';
                                                             <div class="mt-2 text-sm text-transparent select-none"><?= $escaper->escapeHtml(__('Get directions')) ?></div>
                                                         <?php endif; ?>
                                                     </div>
-                                                    <span class="inline-flex min-h-11 shrink-0 items-center justify-center rounded-control border border-subtle bg-surface px-4 text-sm font-semibold text-transparent select-none"><?= $escaper->escapeHtml(__('Change store')) ?></span>
+                                                    <span class="inline-flex min-h-11 shrink-0 items-center justify-center rounded-control border border-field bg-surface-raised px-4 text-sm font-semibold text-transparent select-none"><?= $escaper->escapeHtml(__('Change store')) ?></span>
                                                 </div>
                                             </div>
                                             <?php if ($pickupPanel['description']): ?>
@@ -320,7 +321,7 @@ $addressCard = $isVirtual ? 'payment' : 'shipping';
                                             <?php if ($pickupPanel['map']): ?>
                                                 <div>
                                                     <div>
-                                                        <span class="inline-flex min-h-11 items-center justify-center rounded-control border border-subtle bg-surface px-4 text-sm font-semibold text-transparent select-none"><?= $escaper->escapeHtml(__('Show map')) ?></span>
+                                                        <span class="inline-flex min-h-11 items-center justify-center rounded-control border border-field bg-surface-raised px-4 text-sm font-semibold text-transparent select-none"><?= $escaper->escapeHtml(__('Show map')) ?></span>
                                                     </div>
                                                 </div>
                                             <?php endif; ?>
@@ -460,48 +461,31 @@ $addressCard = $isVirtual ? 'payment' : 'shipping';
                                                             <?php endif; ?>
                                                         </div>
                                                     <?php else: ?>
-                                                        <?php /* The day picker, then 12px and the time slots of the day the quote holds: a legend line, 6px, 24px rows 4px apart. */ ?>
+                                                        <?php /* The day control (a select or a date input: the label and the 42px field, 6px under it), then 12px and the time slots of the day the quote holds: a legend line, 6px, 24px rows 4px apart, or the label and one 42px select above the radio limit. */ ?>
                                                         <div class="space-y-3" aria-hidden="true">
-                                                            <?php if ($kitRow['picker'] === 'list'): ?>
+                                                            <div>
+                                                                <span class="block min-h-5 text-sm font-medium text-transparent select-none"><?= $escaper->escapeHtml(__('Choose a delivery day')) ?></span>
+                                                                <div class="mt-1.5 h-[2.625rem] rounded-lg border border-field bg-surface"></div>
+                                                            </div>
+                                                            <?php if ($kitRow['slots'] !== []): ?>
                                                                 <div>
-                                                                    <span class="block min-h-5 text-sm font-medium text-transparent select-none"><?= $escaper->escapeHtml(__('Choose a delivery day')) ?></span>
-                                                                    <div class="mt-1.5 space-y-1">
-                                                                        <?php if ($kitRow['noPreference']): ?>
+                                                                    <span class="block min-h-5 text-sm font-medium text-transparent select-none"><?= $escaper->escapeHtml(__('Time slot')) ?></span>
+                                                                    <?php if ($kitRow['slotPicker'] === 'radios'): ?>
+                                                                        <div class="mt-1.5 space-y-1">
                                                                             <div class="flex min-h-6 items-center gap-2 text-sm">
                                                                                 <span class="block h-4 w-4 shrink-0 rounded-full border border-subtle"></span>
                                                                                 <span class="text-transparent select-none"><?= $escaper->escapeHtml(__('No preference')) ?></span>
                                                                             </div>
-                                                                        <?php endif; ?>
-                                                                        <?php for ($i = 0; $i < $kitRow['days']; $i++): ?>
-                                                                            <div class="flex min-h-6 items-center gap-2 text-sm">
-                                                                                <span class="block h-4 w-4 shrink-0 rounded-full border border-subtle"></span>
-                                                                                <span class="block h-3 w-40 rounded bg-surface-raised animate-pulse"></span>
-                                                                            </div>
-                                                                        <?php endfor; ?>
-                                                                    </div>
-                                                                </div>
-                                                            <?php else: ?>
-                                                                <?php /* Above the list limit: the label and the 42px date input, 6px under it. */ ?>
-                                                                <div>
-                                                                    <span class="block min-h-5 text-sm font-medium text-transparent select-none"><?= $escaper->escapeHtml(__('Choose a delivery day')) ?></span>
-                                                                    <div class="mt-1.5 h-[2.625rem] rounded-lg border border-field bg-surface"></div>
-                                                                </div>
-                                                            <?php endif; ?>
-                                                            <?php if ($kitRow['slots'] !== []): ?>
-                                                                <div>
-                                                                    <span class="block min-h-5 text-sm font-medium text-transparent select-none"><?= $escaper->escapeHtml(__('Time slot')) ?></span>
-                                                                    <div class="mt-1.5 space-y-1">
-                                                                        <div class="flex min-h-6 items-center gap-2 text-sm">
-                                                                            <span class="block h-4 w-4 shrink-0 rounded-full border border-subtle"></span>
-                                                                            <span class="text-transparent select-none"><?= $escaper->escapeHtml(__('No preference')) ?></span>
+                                                                            <?php foreach ($kitRow['slots'] as $slotLabel): ?>
+                                                                                <div class="flex min-h-6 items-center gap-2 text-sm">
+                                                                                    <span class="block h-4 w-4 shrink-0 rounded-full border border-subtle"></span>
+                                                                                    <span class="text-transparent select-none"><?= $escaper->escapeHtml($slotLabel) ?></span>
+                                                                                </div>
+                                                                            <?php endforeach; ?>
                                                                         </div>
-                                                                        <?php foreach ($kitRow['slots'] as $slotLabel): ?>
-                                                                            <div class="flex min-h-6 items-center gap-2 text-sm">
-                                                                                <span class="block h-4 w-4 shrink-0 rounded-full border border-subtle"></span>
-                                                                                <span class="text-transparent select-none"><?= $escaper->escapeHtml($slotLabel) ?></span>
-                                                                            </div>
-                                                                        <?php endforeach; ?>
-                                                                    </div>
+                                                                    <?php else: ?>
+                                                                        <div class="mt-1.5 h-[2.625rem] rounded-lg border border-field bg-surface"></div>
+                                                                    <?php endif; ?>
                                                                 </div>
                                                             <?php endif; ?>
                                                         </div>

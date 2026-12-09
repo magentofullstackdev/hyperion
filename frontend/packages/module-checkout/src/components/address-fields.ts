@@ -5,15 +5,19 @@
  * The address fields a store declares on top of the built-in ones
  * (`hyperion.addressFields`, `AddressFieldConfig` of the extension API): an
  * Italian fiscal code, an SDI code, a PEC address. A chunk of its own,
- * imported only when the list is not empty (by `store/hydrate.ts` at boot and
- * by `<address-form>`).
+ * imported only when the list is not empty (by `optional-sections.ts`, before
+ * the checkout mounts).
  *
  * A field is shown in the forms its `forms` lists, for the countries its
  * `countries` lists (every country when empty), after the built-in fields in
  * `sortOrder`. Its value lives in the address itself: a `custom_attributes`
  * entry (`{ attribute_code, value }`, a checkbox as "1" / "0") or a key of
  * `extension_attributes` (a checkbox as a boolean), the shapes the request
- * payload already forwards.
+ * payload already forwards. A `custom_attributes` value is part of the
+ * address and of the address book; an `extension_attributes` value belongs
+ * to the quote address, so it is asked again with every order: a saved
+ * address is completed with it in place (`<address-selector>`), never
+ * reported as an address that lacks a field.
  *
  * The shipping address doubles as the billing address while "same as
  * shipping" is on (physical quote): it then carries the fields of both
@@ -252,11 +256,22 @@ function renderField(host: DeclaredFieldsHost, field: DeclaredField): unknown {
     `;
 }
 
-/** The declared fields of the form, for its mode and the selected country. Reads signals. */
+/**
+ * The declared fields of the form, for its mode and the selected country;
+ * for a host that asks for them (`orderOnly`), only the fields kept with the
+ * order. Reads signals.
+ */
 export function renderDeclaredFields(host: DeclaredFieldsHost): unknown {
-    const fields = fieldsFor(formsOfMode(host.mode), host.address.country_id);
+    const fields = fieldsFor(formsOfMode(host.mode), host.address.country_id)
+        .filter((field) => host.orderOnly !== true || field.target === 'extension_attributes');
     if (fields.length === 0) return nothing;
     return fields.map((field) => renderField(host, field));
 }
 
-installed.set({ missing: missingDeclaredFields, render: renderDeclaredFields });
+/** The label of a declared field and whether its value is kept with the order only; null for another code. */
+export function describeDeclaredField(code: string): { readonly label: string; readonly orderOnly: boolean } | null {
+    const field = declaredFields().find((candidate) => candidate.code === code);
+    return field === undefined ? null : { label: field.label, orderOnly: field.target === 'extension_attributes' };
+}
+
+installed.set({ missing: missingDeclaredFields, render: renderDeclaredFields, describe: describeDeclaredField });

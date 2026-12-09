@@ -758,7 +758,7 @@ describe('<hc-store-pickup> fields the store requires', () => {
 
     it('asks nothing of the fields the store declares on top of the built-in ones, like the checkout for a replaced address', async () => {
         installConfig();
-        declaredFields.set({ missing: () => ['tax_code'], render: () => null });
+        declaredFields.set({ missing: () => ['tax_code'], render: () => null, describe: () => null });
         try {
             const { element, events } = await mountKit({ context: noPhoneContext() });
             await choose(element, 'store_milano');

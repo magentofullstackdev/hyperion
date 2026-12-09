@@ -21,7 +21,7 @@ import { setCheckoutConfig } from '../../../bootstrap-config.js';
 import type { Address } from '../../../types/address.js';
 import type { CheckoutConfig } from '../../../types/config.js';
 import { replacedAddressCard } from '../../replaced-address-card.js';
-import { DELIVERY_DATE_TAG, RADIO_LIST_LIMIT } from '../delivery-date.js';
+import { DELIVERY_DATE_TAG, DAY_LIST_LIMIT, SLOT_RADIO_LIMIT } from '../delivery-date.js';
 import { DELIVERY_NOTE_TAG } from '../delivery-note.js';
 
 interface KitElement extends HTMLElement {
@@ -45,6 +45,10 @@ const SLOTS = [
     { code: 'am', label: 'Morning', weekdays: null, methods: null },
     { code: 'pm', label: 'Afternoon, after the lunch break of the courier', weekdays: null, methods: null },
 ];
+
+const MANY_SLOTS = Array.from({ length: SLOT_RADIO_LIMIT + 1 }, (_v, i) => ({
+    code: `slot${i + 1}`, label: `Slot ${i + 1}`, weekdays: null, methods: null,
+}));
 
 async function mountKit(tag: string, options: Record<string, unknown>, value: ShippingExtensionValue | null = null): Promise<KitElement> {
     const el = document.createElement(tag) as KitElement;
@@ -82,24 +86,30 @@ const SCENARIOS: Scenario[] = [
         mount: () => mountKit(DELIVERY_NOTE_TAG, { maxLength: 250, label: 'Instructions for the delivery', leaveSafe: false }),
     },
     {
-        name: 'a required delivery date over a list of three days',
-        row: { id: DATE, kit: 'delivery-date', picker: 'list', days: 3, noPreference: false, slots: [] },
+        name: 'a required delivery date over three days (the select)',
+        row: { id: DATE, kit: 'delivery-date', slots: [], slotPicker: 'radios' },
         mount: () => mountKit(DELIVERY_DATE_TAG, { required: true, days: days(3), slots: [] }),
     },
     {
         name: 'an optional delivery date, "No preference" first',
-        row: { id: DATE, kit: 'delivery-date', picker: 'list', days: 3, noPreference: true, slots: [] },
+        row: { id: DATE, kit: 'delivery-date', slots: [], slotPicker: 'radios' },
         mount: () => mountKit(DELIVERY_DATE_TAG, { required: false, days: days(3), slots: [] }),
     },
     {
         name: 'a delivery date above the list limit (the date input)',
-        row: { id: DATE, kit: 'delivery-date', picker: 'input', days: 0, noPreference: true, slots: [] },
-        mount: () => mountKit(DELIVERY_DATE_TAG, { required: false, days: days(RADIO_LIST_LIMIT + 1), slots: [] }),
+        row: { id: DATE, kit: 'delivery-date', slots: [], slotPicker: 'radios' },
+        mount: () => mountKit(DELIVERY_DATE_TAG, { required: false, days: days(DAY_LIST_LIMIT + 1), slots: [] }),
     },
     {
         name: 'a delivery date the quote holds, with the time slots of that day',
-        row: { id: DATE, kit: 'delivery-date', picker: 'list', days: 3, noPreference: true, slots: SLOTS.map((s) => s.label) },
+        row: { id: DATE, kit: 'delivery-date', slots: SLOTS.map((s) => s.label), slotPicker: 'radios' },
         mount: () => mountKit(DELIVERY_DATE_TAG, { required: false, days: days(3), slots: SLOTS },
+            { information: { hyperion_delivery_date: days(3)[1]!.date, hyperion_delivery_slot: null } }),
+    },
+    {
+        name: 'a delivery date the quote holds, with more time slots than the radio list takes (the select)',
+        row: { id: DATE, kit: 'delivery-date', slots: MANY_SLOTS.map((s) => s.label), slotPicker: 'select' },
+        mount: () => mountKit(DELIVERY_DATE_TAG, { required: false, days: days(3), slots: MANY_SLOTS },
             { information: { hyperion_delivery_date: days(3)[1]!.date, hyperion_delivery_slot: null } }),
     },
 ];
@@ -159,7 +169,6 @@ describe('the server placeholders of the shipping kits (checkout.phtml)', () => 
             'Instructions <b>for</b> the delivery',
             'Leave in a safe place if nobody is home',
             'Choose a delivery day',
-            'No preference',
             'Time slot',
             'No preference',
             'Morning',

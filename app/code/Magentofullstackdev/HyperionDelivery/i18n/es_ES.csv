@@ -51,7 +51,7 @@
 "Delivery Date Required","Fecha de entrega obligatoria"
 "The order cannot be placed until a delivery day is chosen. Orders created in the admin or by integrations are not affected.","El pedido no se puede realizar hasta que se elija un día de entrega. No afecta a los pedidos creados en el panel de administración ni por integraciones."
 "Delivery days after the dispatch day for the first day the shopper can choose.","Días de entrega tras el día de envío para el primer día que el cliente puede elegir."
-"How many delivery days are offered, from 1 to 60. Up to 14 days show as a list, more as a date field.","Cuántos días de entrega se ofrecen, de 1 a 60. Hasta 14 días se muestran como lista; más, como campo de fecha."
+"How many delivery days are offered, from 1 to 60. Up to 14 days show as a drop-down list, more as a date field.","Cuántos días de entrega se ofrecen, de 1 a 60. Hasta 14 días se muestran como lista desplegable; más, como campo de fecha."
 "Empty: every shipping method except the in-store pickup offers a date, with the values above. With rows, only the matching methods do. A method is carrier_method (flatrate_flatrate); * matches any characters (tablerate_*). An empty cell takes the value above.","Vacío: todos los métodos de envío salvo la recogida en tienda ofrecen una fecha, con los valores de los ajustes anteriores. Con filas, solo lo hacen los métodos que coinciden. Un método es carrier_method (flatrate_flatrate); * coincide con cualquier carácter (tablerate_*). Una celda vacía toma el valor del ajuste anterior."
 "Time Slots","Franjas horarias"
 "Enable Time Slots","Activar las franjas horarias"

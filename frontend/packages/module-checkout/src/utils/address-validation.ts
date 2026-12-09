@@ -35,11 +35,16 @@ import { regionListForCountry } from './region.js';
 /** The form an address is checked for; without one the declared field check decides from the address. */
 export type AddressFormMode = 'shipping' | 'billing';
 
-/** What `<address-form>` hands the renderer of the declared fields. */
+/** What `<address-form>` and the saved address step hand the renderer of the declared fields. */
 export interface DeclaredFieldsHost {
     readonly mode: AddressFormMode;
     readonly idPrefix: string;
     readonly address: Partial<Address>;
+    /**
+     * Only the fields whose value is kept with the order (`extension_attributes`
+     * of the quote address): what a saved address is completed with in place.
+     */
+    readonly orderOnly?: boolean;
     /** The field's error may show (it lost the focus, or a validation was requested). */
     isTouched(code: string): boolean;
     touch(code: string): void;
@@ -52,6 +57,13 @@ export interface DeclaredFields {
     missing(addr: Partial<Address>, form: AddressFormMode | undefined): readonly string[];
     /** The controls of the declared fields of an address form. */
     render(host: DeclaredFieldsHost): unknown;
+    /**
+     * The label of a declared field and where its value is kept: with the
+     * order only (`extension_attributes` of the quote address) or in the
+     * address itself (`custom_attributes`, which the address book stores).
+     * Null for a code that is no declared field.
+     */
+    describe(code: string): { readonly label: string; readonly orderOnly: boolean } | null;
 }
 
 /** The installed declared fields; null until the chunk arrived. A signal: forms and selectors follow it. */

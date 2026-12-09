@@ -237,7 +237,7 @@ ran its 127 checks on this run; on the production mode row Google's
 reCAPTCHA v2 widget did not confirm the tick for the headless browser in
 two journeys and the script skipped three checks in each (121).
 
-Frontend unit tests (Vitest) on the release tree: theme 2039, checkout 2084,
+Frontend unit tests (Vitest) on the release tree: theme 2039, checkout 2126,
 the checkout testing kit 89.
 PHPUnit: every module of the suite has tests; the count in the matrix is what
 the PHPUnit version of the platform reports.

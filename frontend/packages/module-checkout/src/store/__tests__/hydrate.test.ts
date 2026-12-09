@@ -38,6 +38,8 @@ import * as paymentApi from '../../api/payment.js';
 import * as couponApi from '../../api/coupon.js';
 import guestFixture from '../../fixtures/checkoutConfig.guest.json' with { type: 'json' };
 import customerFixture from '../../fixtures/checkoutConfig.customer.json' with { type: 'json' };
+import { declaredValue, withDeclaredValue } from '../../components/address-fields.js';
+import type { AddressFieldConfig } from '../../../extension-api.js';
 import initialFixture from '../../fixtures/hyperion.initial.json' with { type: 'json' };
 import { setCheckoutConfig } from '../../bootstrap-config.js';
 import paymentRenderers from '../../fixtures/payment-renderers.json' with { type: 'json' };
@@ -540,6 +542,59 @@ describe('hydration from the state the quote already holds', () => {
         store.selectedPaymentMethod.set('banktransfer');
         expect(selectors.canPlaceOrder.get()).toBe(true);
         expectNoRequest();
+    });
+
+    it('a saved address whose custom attributes arrive as a map keyed by code is read as the list the web API uses', () => {
+        const base = customerFixture as unknown as CheckoutConfig;
+        const customer = base.customerData as CustomerDataAuthenticated;
+        // What the customer data holds once an address has a visible custom attribute; an option carries its label too.
+        const mapped = {
+            ...SECOND,
+            custom_attributes: {
+                tax_code: { attribute_code: 'tax_code', value: 'ABC123XYZ' },
+                invoice_kind: { attribute_code: 'invoice_kind', value: '2', label: 'Company' },
+            },
+        };
+        const field = { code: 'tax_code', label: 'Tax code', type: 'text', target: 'custom_attributes' } as AddressFieldConfig;
+        const config = {
+            ...base,
+            customerData: { ...customer, addresses: { ...customer.addresses, '2': mapped } },
+            hyperion: { ...base.hyperion, addressFields: [field] },
+        } as unknown as CheckoutConfig;
+        setCheckoutConfig(config);
+        hydrateStore(store, config);
+
+        const saved = store.savedAddresses.get().find((address) => address.id === '2')!;
+        expect(saved.custom_attributes).toEqual([
+            { attribute_code: 'tax_code', value: 'ABC123XYZ' },
+            { attribute_code: 'invoice_kind', value: '2' },
+        ]);
+        expect(declaredValue(saved, field)).toBe('ABC123XYZ');
+        expect(withDeclaredValue(saved, field, 'NEW456').custom_attributes).toEqual([
+            { attribute_code: 'invoice_kind', value: '2' },
+            { attribute_code: 'tax_code', value: 'NEW456' },
+        ]);
+        // An address with a list, or with none, is the object the customer data gave.
+        expect(store.savedAddresses.get().find((address) => address.id === '1')).toBe(customer.addresses['1']);
+    });
+
+    it('a saved address of the quote comes back with the values the quote holds for the declared fields kept with the order, and only those', () => {
+        const config = customerWithInitial(initialState({
+            quoteAddresses: {
+                shipping: { ...SECOND_ON_QUOTE, extension_attributes: { tax_code: 'ABC123XYZ', gift_registry_id: 7 } },
+                billing: null,
+                billingSameAsShipping: true,
+            },
+        }));
+        const field = { code: 'tax_code', label: 'Tax code', type: 'text', target: 'extension_attributes', forms: ['billing'] };
+        boot({ ...config, hyperion: { ...config.hyperion, addressFields: [field] } } as unknown as CheckoutConfig);
+
+        const address = store.shippingAddress.get();
+        expect(address?.id).toBe('2');
+        expect(store.selectedShippingAddressId.get()).toBe('2');
+        expect(address?.extension_attributes).toEqual({ tax_code: 'ABC123XYZ' });
+        // The address book entry itself is left as the customer data gave it.
+        expect(store.savedAddresses.get().find((saved) => saved.id === '2')).not.toHaveProperty('extension_attributes');
     });
 
     it('a customer gets the saved address of the quote selected, not the default one, with no request', () => {

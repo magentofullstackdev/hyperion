@@ -17,6 +17,8 @@ import { setActiveCatalogForTests, t } from '../../utils/i18n.js';
 import { fieldProblem } from '../address-fields.js';
 import '../address-form.js';
 import type { AddressForm } from '../address-form.js';
+import '../address-selector.js';
+import type { AddressSelector } from '../address-selector.js';
 
 function declared(overrides: Partial<DeclaredField>): DeclaredField {
     return {
@@ -231,5 +233,160 @@ describe('declared address fields', () => {
         expect(store.shippingAddress.get()?.extension_attributes).toEqual({ sdi_code: 'ABC1234' });
         expect(store.billingAddress.get()?.custom_attributes).toEqual([{ attribute_code: 'fiscal_code', value: 'RSSGLI80A41F205X' }]);
         expect(store.billingAddress.get()).not.toHaveProperty('extension_attributes');
+    });
+});
+
+describe('declared address fields and the saved addresses of a customer', () => {
+    let store: Store;
+
+    const SAVED_IT: Address = { ...ITALIAN, id: '7', customer_id: '1' };
+    const SAVED_IT_2: Address = { ...ITALIAN, id: '8', customer_id: '1', street: ['Corso Como 2'] };
+    /** A field of the address book (an EAV attribute) and a field kept with the order, both required in Italy. */
+    const BOOK = declared({ pattern: null });
+    const ORDER = declared({ code: 'tax_code', label: 'Tax code', target: 'extension_attributes', pattern: '[A-Z0-9]{6,16}', sortOrder: 20 });
+
+    async function mountSelector(mode: 'shipping' | 'billing' = 'shipping'): Promise<{ el: AddressSelector; changes: Address[] }> {
+        const el = document.createElement('address-selector') as AddressSelector;
+        el.mode = mode;
+        const changes: Address[] = [];
+        el.addEventListener('address-change', (event) => changes.push((event as CustomEvent<Address>).detail));
+        document.body.appendChild(el);
+        await settle(el);
+        return { el, changes };
+    }
+
+    function type(el: Element, name: string, value: string): void {
+        const field = el.querySelector<HTMLInputElement>(`input[name="${name}"]`)!;
+        field.value = value;
+        field.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+
+    const notice = (el: Element, id: string): string | null =>
+        el.querySelector(`[data-hyperion-address-card="${id}"] [data-hyperion-address-incomplete]`)?.textContent?.trim() ?? null;
+
+    beforeEach(() => {
+        setActiveCatalogForTests(enUS as Record<string, string>, 'en_US');
+        installConfig([ORDER]);
+        store = createStore();
+        setStoreForTests(store);
+        store.isGuest.set(false);
+        store.savedAddresses.set([SAVED_IT, SAVED_IT_2]);
+        store.selectedShippingAddressId.set('7');
+        store.shippingAddress.set(SAVED_IT);
+        resetValidationRequestsForTests();
+    });
+
+    afterEach(() => {
+        document.body.innerHTML = '';
+        setStoreForTests(null);
+    });
+
+    it('does not report a field kept with the order as missing on a saved address: it asks for it under the cards', async () => {
+        const { el } = await mountSelector();
+        expect(isAddressComplete(store.shippingAddress.get())).toBe(false);
+        expect(notice(el, '7')).toBeNull();
+        expect(notice(el, '8')).toBeNull();
+        expect(el.querySelector('[data-hyperion-address-edit]')).toBeNull();
+        const fields = el.querySelector('[data-hyperion-address-order-fields]')!;
+        expect(codesShown(fields)).toEqual(['tax_code']);
+        expect(fields.querySelector('label')?.textContent).toContain('Tax code');
+        // After the cards, before the button that opens the form.
+        const order = [...el.querySelectorAll('[role="radiogroup"], [data-hyperion-address-order-fields], [data-hyperion-address-new]')];
+        expect(order.indexOf(fields)).toBe(1);
+        expect(el.querySelector('address-form')).toBeNull();
+    });
+
+    it('completes the selected saved address in place: the same id, the value beside it, told as a change of the address', async () => {
+        const { el, changes } = await mountSelector();
+        type(el, 'tax_code', 'ABC123XYZ');
+        await settle(el);
+
+        const address = store.shippingAddress.get();
+        expect(address?.id).toBe('7');
+        expect(store.selectedShippingAddressId.get()).toBe('7');
+        expect(address?.extension_attributes).toEqual({ tax_code: 'ABC123XYZ' });
+        expect(address).not.toHaveProperty('save_in_address_book');
+        expect(isAddressComplete(address)).toBe(true);
+        expect(changes[changes.length - 1]).toBe(address);
+        // The address book entry is not written to, and the field keeps what was typed.
+        expect(store.savedAddresses.get()[0]).not.toHaveProperty('extension_attributes');
+        expect(el.querySelector<HTMLInputElement>('input[name="tax_code"]')!.value).toBe('ABC123XYZ');
+    });
+
+    it('keeps what was typed for an address while another card is selected', async () => {
+        const { el } = await mountSelector();
+        type(el, 'tax_code', 'ABC123XYZ');
+        await settle(el);
+        const radios = el.querySelectorAll<HTMLInputElement>('input[type="radio"]');
+        radios[1]!.dispatchEvent(new Event('change', { bubbles: true }));
+        await settle(el);
+        expect(store.shippingAddress.get()?.id).toBe('8');
+        expect(store.shippingAddress.get()).not.toHaveProperty('extension_attributes');
+        expect(el.querySelector<HTMLInputElement>('input[name="tax_code"]')!.value).toBe('');
+
+        radios[0]!.dispatchEvent(new Event('change', { bubbles: true }));
+        await settle(el);
+        expect(store.shippingAddress.get()?.id).toBe('7');
+        expect(store.shippingAddress.get()?.extension_attributes).toEqual({ tax_code: 'ABC123XYZ' });
+        expect(el.querySelector<HTMLInputElement>('input[name="tax_code"]')!.value).toBe('ABC123XYZ');
+    });
+
+    it('keeps a value the quote gave the selected address across a switch of cards, and takes what was typed into "Edit"', async () => {
+        installConfig([BOOK, ORDER]);
+        store.shippingAddress.set({ ...SAVED_IT, extension_attributes: { tax_code: 'QUOTE123' } });
+        const { el } = await mountSelector();
+        const radios = el.querySelectorAll<HTMLInputElement>('input[type="radio"]');
+        radios[1]!.dispatchEvent(new Event('change', { bubbles: true }));
+        await settle(el);
+        radios[0]!.dispatchEvent(new Event('change', { bubbles: true }));
+        await settle(el);
+        expect(store.shippingAddress.get()?.id).toBe('7');
+        expect(store.shippingAddress.get()?.extension_attributes).toEqual({ tax_code: 'QUOTE123' });
+
+        // The form on a copy of the address starts from what the shopper already gave for it.
+        el.querySelector<HTMLButtonElement>('[data-hyperion-address-card="7"] hc-button[data-hyperion-address-edit] button')!.click();
+        await settle(el);
+        expect(el.querySelector<HTMLInputElement>('address-form input[name="tax_code"]')!.value).toBe('QUOTE123');
+        expect(store.shippingAddress.get()).not.toHaveProperty('id');
+    });
+
+    it('shows the error of the field under the cards once Place Order asked for a validation', async () => {
+        const { el } = await mountSelector();
+        const field = (): HTMLInputElement => el.querySelector<HTMLInputElement>('input[name="tax_code"]')!;
+        expect(field().getAttribute('aria-invalid')).not.toBe('true');
+        requestValidation();
+        await settle(el);
+        expect(field().getAttribute('aria-invalid')).toBe('true');
+        expect(el.querySelector('[data-hyperion-address-order-fields]')?.textContent).toContain(t('Hyperion_Checkout::validation_required'));
+    });
+
+    it('asks nothing under the cards once the shipping address is no longer the billing address, and asks it in the billing step', async () => {
+        store.billingSameAsShipping.set(false);
+        store.selectedBillingAddressId.set('8');
+        store.billingAddress.set(SAVED_IT_2);
+        const shipping = await mountSelector('shipping');
+        expect(shipping.el.querySelector('[data-hyperion-address-order-fields]')).toBeNull();
+        const billing = await mountSelector('billing');
+        expect(codesShown(billing.el.querySelector('[data-hyperion-address-order-fields]')!)).toEqual(['tax_code']);
+        type(billing.el, 'tax_code', 'ZZZ999');
+        await settle(billing.el);
+        expect(store.billingAddress.get()?.id).toBe('8');
+        expect(store.billingAddress.get()?.extension_attributes).toEqual({ tax_code: 'ZZZ999' });
+        expect(store.shippingAddress.get()).not.toHaveProperty('extension_attributes');
+    });
+
+    it('names a missing field of the address book by its label, with "Edit" under its own card, and leaves it out of the fields under the cards', async () => {
+        installConfig([BOOK, ORDER]);
+        const { el } = await mountSelector();
+        expect(notice(el, '7')).toBe('This address is missing: Fiscal code.');
+        expect(notice(el, '8')).toBe('This address is missing: Fiscal code.');
+        expect(codesShown(el.querySelector('[data-hyperion-address-order-fields]')!)).toEqual(['tax_code']);
+        for (const card of el.querySelectorAll<HTMLElement>('[data-hyperion-address-card]')) {
+            // The card is a column whose box grows, so "Edit" stays inside the cell of the grid.
+            expect([...card.classList]).toEqual(expect.arrayContaining(['flex', 'flex-col']));
+            expect(card.querySelector('label')?.classList.contains('flex-1')).toBe(true);
+            expect(card.querySelector('label')?.classList.contains('h-full')).toBe(false);
+            expect(card.lastElementChild?.querySelector('[data-hyperion-address-edit]')).not.toBeNull();
+        }
     });
 });

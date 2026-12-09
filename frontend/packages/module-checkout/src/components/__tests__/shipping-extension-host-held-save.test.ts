@@ -112,10 +112,10 @@ async function flush(): Promise<void> {
 const wait = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
 function pickDay(kit: HTMLElement, date: string): void {
-    const radio = [...kit.querySelectorAll<HTMLInputElement>('[data-delivery-date-days] input[type="radio"]')].find((input) => input.value === date);
-    if (radio === undefined) throw new Error(`no radio for ${date}`);
-    radio.checked = true;
-    radio.dispatchEvent(new Event('change', { bubbles: true }));
+    const select = kit.querySelector<HTMLSelectElement>('[data-delivery-date-days] select');
+    if (select === null || ![...select.options].some((option) => option.value === date)) throw new Error(`no option for ${date}`);
+    select.value = date;
+    select.dispatchEvent(new Event('change', { bubbles: true }));
 }
 
 function sentDates(): unknown[] {

@@ -51,7 +51,7 @@
 "Delivery Date Required","Lieferdatum erforderlich"
 "The order cannot be placed until a delivery day is chosen. Orders created in the admin or by integrations are not affected.","Die Bestellung kann erst aufgegeben werden, wenn ein Liefertag gewählt ist. Im Admin oder über Integrationen erstellte Bestellungen sind nicht betroffen."
 "Delivery days after the dispatch day for the first day the shopper can choose.","Liefertage nach dem Versandtag bis zum ersten Tag, den der Kunde wählen kann."
-"How many delivery days are offered, from 1 to 60. Up to 14 days show as a list, more as a date field.","Wie viele Liefertage angeboten werden, von 1 bis 60. Bis zu 14 Tage erscheinen als Liste, mehr als Datumsfeld."
+"How many delivery days are offered, from 1 to 60. Up to 14 days show as a drop-down list, more as a date field.","Wie viele Liefertage angeboten werden, von 1 bis 60. Bis zu 14 Tage erscheinen als Auswahlliste, mehr als Datumsfeld."
 "Empty: every shipping method except the in-store pickup offers a date, with the values above. With rows, only the matching methods do. A method is carrier_method (flatrate_flatrate); * matches any characters (tablerate_*). An empty cell takes the value above.","Leer: Jede Versandart außer der Abholung in der Filiale bietet ein Datum mit den obigen Werten an. Mit Zeilen tun dies nur die passenden Versandarten. Eine Versandart ist carrier_method (flatrate_flatrate); * steht für beliebige Zeichen (tablerate_*). Eine leere Zelle übernimmt den obigen Wert."
 "Time Slots","Zeitfenster"
 "Enable Time Slots","Zeitfenster aktivieren"

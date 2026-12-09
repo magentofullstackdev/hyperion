@@ -51,7 +51,7 @@
 "Delivery Date Required","Leveransdatum krävs"
 "The order cannot be placed until a delivery day is chosen. Orders created in the admin or by integrations are not affected.","Ordern kan inte läggas förrän en leveransdag har valts. Order som skapas i admin eller av integrationer påverkas inte."
 "Delivery days after the dispatch day for the first day the shopper can choose.","Leveransdagar efter avsändningsdagen till den första dagen kunden kan välja."
-"How many delivery days are offered, from 1 to 60. Up to 14 days show as a list, more as a date field.","Hur många leveransdagar som erbjuds, från 1 till 60. Upp till 14 dagar visas som en lista, fler som ett datumfält."
+"How many delivery days are offered, from 1 to 60. Up to 14 days show as a drop-down list, more as a date field.","Hur många leveransdagar som erbjuds, från 1 till 60. Upp till 14 dagar visas som en rullgardinslista, fler som ett datumfält."
 "Empty: every shipping method except the in-store pickup offers a date, with the values above. With rows, only the matching methods do. A method is carrier_method (flatrate_flatrate); * matches any characters (tablerate_*). An empty cell takes the value above.","Tomt: alla leveranssätt utom hämtning i butik erbjuder ett datum, med värdena ovan. Med rader gör bara de matchande leveranssätten det. Ett leveranssätt anges som carrier_method (flatrate_flatrate); * matchar valfria tecken (tablerate_*). En tom cell tar värdet ovan."
 "Time Slots","Tidsfönster"
 "Enable Time Slots","Aktivera tidsfönster"

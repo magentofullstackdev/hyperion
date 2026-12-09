@@ -349,7 +349,8 @@ provider):
 | `days` | the selectable dates, `{ date: "YYYY-MM-DD", methods: ["carrier_method", ...] or null }` |
 | `slots` | `{ code, label, weekdays: [1..7] or null, methods: [...] or null }`; empty for no slot |
 
-Up to 14 days render as a list of radios, more as a date field. A day or a
+Up to 14 days render as a select, more as a date field; up to 4 time slots
+of a day render as radio buttons, more as a select. A day or a
 slot the newly selected method does not offer is cleared and reported again.
 
 **`delivery-note`** (`DeliveryNoteKitOptions`, static options in snake_case):

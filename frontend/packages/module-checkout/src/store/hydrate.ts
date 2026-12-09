@@ -44,7 +44,7 @@
  * Pure with respect to the DOM and the network: `bootstrap.ts` calls it and
  * the unit tests exercise it with `createStore()`.
  */
-import type { Address } from '../types/address.js';
+import type { Address, CustomAttribute } from '../types/address.js';
 import type { CheckoutConfig, InitialStateConfig, QuoteAddressConfig } from '../types/config.js';
 import { AGREEMENT_MODE_AUTO } from '../types/config.js';
 import { isAuthenticatedCustomer } from '../types/customer.js';
@@ -179,7 +179,7 @@ function hydrateCustomer(store: Store, config: CheckoutConfig, pickup: boolean):
     if (!isAuthenticatedCustomer(config.customerData)) return match;
     const customer = config.customerData;
     store.customer.set(customer);
-    const savedAddresses = Object.values(customer.addresses);
+    const savedAddresses = Object.values(customer.addresses).map(savedAddressOf);
     // A saved address in a country the store does not sell to is listed,
     // never chosen: its card is disabled.
     const allowed = savedAddresses.filter((a) => isCountryAllowed(a.country_id, config['directoryData']));
@@ -235,6 +235,31 @@ function hydrateCustomer(store: Store, config: CheckoutConfig, pickup: boolean):
 }
 
 /**
+ * A saved address as the store keeps it. The customer data carries the
+ * custom attributes of an address as a map keyed by attribute code once the
+ * address holds one (an empty set is an empty list), while the checkout
+ * reads and sends the list of the web API. A mapped entry may carry the
+ * label of an option beside its value, which the web API does not take
+ * back: only the code and the value stay. An address with a list, or with
+ * no custom attributes, is returned as it is.
+ */
+function savedAddressOf(address: Address): Address {
+    const raw: unknown = address.custom_attributes;
+    if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) return address;
+    const list: CustomAttribute[] = [];
+    for (const [key, entry] of Object.entries(raw)) {
+        const mapped = entry !== null && typeof entry === 'object' && !Array.isArray(entry);
+        const code = mapped ? (entry as { attribute_code?: unknown }).attribute_code : key;
+        const value = mapped ? (entry as { value?: unknown }).value : entry;
+        list.push({
+            attribute_code: typeof code === 'string' && code !== '' ? code : key,
+            value: value as CustomAttribute['value'],
+        });
+    }
+    return { ...address, custom_attributes: list };
+}
+
+/**
  * A quote address as the store keeps it, with the values it holds for the
  * declared address fields, passed through as the server emits them:
  * `custom_attributes` as a list of `{ attribute_code, value }` (declared
@@ -267,7 +292,9 @@ function declaredExtensionCodes(config: CheckoutConfig): readonly string[] {
  * address typed in the checkout: it comes back as a new address, to be
  * saved to the address book unless the quote says otherwise. Null when the
  * quote has no address, or one whose saved address `findSaved` does not
- * give (gone, or in a country the store does not sell to).
+ * give (gone, or in a country the store does not sell to). A saved address
+ * comes back with the values the quote holds for the declared fields kept
+ * with the order (`extension_attributes`), which no saved address has.
  */
 function quoteAddressOf(
     raw: QuoteAddressConfig | null,
@@ -280,7 +307,14 @@ function quoteAddressOf(
     const hasId = (typeof id === 'string' || typeof id === 'number') && String(id).trim() !== '' && Number(id) !== 0;
     if (hasId) {
         const saved = findSaved(String(id).trim());
-        return saved ? { address: saved, matches: isSameAddress(saved, typed) } : null;
+        if (!saved) return null;
+        // The address book does not hold the declared fields kept with the
+        // order: their values come back from the quote address.
+        const held = typed.extension_attributes;
+        const address = held === undefined
+            ? saved
+            : { ...saved, extension_attributes: { ...(saved.extension_attributes ?? {}), ...held } };
+        return { address, matches: isSameAddress(saved, typed) };
     }
     const flag = raw['save_in_address_book'];
     const declined = flag === false || flag === 0 || flag === '0';

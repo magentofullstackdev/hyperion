@@ -311,7 +311,7 @@ describe('in-store pickup through the shipping extension host, the real flow act
     });
 
     it('adds none of the fields the store declares to the store address, and does not ask them of it', async () => {
-        declaredFields.set({ missing: (address) => (address.custom_attributes?.length ? [] : ['fiscal_code']), render: () => null });
+        declaredFields.set({ missing: (address) => (address.custom_attributes?.length ? [] : ['fiscal_code']), render: () => null, describe: () => null });
         const kit = await pickupMode();
         await chooseStore(kit);
 

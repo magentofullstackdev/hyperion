@@ -305,7 +305,7 @@ blocked against the mounted page); and a customer run repeats both with a
 hydrated quote. With the install directory two more checkout parts run, each
 as a guest and as a customer, desktop and phone: `checkout-kits` (with
 `HyperionDelivery` enabled) switches the courier note and the delivery date
-on in turn, as a list of days, with time slots and as a date field, and
+on in turn, as a select of days, with time slots and as a date field, and
 checks that the server skeleton prints a placeholder per kit that keeps the
 box of the kits until they mount and that the summary line of a held date
 sits where the skeleton reserved it; `checkout-pickup` (with

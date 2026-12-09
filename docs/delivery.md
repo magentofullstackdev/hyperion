@@ -286,9 +286,9 @@ other line is refused when the section is saved.
 | Enable Delivery Date | `hyperion_delivery/date/enabled` | 0 | A choice of delivery day under the shipping methods. |
 | Delivery Date Required | `hyperion_delivery/date/required` | 0 | The order cannot be placed in the checkout until a day is chosen (see below). |
 | First Selectable Day | `hyperion_delivery/date/first_day_offset` | 1 | Delivery days after the dispatch day for the first day offered. |
-| Selectable Days | `hyperion_delivery/date/horizon_days` | 14 | 1 to 60. Up to 14 days show as a list of radios, more as a date field. |
+| Selectable Days | `hyperion_delivery/date/horizon_days` | 14 | 1 to 60. Up to 14 days show as a select, more as a date field. |
 | Shipping Methods | `hyperion_delivery/date/methods` | (empty) | Empty: every method except the in-store pickup offers a date with the values above. With rows, only the matching methods do, each with its own values (an empty cell takes the value above). A method is `carrier_method` (`flatrate_flatrate`); `*` matches any run of characters (`tablerate_*`); letter case is ignored. |
-| Enable Time Slots | `hyperion_delivery/slots/enabled` | 0 | A time slot for the chosen day. Needs the delivery date. |
+| Enable Time Slots | `hyperion_delivery/slots/enabled` | 0 | A time slot for the chosen day: radio buttons up to 4 slots, a select above. Needs the delivery date. |
 | Slots | `hyperion_delivery/slots/rows` | (none) | Rows of code, label, start time, end time, weekdays and methods. Code: a letter, then 1 to 63 letters, digits or `_` (kept on the order); a row with another code is dropped. Label: as the shopper reads it (set the rows on a store view to translate them). Start time and End time: `HH:MM`. Weekdays: ISO numbers, comma separated, empty for every delivery day. Methods: `carrier_method` patterns, empty for every method. |
 
 ### Note for the courier

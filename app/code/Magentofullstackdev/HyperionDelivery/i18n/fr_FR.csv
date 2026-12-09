@@ -51,7 +51,7 @@
 "Delivery Date Required","Date de livraison obligatoire"
 "The order cannot be placed until a delivery day is chosen. Orders created in the admin or by integrations are not affected.","La commande ne peut pas être passée tant qu'aucun jour de livraison n'est choisi. Les commandes créées dans l'administration ou par des intégrations ne sont pas concernées."
 "Delivery days after the dispatch day for the first day the shopper can choose.","Jours de livraison après le jour d'expédition pour le premier jour que le client peut choisir."
-"How many delivery days are offered, from 1 to 60. Up to 14 days show as a list, more as a date field.","Nombre de jours de livraison proposés, de 1 à 60. Jusqu'à 14 jours, ils s'affichent sous forme de liste, au-delà sous forme de champ de date."
+"How many delivery days are offered, from 1 to 60. Up to 14 days show as a drop-down list, more as a date field.","Nombre de jours de livraison proposés, de 1 à 60. Jusqu'à 14 jours, ils s'affichent sous forme de liste déroulante, au-delà sous forme de champ de date."
 "Empty: every shipping method except the in-store pickup offers a date, with the values above. With rows, only the matching methods do. A method is carrier_method (flatrate_flatrate); * matches any characters (tablerate_*). An empty cell takes the value above.","Vide : chaque mode de livraison sauf le retrait en magasin propose une date, avec les valeurs ci-dessus. Avec des lignes, seuls les modes correspondants en proposent une. Un mode s'écrit carrier_method (flatrate_flatrate) ; * correspond à n'importe quels caractères (tablerate_*). Une cellule vide prend la valeur ci-dessus."
 "Time Slots","Créneaux horaires"
 "Enable Time Slots","Activer les créneaux horaires"

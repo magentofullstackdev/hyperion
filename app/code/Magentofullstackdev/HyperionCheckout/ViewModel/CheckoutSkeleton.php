@@ -68,10 +68,10 @@ class CheckoutSkeleton implements ArgumentInterface
     private const FREE_METHOD = 'free';
 
     /**
-     * Selectable days the `delivery-date` kit lists as radio rows; above it
-     * the kit draws a date input (`RADIO_LIST_LIMIT` of `kits/delivery-date.ts`).
+     * Time slots of a day the `delivery-date` kit lists as radio rows; above
+     * it the kit draws a select (`SLOT_RADIO_LIMIT` of `kits/delivery-date.ts`).
      */
-    public const DELIVERY_DATE_LIST_LIMIT = 14;
+    public const DELIVERY_SLOT_RADIO_LIMIT = 4;
 
     /** The in-store pickup rate the application leaves out of the stored rate list (`isPickupRate()`). */
     private const PICKUP_CARRIER = 'instore';
@@ -491,12 +491,12 @@ class CheckoutSkeleton implements ArgumentInterface
      * record; a malformed entry has none. A virtual quote has no shipping step.
      *
      * `delivery-note`: `label` (empty for the kit's own label) and `leaveSafe`.
-     * `delivery-date` (`kits/delivery-date.ts`): `picker` `list` up to
-     * DELIVERY_DATE_LIST_LIMIT selectable days, `input` above; `days` the day
-     * rows of the list (0 for the input); `noPreference` for a date that is
-     * not required; `slots` the labels of the time slots offered for the day
-     * the entry's value holds. A rate with no selectable day has no record,
-     * as the kit renders nothing.
+     * `delivery-date` (`kits/delivery-date.ts`): the day control is one
+     * field of the same height whatever the number of days (a select or a
+     * date input); `slots` the labels of the time slots offered for the day
+     * the entry's value holds and `slotPicker` how the kit draws them:
+     * `radios` up to DELIVERY_SLOT_RADIO_LIMIT slots, `select` above. A rate
+     * with no selectable day has no record, as the kit renders nothing.
      *
      * A checkout that starts in pickup mode (`getDeliveryMode()`) draws no
      * method list, and no kit under it.
@@ -1227,19 +1227,17 @@ class CheckoutSkeleton implements ArgumentInterface
         if ($days === []) {
             return null;
         }
-        $list = count($days) <= self::DELIVERY_DATE_LIST_LIMIT;
         $information = is_array($value) ? ($value['information'] ?? null) : null;
         $restored = is_array($information) ? ($information['hyperion_delivery_date'] ?? null) : null;
+        // A restored day the rate does not offer is cleared by the kit, and with it the slot group.
+        $slots = is_string($restored) && in_array($restored, $days, true)
+            ? $this->slotLabels($options['slots'] ?? null, $restored, $code)
+            : [];
         return [
             'id' => $id,
             'kit' => ExtensionPool::KIT_DELIVERY_DATE,
-            'picker' => $list ? 'list' : 'input',
-            'days' => $list ? count($days) : 0,
-            'noPreference' => !$this->isOn($options['required'] ?? null),
-            // A restored day the rate does not offer is cleared by the kit, and with it the slot group.
-            'slots' => is_string($restored) && in_array($restored, $days, true)
-                ? $this->slotLabels($options['slots'] ?? null, $restored, $code)
-                : [],
+            'slots' => $slots,
+            'slotPicker' => count($slots) <= self::DELIVERY_SLOT_RADIO_LIMIT ? 'radios' : 'select',
         ];
     }
 

@@ -159,7 +159,7 @@ export class PlaceOrderButton extends SignalWatcher(LitElement) {
         const fields = Array.from(root.querySelectorAll<HTMLElement>('[aria-invalid="true"]'));
         this._invalid = paymentHostNow()?.invalidFieldsOf(fields) ?? [];
         // An extension element the request asked moved the focus to what it
-        // misses (a list of days, a search field), which is no marked field:
+        // misses (a search field, a list of stores), which is no marked field:
         // it counts as one, so the first of them in the document gets the focus.
         const active = document.activeElement;
         const moved = active !== null && active !== focused && active !== document.body;

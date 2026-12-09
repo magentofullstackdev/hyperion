@@ -51,7 +51,7 @@
 "Delivery Date Required","Bezorgdatum verplicht"
 "The order cannot be placed until a delivery day is chosen. Orders created in the admin or by integrations are not affected.","De bestelling kan pas worden geplaatst als er een bezorgdag is gekozen. Bestellingen die in de admin of via integraties worden aangemaakt, vallen hier niet onder."
 "Delivery days after the dispatch day for the first day the shopper can choose.","Bezorgdagen na de verzenddag voor de eerste dag die de klant kan kiezen."
-"How many delivery days are offered, from 1 to 60. Up to 14 days show as a list, more as a date field.","Hoeveel bezorgdagen worden aangeboden, van 1 tot 60. Tot 14 dagen worden ze als lijst getoond, bij meer als datumveld."
+"How many delivery days are offered, from 1 to 60. Up to 14 days show as a drop-down list, more as a date field.","Hoeveel bezorgdagen worden aangeboden, van 1 tot 60. Tot 14 dagen worden ze als keuzelijst getoond, bij meer als datumveld."
 "Empty: every shipping method except the in-store pickup offers a date, with the values above. With rows, only the matching methods do. A method is carrier_method (flatrate_flatrate); * matches any characters (tablerate_*). An empty cell takes the value above.","Leeg: elke verzendmethode behalve afhalen in de winkel biedt een datum aan, met de waarden hierboven. Met regels doen alleen de overeenkomende methoden dat. Een methode is carrier_method (flatrate_flatrate); * komt overeen met willekeurige tekens (tablerate_*). Een lege cel neemt de waarde hierboven over."
 "Time Slots","Tijdvakken"
 "Enable Time Slots","Tijdvakken inschakelen"

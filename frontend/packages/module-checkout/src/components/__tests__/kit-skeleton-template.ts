@@ -21,7 +21,7 @@
  * `boxes(root)` lists the boxes under `root` in document order, each with
  * the facts that decide its height or its margin, read from the classes of
  * either side: the checkout's own classes (`hc-field`, `hc-label`,
- * `hc-input`, `hc-hint`, `hc-error`, `hc-field-row`, defined in
+ * `hc-input`, `hc-select`, `hc-hint`, `hc-error`, `hc-field-row`, defined in
  * `styles/tailwind.css`), the utilities and the element type. A text leaf
  * (an unstyled span or link, a span in transparent ink, a pulsing bar) is
  * folded into its parent as `text`; a visually hidden element (`sr-only`)
@@ -40,7 +40,7 @@ export const CHECKOUT_TEMPLATE = resolve(
 
 export type KitRow =
     | { id: string; kit: 'delivery-note'; label: string; leaveSafe: boolean }
-    | { id: string; kit: 'delivery-date'; picker: 'list' | 'input'; days: number; noPreference: boolean; slots: string[] };
+    | { id: string; kit: 'delivery-date'; slots: string[]; slotPicker: 'radios' | 'select' };
 
 type Scope = Record<string, unknown>;
 
@@ -188,6 +188,7 @@ function checkoutClassFacts(el: Element, cls: string): Record<string, string> | 
             return { display: 'block' };
         case 'hc-label':
             return { display: 'block', minH: '20', font: '14/20', weight: '500' };
+        case 'hc-select':
         case 'hc-input': {
             if (el.localName !== 'textarea') return { display: 'block', mt: '6', h: '42' };
             // height: auto, min-height 5rem: the rows of 1.5rem, 0.5rem padding top and bottom, a 1px border.
@@ -294,6 +295,8 @@ export function boxes(root: Element, options: BoxOptions = {}): Box[] {
     const walk = (parent: Element, depth: number, parentFacts: Record<string, string>): void => {
         for (const el of parent.children) {
             if (isTextLeaf(el) || el.classList.contains('sr-only')) continue;
+            // The options of a select lay out no box in the page.
+            if (parent.localName === 'select') continue;
             // A closed `details` lays out its summary only.
             if (parent.localName === 'details' && !parent.hasAttribute('open') && el.localName !== 'summary') continue;
             const facts = boxFacts(el, options);

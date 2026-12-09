@@ -142,6 +142,15 @@ describe('<hc-pickup-points> search', () => {
         expect(element.querySelector<HTMLInputElement>('[data-point-search-input]')!.value).toBe('20121');
     });
 
+    it('gives the map and the list a box of their own, so the spacing of the chooser separates them from the search field', async () => {
+        const { element } = await mountKit();
+        const chooser = element.querySelector<HTMLElement>('[data-pickup-points]')!;
+        expect(chooser.classList.contains('space-y-3')).toBe(true);
+        // A custom element is inline unless told otherwise, and a vertical margin does nothing on an inline box.
+        expect(chooser.querySelector('hc-point-map')?.classList.contains('block')).toBe(true);
+        expect(chooser.querySelector('hc-point-list')?.classList.contains('block')).toBe(true);
+    });
+
     it('sends no cart id for a customer and clamps the limit', async () => {
         const context = contextWith({ snapshot: { isGuest: false, cartId: '42', customerId: 7, shippingAddress: { postcode: '20121', country_id: 'IT' } } });
         await mountKit({ context, options: { ...OPTIONS, limit: 500 } });

@@ -103,6 +103,14 @@ describe('<hc-point-map>', () => {
         expect(importer).not.toHaveBeenCalled();
     });
 
+    it('draws its button as a secondary one: an edge and a fill that stand out from the page, never the primary color', async () => {
+        const el = await mount();
+        const classes = [...toggle(el).classList];
+        // A native button of the checkout page has no border style of its own: the edge needs one.
+        expect(classes).toEqual(expect.arrayContaining(['border', 'border-solid', 'border-field', 'bg-surface-raised', 'text-brand', 'min-h-11']));
+        for (const absent of ['border-subtle', 'bg-surface', 'bg-accent']) expect(classes).not.toContain(absent);
+    });
+
     it('imports the module on click and mounts the adapter in the fixed box, hidden from assistive technology', async () => {
         const adapter = fakeAdapter();
         importer.mockResolvedValue({ default: () => adapter });

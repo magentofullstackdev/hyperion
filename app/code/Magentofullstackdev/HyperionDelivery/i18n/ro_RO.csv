@@ -51,7 +51,7 @@
 "Delivery Date Required","Data livrării obligatorie"
 "The order cannot be placed until a delivery day is chosen. Orders created in the admin or by integrations are not affected.","Comanda nu poate fi plasată până nu este aleasă o zi de livrare. Comenzile create din panoul de administrare sau prin integrări nu sunt afectate."
 "Delivery days after the dispatch day for the first day the shopper can choose.","Zile de livrare după ziua de expediere pentru prima zi pe care o poate alege cumpărătorul."
-"How many delivery days are offered, from 1 to 60. Up to 14 days show as a list, more as a date field.","Câte zile de livrare sunt oferite, de la 1 la 60. Până la 14 zile se afișează ca listă, peste această valoare ca un câmp de dată."
+"How many delivery days are offered, from 1 to 60. Up to 14 days show as a drop-down list, more as a date field.","Câte zile de livrare sunt oferite, de la 1 la 60. Până la 14 zile se afișează ca listă derulantă, peste această valoare ca un câmp de dată."
 "Empty: every shipping method except the in-store pickup offers a date, with the values above. With rows, only the matching methods do. A method is carrier_method (flatrate_flatrate); * matches any characters (tablerate_*). An empty cell takes the value above.","Gol: fiecare metodă de livrare, cu excepția ridicării din magazin, oferă o dată, cu valorile de mai sus. Cu rânduri, doar metodele corespunzătoare oferă o dată. O metodă se scrie carrier_method (flatrate_flatrate); * corespunde oricăror caractere (tablerate_*). O celulă goală preia valoarea de mai sus."
 "Time Slots","Intervale orare"
 "Enable Time Slots","Activează intervalele orare"

@@ -51,7 +51,7 @@
 "Delivery Date Required","Дата доставки обов'язкова"
 "The order cannot be placed until a delivery day is chosen. Orders created in the admin or by integrations are not affected.","Замовлення не можна оформити, доки не вибрано день доставки. Не стосується замовлень, створених в адмінпанелі або через інтеграції."
 "Delivery days after the dispatch day for the first day the shopper can choose.","Кількість днів доставки після дня відправлення до першого дня, який може вибрати покупець."
-"How many delivery days are offered, from 1 to 60. Up to 14 days show as a list, more as a date field.","Скільки днів доставки пропонується, від 1 до 60. До 14 днів показуються списком, більше: полем дати."
+"How many delivery days are offered, from 1 to 60. Up to 14 days show as a drop-down list, more as a date field.","Скільки днів доставки пропонується, від 1 до 60. До 14 днів показуються розкривним списком, більше: полем дати."
 "Empty: every shipping method except the in-store pickup offers a date, with the values above. With rows, only the matching methods do. A method is carrier_method (flatrate_flatrate); * matches any characters (tablerate_*). An empty cell takes the value above.","Порожньо: кожен спосіб доставки, крім самовивозу з магазину, пропонує дату з наведеними вище значеннями. Із рядками: лише відповідні способи. Спосіб має вигляд carrier_method (flatrate_flatrate); * відповідає будь-яким символам (tablerate_*). Порожня клітинка бере значення, наведене вище."
 "Time Slots","Часові інтервали"
 "Enable Time Slots","Увімкнути часові інтервали"

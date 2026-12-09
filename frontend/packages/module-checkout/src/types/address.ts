@@ -23,7 +23,10 @@
  *     (string label) when present, falling back to the free-text
  *     `region` sibling.
  *   - `custom_attributes` is an array of `{attribute_code, value}`
- *     pairs, treated as unknown.
+ *     pairs, treated as unknown. The customer data of the checkout
+ *     config emits a map keyed by attribute code instead once a saved
+ *     address holds one: the store turns it into the list when it
+ *     reads the saved addresses.
  */
 import type {
     AddressId,

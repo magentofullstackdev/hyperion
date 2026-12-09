@@ -612,24 +612,47 @@ class CheckoutSkeletonTest extends TestCase
 
         $withoutRate = $skeleton->getShippingKitRows($this->kitConfig([$note, $date], null));
         self::assertSame(['delivery-date', 'delivery-note'], array_column($withoutRate, 'kit'));
-        self::assertSame(1, $withoutRate[0]['days'], 'the kit gets no method: only the days of every method');
-        self::assertSame(1, $skeleton->getShippingKitRows($this->kitConfig([$date]))[0]['days']);
+
+        $flatOnly = $this->dateEntry(['match' => null, 'options' => ['days' => [
+            ['date' => '2027-03-02', 'methods' => ['flatrate_flatrate']],
+        ]]]);
+        self::assertSame(
+            [],
+            $skeleton->getShippingKitRows($this->kitConfig([$flatOnly], null)),
+            'the kit gets no method: only the days of every method'
+        );
+        self::assertSame(
+            [],
+            $skeleton->getShippingKitRows($this->kitConfig([$flatOnly])),
+            'nor with a rate: an entry without a match is never given one'
+        );
     }
 
     public function testTheStartingRateIsTheConfirmedMethodElseTheQuoteMethod(): void
     {
         $skeleton = $this->skeleton([]);
-        $date = $this->dateEntry(['options' => ['days' => [
-            ['date' => '2027-03-01', 'methods' => ['flatrate_flatrate']],
-            ['date' => '2027-03-02', 'methods' => ['tablerate_bestway']],
-            ['date' => '2027-03-03', 'methods' => ['tablerate_bestway']],
-        ]]]);
+        // The time slots of the day the quote holds tell which method the record was built for.
+        $date = $this->dateEntry([
+            'options' => [
+                'days' => [['date' => '2027-03-01', 'methods' => null]],
+                'slots' => [
+                    ['code' => 'flat', 'label' => 'Flat', 'weekdays' => null, 'methods' => ['flatrate_flatrate']],
+                    ['code' => 'table_am', 'label' => 'Table AM', 'weekdays' => null, 'methods' => ['tablerate_bestway']],
+                    ['code' => 'table_pm', 'label' => 'Table PM', 'weekdays' => null, 'methods' => ['tablerate_bestway']],
+                ],
+            ],
+            'value' => ['information' => ['hyperion_delivery_date' => '2027-03-01', 'hyperion_delivery_slot' => null]],
+        ]);
         $config = $this->kitConfig([$date]);
         $config['selectedShippingMethod'] = ['carrier_code' => 'tablerate', 'method_code' => 'bestway'];
 
-        self::assertSame(1, $skeleton->getShippingKitRows($config)[0]['days'], 'the confirmed method wins');
+        self::assertSame(['Flat'], $skeleton->getShippingKitRows($config)[0]['slots'], 'the confirmed method wins');
         unset($config['hyperion']['initial']['appliedShippingMethod']);
-        self::assertSame(2, $skeleton->getShippingKitRows($config)[0]['days'], 'the method core emits for the quote');
+        self::assertSame(
+            ['Table AM', 'Table PM'],
+            $skeleton->getShippingKitRows($config)[0]['slots'],
+            'the method core emits for the quote'
+        );
     }
 
     public function testARateThePatternOfTheEntryRefusesHasNoKitRow(): void
@@ -674,45 +697,51 @@ class CheckoutSkeletonTest extends TestCase
             [[
                 'id' => 'hyperion_delivery_date',
                 'kit' => 'delivery-date',
-                'picker' => 'list',
-                'days' => 3,
-                'noPreference' => false,
                 'slots' => [],
+                'slotPicker' => 'radios',
             ]],
             $this->skeleton([])->getShippingKitRows($this->kitConfig([$this->dateEntry()]))
         );
     }
 
-    public function testAnOptionalDateHasTheNoPreferenceRow(): void
-    {
-        $options = $this->dateOptions();
-        $options['required'] = false;
-        $rows = $this->skeleton([])->getShippingKitRows($this->kitConfig([$this->dateEntry(['options' => $options])]));
-
-        self::assertTrue($rows[0]['noPreference']);
-        self::assertSame('list', $rows[0]['picker']);
-    }
-
-    public function testMoreDaysThanTheListHoldsGiveTheDateInput(): void
+    public function testTheDayFieldIsTheSameRecordWhateverTheNumberOfDaysAndARequiredDate(): void
     {
         $days = [];
         for ($day = 1; $day <= 15; $day++) {
             $days[] = ['date' => sprintf('2027-03-%02d', $day), 'methods' => null];
         }
         $skeleton = $this->skeleton([]);
-        $rows = $skeleton->getShippingKitRows($this->kitConfig([$this->dateEntry(['options' => ['days' => $days]])]));
+        $expected = [['id' => 'hyperion_delivery_date', 'kit' => 'delivery-date', 'slots' => [], 'slotPicker' => 'radios']];
 
-        self::assertSame('input', $rows[0]['picker']);
-        self::assertSame(0, $rows[0]['days']);
-        self::assertTrue($rows[0]['noPreference']);
+        self::assertSame($expected, $skeleton->getShippingKitRows(
+            $this->kitConfig([$this->dateEntry(['options' => ['days' => $days]])])
+        ));
+        self::assertSame($expected, $skeleton->getShippingKitRows(
+            $this->kitConfig([$this->dateEntry(['options' => ['days' => array_slice($days, 0, 2), 'required' => false]])])
+        ));
+    }
 
-        $fourteen = $skeleton->getShippingKitRows(
-            $this->kitConfig([$this->dateEntry(['options' => ['days' => array_slice($days, 0, 14)]])])
+    public function testMoreTimeSlotsThanTheRadioListHoldsGiveTheSelect(): void
+    {
+        $slots = [];
+        for ($slot = 1; $slot <= CheckoutSkeleton::DELIVERY_SLOT_RADIO_LIMIT + 1; $slot++) {
+            $slots[] = ['code' => 'slot' . $slot, 'label' => 'Slot ' . $slot, 'weekdays' => null, 'methods' => null];
+        }
+        $entry = static fn (array $offered): array => [
+            'options' => ['days' => [['date' => '2027-03-02', 'methods' => null]], 'slots' => $offered],
+            'value' => ['information' => ['hyperion_delivery_date' => '2027-03-02', 'hyperion_delivery_slot' => null]],
+        ];
+        $skeleton = $this->skeleton([]);
+
+        $many = $skeleton->getShippingKitRows($this->kitConfig([$this->dateEntry($entry($slots))]));
+        self::assertCount(CheckoutSkeleton::DELIVERY_SLOT_RADIO_LIMIT + 1, $many[0]['slots']);
+        self::assertSame('select', $many[0]['slotPicker']);
+
+        $few = $skeleton->getShippingKitRows(
+            $this->kitConfig([$this->dateEntry($entry(array_slice($slots, 0, CheckoutSkeleton::DELIVERY_SLOT_RADIO_LIMIT)))])
         );
-        self::assertSame(
-            ['list', CheckoutSkeleton::DELIVERY_DATE_LIST_LIMIT],
-            [$fourteen[0]['picker'], $fourteen[0]['days']]
-        );
+        self::assertCount(CheckoutSkeleton::DELIVERY_SLOT_RADIO_LIMIT, $few[0]['slots']);
+        self::assertSame('radios', $few[0]['slotPicker']);
     }
 
     public function testDaysOfferedOnlyForAnotherMethodGiveNoDateRow(): void
@@ -822,10 +851,8 @@ class CheckoutSkeletonTest extends TestCase
         $row = static fn (string $id, array $slots): array => [
             'id' => $id,
             'kit' => 'delivery-date',
-            'picker' => 'list',
-            'days' => 1,
-            'noPreference' => true,
             'slots' => $slots,
+            'slotPicker' => 'radios',
         ];
         self::assertSame(
             [$row('hyperion_delivery_date', ['any']), $row('date_with_an_odd_value', [])],

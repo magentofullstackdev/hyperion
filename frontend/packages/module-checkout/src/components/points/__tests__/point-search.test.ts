@@ -109,6 +109,9 @@ describe('<hc-point-search>', () => {
         const buttons = [...group.querySelectorAll<HTMLButtonElement>('button')];
         expect(buttons.map((button) => text(button))).toEqual(['All', 'Lockers', 'Shops']);
         expect(buttons.map((button) => button.getAttribute('aria-pressed'))).toEqual(['true', 'false', 'false']);
+        // The pressed toggle is told by its edge: a native button of the checkout page draws none without a style.
+        for (const button of buttons) expect(button.classList.contains('border-solid')).toBe(true);
+        expect(buttons[0]!.classList.contains('border-accent')).toBe(true);
         buttons[1]!.click();
         await el.updateComplete;
         expect(searches).toEqual([{ term: '20121', type: 'locker' }]);

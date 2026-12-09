@@ -126,7 +126,7 @@ describe('the shipping address and rate of an order collected in store', () => {
     });
 
     it('does not ask an address that replaces the typed one for the fields the store declares', () => {
-        declaredFields.set({ missing: () => ['fiscal_code'], render: () => null });
+        declaredFields.set({ missing: () => ['fiscal_code'], render: () => null, describe: () => null });
         expect(selectors.shippingAddressValid.get()).toBe(false);
 
         store.shippingAddressOverride.set({ extensionId: 'hyperion_store_pickup', address: STORE_ADDRESS, keepContact: false, separateBilling: true });

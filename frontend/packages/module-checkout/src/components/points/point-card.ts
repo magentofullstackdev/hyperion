@@ -117,7 +117,7 @@ export class PointCard extends LitElement {
                 </div>
                 <button type="button"
                         id="${id}-change"
-                        class="inline-flex min-h-11 shrink-0 items-center justify-center rounded-control border border-subtle bg-surface px-4 text-sm font-semibold text-brand focus:outline-none focus:ring-2 focus:ring-accent"
+                        class="inline-flex min-h-11 shrink-0 items-center justify-center rounded-control border border-solid border-field bg-surface-raised px-4 text-sm font-semibold text-brand hover:bg-subtle focus:outline-none focus:ring-2 focus:ring-accent"
                         aria-labelledby="${id}-change ${id}-heading"
                         ?disabled=${this.disabled}
                         data-point-change

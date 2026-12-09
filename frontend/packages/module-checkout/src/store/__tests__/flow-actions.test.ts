@@ -906,6 +906,7 @@ describe('flow actions', () => {
                     ? ['fiscal_code']
                     : [],
                 render: () => null,
+                describe: () => null,
             });
         }
 

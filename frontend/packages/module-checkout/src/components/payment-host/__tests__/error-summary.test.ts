@@ -45,7 +45,7 @@ describe('the error summary under Place Order', () => {
         }
     });
 
-    it('names a required delivery day by its list and links to the first day, like any other field', async () => {
+    it('names a required delivery day by the label of its select and links to it, like any other field', async () => {
         const options: DeliveryDateKitOptions = {
             required: true,
             days: [{ date: '2027-03-01', methods: null }, { date: '2027-03-02', methods: null }],
@@ -61,8 +61,9 @@ describe('the error summary under Place Order', () => {
         await expect(mounted.element.validate()).resolves.toBe(false);
         await mounted.element.updateComplete;
 
-        const marked = Array.from(document.querySelectorAll<HTMLInputElement>('[aria-invalid="true"]'));
-        expect(marked).toHaveLength(2);
+        const marked = Array.from(document.querySelectorAll<HTMLSelectElement>('[aria-invalid="true"]'));
+        expect(marked).toHaveLength(1);
+        expect(marked[0]!.localName).toBe('select');
         const invalid = invalidFieldsOf(marked);
         expect(invalid).toEqual([{ id: marked[0]!.id, label: 'Choose a delivery day' }]);
 
@@ -73,9 +74,9 @@ describe('the error summary under Place Order', () => {
         link.click();
         expect(document.activeElement).toBe(marked[0]);
 
-        // A day chosen: the list is no longer invalid and leaves the summary.
-        marked[1]!.checked = true;
-        marked[1]!.dispatchEvent(new Event('change', { bubbles: true }));
+        // A day chosen: the select is no longer invalid and leaves the summary.
+        marked[0]!.value = '2027-03-02';
+        marked[0]!.dispatchEvent(new Event('change', { bubbles: true }));
         await mounted.element.updateComplete;
         expect(document.querySelectorAll('[aria-invalid="true"]')).toHaveLength(0);
         expect(summary(invalid).querySelector('[data-place-order-errors]')).toBeNull();
