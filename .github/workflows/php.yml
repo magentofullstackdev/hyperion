@@ -68,7 +68,7 @@ jobs:
           OPENSEARCH_JAVA_OPTS: -Xms512m -Xmx512m
         ports: ['9200:9200']
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         with:
           path: hyperion
       - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
@@ -163,7 +163,7 @@ jobs:
       matrix:
         varnish: ['7.7', '8']
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - name: varnishd -C and the varnishtest suite
         # tests/run.sh renders the shipped VCL into a temporary directory, compiles it
         # and runs every case; the cases need no network.
@@ -201,7 +201,7 @@ jobs:
           OPENSEARCH_JAVA_OPTS: -Xms512m -Xmx512m
         ports: ['9200:9200']
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         with:
           path: hyperion
       - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
