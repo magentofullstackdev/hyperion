@@ -1,0 +1,64 @@
+# SPDX-License-Identifier: MIT
+name: Dependency report
+
+# A list instead of pull requests: once a week this workflow writes the
+# dependencies that have a newer version into ONE issue (opened when the list
+# starts, rewritten in place afterwards, closed when the list is empty). It
+# changes no file and never runs on a push or a pull request.
+on:
+  schedule:
+    - cron: '41 5 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dependency-report
+  cancel-in-progress: true
+
+jobs:
+  report:
+    name: Dependencies with a newer version
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TITLE: Dependency versions to review
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v5.0.0
+        with:
+          package_json_file: frontend/package.json
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: frontend/.nvmrc
+          cache: pnpm
+          cache-dependency-path: frontend/pnpm-lock.yaml
+      # pnpm compares the installed versions with the registry.
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+        working-directory: frontend
+      - name: List the dependencies that have a newer version
+        run: |
+          bash .github/scripts/dependency-report.sh > "$RUNNER_TEMP/report.md"
+          if [ -s "$RUNNER_TEMP/report.md" ]; then
+            cat "$RUNNER_TEMP/report.md" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo 'Every dependency is at its latest version.' >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Open, rewrite or close the issue
+        run: |
+          number=$(gh issue list --state open --limit 200 --json number,title \
+            --jq 'map(select(.title == env.TITLE)) | .[0].number // empty')
+          if [ -s "$RUNNER_TEMP/report.md" ]; then
+            if [ -n "$number" ]; then
+              gh issue edit "$number" --body-file "$RUNNER_TEMP/report.md"
+            else
+              gh issue create --title "$TITLE" --body-file "$RUNNER_TEMP/report.md"
+            fi
+          elif [ -n "$number" ]; then
+            gh issue close "$number" --comment 'Every dependency is at its latest version.'
+          fi

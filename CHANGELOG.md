@@ -6,6 +6,11 @@ All notable changes to Hyperion are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- CI: Dependabot version updates are off (`.github/dependabot.yml` is removed); a weekly workflow (`.github/workflows/dependencies.yml`) lists the npm packages and the actions that have a newer version in one issue instead, without opening a pull request, the versions are reviewed at every release ([Development](./docs/development.md#release-procedure)), and Dependabot alerts still report a known vulnerability of a dependency. The job that installed `HyperionCore` into a project without reCAPTCHA UI, review and wish list is removed: it replaced the three modules together with every package requiring them, which in Magento is the platform itself (the catalog, customer, sales and backend modules require them, directly or through `Magento_Reports`), and it never completed. The GitHub Release takes its title from the tag message and is marked as the latest release while no stable version exists.
+- Frontend toolchain: ESLint 10.16, typescript-eslint 8.75, globals 17.15, Vite 6.4.6, PostCSS 8.5.34 and rollup-plugin-license 3.7.2. The built assets are unchanged.
+
 ## [0.9.0-beta.9] - 2026-12-09
 
 A delivery release: in-store pickup, pickup points, a delivery date, time slots and a note for the courier in the checkout, a delivery estimate on the product page, a free shipping line in the cart, stock wording for back orders and preorders, a keyboard model for the desktop menu and the phone menu as an edge fragment of its own, a Google Tag Manager container mode with Consent Mode v2, a Decline button on the cookie notice and nine more GA4 events, and accessibility work against WCAG 2.2 Level AA across the storefront, the checkout, the account and the emails. Read the upgrade notes at the end of this section before you update.

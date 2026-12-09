@@ -36,11 +36,13 @@ frontend/
   packages/module-checkout/  @magentofullstackdev/hyperion-checkout
 docs/                      this documentation
 satis.json                 Composer repository definition (path repositories of this tree)
-.github/workflows/         frontend.yml, php.yml, release.yml, e2e.yml, ci-image.yml, codeql.yml
+.github/workflows/         frontend.yml, php.yml, release.yml, e2e.yml, ci-image.yml, codeql.yml,
+                           dependencies.yml
 .github/e2e/               the end-to-end stack (compose.yaml, bootstrap.sh, run-scripts.sh)
-.github/                   dependabot.yml, allowed_signers, ISSUE_TEMPLATE/, PULL_REQUEST_TEMPLATE.md
+.github/                   allowed_signers, ISSUE_TEMPLATE/, PULL_REQUEST_TEMPLATE.md
 .github/scripts/           build-satis.sh (one path repository per release tag),
-                           check-plugin-targets.php (every plugin method has a target)
+                           check-plugin-targets.php (every plugin method has a target),
+                           dependency-report.sh (the dependencies that have a newer version)
 ```
 
 Every module sequences on `Magentofullstackdev_HyperionCore` in
@@ -768,12 +770,12 @@ names the two `gate` checks. Magento Open Source is not installed in CI (its
 repository needs keys): Magento 2.4.9 and 2.4.8 are covered by the batteries
 of [Compatibility](./compatibility.md).
 
-Two more jobs of `php.yml`: `vcl` runs `varnishd -C` and the `varnishtest`
-suite of the VCL (see [Varnish](./varnish.md), "Tests") on Varnish 7.7 and 8;
-`core-without-optional` (non-blocking) installs `HyperionCore` alone into a
-Mage-OS project that `replace`s reCAPTCHA UI, review and wish list (and every
-package requiring them) and compiles it, the proof that Core only suggests
-those modules.
+One more job of `php.yml`: `vcl` runs `varnishd -C` and the `varnishtest`
+suite of the VCL (see [Varnish](./varnish.md), "Tests") on Varnish 7.7 and 8.
+That `HyperionCore` only suggests reCAPTCHA UI, review and wish list has no
+job of its own: a project cannot `replace` the three together with every
+package requiring them, because the catalog, customer, sales and backend
+modules of the platform require them, directly or through `Magento_Reports`.
 
 `.github/workflows/release.yml` (a pushed `v*` tag, or by hand with
 `dry_run`, on by default): the release pipeline, described step by step in
@@ -831,11 +833,18 @@ cold path and publishes it; without the image the e2e workflow takes the
 cold path itself.
 
 `.github/workflows/codeql.yml` runs CodeQL on the JavaScript and TypeScript
-sources (the committed build output is left out), and `.github/dependabot.yml`
-asks for weekly updates of the npm workspace (grouped by tool, majors of
-Tailwind, htmx, Lit and Vite held back) and of the pinned actions, and
-monthly updates of the e2e images. One-time setup of the repository: see
-"Release procedure".
+sources (the committed build output is left out). There is no
+`.github/dependabot.yml`, so no pull request is opened for a new version of a
+dependency. `.github/workflows/dependencies.yml` (weekly and by hand) runs
+`.github/scripts/dependency-report.sh` instead: the npm packages of
+`frontend/` and the actions of the workflows that have a newer version go
+into ONE issue, `Dependency versions to review`, which is opened when the
+list starts, rewritten in place afterwards and closed when the list is
+empty. It changes no file and never runs on a push or a pull request; the
+versions are reviewed at every release (see "Release procedure"), and
+Dependabot alerts report a known vulnerability of a dependency without
+opening a pull request. One-time setup of the repository: see "Release
+procedure".
 
 ## Purchase restrictions (extension point)
 
@@ -856,6 +865,14 @@ and owns no template. A rule must decide from state that is part of the
 page cache key (customer group, store, currency).
 
 ## Release procedure
+
+Before the release notes, review the dependency versions: the issue
+`Dependency versions to review` (or `.github/scripts/dependency-report.sh`
+from the repository root, with the frontend dependencies installed) lists the
+npm packages and the actions that have a newer version; the images of
+`.github/e2e/` are read by hand. An update the release should carry goes in
+as a commit of its own, before the batteries, with `pnpm -r build` when it
+touches the frontend toolchain.
 
 1. Write the release notes under `## [Unreleased]` of `CHANGELOG.md`. Its
    `### Upgrade notes` start with four lines, each with a value (`none` is
@@ -895,7 +912,10 @@ page cache key (customer group, store, currency).
 4. Tag `v<version>` (for this release <!-- hyperion-version -->`v0.9.0-beta.9`<!-- /hyperion-version -->), annotated and signed
    (`git tag -s` with an SSH signing key, `gpg.format ssh`, listed in
    `.github/allowed_signers`: the workflow verifies SSH signatures), and push
-   the tag. `release.yml` then:
+   the tag. The first line of the tag message becomes the title of the
+   GitHub Release when it starts with the tag name and a comma
+   (`v<version>, a few words about the release`); otherwise the title is the
+   tag name. `release.yml` then:
    - runs the frontend and PHP gates on the tagged commit;
    - checks that every manifest carries the version of the tag and that the
      tag is annotated and signed (an error when the repository variable
@@ -915,8 +935,9 @@ page cache key (customer group, store, currency).
    - deploys the Composer repository to GitHub Pages
      (`https://magentofullstackdev.github.io/hyperion/`);
    - creates the GitHub Release with the changelog section of the version,
-     the tarballs, the checksums and the SBOM (a pre-release for a version
-     with a suffix).
+     the tarballs, the checksums and the SBOM (marked as the latest release;
+     a version with a suffix is marked as a pre-release once a stable version
+     exists, the rule of the npm dist-tag).
 5. The npm dist-tag comes from `node build/release.mjs --dist-tag`: a stable
    version and, while no stable version exists, a pre-release go to the
    default `latest` (that is what makes

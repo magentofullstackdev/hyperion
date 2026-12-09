@@ -13,7 +13,7 @@
 // Usage: node build/check-tarballs.mjs <directory with the .tgz files>
 // Exit 1 on a problem, 2 on bad arguments.
 import { execFileSync } from 'node:child_process';
-import { readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -27,8 +27,10 @@ if (!dir) {
 
 const frontend = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const packages = readdirSync(path.join(frontend, 'packages'), { withFileTypes: true })
-    .filter((d) => d.isDirectory())
-    .map((d) => JSON.parse(readFileSync(path.join(frontend, 'packages', d.name, 'package.json'), 'utf8')))
+    .map((d) => path.join(frontend, 'packages', d.name, 'package.json'))
+    // A tool run from packages/ leaves its cache directory beside the packages.
+    .filter((manifest) => existsSync(manifest))
+    .map((manifest) => JSON.parse(readFileSync(manifest, 'utf8')))
     .filter((m) => !m.private);
 
 const FORBIDDEN = [

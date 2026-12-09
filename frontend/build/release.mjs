@@ -740,7 +740,7 @@ function runBump(args, env, log) {
     log.info('Remaining steps, by hand:');
     log.info('  1. pnpm -r build (from frontend/): the build writes the version into BUILD_INFO.json, so the committed assets change with every bump');
     log.info('  2. review the diff (manifests, docs, CHANGELOG.md, build output)');
-    log.info(`  3. commit, then create the annotated signed tag: git tag -s v${plan.next} -m "v${plan.next}"`);
+    log.info(`  3. commit, then create the annotated signed tag: git tag -s v${plan.next} -m "v${plan.next}, <a few words>" (the first line of the message is the title of the GitHub Release)`);
     log.info(`  4. push the commit and the tag v${plan.next}`);
     log.info('  5. follow the release workflow started by the tag (npm publish with the dist-tag above, the Composer repository)');
     return 0;
