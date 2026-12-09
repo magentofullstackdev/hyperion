@@ -268,7 +268,9 @@ jobs:
           npm --version
           for name in hyperion-shared hyperion-theme hyperion-checkout; do
             pkg="@magentofullstackdev/$name"
-            tarball=$(ls tarballs/magentofullstackdev-"$name"-"$VERSION".tgz)
+            # "./": npm reads a bare "directory/file.tgz" as a GitHub
+            # "owner/repository" shorthand and asks git for it.
+            tarball="./$(ls tarballs/magentofullstackdev-"$name"-"$VERSION".tgz)"
             if [ "$DRY_RUN" = "true" ]; then
               npm publish "$tarball" --access public --tag "$DIST_TAG" --dry-run
               continue
