@@ -84,7 +84,7 @@ jobs:
             docker pull -q "$IMAGE"
             HYPERION_CI_PHP_IMAGE="$IMAGE" .github/e2e/bootstrap.sh warm
           fi
-      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v5.0.0
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
           package_json_file: frontend/package.json
       - uses: actions/setup-node@v5
@@ -153,7 +153,7 @@ jobs:
             docker pull -q "$IMAGE"
             HYPERION_CI_PHP_IMAGE="$IMAGE" .github/e2e/bootstrap.sh warm
           fi
-      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v5.0.0
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
           package_json_file: frontend/package.json
       - uses: actions/setup-node@v5
