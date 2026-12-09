@@ -77,7 +77,7 @@ jobs:
           extensions: bcmath, gd, intl, mbstring, pdo_mysql, soap, sockets, sodium, xsl, zip
           tools: composer:v2
           coverage: none
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@v7
         with:
           node-version-file: hyperion/frontend/.nvmrc
       - name: composer validate (every manifest)
