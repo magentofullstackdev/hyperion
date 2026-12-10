@@ -181,8 +181,13 @@ jobs:
           cp -a .satis/output "$RUNNER_TEMP/www/$prefix"
           sed -e "s#${home%/}#http://127.0.0.1:8099/$prefix#g" -i "$RUNNER_TEMP/www/$prefix/packages.json" "$RUNNER_TEMP/www/$prefix"/p2/magentofullstackdev/*.json
           php -S 127.0.0.1:8099 -t "$RUNNER_TEMP/www" > "$RUNNER_TEMP/php-server.log" 2>&1 &
-          composer create-project --repository-url=https://repo.mage-os.org/ "mage-os/project-community-edition:4.1.*" "$RUNNER_TEMP/magento" --no-interaction --no-progress
+          # Mage-OS requires predis/predis ^2.0 and every 2.x release carries the two advisories
+          # accepted below, so the project is created without its dependencies, the two
+          # advisories are accepted by id, then the dependencies are installed.
+          composer create-project --no-install --repository-url=https://repo.mage-os.org/ "mage-os/project-community-edition:4.1.*" "$RUNNER_TEMP/magento" --no-interaction --no-progress
           cd "$RUNNER_TEMP/magento"
+          composer config policy.advisories.ignore-id --json '{"PKSA-f9j7-4qg7-xnh7":"Mage-OS requires predis/predis ^2.0 and no 2.x release is free of this advisory","PKSA-b567-hr8h-6y87":"Mage-OS requires predis/predis ^2.0 and no 2.x release is free of this advisory"}'
+          composer install --no-interaction --no-progress
           composer config secure-http false
           composer config repositories.hyperion composer "http://127.0.0.1:8099/$prefix"
           composer config minimum-stability beta
