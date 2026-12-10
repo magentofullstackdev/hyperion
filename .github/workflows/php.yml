@@ -118,7 +118,15 @@ jobs:
       - name: Create a Mage-OS project (no authentication keys needed)
         # The gate legs pin the Mage-OS minor the release is verified on (docs/compatibility.md);
         # the scheduled canary leg tracks the newest release without blocking the gate.
-        run: composer create-project --repository-url=https://repo.mage-os.org/ "mage-os/project-community-edition:${{ matrix.mageos }}" magento --no-interaction --no-progress
+        # Mage-OS requires predis/predis ^2.0 and every 2.x release carries the two advisories
+        # named below, so Composer refuses to resolve the project. The project is created without
+        # its dependencies, the two advisories are accepted by id, then the dependencies are
+        # installed: any other advisory still blocks. Drop the exception once the Mage-OS
+        # releases of the matrix require a predis release without advisories.
+        run: |
+          composer create-project --no-install --repository-url=https://repo.mage-os.org/ "mage-os/project-community-edition:${{ matrix.mageos }}" magento --no-interaction --no-progress
+          composer --working-dir=magento config policy.advisories.ignore-id --json '{"PKSA-f9j7-4qg7-xnh7":"Mage-OS requires predis/predis ^2.0 and no 2.x release is free of this advisory","PKSA-b567-hr8h-6y87":"Mage-OS requires predis/predis ^2.0 and no 2.x release is free of this advisory"}'
+          composer --working-dir=magento install --no-interaction --no-progress
       - name: Install Hyperion from this checkout (copy, like a Packagist install)
         working-directory: magento
         run: |

@@ -126,7 +126,17 @@ cmd_base() {
         echo "bootstrap: /var/www/html already holds a project; run 'down' first" >&2
         exit 1
     fi
-    php_run "composer create-project --no-interaction --no-progress --repository-url=https://repo.mage-os.org/ 'mage-os/project-community-edition:$MAGEOS' ."
+    # Mage-OS requires predis/predis ^2.0 and every 2.x release carries the two
+    # advisories named below, so Composer refuses to resolve the project. The
+    # project is created without its dependencies, the two advisories are
+    # accepted by id, then the dependencies are installed: any other advisory
+    # still blocks. Drop the exception once the Mage-OS release installed here
+    # requires a predis release without advisories.
+    local reason='Mage-OS requires predis/predis ^2.0 and no 2.x release is free of this advisory'
+    local accepted="{\"PKSA-f9j7-4qg7-xnh7\":\"$reason\",\"PKSA-b567-hr8h-6y87\":\"$reason\"}"
+    php_run "composer create-project --no-install --no-interaction --no-progress --repository-url=https://repo.mage-os.org/ 'mage-os/project-community-edition:$MAGEOS' ."
+    php_run "composer config policy.advisories.ignore-id --json '$accepted'"
+    php_run "composer install --no-interaction --no-progress"
 
     step setup:install
     # A page cache backend even though Varnish caches the pages: without one,
