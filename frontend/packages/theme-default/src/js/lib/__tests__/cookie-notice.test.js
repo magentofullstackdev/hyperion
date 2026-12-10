@@ -143,6 +143,45 @@ describe('cookie-notice', () => {
         expect(window.location.href).toBe(before);
     });
 
+    describe('in a browser that refuses cookies', () => {
+        let navigate;
+
+        beforeEach(() => {
+            Object.defineProperty(document, 'cookie', { configurable: true, get: () => '', set: () => {} });
+            navigate = vi.spyOn(window.location, 'href', 'set').mockImplementation(() => {});
+        });
+        afterEach(() => delete document.cookie);
+
+        const allowWith = (url) => {
+            const notice = renderNotice();
+            notice.setAttribute('data-no-cookies-url', url);
+            initCookieNotice();
+            notice.querySelector('[data-hyperion-cookie-allow]').click();
+        };
+
+        test('Allow sends the shopper to the cookies required page of this origin', () => {
+            allowWith(`${window.location.origin}/cookie/index/noCookies/`);
+            expect(navigate).toHaveBeenCalledWith(`${window.location.origin}/cookie/index/noCookies/`);
+        });
+
+        test('a path is resolved against the page', () => {
+            allowWith('/cookie/index/noCookies/');
+            expect(navigate).toHaveBeenCalledWith(`${window.location.origin}/cookie/index/noCookies/`);
+        });
+
+        test.each([
+            ['another origin', 'https://elsewhere.test/cookie/index/noCookies/'],
+            ['a protocol relative address', '//elsewhere.test/cookie/index/noCookies/'],
+            ['a script address', 'javascript:void(0)'],
+            ['a script address in another case', ' JavaScript:void(0)'],
+            ['a data address', 'data:text/html,cookies'],
+            ['an address that does not parse', 'https://'],
+        ])('%s in the attribute is never followed', (_title, url) => {
+            allowWith(url);
+            expect(navigate).not.toHaveBeenCalled();
+        });
+    });
+
     test('the declined cookie keeps the notice closed on the next start, and without it the notice shows again', () => {
         let notice = renderNotice();
         initCookieNotice();

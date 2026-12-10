@@ -563,7 +563,7 @@ one product (added by a Playwright prelude, its cookies sent with the cart
 runs): mobile, CPU 4x, three runs per page, then a table of the medians, the
 assertions and the reports in `LHCI_OUTPUT_DIR`. The assertions only warn:
 they become errors once the CI runner's own medians are known. Reference on
-the end-to-end stack (`.github/e2e/`, developer mode, Mage-OS 4.0 with the
+the end-to-end stack (`.github/e2e/`, developer mode, Mage-OS 4.1 with the
 Luma sample data), medians of five executions:
 
 | Page | Performance | Accessibility | Best practices | SEO | CLS | TBT | LCP | Script bytes | Stylesheet bytes |
@@ -740,10 +740,10 @@ The legs:
 
 | Leg (check name) | Mage-OS | PHP | Blocking |
 |---|---|---|---|
-| `gate / Mage-OS 4.0.* / PHP 8.4` | 4.0 | 8.4 | yes |
-| `gate / Mage-OS 4.0.* / PHP 8.5` | 4.0 | 8.5 | yes |
-| `php-8.3 / Mage-OS 4.0.* / PHP 8.3` | 4.0 | 8.3 | no |
-| `tier-2 / Mage-OS 3.6.* / PHP 8.4` | 3.6 | 8.4 | no |
+| `gate / Mage-OS 4 / PHP 8.4` | 4.1 | 8.4 | yes |
+| `gate / Mage-OS 4 / PHP 8.5` | 4.1 | 8.5 | yes |
+| `php-8.3 / Mage-OS 4 / PHP 8.3` | 4.1 | 8.3 | no |
+| `tier-2 / Mage-OS 3.6 / PHP 8.4` | 3.6 | 8.4 | no |
 | `canary / Mage-OS * / PHP 8.5` (nightly run only) | newest release | 8.5 | no |
 
 The two `gate` legs also run `composer validate` on every manifest
@@ -813,7 +813,7 @@ for a local HTTP server (the release workflow installs from such a copy
 before it deploys).
 
 `.github/workflows/e2e.yml` (nightly at 02:30 UTC, by hand, and on a pull
-request labeled `e2e`): starts the stack of `.github/e2e/` (Mage-OS 4.0 with
+request labeled `e2e`): starts the stack of `.github/e2e/` (Mage-OS 4.1 with
 the Luma sample data behind nginx, rendered from
 `HyperionCore/etc/nginx/hyperion-edge.conf.sample`, and Varnish with the
 shipped VCL; see `CONTRIBUTING.md`, "A store in three commands") from the
@@ -821,19 +821,21 @@ prebuilt image, installs the checkout, and runs
 `.github/e2e/run-scripts.sh` (by default `pw-suite`, `pw-a11y`, `pw-keyboard`, `pw-reflow`, `pw-cls`,
 `pw-ui-polish`, `pw-listing-state`, `pw-search-shield`, `pw-megamenu`,
 `pw-megamenu-admin`, `pw-catalogmode`; the `scripts` input picks others).
-The job summary lists each script with its result and duration; the logs,
+The job summary lists each script with its result and duration and, for a
+script that failed, its FAIL lines; the logs,
 screenshots and a Varnish log of the 5xx answers are kept for 14 days. A
 second job runs Lighthouse (`frontend/e2e/lighthouse.mjs`, settings in
 `frontend/lighthouserc.cjs`: mobile, CPU 4x, three runs per page) on the home
 page, a category, a product and the cart with one product; its budgets warn,
 they do not fail the run. `.github/workflows/ci-image.yml` (weekly, by hand,
 and when `.github/e2e/` changes on `main`) builds the prebuilt image
-(`ghcr.io/magentofullstackdev/hyperion-ci-mageos:4.0-php8.5`) through the
+(`ghcr.io/magentofullstackdev/hyperion-ci-mageos:4.1-php8.5`) through the
 cold path and publishes it; without the image the e2e workflow takes the
 cold path itself.
 
 `.github/workflows/codeql.yml` runs CodeQL on the JavaScript and TypeScript
-sources (the committed build output is left out). There is no
+sources that ship (the committed build output, the tests, the testing kit of
+the checkout, the end-to-end scripts and the Vite configuration are left out). There is no
 `.github/dependabot.yml`, so no pull request is opened for a new version of a
 dependency. `.github/workflows/dependencies.yml` (weekly and by hand) runs
 `.github/scripts/dependency-report.sh` instead: the npm packages of
@@ -903,7 +905,8 @@ touches the frontend toolchain.
 3. Rehearse: the two workflows green on the release commit, a run of
    `release.yml` by hand on it (a rehearsal: the gates, the Composer
    repository with the version of the commit added to the released ones and
-   its install smoke test, `npm publish --dry-run`, nothing deployed), then the Tier 1 platforms: install into Magento 2.4.9 and
+   its install smoke test, `npm publish --dry-run` of the three tarballs in a
+   job that needs no approval, nothing deployed), then the Tier 1 platforms: install into Magento 2.4.9 and
    Mage-OS 4.0 and run the full battery on each (PHP 8.4 and 8.5 between
    them), plus one production-mode run with JS and CSS minification on. On a
    release candidate, run the smoke battery on the Tier 2 platforms (Magento
@@ -917,9 +920,10 @@ touches the frontend toolchain.
    (`v<version>, a few words about the release`); otherwise the title is the
    tag name. `release.yml` then:
    - runs the frontend and PHP gates on the tagged commit;
-   - checks that every manifest carries the version of the tag and that the
-     tag is annotated and signed (an error when the repository variable
-     `REQUIRE_SIGNED_TAGS` is `true`, a warning otherwise);
+   - checks first that the tag is annotated (a lightweight tag always stops
+     the release) and signed (an error when the repository variable
+     `REQUIRE_SIGNED_TAGS` is `true`, a warning otherwise), then that every
+     manifest carries the version of the tag;
    - builds the Composer repository, keeping the published archives (its log
      says `released archives kept: <n>`, one per package of each earlier release), and
      installs `magentofullstackdev/theme-hyperion:<version>` from a local copy

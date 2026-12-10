@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 #
-# Builds the prebuilt image of the end-to-end stack: Mage-OS 4.0 with the Luma
+# Builds the prebuilt image of the end-to-end stack: Mage-OS 4.1 with the Luma
 # sample data and Hyperion of the default branch, installed once through the
 # cold path of .github/e2e/bootstrap.sh and packaged with its database dump.
 # Every e2e run installs the checkout it tests over it; the image saves the
@@ -24,7 +24,7 @@ permissions:
   contents: read
 
 env:
-  IMAGE: ghcr.io/magentofullstackdev/hyperion-ci-mageos:4.0-php8.5
+  IMAGE: ghcr.io/magentofullstackdev/hyperion-ci-mageos:4.1-php8.5
 
 jobs:
   image:

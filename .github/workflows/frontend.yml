@@ -11,6 +11,13 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  # A new push to a pull request cancels the run of the previous one. Every
+  # other run (main, the schedule, the release workflow that calls this one)
+  # has a group of its own and is never canceled or queued.
+  group: frontend-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   frontend:
     # The leg of frontend/.nvmrc is the one whose build must equal the committed
@@ -19,6 +26,7 @@ jobs:
     # The Node 22 leg keeps the check name branch rules may list.
     name: Build, typecheck, lint, test${{ matrix.node != '22' && format(' (Node {0})', matrix.node) || '' }}
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
@@ -77,6 +85,7 @@ jobs:
   workflows:
     name: actionlint and shellcheck
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v5
       - name: actionlint (runs shellcheck on every run block)

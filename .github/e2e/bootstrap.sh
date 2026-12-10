@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 Sergiu Ro -- magentofullstackdev
 #
-# Builds and drives the end-to-end stack of compose.yaml: Mage-OS 4.0 with the
+# Builds and drives the end-to-end stack of compose.yaml: Mage-OS 4.1 with the
 # Luma sample data and Hyperion installed from this checkout.
 #
 # Usage: .github/e2e/bootstrap.sh <command> [argument]
@@ -25,7 +25,7 @@
 #   down          stop the stack and remove its volumes
 #
 # Environment: HYPERION_CI_MAGEOS (Composer constraint of the Mage-OS project,
-# default 4.0.*), HYPERION_CI_PHP_IMAGE (php-fpm image, see compose.yaml),
+# default 4.1.*), HYPERION_CI_PHP_IMAGE (php-fpm image, see compose.yaml),
 # HYPERION_CI_HTTPS_PORT (published HTTPS port, default 443; the store URL has
 # no port, so a browser and the scripts need 443, another port only serves the
 # curl check).
@@ -40,7 +40,7 @@ HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 ROOT=$(cd "$HERE/../.." && pwd)
 WORK="$HERE/.work"
 HOST=hyperion-ci.test
-MAGEOS=${HYPERION_CI_MAGEOS:-4.0.*}
+MAGEOS=${HYPERION_CI_MAGEOS:-4.1.*}
 CORE="$ROOT/app/code/Magentofullstackdev/HyperionCore/etc"
 
 # Static addresses of compose.yaml.

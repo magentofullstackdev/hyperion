@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 #
-# End-to-end scripts and Lighthouse against Mage-OS 4.0 with the Luma sample
+# End-to-end scripts and Lighthouse against Mage-OS 4.1 with the Luma sample
 # data, behind the shipped VCL (the stack of .github/e2e/compose.yaml). Runs
 # every night, by hand, and on pull requests that carry the `e2e` label; never
 # on a plain push. The prebuilt image of ci-image.yml saves the Mage-OS
@@ -31,13 +31,14 @@ permissions:
   contents: read
 
 env:
-  IMAGE: ghcr.io/magentofullstackdev/hyperion-ci-mageos:4.0-php8.5
+  IMAGE: ghcr.io/magentofullstackdev/hyperion-ci-mageos:4.1-php8.5
 
 jobs:
   plan:
     name: Choose the install path
     if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'e2e')
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     permissions:
       packages: read
     outputs:

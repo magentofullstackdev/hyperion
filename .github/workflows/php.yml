@@ -13,10 +13,18 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  # A new push to a pull request cancels the run of the previous one. Every
+  # other run (main, the schedule, the release workflow that calls this one)
+  # has a group of its own and is never canceled or queued.
+  group: php-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   legs:
     name: Select the matrix legs
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     outputs:
       matrix: ${{ steps.select.outputs.matrix }}
     steps:
@@ -25,16 +33,18 @@ jobs:
         # gate: the two blocking legs, the platform the release is verified on (docs/compatibility.md).
         # php-8.3, tier-2: non-blocking legs for the oldest supported PHP and the previous Mage-OS line.
         # canary: the newest Mage-OS release, whatever it is; non-blocking, scheduled runs only.
+        # line: the release line in the name of the check, which branch rules list: a new
+        # minor of the line changes `mageos` and leaves the name alone.
         env:
           SCHEDULED: ${{ github.event_name == 'schedule' }}
         run: |
           set -euo pipefail
           legs='[
-            {"label": "gate",    "mageos": "4.0.*", "php": "8.4", "mariadb": "mariadb:12.3", "opensearch": "opensearchproject/opensearch:3"},
-            {"label": "gate",    "mageos": "4.0.*", "php": "8.5", "mariadb": "mariadb:12.3", "opensearch": "opensearchproject/opensearch:3"},
-            {"label": "php-8.3", "mageos": "4.0.*", "php": "8.3", "mariadb": "mariadb:12.3", "opensearch": "opensearchproject/opensearch:3", "experimental": true},
-            {"label": "tier-2",  "mageos": "3.6.*", "php": "8.4", "mariadb": "mariadb:12.3", "opensearch": "opensearchproject/opensearch:3", "experimental": true},
-            {"label": "canary",  "mageos": "*",     "php": "8.5", "mariadb": "mariadb:12.3", "opensearch": "opensearchproject/opensearch:3", "experimental": true, "nightly": true}
+            {"label": "gate",    "line": "4",   "mageos": "4.1.*", "php": "8.4", "mariadb": "mariadb:12.3", "opensearch": "opensearchproject/opensearch:3"},
+            {"label": "gate",    "line": "4",   "mageos": "4.1.*", "php": "8.5", "mariadb": "mariadb:12.3", "opensearch": "opensearchproject/opensearch:3"},
+            {"label": "php-8.3", "line": "4",   "mageos": "4.1.*", "php": "8.3", "mariadb": "mariadb:12.3", "opensearch": "opensearchproject/opensearch:3", "experimental": true},
+            {"label": "tier-2",  "line": "3.6", "mageos": "3.6.*", "php": "8.4", "mariadb": "mariadb:12.3", "opensearch": "opensearchproject/opensearch:3", "experimental": true},
+            {"label": "canary",  "line": "*",   "mageos": "*",     "php": "8.5", "mariadb": "mariadb:12.3", "opensearch": "opensearchproject/opensearch:3", "experimental": true, "nightly": true}
           ]'
           if [ "$SCHEDULED" = "true" ]; then
             include=$(jq -c . <<<"$legs")
@@ -44,9 +54,10 @@ jobs:
           echo "matrix={\"include\":$include}" >> "$GITHUB_OUTPUT"
 
   php:
-    name: ${{ matrix.label }} / Mage-OS ${{ matrix.mageos }} / PHP ${{ matrix.php }}
+    name: ${{ matrix.label }} / Mage-OS ${{ matrix.line }} / PHP ${{ matrix.php }}
     needs: legs
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.legs.outputs.matrix) }}
@@ -158,6 +169,7 @@ jobs:
   vcl:
     name: VCL / Varnish ${{ matrix.varnish }}
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     strategy:
       fail-fast: false
       matrix:

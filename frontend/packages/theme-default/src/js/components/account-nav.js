@@ -76,11 +76,13 @@ class HyperionAccountNav extends HTMLElement {
 
     _isInternalAccountLink(href) {
         if (!href) return false;
-        if (href.startsWith('mailto:') || href.startsWith('tel:') || href.startsWith('javascript:')) return false;
         if (href.startsWith('#')) return false;
         try {
+            // The URL parser decides, not a list of schemes: a mail, telephone,
+            // script or data address has no origin, and an object address
+            // (blob:) of this origin has another protocol than the page.
             const url = new URL(href, window.location.origin);
-            if (url.origin !== window.location.origin) return false;
+            if (url.origin !== window.location.origin || url.protocol !== window.location.protocol) return false;
             // Scope to account-ish paths so non-account links (e.g. "Sign Out"
             // that logs out and redirects to the homepage) fall through.
             return /(?:customer|sales|downloadable|wishlist|review|newsletter|vault|paypal-billing-agreement)/i

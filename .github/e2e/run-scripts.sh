@@ -4,7 +4,8 @@
 #
 # Runs the end-to-end scripts against the stack of compose.yaml, one after the
 # other, each with its own log and screenshot directory, and prints the
-# duration of each. Exit 1 when any script failed (every script still runs).
+# duration of each and, under the table, the FAIL lines of every script that
+# failed. Exit 1 when any script failed (every script still runs).
 #
 # Usage: .github/e2e/run-scripts.sh <outDir> [script ...]
 #   script: a name of frontend/e2e without the .mjs suffix (pw-suite, pw-a11y,
@@ -12,8 +13,9 @@
 #
 # Environment: HYPERION_CI_BASE_URL (default https://hyperion-ci.test/),
 # HYPERION_CI_WARN_MINUTES (default 35: a longer run writes a warning
-# annotation on GitHub Actions). On GitHub Actions the table also goes to the
-# job summary. PW_HOST_RESOLVER is passed through to the scripts.
+# annotation on GitHub Actions). On GitHub Actions the table and the FAIL
+# lines also go to the job summary. PW_HOST_RESOLVER is passed through to the
+# scripts.
 set -uo pipefail
 
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
@@ -52,7 +54,29 @@ summary="$OUT/summary.md"
     echo '|---|---|---|'
 } > "$summary"
 
+# The FAIL lines of a failed script (the checks of frontend/e2e/lib/harness.mjs
+# start their line with the word), as a block under the table: the first
+# MAX_FAIL_LINES, each cut to 400 characters, and the number left out. A script
+# that died without one gets the end of its log.
+MAX_FAIL_LINES=40
+fail_lines() {
+    local name=$1 log=$OUT/$1/output.log count
+    count=$(grep -c '^FAIL' "$log" || true)
+    printf '\n**%s**\n\n```\n' "$name"
+    if [ "$count" -eq 0 ]; then
+        echo "no FAIL line, the last lines of the log:"
+        tail -n 10 "$log" | cut -c1-400
+    else
+        grep '^FAIL' "$log" | head -n "$MAX_FAIL_LINES" | cut -c1-400
+        if [ "$count" -gt "$MAX_FAIL_LINES" ]; then
+            echo "... and $((count - MAX_FAIL_LINES)) more, see $name/output.log in the artifact"
+        fi
+    fi
+    printf '```\n'
+}
+
 failed=0
+red=()
 started=$(date +%s)
 for name in "${SCRIPTS[@]}"; do
     if [ ! -f "$E2E/$name.mjs" ]; then
@@ -69,7 +93,7 @@ for name in "${SCRIPTS[@]}"; do
     rc=$?
     t=$(( $(date +%s) - t0 ))
     duration=$(printf '%dm %02ds' $((t / 60)) $((t % 60)))
-    if [ "$rc" -eq 0 ]; then result=pass; else result="FAIL (exit $rc)"; failed=1; fi
+    if [ "$rc" -eq 0 ]; then result=pass; else result="FAIL (exit $rc)"; failed=1; red+=("$name"); fi
     echo "   $result in $duration"
     if [ "$rc" -ne 0 ]; then tail -n 40 "$OUT/$name/output.log"; fi
     echo "| $name | $result | $duration |" >> "$summary"
@@ -77,6 +101,9 @@ done
 
 total=$(( $(date +%s) - started ))
 printf '| total | | %dm %02ds |\n' $((total / 60)) $((total % 60)) >> "$summary"
+for name in "${red[@]}"; do
+    fail_lines "$name" >> "$summary"
+done
 cat "$summary"
 if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
     cat "$summary" >> "$GITHUB_STEP_SUMMARY"

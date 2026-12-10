@@ -345,6 +345,19 @@ function bindOnce(button, onClick) {
     });
 }
 
+// The address of an attribute as the browser would resolve it, or null unless
+// it is an http(s) page of this origin: the only kind the notice navigates to.
+function sameOriginAddress(value) {
+    if (!value) return null;
+    try {
+        const url = new URL(value, window.location.href);
+        const web = url.protocol === 'http:' || url.protocol === 'https:';
+        return web && url.origin === window.location.origin ? url.href : null;
+    } catch {
+        return null;
+    }
+}
+
 // Decide the banner's visibility and wire its two buttons. Returns
 // true when the banner is shown.
 export function initCookieNotice(root) {
@@ -368,7 +381,7 @@ export function initCookieNotice(root) {
         }
         // Cookies are blocked in this browser: core sends the shopper
         // to the "cookies required" page.
-        const noCookiesUrl = notice.getAttribute('data-no-cookies-url');
+        const noCookiesUrl = sameOriginAddress(notice.getAttribute('data-no-cookies-url'));
         if (noCookiesUrl) window.location.href = noCookiesUrl;
     });
 

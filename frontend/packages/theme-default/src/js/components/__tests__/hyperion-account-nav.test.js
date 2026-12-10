@@ -55,4 +55,34 @@ describe('hyperion-account-nav', () => {
 
         expect(current()).toEqual(['wide-account', 'phone-account']);
     });
+
+    test('account routes of this origin are loaded in place', () => {
+        const nav = document.createElement('hyperion-account-nav');
+        nav.innerHTML = `<a id="path" href="/sales/order/history/">Orders</a><a id="absolute" href="${window.location.origin}/customer/address/">Addresses</a>`;
+        document.body.appendChild(nav);
+
+        expect(nav.querySelector('#path').getAttribute('hx-get')).toBe('/sales/order/history/');
+        expect(nav.querySelector('#absolute').getAttribute('hx-get')).toBe(`${window.location.origin}/customer/address/`);
+    });
+
+    test.each([
+        ['another origin', 'https://elsewhere.test/customer/account/'],
+        ['a mail address', 'mailto:customer@example.com'],
+        ['a telephone number', 'tel:+15550100'],
+        ['a script address', 'javascript:void(0)//customer'],
+        ['a script address in another case', ' JavaScript:void(0)//customer'],
+        ['a data address', 'data:text/html,customer'],
+        ['an object address of this origin', `blob:${window.location.origin}/customer`],
+        ['an anchor', '#customer'],
+        ['a page outside the account', '/checkout/cart/'],
+    ])('%s keeps its normal navigation', (_title, href) => {
+        const nav = document.createElement('hyperion-account-nav');
+        const link = document.createElement('a');
+        link.setAttribute('href', href);
+        nav.appendChild(link);
+        document.body.appendChild(nav);
+
+        expect(link.hasAttribute('hx-get')).toBe(false);
+        expect(link.dataset.hyperionNavEnhanced).toBeUndefined();
+    });
 });

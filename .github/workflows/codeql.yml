@@ -11,10 +11,18 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  # A new push to a pull request cancels the run of the previous one. Every
+  # other run (main, the schedule, the release workflow that calls this one)
+  # has a group of its own and is never canceled or queued.
+  group: codeql-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   analyze:
     name: JavaScript and TypeScript
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     permissions:
       contents: read
       security-events: write
@@ -24,9 +32,16 @@ jobs:
         with:
           languages: javascript-typescript
           # The committed build output is generated from the sources CodeQL already reads.
+          # Tests, the testing kit of the checkout, the end-to-end scripts and the
+          # build configuration never run in a store: only what ships is analyzed.
           config: |
             paths-ignore:
               - app/design/frontend/Magentofullstackdev/hyperion/web/assets
               - app/code/Magentofullstackdev/HyperionCheckout/view/frontend/web/assets
               - '**/node_modules'
+              - '**/__tests__'
+              - '**/*.test.*'
+              - frontend/packages/module-checkout/testing
+              - frontend/e2e
+              - '**/vite.config.ts'
       - uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
