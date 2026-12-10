@@ -6,6 +6,26 @@
       "reason": "Required by mage-os/product-community-edition, absent from a Magento Open Source project; Magento merges no theme layout of a module that is not installed."
     },
     {
+      "module": "MageOS_Faq",
+      "reason": "Part of a Mage-OS 4 project, absent from Mage-OS 3.6 and from a Magento Open Source project. Magento merges no theme layout and reads no theme template of a module that is not installed."
+    },
+    {
+      "module": "MageOS_PasskeyAuth",
+      "reason": "Part of a Mage-OS 4 project, absent from Mage-OS 3.6 and from a Magento Open Source project, and often disabled because it needs Magento_TwoFactorAuth. Magento merges no theme layout and reads no theme template of a module that is not installed."
+    },
+    {
+      "module": "MageOS_RMA",
+      "reason": "Part of a Mage-OS project, absent from a Magento Open Source project. Magento merges no theme layout and reads no theme template of a module that is not installed."
+    },
+    {
+      "module": "MageOS_ShoppingFeed",
+      "reason": "Part of a Mage-OS 4 project, absent from Mage-OS 3.6 and from a Magento Open Source project. Magento merges no theme layout and reads no theme template of a module that is not installed."
+    },
+    {
+      "module": "Magento_InventoryStockVisualizer",
+      "reason": "Part of a Mage-OS 4 project, absent from Mage-OS 3.6 and from a Magento Open Source 2.4.9 project. Magento merges no theme layout and reads no theme template of a module that is not installed."
+    },
+    {
       "module": "PayPal_Braintree",
       "reason": "Installed by adobe-commerce/os-extensions-metapackage in a Magento Open Source project, absent from a Mage-OS project unless added; the theme's vault token templates apply only where it is installed."
     },
