@@ -155,16 +155,36 @@ block that only prints `x-magento-init` is inert here (nothing processes it)
 and is best removed by name in a child theme
 ([Child themes](./child-themes.md#removing-a-head-block)).
 
-Mage-OS 4.0 ships modules with a storefront of their own that Hyperion has
-no templates for yet: passkey sign-in (`MageOS_PasskeyAuth`), returns
-(`MageOS_RMA`), the FAQ module (`MageOS_Faq`) and the product page blocks of
-the shopping feed and stock visualizer modules. Their pages render core markup without
-styling, and parts that need RequireJS do not run. The order pages show the
-"Withdraw from purchase" link of `MageOS_RMA` among the order actions (for
-an order that module accepts), and it leads to that unstyled return form. `MageOS_Seo` is
-supported: while its options are on it owns Open Graph and the JSON-LD
-structured data, and Hyperion prints neither
-([Compatibility](./compatibility.md#mage-os-40-seo-module)).
+Mage-OS 4 ships modules with a storefront of their own. Hyperion has
+templates for passkey sign-in (`MageOS_PasskeyAuth`), returns
+(`MageOS_RMA`), the FAQ widget (`MageOS_Faq`), the variant links of the
+shopping feed (`MageOS_ShoppingFeed`) and the stock visualizer
+(`Magento_InventoryStockVisualizer`); `MageOS_Seo` is supported too: while
+its options are on it owns Open Graph and the JSON-LD structured data, and
+Hyperion prints neither
+([Compatibility](./compatibility.md#mage-os-40-seo-module)). What those
+templates leave out:
+
+- **Stock visualizer.** The panel under the price prints the availability
+  level the server resolved (a word, and one row per source in the level
+  display with the per source scope). The parts the module drives with a
+  script are not ported: exact quantities per source, the on demand check,
+  the level of the selected variant of a configurable product and the
+  maximum of a bundle. With one of those settings the panel still shows the
+  level of the product as a whole.
+- **Returns.** A guest cannot attach files (the module has no upload for
+  guests). The comment form of a return needs JavaScript (the module's
+  comment controller answers JSON only). A file removed from the form before
+  the request is sent stays in the module's temporary directory until its
+  own cleanup runs.
+- **Passkeys.** The module ships its phrases in English only, so the
+  passkey texts stay English on the other store views until a language pack
+  translates them. A passkey sign-in in the checkout reloads the page as the
+  customer; an address typed before it is not carried over.
+- **Shopping feed.** A variant link preselects the options of a configurable
+  product (the fragment form and the query by attribute id). The module's
+  microdata block and its preselection of the custom options of a simple
+  product are not rendered: the product is described by JSON-LD.
 
 ## Delivery and in-store pickup
 
@@ -211,13 +231,16 @@ See [Delivery and in-store pickup](./delivery.md).
   the same request, its price index rows and its search documents. It
   disappears from the search, the suggestions and the listings, also with
   the indexers on schedule. Seen on Magento 2.4.9 (Inventory Management
-  1.2.9, `magento/module-inventory-grouped-product-indexer` 1.2.7); the
-  other supported platforms were not checked. The product comes back with
+  1.2.9, `magento/module-inventory-grouped-product-indexer` 1.2.7).
+  Mage-OS 4.1.0 fixes it upstream: its sibling query reads grouped product
+  links only, and the same partial reindex, replayed there with up-sell
+  links to the shipped products, removed no row of the stock index. Magento 2.4.8 and Mage-OS 3.6 were not checked. Where the defect
+  is present the product comes back with
   `bin/magento indexer:reindex inventory catalog_product_price
   catalogsearch_fulltext`; a nightly run of that command is a workable
   guard until the platform fixes its sibling query
   (`Indexer/SiblingProductsProvider.php` of that module has no link type
-  filter).
+  filter on Magento 2.4.9).
 - **The delivery estimate is not a quote.** It is a store-wide promise from
   the dispatch calendar and two transit values: it knows nothing about the
   shopper's address or the carrier's rates, and its "today" and countdown

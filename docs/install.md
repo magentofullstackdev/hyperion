@@ -10,7 +10,7 @@ dates of the test runs are in [Compatibility](./compatibility.md).
 | Requirement | Value |
 |---|---|
 | PHP | 8.3, 8.4 or 8.5, with `ext-gd` (`ext-imagick` recommended for catalogs with 1000+ products) |
-| Magento | Open Source 2.4.8 or 2.4.9, Mage-OS 3.6 or 4.0 (`magento/framework ^103.0.8`). Tier 1: Magento 2.4.9 and Mage-OS 4.0; Tier 2: Magento 2.4.8 and Mage-OS 3.6 ([support policy](./compatibility.md#support-policy)). Older platforms keep the last release that supported them ([Previously tested](./compatibility.md#previously-tested)) |
+| Magento | Open Source 2.4.8 or 2.4.9, Mage-OS 3.6 or 4.0 (`magento/framework ^103.0.8`). Tier 1: Magento 2.4.9 and Mage-OS 4.x (tested on 4.1.0; 4.0.0 EOL); Tier 2: Magento 2.4.8 and Mage-OS 3.6 ([support policy](./compatibility.md#support-policy)). Older platforms keep the last release that supported them ([Previously tested](./compatibility.md#previously-tested)) |
 | Core modules | `Magento_PageBuilder`, `Magento_Swatches`, `Magento_Review`, `Magento_Wishlist`, `Magento_Cms`, `Magento_CatalogWidget`, `Magento_MessageQueue`, `Magento_Elasticsearch`, `Magento_AdvancedSearch`, `Magento_Backend`, `Magento_Ui`, `Magento_Widget` must be present (they are in every Open Source and Mage-OS install) |
 | Search engine | Elasticsearch or OpenSearch (the only engines Magento 2.4 supports): the search module queries the engine for the autocomplete and the relevance tuning |
 | Full page cache | Varnish recommended (all test runs used it). Varnish 7.4 to 8.x tested; the VCL is `vcl 4.1` and uses only `std`; 6.0 LTS untested. Without Varnish the ESI fragments render inline |

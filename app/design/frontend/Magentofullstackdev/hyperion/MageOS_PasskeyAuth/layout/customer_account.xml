@@ -1,0 +1,14 @@
+<?xml version="1.0"?>
+<!--
+  SPDX-License-Identifier: MIT
+  Copyright (c) 2026 Sergiu Ro - magentofullstackdev
+-->
+<page xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+      xsi:noNamespaceSchemaLocation="urn:magento:framework:View/Layout/etc/page_configuration.xsd">
+    <body>
+        <!-- The passkey module puts its enrollment banner first in `content` (before="-"), where
+             the account shell opens its grid too: placed right after the opening of the content
+             region, the banner sits above the page's own content, beside the account menu. -->
+        <move element="passkey.enrollment.prompt" destination="content" after="hyperion.account.content.open"/>
+    </body>
+</page>

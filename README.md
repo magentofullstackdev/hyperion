@@ -51,7 +51,7 @@ plan a migration.
 
 Hyperion supports two tiers ([support policy](./docs/compatibility.md#support-policy)):
 
-- **Tier 1**: Magento Open Source 2.4.9 and Mage-OS 4.0, PHP 8.4 and 8.5.
+- **Tier 1**: Magento Open Source 2.4.9 and Mage-OS 4.x (tested on 4.1.0; 4.0.0 EOL), PHP 8.4 and 8.5.
   The full battery (the end-to-end suite with guest and logged-in customer
   journeys, every product type and orders placed; every feature script; the
   accessibility, layout shift and critical CSS gates; PHPUnit, phpstan,

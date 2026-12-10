@@ -16,8 +16,12 @@ server s1 {
     txresp -hdr "Cache-Control: public, max-age=3600, s-maxage=3600" -body "plain"
 
     rxreq
-    expect req.url == "/c?garantie=24"
+    expect req.url == "/c?shop_gclid=24"
     txresp -hdr "Cache-Control: public, max-age=3600, s-maxage=3600" -body "suffix"
+
+    rxreq
+    expect req.url == "/c?ie=UTF-8&mkt=7&mkwidx=8&origin=app"
+    txresp -hdr "Cache-Control: public, max-age=3600, s-maxage=3600" -body "not-marketing"
 
     rxreq
     expect req.url == "/c?a=1&b=2"
@@ -39,8 +43,8 @@ client c1 {
 
     # Every name of the marketing list (the list of
     # HyperionCore\Model\Http\MarketingParameters), with two spellings of each
-    # wildcard family.
-    txreq -url "/c?gad_source=1&gad_campaignid=2&gbraid=3&wbraid=4&_gl=5&dclid=6&gclsrc=7&srsltid=8&msclkid=9&gclid=10&ttclid=11&twclid=12&li_fat_id=13&keep=1&igshid=14&epik=15&yclid=16&cx=17&_kx=18&ie=19&cof=20&siteurl=21&zanpid=22&origin=23&fbclid=24&mc_cid=25&mc_eid=26&utm_source=27&utm_medium=28&_bta_tid=29&_bta_c=30"
+    # wildcard family and of the fixed length one (mk plus three letters).
+    txreq -url "/c?gad_source=1&gad_campaignid=2&gbraid=3&wbraid=4&_gl=5&_ga=6&dclid=7&gclsrc=8&srsltid=9&msclkid=10&gclid=11&ttclid=12&twclid=13&li_fat_id=14&keep=1&igshid=15&epik=16&yclid=17&cx=18&_kx=19&_ke=20&cof=21&siteurl=22&zanpid=23&fbclid=24&_branch_match_id=25&campid=26&ceneo_cid=27&clickId=28&customid=29&dm_i=30&ef_id=31&pcrid=32&redirect_mongo_id=33&redirect_log_mongo_id=34&s_kwcid=35&sb_referer_host=36&ScCid=37&tduid=38&mc_cid=39&mc_eid=40&utm_source=41&utm_medium=42&_bta_tid=43&_bta_c=44&gdfms=45&gdftrk=46&hsa_cam=47&hsa_grp=48&mtm_campaign=49&mtm_kwd=50&matomo_campaign=51&matomo_kwd=52&pk_campaign=53&pk_kwd=54&piwik_campaign=55&piwik_kwd=56&snrai_campaign=57&snrai_id=58&trk_contact=59&trk_msg=60&mkwid=61&mkcid=62"
     rxresp
     expect resp.body == "kept"
     txreq -url "/c?keep=1&utm_campaign=other"
@@ -56,12 +60,21 @@ client c1 {
     expect resp.body == "plain"
 
     # A parameter whose name ends with a listed name is kept.
-    txreq -url "/c?garantie=24&utm_source=x"
+    txreq -url "/c?shop_gclid=24&utm_source=x"
     rxresp
     expect resp.body == "suffix"
-    txreq -url "/c?garantie=24"
+    txreq -url "/c?shop_gclid=24"
     rxresp
     expect resp.body == "suffix"
+
+    # Not marketing parameters: an input encoding (ie), an origin, and names
+    # that only resemble the fixed length family (two letters, four letters).
+    txreq -url "/c?origin=app&ie=UTF-8&mkt=7&mkwidx=8&mkwid=9"
+    rxresp
+    expect resp.body == "not-marketing"
+    txreq -url "/c?ie=UTF-8&mkt=7&mkwidx=8&origin=app"
+    rxresp
+    expect resp.body == "not-marketing"
 
     # A marketing parameter between two kept ones, whatever its value.
     txreq -url "/c?b=2&utm_source=news&a=1"

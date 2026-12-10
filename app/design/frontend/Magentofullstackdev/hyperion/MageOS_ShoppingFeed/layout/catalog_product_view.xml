@@ -1,0 +1,15 @@
+<?xml version="1.0"?>
+<!--
+  SPDX-License-Identifier: MIT
+  Copyright (c) 2026 Sergiu Ro - magentofullstackdev
+-->
+<page xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+      xsi:noNamespaceSchemaLocation="urn:magento:framework:View/Layout/etc/page_configuration.xsd">
+    <body>
+        <!-- The feed module prints its Offer microdata inside the page's Product item. The
+             Hyperion product page carries no microdata item: the product is described by a
+             JSON-LD document, so the block would print item properties that belong to nothing.
+             Removed by name, wherever its container is. -->
+        <referenceBlock name="mageos.shopping_feed.product.microdata" remove="true"/>
+    </body>
+</page>

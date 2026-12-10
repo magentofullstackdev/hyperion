@@ -181,10 +181,10 @@ sub vcl_recv {
     set req.url = regsub(req.url, "^http[s]?://", "");
     std.collect(req.http.Cookie);
 
-    if (req.url ~ "(\?|&)(gad_source|gad_campaignid|gbraid|wbraid|_gl|dclid|gclsrc|srsltid|msclkid|gclid|ttclid|twclid|li_fat_id|igshid|epik|yclid|cx|_kx|ie|cof|siteurl|zanpid|origin|fbclid|mc_[a-z]+|utm_[a-z]+|_bta_[a-z]+)=") {
+    if (req.url ~ "(\?|&)(gad_source|gad_campaignid|gbraid|wbraid|_gl|_ga|dclid|gclsrc|srsltid|msclkid|gclid|ttclid|twclid|li_fat_id|igshid|epik|yclid|cx|_kx|_ke|cof|siteurl|zanpid|fbclid|_branch_match_id|campid|ceneo_cid|clickId|customid|dm_i|ef_id|pcrid|redirect_mongo_id|redirect_log_mongo_id|s_kwcid|sb_referer_host|ScCid|tduid|mc_[a-z]+|utm_[a-z]+|_bta_[a-z]+|gdf[a-z]+|hsa_[a-z]+|mtm_[a-z]+|matomo_[a-z]+|pk_[a-z]+|piwik_[a-z]+|snrai_[a-z]+|trk_[a-z]+|mk[a-z]{3})=") {
         # Anchored on the separator, so a parameter whose name only ends with
-        # a listed one (garantie, ending with ie) is kept.
-        set req.url = regsuball(req.url, "(?<=[?&])(gad_source|gad_campaignid|gbraid|wbraid|_gl|dclid|gclsrc|srsltid|msclkid|gclid|ttclid|twclid|li_fat_id|igshid|epik|yclid|cx|_kx|ie|cof|siteurl|zanpid|origin|fbclid|mc_[a-z]+|utm_[a-z]+|_bta_[a-z]+)=[^&]*&?", "");
+        # a listed one (shop_gclid, ending with gclid) is kept.
+        set req.url = regsuball(req.url, "(?<=[?&])(gad_source|gad_campaignid|gbraid|wbraid|_gl|_ga|dclid|gclsrc|srsltid|msclkid|gclid|ttclid|twclid|li_fat_id|igshid|epik|yclid|cx|_kx|_ke|cof|siteurl|zanpid|fbclid|_branch_match_id|campid|ceneo_cid|clickId|customid|dm_i|ef_id|pcrid|redirect_mongo_id|redirect_log_mongo_id|s_kwcid|sb_referer_host|ScCid|tduid|mc_[a-z]+|utm_[a-z]+|_bta_[a-z]+|gdf[a-z]+|hsa_[a-z]+|mtm_[a-z]+|matomo_[a-z]+|pk_[a-z]+|piwik_[a-z]+|snrai_[a-z]+|trk_[a-z]+|mk[a-z]{3})=[^&]*&?", "");
         set req.url = regsub(req.url, "[?|&]+$", "");
     }
 

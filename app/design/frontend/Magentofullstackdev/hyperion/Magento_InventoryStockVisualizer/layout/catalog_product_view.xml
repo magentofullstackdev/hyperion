@@ -1,0 +1,14 @@
+<?xml version="1.0"?>
+<!--
+  SPDX-License-Identifier: MIT
+  Copyright (c) 2026 Sergiu Ro - magentofullstackdev
+-->
+<page xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+      xsi:noNamespaceSchemaLocation="urn:magento:framework:View/Layout/etc/page_configuration.xsd">
+    <body>
+        <!-- The module mounts its availability panel in core's product.info.main, which this
+             theme removes. It moves under the price; the theme template prints the state the
+             server resolved, without the module's script. -->
+        <move element="product.info.stock.visualizer" destination="hyperion.product.info.after_price"/>
+    </body>
+</page>

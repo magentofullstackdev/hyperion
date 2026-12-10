@@ -1,0 +1,45 @@
+<?php
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 Sergiu Ro -- magentofullstackdev
+/**
+ * Passkey enrollment banner of the account pages (block `passkey.enrollment.prompt` of the
+ * optional MageOS_PasskeyAuth module; the block prints nothing while both prompt settings are
+ * off, and the passkey page removes it).
+ *
+ * <hyperion-passkey mode="enroll"> stays hidden until the module's `passkey` customer section
+ * (requested once per page, only where this element exists) says the customer has no passkey
+ * yet; "Not now" snoozes it in the browser's local storage, under the module's own keys.
+ *
+ * @var \MageOS\PasskeyAuth\Block\EnrollmentPrompt $block
+ * @var \Magento\Framework\Escaper $escaper
+ */
+declare(strict_types=1);
+?>
+<hyperion-passkey mode="enroll"
+                  hidden
+                  section-url="<?= $escaper->escapeUrl($block->getUrl('customer/section/load')) ?>"
+                  data-hyperion-passkey-prompt>
+    <section class="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-subtle bg-primary/5 p-5"
+             aria-labelledby="hyperion-passkey-prompt-title">
+        <div class="min-w-0 flex-1 basis-64">
+            <h2 id="hyperion-passkey-prompt-title" class="text-base font-semibold text-secondary">
+                <?= $escaper->escapeHtml(__('Sign in faster with a passkey')) ?>
+            </h2>
+            <p class="mt-1 text-sm text-secondary">
+                <?= $escaper->escapeHtml(__('Use your fingerprint, face, or security key for quick and secure sign-in.')) ?>
+            </p>
+        </div>
+        <div class="flex flex-wrap items-center gap-3">
+            <a href="<?= $escaper->escapeUrl($block->getPasskeysUrl()) ?>"
+               class="inline-flex items-center justify-center min-h-11 md:min-h-0 py-2 px-4 rounded-lg bg-primary text-on-primary text-sm font-semibold hover:bg-primary-hover transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
+               data-hyperion-passkey-prompt-link>
+                <?= $escaper->escapeHtml(__('Set up a Passkey')) ?>
+            </a>
+            <button type="button"
+                    class="inline-flex items-center min-h-11 md:min-h-0 py-2 px-2 rounded text-sm font-medium text-secondary underline underline-offset-2 hover:text-primary-strong focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                    data-hyperion-passkey-prompt-dismiss>
+                <?= $escaper->escapeHtml(__('Not now')) ?>
+            </button>
+        </div>
+    </section>
+</hyperion-passkey>

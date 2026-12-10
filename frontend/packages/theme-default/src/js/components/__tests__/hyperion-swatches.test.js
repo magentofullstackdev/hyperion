@@ -684,6 +684,97 @@ describe('hyperion-swatches deep links and config parsing', () => {
         }
     });
 
+    // The variant links of the MageOS_ShoppingFeed module: the product page
+    // sets `preselect-from-url` when that module is enabled.
+    describe('with preselect-from-url', () => {
+        const feedFixture = (cfg) => {
+            const el = cfg ? sparseFixture(cfg) : sparseFixture();
+            el.setAttribute('preselect-from-url', '');
+            return el;
+        };
+
+        test('the hash form preselects the variant and its price', async () => {
+            at('/tee.html?aid=24#93=3&144=11');
+            try {
+                const el = feedFixture();
+                await mount(el);
+                expect(checked(el)).toEqual(['3', '11']);
+                expect(input(144).value).toBe('11');
+                expect(document.getElementById('hyperion-product-price').textContent).toBe('$24.00');
+            } finally {
+                at('/');
+            }
+        });
+
+        test('the query names an attribute by its id when the link has no hash', async () => {
+            at('/tee.html?93=2&144=12');
+            try {
+                const el = feedFixture();
+                await mount(el);
+                expect(checked(el)).toEqual(['2', '12']);
+                expect(document.getElementById('hyperion-product-price').textContent).toContain('$23.00');
+            } finally {
+                at('/');
+            }
+        });
+
+        test('a hash wins over the query by id', async () => {
+            at('/tee.html?93=2&144=12#93=1');
+            try {
+                const el = feedFixture();
+                await mount(el);
+                expect(checked(el)).toEqual(['1']);
+            } finally {
+                at('/');
+            }
+        });
+
+        test('an unknown or non numeric option is ignored', async () => {
+            at('/tee.html?93=999&144=1%20OR%201');
+            try {
+                const el = feedFixture();
+                await mount(el);
+                expect(checked(el)).toEqual([]);
+                expect(input(93).value).toBe('');
+            } finally {
+                at('/');
+            }
+        });
+
+        test('malformed encoding is ignored', async () => {
+            at('/tee.html?93=%E0%A4%A&144=%');
+            try {
+                const el = feedFixture();
+                await mount(el);
+                expect(checked(el)).toEqual([]);
+            } finally {
+                at('/');
+            }
+        });
+
+        test('the options of a cart line being edited win over the link', async () => {
+            at('/tee.html?93=2&144=12');
+            try {
+                const el = feedFixture(sparse({ defaultValues: { 93: '1', 144: '10' } }));
+                await mount(el);
+                expect(checked(el)).toEqual(['1', '10']);
+            } finally {
+                at('/');
+            }
+        });
+    });
+
+    test('the query by attribute id is not read without preselect-from-url', async () => {
+        at('/tee.html?93=2&144=12');
+        try {
+            const el = sparseFixture();
+            await mount(el);
+            expect(checked(el)).toEqual([]);
+        } finally {
+            at('/');
+        }
+    });
+
     test('tiles do not read the page URL', async () => {
         at('/women.html?color=2');
         try {

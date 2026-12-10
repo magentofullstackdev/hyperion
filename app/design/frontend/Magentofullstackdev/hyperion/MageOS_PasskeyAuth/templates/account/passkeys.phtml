@@ -1,0 +1,136 @@
+<?php
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 Sergiu Ro -- magentofullstackdev
+/**
+ * The customer's passkeys (block `customer.account.passkeys` of the optional MageOS_PasskeyAuth
+ * module, a private account page). The list is server rendered; <hyperion-passkey mode="manage">
+ * adds a passkey (the name field is filled with a suggestion such as "Chrome on Windows"),
+ * renames one in its row and deletes one behind the site's confirmation dialog. Errors go to the
+ * alert line, which exists empty from the first render; the other results are announced.
+ *
+ * @var \MageOS\PasskeyAuth\Block\Account\Passkeys $block
+ * @var \Magento\Framework\Escaper $escaper
+ */
+declare(strict_types=1);
+
+$credentials = $block->getCredentials();
+$labels = [
+    'unsupported' => (string) __('Your browser does not support passkeys.'),
+    'insecure' => (string) __('Passkeys require a secure (HTTPS) connection.'),
+    'nameTooLong' => (string) __('Passkey name must be 255 characters or fewer.'),
+    'nameInvalid' => (string) __('Passkey names can\'t contain <, > or &.'),
+    'nameEmpty' => (string) __('Passkey name cannot be empty.'),
+    'registrationFailed' => (string) __('Registration failed.'),
+    'registered' => (string) __('Passkey registered successfully.'),
+    'registrationCancelled' => (string) __('Passkey registration was cancelled.'),
+    'alreadyRegistered' => (string) __('This device already has a passkey for your account. Try signing in with it instead.'),
+    'renamed' => (string) __('Passkey renamed.'),
+    'renameFailed' => (string) __('Failed to rename passkey.'),
+    'deleteQuestion' => (string) __('Delete "%1"? You will no longer be able to sign in with it.'),
+    'deleteConfirm' => (string) __('Delete'),
+    'unnamed' => (string) __('this passkey'),
+    'deleted' => (string) __('Passkey deleted.'),
+    'deleteFailed' => (string) __('Failed to delete passkey.'),
+    'browser' => (string) __('Browser'),
+    'namePattern' => (string) __('%1 on %2'),
+];
+?>
+<section class="space-y-4" aria-labelledby="hyperion-passkeys-heading">
+    <h2 id="hyperion-passkeys-heading" class="text-base font-semibold text-secondary">
+        <?= $escaper->escapeHtml(__('Passkeys')) ?>
+    </h2>
+    <hyperion-passkey mode="manage"
+                      class="block space-y-4"
+                      options-url="<?= $escaper->escapeUrl($block->getRegistrationOptionsUrl()) ?>"
+                      verify-url="<?= $escaper->escapeUrl($block->getRegistrationVerifyUrl()) ?>"
+                      rename-url="<?= $escaper->escapeUrl($block->getRenameUrl()) ?>"
+                      delete-url="<?= $escaper->escapeUrl($block->getDeleteUrl()) ?>"
+                      labels="<?= $escaper->escapeHtmlAttr((string) json_encode($labels, JSON_UNESCAPED_UNICODE)) ?>"
+                      data-hyperion-passkey-manage>
+        <p class="bg-surface border border-subtle rounded-xl p-5 text-sm text-muted"<?= $credentials ? ' hidden' : '' ?> data-hyperion-passkey-empty>
+            <?= $escaper->escapeHtml(__('You have no passkeys registered. Passkeys let you sign in quickly and securely using your device biometrics or a security key.')) ?>
+        </p>
+        <?php if ($credentials): ?>
+            <div class="bg-surface border border-subtle rounded-xl p-5 overflow-x-auto" data-hyperion-passkey-list>
+                <table class="hyperion-order-table" aria-labelledby="hyperion-passkeys-heading">
+                    <thead>
+                        <tr>
+                            <th scope="col" class="col name"><?= $escaper->escapeHtml(__('Name')) ?></th>
+                            <th scope="col" class="col created"><?= $escaper->escapeHtml(__('Created')) ?></th>
+                            <th scope="col" class="col last-used"><?= $escaper->escapeHtml(__('Last Used')) ?></th>
+                            <th scope="col" class="col actions"><span class="sr-only"><?= $escaper->escapeHtml(__('Actions')) ?></span></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <?php foreach ($credentials as $credential): ?>
+                            <?php
+                            $savedName = (string) ($credential->getFriendlyName() ?? '');
+                            $shownName = $savedName !== '' ? $savedName : (string) __('Passkey');
+                            ?>
+                            <tr data-hyperion-passkey-row
+                                data-entity-id="<?= $escaper->escapeHtmlAttr((string) $credential->getEntityId()) ?>">
+                                <td class="col name">
+                                    <span class="font-semibold break-words" data-hyperion-passkey-name><?= $escaper->escapeHtml($shownName) ?></span>
+                                    <form hidden data-hyperion-passkey-rename-form>
+                                        <label class="block">
+                                            <span class="block mb-1 text-xs font-medium text-secondary"><?= $escaper->escapeHtml(__('Passkey name')) ?></span>
+                                            <input type="text"
+                                                   maxlength="255"
+                                                   autocomplete="off"
+                                                   value="<?= $escaper->escapeHtmlAttr($savedName) ?>"
+                                                   class="w-full max-w-xs px-3 py-1.5 border border-field rounded-lg bg-surface text-sm text-secondary focus:outline-none focus:ring-2 focus:ring-primary focus:border-primary"
+                                                   data-hyperion-passkey-rename-field>
+                                        </label>
+                                        <span class="mt-2 flex flex-wrap items-center gap-3">
+                                            <button type="submit"
+                                                    class="inline-flex items-center min-h-11 md:min-h-0 py-1.5 px-3 rounded-lg bg-primary text-on-primary text-sm font-semibold hover:bg-primary-hover transition-colors aria-disabled:opacity-60 aria-disabled:cursor-wait focus:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
+                                                    data-hyperion-passkey-rename-save>
+                                                <?= $escaper->escapeHtml(__('Save')) ?>
+                                            </button>
+                                            <button type="button"
+                                                    class="min-h-11 md:min-h-0 py-1.5 px-2 rounded text-sm font-medium text-secondary underline underline-offset-2 hover:text-primary-strong focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                                                    data-hyperion-passkey-rename-cancel>
+                                                <?= $escaper->escapeHtml(__('Cancel')) ?>
+                                            </button>
+                                        </span>
+                                    </form>
+                                </td>
+                                <td class="col created"><?= $escaper->escapeHtml($block->getCreatedLabel($credential)) ?></td>
+                                <td class="col last-used"><?= $escaper->escapeHtml($block->getLastUsedLabel($credential)) ?></td>
+                                <td class="col actions text-end whitespace-nowrap">
+                                    <button type="button"
+                                            class="min-h-11 md:min-h-0 py-1 px-1 rounded text-sm font-medium text-primary hover:underline underline-offset-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                                            data-hyperion-passkey-rename>
+                                        <?= $escaper->escapeHtml(__('Rename')) ?> <span class="sr-only" data-hyperion-passkey-row-name><?= $escaper->escapeHtml($shownName) ?></span>
+                                    </button>
+                                    <button type="button"
+                                            class="ms-3 min-h-11 md:min-h-0 py-1 px-1 rounded text-sm font-medium text-error hover:underline underline-offset-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-error"
+                                            data-hyperion-passkey-delete>
+                                        <?= $escaper->escapeHtml(__('Delete')) ?> <span class="sr-only" data-hyperion-passkey-row-name><?= $escaper->escapeHtml($shownName) ?></span>
+                                    </button>
+                                </td>
+                            </tr>
+                        <?php endforeach; ?>
+                    </tbody>
+                </table>
+            </div>
+        <?php endif; ?>
+        <form class="bg-surface border border-subtle rounded-xl p-5 space-y-3" data-hyperion-passkey-add-form>
+            <label for="hyperion-passkey-new-name" class="block text-sm font-medium text-secondary">
+                <?= $escaper->escapeHtml(__('Give this passkey a name so you can recognize it later:')) ?>
+            </label>
+            <input type="text"
+                   id="hyperion-passkey-new-name"
+                   maxlength="255"
+                   autocomplete="off"
+                   class="w-full max-w-md px-4 py-2.5 border border-field rounded-lg bg-surface text-sm text-secondary focus:outline-none focus:ring-2 focus:ring-primary focus:border-primary"
+                   data-hyperion-passkey-new-name>
+            <button type="submit"
+                    class="inline-flex items-center justify-center gap-2 min-h-11 py-2.5 px-6 rounded-lg bg-primary text-on-primary text-sm font-bold uppercase tracking-wider shadow-sm hover:bg-primary-hover transition-colors aria-disabled:opacity-60 aria-disabled:cursor-wait focus:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
+                    data-hyperion-passkey-add>
+                <?= $escaper->escapeHtml(__('Add a Passkey')) ?>
+            </button>
+        </form>
+        <p id="hyperion-passkey-alert" class="text-sm text-error-strong" role="alert" data-hyperion-passkey-alert></p>
+    </hyperion-passkey>
+</section>

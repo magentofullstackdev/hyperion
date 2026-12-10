@@ -1,0 +1,54 @@
+<?php
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 Sergiu Ro -- magentofullstackdev
+/**
+ * "Sign in with Passkey" on the login form (block `customer.login.passkey` of the optional
+ * MageOS_PasskeyAuth module, printed by the login template through `form.additional.info`).
+ *
+ * <hyperion-passkey mode="login" conditional> drives the button and arms passkey autofill on the
+ * email field (it adds the `webauthn` autofill token itself). The panel keeps its room while it
+ * is invisible, so showing it moves nothing; the element removes it in a browser without
+ * WebAuthn. The alert line exists empty from the first render.
+ *
+ * @var \MageOS\PasskeyAuth\Block\Login\PasskeyButton $block
+ * @var \Magento\Framework\Escaper $escaper
+ */
+declare(strict_types=1);
+
+$labels = [
+    'cancelled' => (string) __('Passkey sign-in was cancelled, or no passkey for this account was found on this device.'),
+    'optionsError' => (string) __('Unable to sign in with passkey. Please use your password.'),
+    'verifyError' => (string) __('Passkey verification failed. Please try again.'),
+    'failed' => (string) __('Passkey sign-in failed.'),
+    'conditionalError' => (string) __('Passkey sign-in didn\'t complete. Please try again.'),
+    'signedIn' => (string) __('Signed in. One moment…'),
+];
+?>
+<hyperion-passkey mode="login"
+                  conditional
+                  options-url="<?= $escaper->escapeUrl($block->getOptionsUrl()) ?>"
+                  verify-url="<?= $escaper->escapeUrl($block->getVerifyUrl()) ?>"
+                  labels="<?= $escaper->escapeHtmlAttr((string) json_encode($labels, JSON_UNESCAPED_UNICODE)) ?>"
+                  data-hyperion-passkey-login>
+    <?php /* The host stays an inline box: the panel carries the spacing, so a removed panel leaves no gap. */ ?>
+    <div class="invisible mt-5" data-hyperion-passkey-panel>
+        <div class="flex items-center gap-3">
+            <span class="h-px flex-1 bg-subtle" aria-hidden="true"></span>
+            <span class="text-xs font-semibold uppercase tracking-wider text-muted"><?= $escaper->escapeHtml(__('or')) ?></span>
+            <span class="h-px flex-1 bg-subtle" aria-hidden="true"></span>
+        </div>
+        <button type="button"
+                class="mt-5 w-full inline-flex items-center justify-center gap-2 py-3 px-6 rounded-lg border border-subtle bg-surface text-sm font-semibold text-secondary hover:border-primary hover:text-primary transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                data-hyperion-passkey-signin>
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="20" height="20"
+                 class="w-5 h-5 shrink-0" fill="currentColor" aria-hidden="true" focusable="false">
+                <path d="M12 2a5 5 0 1 0 0 10 5 5 0 0 0 0-10Zm8.5 8a3.5 3.5 0 0 0-1 6.86V19l-1 1 1 1-1 1 1.8 1.8 1.2-1.3v-5.64a3.5 3.5 0 0 0-1-6.86Zm0 5a1.3 1.3 0 1 1 0-2.6 1.3 1.3 0 0 1 0 2.6ZM12 14c-3.87 0-8 1.94-8 4.5V21h11v-2.5c0-.94.3-1.8.83-2.55A13.4 13.4 0 0 0 12 14Z"/>
+            </svg>
+            <span class="grid">
+                <span class="col-start-1 row-start-1" data-hyperion-passkey-label><?= $escaper->escapeHtml(__('Sign in with Passkey')) ?></span>
+                <span class="col-start-1 row-start-1 invisible" data-hyperion-passkey-busy><?= $escaper->escapeHtml(__('Waiting for your passkey…')) ?></span>
+            </span>
+        </button>
+        <p class="mt-2 text-sm text-error-strong" role="alert" data-hyperion-passkey-alert></p>
+    </div>
+</hyperion-passkey>

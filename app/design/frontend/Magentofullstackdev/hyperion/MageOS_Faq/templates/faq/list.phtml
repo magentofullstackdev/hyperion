@@ -1,0 +1,40 @@
+<?php
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 Sergiu Ro -- magentofullstackdev
+/**
+ * FAQ group of the optional MageOS_Faq module (widget and PageBuilder content type) as
+ * native disclosure rows, no script.
+ *
+ * getFaqs() must be called: it registers the group with the module's collector, and the
+ * module's block at the end of the body then prints the matching FAQPage JSON-LD. The block
+ * is cacheable with the page.
+ *
+ * @var \MageOS\Faq\Block\AbstractFaqElement $block
+ * @var \Magento\Framework\Escaper $escaper
+ * @var \Magentofullstackdev\HyperionCore\Model\ViewModelRegistry $viewModels
+ */
+declare(strict_types=1);
+
+$faqs = $block->getFaqs();
+if (empty($faqs)) {
+    return;
+}
+$heading = (string) $block->getHeading();
+/** @var \Magentofullstackdev\HyperionCore\ViewModel\Icon $icons */
+$icons = $viewModels->require(\Magentofullstackdev\HyperionCore\ViewModel\Icon::class);
+?>
+<div class="not-prose my-6" data-hyperion-faq>
+<?php if ($heading !== ''): ?>
+<h2 class="mb-3 text-xl font-bold text-secondary"><?= $escaper->escapeHtml($heading) ?></h2>
+<?php endif; ?>
+<div class="divide-y divide-subtle rounded-lg border border-subtle bg-surface">
+<?php foreach ($faqs as $faq): ?>
+<details class="group" data-hyperion-faq-item>
+<summary class="flex min-h-11 cursor-pointer select-none items-center justify-between gap-4 px-4 py-3 text-base font-semibold text-secondary hover:text-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary">
+<span class="min-w-0 break-words"><?= $escaper->escapeHtml($faq['question']) ?></span>
+<?= /* @noEscape */ $icons->render('chevron-down', 'h-4 w-4 shrink-0 transition-transform group-open:rotate-180') ?> </summary>
+<div class="break-words px-4 pb-4 text-base text-secondary"><?= $escaper->escapeHtml($faq['answer']) ?></div>
+</details>
+<?php endforeach; ?>
+</div>
+</div>

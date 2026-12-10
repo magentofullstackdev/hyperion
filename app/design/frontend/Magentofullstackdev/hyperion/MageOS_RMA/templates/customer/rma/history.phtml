@@ -1,0 +1,80 @@
+<?php
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 Sergiu Ro -- magentofullstackdev
+declare(strict_types=1);
+/**
+ * Withdrawals and Returns of the signed-in customer (optional MageOS_RMA module), inside the
+ * account shell: one table row per return request with its status and a link to its page,
+ * the module's pager under it. The page is private (the module's block is uncacheable).
+ *
+ * @var \MageOS\RMA\Block\Customer\Rma\ListRma $block
+ * @var \Magento\Framework\Escaper $escaper
+ */
+$rmaCollection = $block->getRmaCollection();
+$hasRequests = $rmaCollection && $rmaCollection->getSize();
+$pagerHtml = $hasRequests ? trim((string) $block->getPagerHtml()) : '';
+?>
+<section class="space-y-4" aria-labelledby="hyperion-rma-history-heading" data-hyperion-rma-history>
+    <div class="flex flex-wrap items-center justify-between gap-3">
+        <h2 id="hyperion-rma-history-heading" class="text-xl font-semibold text-secondary">
+            <?= $escaper->escapeHtml(__('Withdrawals and Returns')) ?>
+        </h2>
+        <a href="<?= $escaper->escapeUrl($block->getCreateUrl()) ?>"
+           class="inline-flex items-center px-4 py-2 rounded-lg text-sm font-semibold bg-primary text-on-primary
+                  hover:bg-primary-hover transition-colors
+                  focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-primary"
+           data-hyperion-rma-create-link>
+            <?= $escaper->escapeHtml(__('Withdraw from purchase')) ?>
+        </a>
+    </div>
+    <p class="text-sm text-muted"><?= $escaper->escapeHtml(__('Cancel the order or return the items')) ?></p>
+
+    <?php if ($hasRequests): ?>
+        <div class="bg-surface border border-subtle rounded-xl p-5 overflow-x-auto"
+             role="region" tabindex="0" aria-labelledby="hyperion-rma-history-heading">
+            <table class="hyperion-order-table" data-hyperion-rma-history-table>
+                <thead>
+                    <tr>
+                        <th scope="col"><?= $escaper->escapeHtml(__('RMA #')) ?></th>
+                        <th scope="col"><?= $escaper->escapeHtml(__('Order #')) ?></th>
+                        <th scope="col"><?= $escaper->escapeHtml(__('Status')) ?></th>
+                        <th scope="col"><?= $escaper->escapeHtml(__('Created At')) ?></th>
+                        <th scope="col"><?= $escaper->escapeHtml(__('Action')) ?></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <?php foreach ($rmaCollection as $rma): ?>
+                        <tr data-hyperion-rma-row="<?= $escaper->escapeHtmlAttr((string) $rma->getIncrementId()) ?>">
+                            <td class="whitespace-nowrap font-medium"><?= $escaper->escapeHtml((string) $rma->getIncrementId()) ?></td>
+                            <td class="whitespace-nowrap">#<?= $escaper->escapeHtml($block->getOrderIncrementId($rma)) ?></td>
+                            <td class="whitespace-nowrap">
+                                <span class="inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold
+                                             bg-primary/10 text-primary-strong border border-primary/30"
+                                      data-hyperion-rma-status>
+                                    <?= $escaper->escapeHtml($block->getStatusLabel((int) $rma->getStatusId())) ?>
+                                </span>
+                            </td>
+                            <td class="whitespace-nowrap">
+                                <?= $escaper->escapeHtml($block->formatDate($rma->getCreatedAt(), \IntlDateFormatter::MEDIUM)) ?>
+                            </td>
+                            <td class="whitespace-nowrap">
+                                <a href="<?= $escaper->escapeUrl($block->getViewUrl($rma)) ?>"
+                                   class="font-medium text-primary hover:underline underline-offset-2
+                                          focus:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded"
+                                   data-hyperion-rma-view-link><?= $escaper->escapeHtml(__('View')) ?> <span class="sr-only"><?= $escaper->escapeHtml(__('Return #%1', $rma->getIncrementId())) ?></span></a>
+                            </td>
+                        </tr>
+                    <?php endforeach; ?>
+                </tbody>
+            </table>
+        </div>
+
+        <?php if ($pagerHtml !== ''): ?>
+            <div class="flex justify-end"><?= /* @noEscape -- rendered pager block */ $pagerHtml ?></div>
+        <?php endif; ?>
+    <?php else: ?>
+        <p class="py-10 text-center text-muted bg-surface border border-subtle rounded-xl" data-hyperion-rma-empty>
+            <?= $escaper->escapeHtml(__('You have no return requests.')) ?>
+        </p>
+    <?php endif; ?>
+</section>

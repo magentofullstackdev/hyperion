@@ -20,7 +20,8 @@ class MarketingParametersTest extends TestCase
     {
         $expected = array_merge(
             MarketingParameters::NAMES,
-            array_map(static fn (string $prefix): string => $prefix . '[a-z]+', MarketingParameters::PREFIXES)
+            array_map(static fn (string $prefix): string => $prefix . '[a-z]+', MarketingParameters::PREFIXES),
+            MarketingParameters::PATTERNS
         );
 
         self::assertSame($expected, explode('|', $this->vclAlternations()['match']));
@@ -55,6 +56,15 @@ class MarketingParametersTest extends TestCase
             'UTM id (letters only after the prefix)' => ['utm_id'],
             'Mailchimp campaign id' => ['mc_cid'],
             'Bronto' => ['_bta_tid'],
+            'Google Analytics linker' => ['_ga'],
+            'Adobe Advertising keyword id' => ['s_kwcid'],
+            'Snapchat click id (mixed case)' => ['ScCid'],
+            'HubSpot ads' => ['hsa_cam'],
+            'Matomo campaign' => ['mtm_campaign'],
+            'Matomo campaign, long prefix' => ['matomo_kwd'],
+            'Piwik keyword' => ['pk_kwd'],
+            'prefix without an underscore' => ['gdfms'],
+            'mk plus three letters' => ['mkwid'],
         ];
     }
 
@@ -80,6 +90,13 @@ class MarketingParametersTest extends TestCase
             'uppercase exact name' => ['GCLID'],
             'exact name as a prefix' => ['gclid_extra'],
             'name that only ends like a marketing one' => ['my_gclid'],
+            'input encoding' => ['ie'],
+            'origin' => ['origin'],
+            'mk plus two letters' => ['mkt'],
+            'mk plus four letters' => ['mkwidx'],
+            'mk plus three characters with a digit' => ['mkw1d'],
+            'mk pattern followed by a newline' => ["mkwid\n"],
+            'mixed case name in lowercase' => ['sccid'],
             'empty' => [''],
         ];
     }

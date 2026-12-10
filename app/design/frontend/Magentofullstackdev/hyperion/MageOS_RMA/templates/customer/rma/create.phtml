@@ -1,0 +1,184 @@
+<?php
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 Sergiu Ro -- magentofullstackdev
+declare(strict_types=1);
+/**
+ * Return request form of the signed-in customer (optional MageOS_RMA module), inside the
+ * account shell. A plain POST to the module's Save controller (`rma/customer/save`): the order
+ * select, reason, resolution and submit work without a script. <hyperion-rma-form>
+ * (components/rma-form.js) loads the items of the chosen order into the empty
+ * `data-hyperion-rma-items` host (per item: `items[<id>][selected]`, `[qty_requested]`,
+ * `[condition_id]`) and uploads the attachments into the hidden `attachments` field. Its
+ * configuration is the block's own getConfigJson(); its phrases travel in `labels`.
+ * The page is private (the module's block is uncacheable).
+ *
+ * @var \MageOS\RMA\Block\Customer\Rma\Create $block
+ * @var \Magento\Framework\Escaper $escaper
+ */
+$eligibleOrders = $block->getEligibleOrders();
+$preselectedOrderId = $block->getPreselectedOrderId();
+$preselected = $preselectedOrderId !== null
+    && in_array($preselectedOrderId, array_map('intval', array_column($eligibleOrders, 'value')), true);
+$reasons = $block->getReasons();
+$resolutionTypes = $block->getResolutionTypes();
+$allowedExtensions = $block->getAllowedExtensions();
+$accept = implode(',', array_map(
+    static fn (string $extension): string => '.' . trim($extension),
+    array_filter(explode(',', $allowedExtensions), static fn (string $extension): bool => trim($extension) !== '')
+));
+$labels = [
+    'selectOrder' => (string) __('Select an order to see available items.'),
+    'loading' => (string) __('Loading items...'),
+    'empty' => (string) __('No items available for return in this order.'),
+    'loadError' => (string) __('An error occurred while loading order items.'),
+    'items' => (string) __('Items to Return'),
+    'select' => (string) __('Select'),
+    'product' => (string) __('Product'),
+    'sku' => (string) __('SKU'),
+    'quantity' => (string) __('Quantity'),
+    'condition' => (string) __('Condition'),
+    'conditionPlaceholder' => (string) __('-- Select --'),
+    'max' => (string) __('max'),
+    'selectItem' => (string) __('Please select at least one item to return.'),
+    'typeNotAllowed' => (string) __('File type not allowed: %1'),
+    'tooLarge' => (string) __('File "%1" exceeds the maximum allowed size.'),
+    'maxFiles' => (string) __('Maximum number of files reached (%1).'),
+    'uploading' => (string) __('Uploading %1...'),
+    'uploadFailed' => (string) __('Upload failed.'),
+    'remove' => (string) __('Remove'),
+];
+$labelClass = 'block text-sm font-medium text-secondary mb-1';
+$selectClass = 'w-full px-4 py-2.5 border border-field rounded-lg bg-surface text-sm text-secondary'
+    . ' focus:ring-2 focus:ring-primary focus:border-primary outline-none';
+?>
+<section class="space-y-4" aria-labelledby="hyperion-rma-create-heading" data-hyperion-rma-create>
+    <div class="flex flex-wrap items-center justify-between gap-3">
+        <h2 id="hyperion-rma-create-heading" class="text-xl font-semibold text-secondary">
+            <?= $escaper->escapeHtml(__('Withdraw from purchase')) ?>
+        </h2>
+        <a href="<?= $escaper->escapeUrl($block->getBackUrl()) ?>"
+           class="text-sm font-medium text-primary hover:underline underline-offset-2
+                  focus:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded">
+            <?= $escaper->escapeHtml(__('Back to Withdrawals and Returns')) ?>
+        </a>
+    </div>
+
+    <hyperion-rma-form mode="create"
+                       config="<?= $escaper->escapeHtmlAttr($block->getConfigJson()) ?>"
+                       labels="<?= $escaper->escapeHtmlAttr((string) json_encode($labels)) ?>"
+                       class="block">
+        <form action="<?= $escaper->escapeUrl($block->getPostUrl()) ?>"
+              method="post"
+              class="bg-surface border border-subtle rounded-xl p-5 space-y-5"
+              data-hyperion-rma-form>
+            <?= /* @noEscape */ $block->getBlockHtml('formkey') ?>
+
+            <div class="space-y-1">
+                <h3 class="text-base font-semibold text-secondary"><?= $escaper->escapeHtml(__('Return Details')) ?></h3>
+                <p class="text-xs text-muted"><?= $escaper->escapeHtml(__('* Required Fields')) ?></p>
+            </div>
+
+            <div>
+                <label for="hyperion-rma-order" class="<?= $escaper->escapeHtmlAttr($labelClass) ?>">
+                    <?= $escaper->escapeHtml(__('Order')) ?> <span class="text-error" aria-hidden="true">*</span>
+                </label>
+                <select id="hyperion-rma-order"
+                        name="order_id"
+                        required
+                        aria-describedby="hyperion-rma-alert"
+                        class="<?= $escaper->escapeHtmlAttr($selectClass) ?>"
+                        data-hyperion-rma-order>
+                    <option value=""><?= $escaper->escapeHtml(__('-- Select an order --')) ?></option>
+                    <?php foreach ($eligibleOrders as $order): ?>
+                        <option value="<?= (int) $order['value'] ?>"<?= $preselected && $preselectedOrderId === (int) $order['value'] ? ' selected' : '' ?>>
+                            <?= $escaper->escapeHtml((string) $order['label']) ?>
+                        </option>
+                    <?php endforeach; ?>
+                </select>
+            </div>
+
+            <div>
+                <p role="status" class="text-sm text-muted" data-hyperion-rma-items-status>
+                    <?= $escaper->escapeHtml($preselected ? __('Loading items...') : __('Select an order to see available items.')) ?>
+                </p>
+                <div data-hyperion-rma-items></div>
+                <p id="hyperion-rma-alert" role="alert" class="mt-1 text-sm text-error-strong" data-hyperion-rma-alert></p>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-5">
+                <div>
+                    <label for="hyperion-rma-reason" class="<?= $escaper->escapeHtmlAttr($labelClass) ?>">
+                        <?= $escaper->escapeHtml(__('Reason')) ?> <span class="text-error" aria-hidden="true">*</span>
+                    </label>
+                    <select id="hyperion-rma-reason" name="reason_id" required
+                            class="<?= $escaper->escapeHtmlAttr($selectClass) ?>"
+                            data-hyperion-rma-reason>
+                        <option value=""><?= $escaper->escapeHtml(__('-- Select a reason --')) ?></option>
+                        <?php foreach ($reasons as $reason): ?>
+                            <option value="<?= (int) $reason['value'] ?>"><?= $escaper->escapeHtml((string) $reason['label']) ?></option>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
+                <div>
+                    <label for="hyperion-rma-resolution" class="<?= $escaper->escapeHtmlAttr($labelClass) ?>">
+                        <?= $escaper->escapeHtml(__('Preferred Resolution')) ?> <span class="text-error" aria-hidden="true">*</span>
+                    </label>
+                    <select id="hyperion-rma-resolution" name="resolution_type_id" required
+                            class="<?= $escaper->escapeHtmlAttr($selectClass) ?>"
+                            data-hyperion-rma-resolution>
+                        <option value=""><?= $escaper->escapeHtml(__('-- Select a resolution --')) ?></option>
+                        <?php foreach ($resolutionTypes as $resolution): ?>
+                            <option value="<?= (int) $resolution['value'] ?>"><?= $escaper->escapeHtml((string) $resolution['label']) ?></option>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
+            </div>
+
+            <div>
+                <label for="hyperion-rma-files" class="<?= $escaper->escapeHtmlAttr($labelClass) ?>">
+                    <?= $escaper->escapeHtml(__('Attachments')) ?>
+                </label>
+                <input type="file"
+                       id="hyperion-rma-files"
+                       multiple
+                       accept="<?= $escaper->escapeHtmlAttr($accept) ?>"
+                       aria-describedby="hyperion-rma-files-hint hyperion-rma-files-alert"
+                       class="block w-full text-sm text-secondary
+                              file:me-3 file:px-4 file:py-2 file:rounded-lg file:border file:border-solid file:border-field
+                              file:bg-surface file:text-sm file:font-medium file:text-secondary hover:file:bg-surface-raised
+                              focus:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded-lg"
+                       data-hyperion-rma-file>
+                <p id="hyperion-rma-files-hint" class="mt-1 text-xs text-muted">
+                    <?= $escaper->escapeHtml(__(
+                        'Allowed: %1 | Max size: %2 MB | Max files: %3',
+                        $allowedExtensions,
+                        $block->getMaxFileSize(),
+                        $block->getMaxFiles()
+                    )) ?>
+                </p>
+                <p id="hyperion-rma-files-alert" role="alert" class="mt-1 text-sm text-error-strong"
+                   data-hyperion-rma-file-alert></p>
+                <ul data-hyperion-rma-files></ul>
+                <input type="hidden" name="attachments" value="[]" data-hyperion-rma-attachments>
+            </div>
+
+            <?= $block->getChildHtml('additional') ?>
+
+            <div class="flex flex-wrap items-center justify-between gap-4 pt-4 border-t border-subtle">
+                <a href="<?= $escaper->escapeUrl($block->getBackUrl()) ?>"
+                   class="text-sm font-medium text-primary hover:underline underline-offset-2
+                          focus:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded">
+                    <?= $escaper->escapeHtml(__('Back')) ?>
+                </a>
+                <button type="submit"
+                        class="inline-flex items-center px-8 py-3 rounded-lg text-sm font-bold uppercase tracking-wider
+                               bg-primary text-on-primary shadow-md hover:bg-primary-hover transition-colors
+                               aria-disabled:opacity-60 aria-disabled:cursor-wait
+                               focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-primary"
+                        data-hyperion-rma-submit>
+                    <?= $escaper->escapeHtml(__('Confirm withdrawal')) ?>
+                </button>
+            </div>
+        </form>
+    </hyperion-rma-form>
+</section>

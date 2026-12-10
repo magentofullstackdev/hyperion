@@ -1,0 +1,118 @@
+<?php
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 Sergiu Ro -- magentofullstackdev
+declare(strict_types=1);
+/**
+ * Return request form of a guest order (optional MageOS_RMA module), reached from the guest
+ * order page: the module's controllers find the order through core's guest order cookie
+ * (Orders and Returns lookup), so the form carries only the order id. A plain POST to
+ * `rma/guest/save`; <hyperion-rma-form> (components/rma-form.js) loads the items of the order
+ * at start into the empty `data-hyperion-rma-items` host. The module offers no attachment
+ * upload to guests. The page title is the page heading of the one column layout.
+ * The page is private (the module's block is uncacheable).
+ *
+ * @var \MageOS\RMA\Block\Guest\Rma\Create $block
+ * @var \Magento\Framework\Escaper $escaper
+ */
+$order = $block->getOrder();
+if (!$order) {
+    return;
+}
+$reasons = $block->getReasons();
+$resolutionTypes = $block->getResolutionTypes();
+$labels = [
+    'selectOrder' => (string) __('Select an order to see available items.'),
+    'loading' => (string) __('Loading items...'),
+    'empty' => (string) __('No items available for return in this order.'),
+    'loadError' => (string) __('An error occurred while loading order items.'),
+    'items' => (string) __('Items to Return'),
+    'select' => (string) __('Select'),
+    'product' => (string) __('Product'),
+    'sku' => (string) __('SKU'),
+    'quantity' => (string) __('Quantity'),
+    'condition' => (string) __('Condition'),
+    'conditionPlaceholder' => (string) __('-- Select --'),
+    'max' => (string) __('max'),
+    'selectItem' => (string) __('Please select at least one item to return.'),
+];
+$labelClass = 'block text-sm font-medium text-secondary mb-1';
+$selectClass = 'w-full px-4 py-2.5 border border-field rounded-lg bg-surface text-sm text-secondary'
+    . ' focus:ring-2 focus:ring-primary focus:border-primary outline-none';
+?>
+<section class="max-w-4xl space-y-4 py-4" data-hyperion-rma-guest-create>
+    <div class="bg-surface border border-subtle rounded-xl p-5 space-y-1">
+        <h2 class="text-base font-semibold text-secondary"><?= $escaper->escapeHtml(__('Order Information')) ?></h2>
+        <p class="text-sm text-secondary">
+            <?= $escaper->escapeHtml(__('Order #')) ?> <strong class="font-semibold">#<?= $escaper->escapeHtml((string) $order->getIncrementId()) ?></strong>
+        </p>
+        <p class="text-sm text-muted"><?= $escaper->escapeHtml((string) $order->getCustomerEmail()) ?></p>
+    </div>
+
+    <hyperion-rma-form mode="create"
+                       config="<?= $escaper->escapeHtmlAttr($block->getConfigJson()) ?>"
+                       labels="<?= $escaper->escapeHtmlAttr((string) json_encode($labels)) ?>"
+                       class="block">
+        <form action="<?= $escaper->escapeUrl($block->getPostUrl()) ?>"
+              method="post"
+              class="bg-surface border border-subtle rounded-xl p-5 space-y-5"
+              data-hyperion-rma-form>
+            <?= /* @noEscape */ $block->getBlockHtml('formkey') ?>
+            <input type="hidden" name="order_id" value="<?= (int) $order->getEntityId() ?>">
+
+            <div class="space-y-1">
+                <h2 class="text-base font-semibold text-secondary"><?= $escaper->escapeHtml(__('Return Details')) ?></h2>
+                <p class="text-xs text-muted"><?= $escaper->escapeHtml(__('* Required Fields')) ?></p>
+            </div>
+
+            <div>
+                <p role="status" class="text-sm text-muted" data-hyperion-rma-items-status>
+                    <?= $escaper->escapeHtml(__('Loading items...')) ?>
+                </p>
+                <div data-hyperion-rma-items></div>
+                <p id="hyperion-rma-alert" role="alert" class="mt-1 text-sm text-error-strong" data-hyperion-rma-alert></p>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-5">
+                <div>
+                    <label for="hyperion-rma-reason" class="<?= $escaper->escapeHtmlAttr($labelClass) ?>">
+                        <?= $escaper->escapeHtml(__('Reason')) ?> <span class="text-error" aria-hidden="true">*</span>
+                    </label>
+                    <select id="hyperion-rma-reason" name="reason_id" required
+                            class="<?= $escaper->escapeHtmlAttr($selectClass) ?>"
+                            data-hyperion-rma-reason>
+                        <option value=""><?= $escaper->escapeHtml(__('-- Select a reason --')) ?></option>
+                        <?php foreach ($reasons as $reason): ?>
+                            <option value="<?= (int) $reason['value'] ?>"><?= $escaper->escapeHtml((string) $reason['label']) ?></option>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
+                <div>
+                    <label for="hyperion-rma-resolution" class="<?= $escaper->escapeHtmlAttr($labelClass) ?>">
+                        <?= $escaper->escapeHtml(__('Preferred Resolution')) ?> <span class="text-error" aria-hidden="true">*</span>
+                    </label>
+                    <select id="hyperion-rma-resolution" name="resolution_type_id" required
+                            class="<?= $escaper->escapeHtmlAttr($selectClass) ?>"
+                            data-hyperion-rma-resolution>
+                        <option value=""><?= $escaper->escapeHtml(__('-- Select a resolution --')) ?></option>
+                        <?php foreach ($resolutionTypes as $resolution): ?>
+                            <option value="<?= (int) $resolution['value'] ?>"><?= $escaper->escapeHtml((string) $resolution['label']) ?></option>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
+            </div>
+
+            <?= $block->getChildHtml('additional') ?>
+
+            <div class="flex justify-end pt-4 border-t border-subtle">
+                <button type="submit"
+                        class="inline-flex items-center px-8 py-3 rounded-lg text-sm font-bold uppercase tracking-wider
+                               bg-primary text-on-primary shadow-md hover:bg-primary-hover transition-colors
+                               aria-disabled:opacity-60 aria-disabled:cursor-wait
+                               focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-primary"
+                        data-hyperion-rma-submit>
+                    <?= $escaper->escapeHtml(__('Confirm withdrawal')) ?>
+                </button>
+            </div>
+        </form>
+    </hyperion-rma-form>
+</section>

@@ -1,0 +1,33 @@
+<?php
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 Sergiu Ro -- magentofullstackdev
+/**
+ * Passkey autofill on the checkout email field (block `passkey.checkout.conditional` of the
+ * optional MageOS_PasskeyAuth module, end of the body; the block prints nothing for a signed-in
+ * customer).
+ *
+ * <hyperion-passkey mode="conditional"> has no content and stays hidden: it adds the `webauthn`
+ * autofill token to the email field of the Lit checkout (rendered after this element, so the
+ * element waits for it) and keeps a WebAuthn request pending, so the browser offers the saved
+ * passkeys in that field's autofill. A passkey sign-in reloads the checkout, which then starts
+ * from the customer's quote. A failure after a passkey was picked shows in the page's toast.
+ *
+ * @var \MageOS\PasskeyAuth\Block\Login\ConditionalLogin $block
+ * @var \Magento\Framework\Escaper $escaper
+ */
+declare(strict_types=1);
+
+$labels = [
+    'optionsError' => (string) __('Unable to sign in with passkey. Please use your password.'),
+    'verifyError' => (string) __('Passkey verification failed. Please try again.'),
+    'conditionalError' => (string) __('Passkey sign-in didn\'t complete. Please try again.'),
+    'signedIn' => (string) __('Signed in. One moment…'),
+];
+?>
+<hyperion-passkey mode="conditional"
+                  hidden
+                  options-url="<?= $escaper->escapeUrl($block->getOptionsUrl()) ?>"
+                  verify-url="<?= $escaper->escapeUrl($block->getVerifyUrl()) ?>"
+                  email-selector="checkout-email input[type=email]"
+                  labels="<?= $escaper->escapeHtmlAttr((string) json_encode($labels, JSON_UNESCAPED_UNICODE)) ?>"
+                  data-hyperion-passkey-conditional></hyperion-passkey>

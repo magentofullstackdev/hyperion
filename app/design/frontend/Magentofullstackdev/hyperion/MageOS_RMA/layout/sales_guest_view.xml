@@ -1,0 +1,19 @@
+<?xml version="1.0"?>
+<!--
+  SPDX-License-Identifier: MIT
+  Copyright (c) 2026 Sergiu Ro - magentofullstackdev
+-->
+<page xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+      xsi:noNamespaceSchemaLocation="urn:magento:framework:View/Layout/etc/page_configuration.xsd">
+    <body>
+        <!-- The "Withdraw from purchase" link of the optional MageOS_RMA module, a child of core's
+             sales.order.info.buttons, drawn as a secondary action like Reorder and Print Order.
+             The classes are those of the buttons of that row
+             (Magento_Sales/templates/order/info/buttons.phtml). -->
+        <referenceBlock name="rma.order.return.link">
+            <arguments>
+                <argument name="classes" xsi:type="string">inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-sm font-semibold border border-subtle text-secondary hover:bg-surface-raised transition-colors focus:outline-none focus:ring-2 focus:ring-primary</argument>
+            </arguments>
+        </referenceBlock>
+    </body>
+</page>

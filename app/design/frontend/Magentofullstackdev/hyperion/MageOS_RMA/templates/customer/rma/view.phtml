@@ -1,0 +1,129 @@
+<?php
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 Sergiu Ro -- magentofullstackdev
+declare(strict_types=1);
+/**
+ * One return request of the signed-in customer (optional MageOS_RMA module), inside the
+ * account shell: the request data, the requested items and the attachments of the request
+ * and of its comments. The comment thread and its form are the next block
+ * (`view/comments.phtml`). The page is private (the module's blocks are uncacheable).
+ *
+ * @var \MageOS\RMA\Block\Customer\Rma\View $block
+ * @var \Magento\Framework\Escaper $escaper
+ */
+$rma = $block->getRma();
+if (!$rma) {
+    return;
+}
+$items = $block->getRmaItems();
+$attachments = $block->getAttachments();
+$termClass = 'text-xs font-semibold uppercase tracking-wider text-muted';
+$valueClass = 'mt-1 text-sm text-secondary';
+?>
+<section class="space-y-6" aria-labelledby="hyperion-rma-view-heading" data-hyperion-rma-view>
+    <div class="flex flex-wrap items-center justify-between gap-3">
+        <h2 id="hyperion-rma-view-heading" class="text-xl font-semibold text-secondary">
+            <?= $escaper->escapeHtml(__('Return #%1', $rma->getIncrementId())) ?>
+        </h2>
+        <a href="<?= $escaper->escapeUrl($block->getBackUrl()) ?>"
+           class="text-sm font-medium text-primary hover:underline underline-offset-2
+                  focus:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded">
+            <?= $escaper->escapeHtml(__('Back to Withdrawals and Returns')) ?>
+        </a>
+    </div>
+
+    <article class="bg-surface border border-subtle rounded-xl p-5 space-y-4" aria-labelledby="hyperion-rma-info-heading">
+        <h3 id="hyperion-rma-info-heading" class="text-base font-semibold text-secondary">
+            <?= $escaper->escapeHtml(__('Return Information')) ?>
+        </h3>
+        <dl class="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-4">
+            <div>
+                <dt class="<?= $escaper->escapeHtmlAttr($termClass) ?>"><?= $escaper->escapeHtml(__('RMA #')) ?></dt>
+                <dd class="<?= $escaper->escapeHtmlAttr($valueClass) ?>"><?= $escaper->escapeHtml((string) $rma->getIncrementId()) ?></dd>
+            </div>
+            <div>
+                <dt class="<?= $escaper->escapeHtmlAttr($termClass) ?>"><?= $escaper->escapeHtml(__('Order #')) ?></dt>
+                <dd class="<?= $escaper->escapeHtmlAttr($valueClass) ?>">#<?= $escaper->escapeHtml($block->getOrderIncrementId()) ?></dd>
+            </div>
+            <div>
+                <dt class="<?= $escaper->escapeHtmlAttr($termClass) ?>"><?= $escaper->escapeHtml(__('Status')) ?></dt>
+                <dd class="mt-1">
+                    <span class="inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold
+                                 bg-primary/10 text-primary-strong border border-primary/30"
+                          data-hyperion-rma-status>
+                        <?= $escaper->escapeHtml($block->getStatusLabel()) ?>
+                    </span>
+                </dd>
+            </div>
+            <div>
+                <dt class="<?= $escaper->escapeHtmlAttr($termClass) ?>"><?= $escaper->escapeHtml(__('Reason')) ?></dt>
+                <dd class="<?= $escaper->escapeHtmlAttr($valueClass) ?>"><?= $escaper->escapeHtml($block->getReasonLabel()) ?></dd>
+            </div>
+            <div>
+                <dt class="<?= $escaper->escapeHtmlAttr($termClass) ?>"><?= $escaper->escapeHtml(__('Preferred Resolution')) ?></dt>
+                <dd class="<?= $escaper->escapeHtmlAttr($valueClass) ?>"><?= $escaper->escapeHtml($block->getResolutionTypeLabel()) ?></dd>
+            </div>
+            <div>
+                <dt class="<?= $escaper->escapeHtmlAttr($termClass) ?>"><?= $escaper->escapeHtml(__('Created At')) ?></dt>
+                <dd class="<?= $escaper->escapeHtmlAttr($valueClass) ?>">
+                    <?= $escaper->escapeHtml($block->formatDate($rma->getCreatedAt(), \IntlDateFormatter::MEDIUM, true)) ?>
+                </dd>
+            </div>
+            <div>
+                <dt class="<?= $escaper->escapeHtmlAttr($termClass) ?>"><?= $escaper->escapeHtml(__('Updated At')) ?></dt>
+                <dd class="<?= $escaper->escapeHtmlAttr($valueClass) ?>">
+                    <?= $escaper->escapeHtml($block->formatDate($rma->getUpdatedAt(), \IntlDateFormatter::MEDIUM, true)) ?>
+                </dd>
+            </div>
+        </dl>
+    </article>
+
+    <?php if (!empty($items)): ?>
+        <div class="bg-surface border border-subtle rounded-xl p-5 space-y-3">
+            <h3 id="hyperion-rma-items-heading" class="text-base font-semibold text-secondary">
+                <?= $escaper->escapeHtml(__('Items to Return')) ?>
+            </h3>
+            <div class="overflow-x-auto" role="region" tabindex="0" aria-labelledby="hyperion-rma-items-heading">
+                <table class="hyperion-order-table" data-hyperion-rma-view-items>
+                    <thead>
+                        <tr>
+                            <th scope="col"><?= $escaper->escapeHtml(__('Product')) ?></th>
+                            <th scope="col"><?= $escaper->escapeHtml(__('SKU')) ?></th>
+                            <th scope="col"><?= $escaper->escapeHtml(__('Quantity')) ?></th>
+                            <th scope="col"><?= $escaper->escapeHtml(__('Condition')) ?></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <?php foreach ($items as $item): ?>
+                            <tr>
+                                <td class="font-medium"><?= $escaper->escapeHtml((string) $item['name']) ?></td>
+                                <td class="font-mono text-xs"><?= $escaper->escapeHtml((string) $item['sku']) ?></td>
+                                <td><?= (int) $item['qty_requested'] ?></td>
+                                <td><?= $escaper->escapeHtml((string) $item['condition_label']) ?></td>
+                            </tr>
+                        <?php endforeach; ?>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    <?php endif; ?>
+
+    <div class="bg-surface border border-subtle rounded-xl p-5 space-y-3">
+        <h3 class="text-base font-semibold text-secondary"><?= $escaper->escapeHtml(__('Attachments')) ?></h3>
+        <?php if (empty($attachments)): ?>
+            <p class="text-sm text-muted"><?= $escaper->escapeHtml(__('No attachments yet.')) ?></p>
+        <?php else: ?>
+            <ul class="divide-y divide-subtle" data-hyperion-rma-attachment-list>
+                <?php foreach ($attachments as $attachment): ?>
+                    <li class="py-2 text-sm">
+                        <a href="<?= $escaper->escapeUrl($block->getDownloadUrl((int) $attachment['entity_id'])) ?>"
+                           class="font-medium text-primary hover:underline underline-offset-2
+                                  focus:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded"
+                           data-hyperion-rma-attachment><?= $escaper->escapeHtml((string) $attachment['file_name']) ?></a>
+                        <span class="ms-1 text-xs text-muted">(<?= $escaper->escapeHtml((string) $attachment['file_size_label']) ?>)</span>
+                    </li>
+                <?php endforeach; ?>
+            </ul>
+        <?php endif; ?>
+    </div>
+</section>

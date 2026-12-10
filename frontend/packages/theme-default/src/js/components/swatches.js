@@ -47,6 +47,10 @@
  *     first render exactly like clicks, so the edit page opens preselected.
  *     Without them the product page reads a deep link once: the hash
  *     `#<attributeId>=<optionId>&...` and the query `?<attributeCode>=<optionId>`.
+ *     With `preselect-from-url` (set by the product page when the
+ *     MageOS_ShoppingFeed module is enabled) a link without a hash may also
+ *     name an attribute by its id in the query, `?<attributeId>=<optionId>`,
+ *     the second form that module's variant links accept.
  *   * `config.stockNotices` (`{childId: {state, text}}`, the variants that
  *     are low in stock, on back order or on preorder) fills the
  *     `stock-target` element with the matched variant's `text` ("Only 3
@@ -122,6 +126,7 @@ export class HyperionSwatches extends LitElement {
         priceTarget: { type: String, attribute: 'price-target' },
         summaryTarget: { type: String, attribute: 'summary-target' },
         stockTarget: { type: String, attribute: 'stock-target' },
+        preselectFromUrl: { type: Boolean, attribute: 'preselect-from-url' },
         selectLabel: { type: String, attribute: 'select-label' },
         tierPriceLabel: { type: String, attribute: 'tier-price-label' },
         tierSaveLabel: { type: String, attribute: 'tier-save-label' },
@@ -349,6 +354,7 @@ export class HyperionSwatches extends LitElement {
         this.priceTarget = '';
         this.summaryTarget = '';
         this.stockTarget = '';
+        this.preselectFromUrl = false;
         this.selectLabel = 'Select %1';
         this.tierPriceLabel = '';
         this.tierSaveLabel = '';
@@ -448,7 +454,8 @@ export class HyperionSwatches extends LitElement {
     /**
      * The deep link of the product page: core's hash `#<attributeId>=<optionId>&...`
      * and the query `?<attributeCode>=<optionId>` (the hash wins for an
-     * attribute named by both). Malformed parts are ignored.
+     * attribute named by both), plus the query by attribute id when
+     * `preselect-from-url` is set. Malformed parts are ignored.
      */
     _readDeepLink() {
         // Keys that name no attribute are never read by _applyInitialSelection().
@@ -458,6 +465,14 @@ export class HyperionSwatches extends LitElement {
         for (const attr of attributes) {
             const value = attr.code && search.get(String(attr.code));
             if (value) values[String(attr.id)] = value;
+        }
+        // The shopping feed's second link form: the query names an attribute
+        // by its id and an option by its numeric id, read only without a hash.
+        if (this.preselectFromUrl && !window.location.hash) {
+            for (const attr of attributes) {
+                const value = search.get(String(attr.id));
+                if (value && /^\d+$/.test(value)) values[String(attr.id)] = value;
+            }
         }
         for (const pair of window.location.hash.slice(1).split('&')) {
             const [key, value] = pair.split('=').map(safeDecode);

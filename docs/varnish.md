@@ -218,14 +218,22 @@ a marker for a day plus the grace, and each one holds the response headers in me
 so a crawler that walks filter combinations can fill Varnish's transient
 storage with several gigabytes. Marketing query parameters are stripped from the
 URL before hashing, matched as whole parameter names after a `?` or `&`
-(a parameter whose name only ends with a listed one, such as `garantie`, is
+(a parameter whose name only ends with a listed one, such as `shop_gclid`, is
 kept) and removed with their whole value, so a campaign link shares the
-cache object of the plain URL: `gad_source`, `gad_campaignid`, `gbraid`, `wbraid`, `_gl`, `dclid`,
-`gclsrc`, `srsltid`, `msclkid`, `gclid`, `ttclid`, `twclid`, `li_fat_id`,
-`igshid`, `epik`, `yclid`, `cx`, `_kx`, `ie`, `cof`, `siteurl`, `zanpid`,
-`origin`, `fbclid`, `mc_*`, `utm_*` and `_bta_*` (the list of core 2.4.9 plus
-`gad_campaignid`, `ttclid`, `twclid`, `li_fat_id`, `igshid`, `epik` and
-`yclid`). The PHP side reads the same list
+cache object of the plain URL: `gad_source`, `gad_campaignid`, `gbraid`,
+`wbraid`, `_gl`, `_ga`, `dclid`, `gclsrc`, `srsltid`, `msclkid`, `gclid`,
+`ttclid`, `twclid`, `li_fat_id`, `igshid`, `epik`, `yclid`, `cx`, `_kx`,
+`_ke`, `cof`, `siteurl`, `zanpid`, `fbclid`, `_branch_match_id`, `campid`,
+`ceneo_cid`, `clickId`, `customid`, `dm_i`, `ef_id`, `pcrid`,
+`redirect_mongo_id`, `redirect_log_mongo_id`, `s_kwcid`, `sb_referer_host`,
+`ScCid`, `tduid`, the families `mc_*`, `utm_*`, `_bta_*`, `gdf*`, `hsa_*`,
+`mtm_*`, `matomo_*`, `pk_*`, `piwik_*`, `snrai_*`, `trk_*` (the prefix plus
+lowercase letters) and `mk` plus exactly three lowercase letters (`mkwid`).
+That is the default list of Mage-OS 4.1 plus `gad_campaignid`, `ttclid`,
+`twclid`, `li_fat_id` and `yclid`; names are case sensitive. `ie` and
+`origin`, which the VCL of Magento 2.4.9 strips, are passed through like any
+other parameter, as Mage-OS 4.1 does: they name an input encoding and an
+application parameter, not a campaign. The PHP side reads the same list
 (`HyperionCore\Model\Http\MarketingParameters`, kept in step with the VCL by
 a unit test), so these parameters never count against the filter guard or
 the rate limiter. A store that runs a copy of the VCL regenerates it from the

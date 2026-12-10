@@ -123,6 +123,9 @@ const ON_PRESENCE = {
     'hyperion-gtag': () => import('./components/hyperion-gtag.js'),
     'hyperion-captcha': () => import('./components/hyperion-captcha.js'),
     'hyperion-delivery-estimate': () => import('./components/hyperion-delivery-estimate.js'),
+    // Optional Mage-OS modules: the tags exist only where their templates print them.
+    'hyperion-passkey': () => import('./components/hyperion-passkey.js'),
+    'hyperion-rma-form': () => import('./components/hyperion-rma-form.js'),
     '[data-hyperion-topmenu]': () => import('./lib/mega-hover.js').then((m) => m.installMegaHover(document)),
     // The phone header that hides while the page scrolls down.
     '[data-hyperion-header-autohide]': () => import('./lib/header-scroll.js').then((m) => m.installHeaderScroll(document)),

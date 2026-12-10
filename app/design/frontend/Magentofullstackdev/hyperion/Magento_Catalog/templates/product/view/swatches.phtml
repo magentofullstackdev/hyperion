@@ -47,6 +47,10 @@ $currencyFormat = '$%s';
 $productViewVm = $parentView->getData('product_view_view_model');
 $hasSizeGuide = $productViewVm instanceof \Magentofullstackdev\HyperionCatalog\ViewModel\ProductView
     && $productViewVm->hasSizeGuide();
+
+// The variant links of the optional shopping feed module: the swatches then accept its query
+// form too. The same for every visitor, so the cached page is unaffected.
+$feedLinks = $viewModels->require(\Magentofullstackdev\HyperionCatalog\ViewModel\ShoppingFeed::class)->isEnabled();
 ?>
 <div class="hyperion-swatches-wrapper">
 <?php /*
@@ -66,6 +70,8 @@ $hasSizeGuide = $productViewVm instanceof \Magentofullstackdev\HyperionCatalog\V
     gallery re-render its thumbnails as well as its main frame.
     `price-target` lists the price box and the phone sticky bar's price,
     `summary-target` is the sticky bar's line for the selected options.
+    `preselect-from-url` sits on the line of `select-label`: a conditional attribute alone on
+    a line would be glued to the next one.
 */ ?>
 <hyperion-swatches
 config="<?= /* @noEscape -- htmlspecialchars in SwatchConfig::getEncodedConfigAttribute() */ $configAttr ?>"
@@ -74,7 +80,7 @@ price-currency-format="<?= $escaper->escapeHtmlAttr($currencyFormat) ?>"
 price-target="#hyperion-product-price, [data-hyperion-sticky-price]"
 summary-target="[data-hyperion-sticky-variant]"
 stock-target="#hyperion-variant-stock"
-select-label="<?= $escaper->escapeHtmlAttr(__('Select %1', '%1')) ?>"
+<?php if ($feedLinks): ?>preselect-from-url <?php endif; ?>select-label="<?= $escaper->escapeHtmlAttr(__('Select %1', '%1')) ?>"
 tier-price-label="<?= $escaper->escapeHtmlAttr(__('Buy %1 for %2 each', '%1', '%2')) ?>"
 tier-save-label="<?= $escaper->escapeHtmlAttr(__('save %1%', '%1')) ?>"
 tier-list-label="<?= $escaper->escapeHtmlAttr(__('Quantity discounts')) ?>">

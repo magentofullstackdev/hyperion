@@ -1,0 +1,150 @@
+<?php
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 Sergiu Ro -- magentofullstackdev
+declare(strict_types=1);
+/**
+ * Comment thread of a return request (optional MageOS_RMA module) and the form that adds a
+ * comment with attachments. The thread is printed by the server; the module's polling list is
+ * not used. The module's comment controller answers JSON only, so <hyperion-rma-form
+ * mode="comment"> sends the form with fetch and reloads the page once the comment is saved
+ * (components/rma-form.js). The page is private (the module's block is uncacheable).
+ *
+ * @var \MageOS\RMA\Block\Customer\Rma\View\Comments $block
+ * @var \Magento\Framework\Escaper $escaper
+ */
+$rmaId = $block->getRmaId();
+if (!$rmaId) {
+    return;
+}
+$comments = $block->getComments();
+$downloadUrl = $block->getDownloadUrl();
+$downloadJoin = str_contains($downloadUrl, '?') ? '&' : '?';
+$allowedExtensions = $block->getAllowedExtensions();
+$accept = implode(',', array_map(
+    static fn (string $extension): string => '.' . trim($extension),
+    array_filter(explode(',', $allowedExtensions), static fn (string $extension): bool => trim($extension) !== '')
+));
+$config = [
+    'uploadUrl' => $block->getUploadUrl(),
+    'allowedExtensions' => $allowedExtensions,
+    'maxFileSize' => $block->getMaxFileSize(),
+    'maxFiles' => $block->getMaxFiles(),
+];
+$labels = [
+    'typeNotAllowed' => (string) __('File type not allowed: %1'),
+    'tooLarge' => (string) __('File "%1" exceeds the maximum allowed size.'),
+    'maxFiles' => (string) __('Maximum number of files reached (%1).'),
+    'uploading' => (string) __('Uploading %1...'),
+    'uploadFailed' => (string) __('Upload failed.'),
+    'remove' => (string) __('Remove'),
+    'commentFailed' => (string) __('Could not save comment.'),
+];
+$inputClass = 'w-full px-4 py-2.5 border border-field rounded-lg bg-surface text-sm text-secondary'
+    . ' focus:ring-2 focus:ring-primary focus:border-primary outline-none';
+?>
+<section class="mt-6 bg-surface border border-subtle rounded-xl p-5 space-y-4"
+         aria-labelledby="hyperion-rma-comments-heading" data-hyperion-rma-comments>
+    <h3 id="hyperion-rma-comments-heading" class="text-base font-semibold text-secondary">
+        <?= $escaper->escapeHtml(__('Comments')) ?>
+    </h3>
+
+    <?php if (empty($comments)): ?>
+        <p class="text-sm text-muted"><?= $escaper->escapeHtml(__('No comments yet. Start the conversation!')) ?></p>
+    <?php else: ?>
+        <ol class="space-y-3" data-hyperion-rma-comment-list>
+            <?php foreach ($comments as $comment): ?>
+                <?php $fromCustomer = ($comment['author_type'] ?? '') === 'customer'; ?>
+                <li class="p-3 rounded-lg border border-subtle text-sm <?= $fromCustomer ? 'ms-6 bg-surface-raised' : 'me-6 bg-surface' ?>"
+                    data-hyperion-rma-comment-item="<?= (int) $comment['entity_id'] ?>">
+                    <p class="flex flex-wrap items-center gap-2 mb-1 text-xs text-secondary">
+                        <strong class="font-semibold"><?= $escaper->escapeHtml((string) $comment['author_name']) ?></strong>
+                        <?php if (($comment['author_type'] ?? '') === 'admin'): ?>
+                            <span class="font-semibold text-primary-strong"><?= $escaper->escapeHtml(__('Support')) ?></span>
+                        <?php endif; ?>
+                        <span><?= $escaper->escapeHtml($block->formatDate($comment['created_at'], \IntlDateFormatter::MEDIUM, true)) ?></span>
+                    </p>
+                    <p class="whitespace-pre-wrap text-secondary"><?= $escaper->escapeHtml((string) $comment['comment']) ?></p>
+                    <?php if (!empty($comment['attachments'])): ?>
+                        <ul class="mt-2 pt-2 border-t border-subtle space-y-1">
+                            <?php foreach ($comment['attachments'] as $attachment): ?>
+                                <li class="text-xs">
+                                    <a href="<?= $escaper->escapeUrl($downloadUrl . $downloadJoin . 'id=' . (int) $attachment['entity_id']) ?>"
+                                       class="font-medium text-primary hover:underline underline-offset-2
+                                              focus:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded"><?= $escaper->escapeHtml((string) $attachment['file_name']) ?></a>
+                                </li>
+                            <?php endforeach; ?>
+                        </ul>
+                    <?php endif; ?>
+                </li>
+            <?php endforeach; ?>
+        </ol>
+    <?php endif; ?>
+
+    <hyperion-rma-form mode="comment"
+                       config="<?= $escaper->escapeHtmlAttr((string) json_encode($config)) ?>"
+                       labels="<?= $escaper->escapeHtmlAttr((string) json_encode($labels)) ?>"
+                       class="block">
+        <form action="<?= $escaper->escapeUrl($block->getSaveUrl()) ?>"
+              method="post"
+              class="space-y-4 pt-4 border-t border-subtle"
+              data-hyperion-rma-comment-form>
+            <?= /* @noEscape */ $block->getBlockHtml('formkey') ?>
+            <input type="hidden" name="rma_id" value="<?= (int) $rmaId ?>">
+
+            <div>
+                <label for="hyperion-rma-comment" class="block text-sm font-medium text-secondary mb-1">
+                    <?= $escaper->escapeHtml(__('Add Comment')) ?> <span class="text-error" aria-hidden="true">*</span>
+                </label>
+                <textarea id="hyperion-rma-comment"
+                          name="comment"
+                          rows="3"
+                          required
+                          autocomplete="off"
+                          aria-describedby="hyperion-rma-comment-alert"
+                          class="<?= $escaper->escapeHtmlAttr($inputClass) ?> resize-y"
+                          data-hyperion-rma-comment></textarea>
+            </div>
+
+            <div>
+                <label for="hyperion-rma-comment-files" class="block text-sm font-medium text-secondary mb-1">
+                    <?= $escaper->escapeHtml(__('Attachments')) ?>
+                </label>
+                <input type="file"
+                       id="hyperion-rma-comment-files"
+                       multiple
+                       accept="<?= $escaper->escapeHtmlAttr($accept) ?>"
+                       aria-describedby="hyperion-rma-comment-files-hint hyperion-rma-comment-files-alert"
+                       class="block w-full text-sm text-secondary
+                              file:me-3 file:px-4 file:py-2 file:rounded-lg file:border file:border-solid file:border-field
+                              file:bg-surface file:text-sm file:font-medium file:text-secondary hover:file:bg-surface-raised
+                              focus:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded-lg"
+                       data-hyperion-rma-file>
+                <p id="hyperion-rma-comment-files-hint" class="mt-1 text-xs text-muted">
+                    <?= $escaper->escapeHtml(__(
+                        'Allowed: %1 | Max size: %2 MB | Max files: %3',
+                        $allowedExtensions,
+                        $block->getMaxFileSize(),
+                        $block->getMaxFiles()
+                    )) ?>
+                </p>
+                <p id="hyperion-rma-comment-files-alert" role="alert" class="mt-1 text-sm text-error-strong"
+                   data-hyperion-rma-file-alert></p>
+                <ul data-hyperion-rma-files></ul>
+                <input type="hidden" name="attachments" value="[]" data-hyperion-rma-attachments>
+            </div>
+
+            <div class="flex flex-wrap items-center justify-end gap-3">
+                <p id="hyperion-rma-comment-alert" role="alert" class="me-auto text-sm text-error-strong"
+                   data-hyperion-rma-alert></p>
+                <button type="submit"
+                        class="inline-flex items-center px-6 py-2.5 rounded-lg text-sm font-semibold bg-primary text-on-primary
+                               hover:bg-primary-hover transition-colors aria-disabled:opacity-60 aria-disabled:cursor-wait
+                               focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-primary"
+                        data-hyperion-rma-submit
+                        data-hyperion-rma-comment-submit>
+                    <?= $escaper->escapeHtml(__('Send')) ?>
+                </button>
+            </div>
+        </form>
+    </hyperion-rma-form>
+</section>

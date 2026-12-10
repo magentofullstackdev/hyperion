@@ -2,7 +2,7 @@
 
 ## Support policy
 
-- Tier 1: Magento Open Source 2.4.9 and Mage-OS 4.0, PHP 8.4 and 8.5. Full battery on every release, blocking CI gate.
+- Tier 1: Magento Open Source 2.4.9 and Mage-OS 4.x (tested on 4.1.0; 4.0.0 EOL), PHP 8.4 and 8.5. Full battery on every release, blocking CI gate.
 - Tier 2: Magento Open Source 2.4.8 and Mage-OS 3.6 (upstream no longer maintains 3.6 since 4.0 shipped; expected to work, kept at no code cost). One smoke battery per release candidate, best-effort fixes, not in the CI gate.
 - Dropped: Magento 2.4.7 and Mage-OS 2.x. `0.9.0-beta.4` is the last release whose notes mention them; those rows were last verified on 2026-10-29. Newer `magento/framework` versions install but are untested until their row appears.
 
@@ -134,6 +134,18 @@ in place of the typed one across a reload of the checkout, the list mode
 `sizes` of the product tile image, the sample stylesheet link of
 `HyperionSampleData`, the `POST` route of the store pickup module), see
 "Production mode" below.
+
+The Mage-OS install of the matrix was updated to Mage-OS 4.1.0 after that
+battery (4.0.0 is end of life). On 2026-12-10 the work that follows
+`0.9.0-beta.9` ran there: `pw-mageos4.mjs`, the script of the Mage-OS 4
+modules (passkey sign-in with a virtual authenticator of the browser,
+returns as a customer and as a guest with an attachment, the FAQ widget,
+the shopping feed variant links, the stock visualizer, the SEO module's head
+output, an axe scan of every page it opens), passed 95 of 95 checks, and
+PHPUnit passed for the two modules that changed (733 and 482 tests). The
+passkey part needs `MageOS_PasskeyAuth` and `Magento_TwoFactorAuth` enabled
+for the run; on Magento 2.4.9 the script ends with "skipped: not Mage-OS 4".
+The full battery on 4.1.0 runs with the next release.
 
 A fresh install of Mage-OS 4.0 with the Luma sample data and Hyperion
 installed from the release tree in the order of [Install](./install.md)
@@ -363,7 +375,7 @@ rows of the matrix come from the batteries above.
 
 ## Mage-OS 4.0 SEO module
 
-Mage-OS 4.0 ships `MageOS_Seo`, which prints Open Graph tags and JSON-LD
+Mage-OS 4.0 and later ship `MageOS_Seo`, which prints Open Graph tags and JSON-LD
 structured data through the page head. The two sources never overlap:
 
 - **Open Graph.** With the module enabled and its "Enable OG Tags" option on
@@ -408,9 +420,11 @@ Graph tags and its JSON-LD documents.
   handler (both written for Luma; the transition opt-in raised a page error on
   redirected navigations). Its response plugin that strips `no-store` only
   acts with the built-in page cache, not with Varnish.
-- The Mage-OS 4.0 modules with a storefront of their own (passkey sign-in,
-  returns, FAQ, shopping feed blocks): no Hyperion templates, see
-  [Known limitations](./known-limitations.md).
+- The script-driven parts of the Mage-OS 4 stock visualizer and the other
+  parts of the Mage-OS 4 modules listed under
+  [Known limitations](./known-limitations.md#third-party-extensions).
+- A guest order placed while passkey autofill is offered in the checkout
+  (the field and its request were checked, an order was not placed).
 - PHP 8.2 (not in the Composer constraints).
 - Adobe Commerce, B2B, Dynamic Blocks, gift cards and every other
   Commerce-only feature.
