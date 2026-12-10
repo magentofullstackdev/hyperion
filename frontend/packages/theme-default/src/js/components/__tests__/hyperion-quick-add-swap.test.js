@@ -9,7 +9,7 @@
 // toast alone; the same answer for a form outside the dialog swaps the toast.
 // jsdom, because htmx needs XPath; the server is a stand-in XMLHttpRequest.
 
-import { afterAll, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest';
 
 vi.mock('../hyperion-notification.js', () => ({}));
 vi.mock('../hyperion-dropdown.js', () => ({}));
@@ -122,6 +122,11 @@ describe('hyperion-quick-add with htmx', () => {
         await el.updateComplete;
         window.htmx.process(document.body);
     });
+
+    // htmx settles a swap in a timer of its own, after the state a test waits
+    // for. A test ends only once nothing is settling: a settle left behind
+    // runs when the DOM globals of this file are gone and fails the whole run.
+    afterEach(() => until(() => expect(document.querySelectorAll('.htmx-settling')).toHaveLength(0)));
 
     test('a 422 that carries the count still updates the badge and writes the line, and no toast is swapped in', async () => {
         await openDialog();
