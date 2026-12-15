@@ -275,19 +275,23 @@ export class DeliveryDateKit extends LitElement implements ShippingExtensionElem
 
     /**
      * A day or a slot the method no longer offers is cleared, and the change
-     * reported. A day that goes this way was a choice of the shopper: when a
-     * date is required the missing one is named at once, not only by the
-     * next press on Place Order.
+     * reported. A day a change of method takes away was a choice made on
+     * this page: when a date is required the missing one is named at once,
+     * not only by the next press on Place Order. A restored day that is no
+     * longer offered when the kit first shows is cleared without the
+     * sentence: the shopper did nothing yet, and a line that appears under
+     * the field would move the page. Place Order names it.
      */
     private _fitToMethod(): void {
         let changed = false;
         if (this._date !== null && !this._days().some((day) => day.date === this._date)) {
             this._date = null;
             this._slot = null;
-            this._showErrors = true;
             changed = true;
-            // Said once the kit is on screen; a day a restored value names is only shown.
-            if (this.hasUpdated) this._announce(this._problem());
+            if (this.hasUpdated) {
+                this._showErrors = true;
+                this._announce(this._problem());
+            }
         }
         if (this._slot !== null && !this._slotsFor(this._date).some((slot) => slot.code === this._slot)) {
             this._slot = null;

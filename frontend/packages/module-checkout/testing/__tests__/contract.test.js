@@ -9,8 +9,14 @@
  * proves that they need nothing of Vitest.
  */
 import { afterEach, describe, expect, it } from 'vitest';
-import { runPaymentRendererContract, runShippingExtensionContract } from '../index.js';
-import { ReferencePayment, ReferenceShipping, defineReferenceElements } from './reference-elements.js';
+import {
+    mountShippingElement,
+    runExpressButtonContract,
+    runPaymentRendererContract,
+    runShippingExtensionContract,
+    runSlotElementContract,
+} from '../index.js';
+import { ReferenceExpress, ReferencePayment, ReferenceShipping, defineReferenceElements } from './reference-elements.js';
 
 defineReferenceElements();
 
@@ -339,5 +345,190 @@ describe('shipping contract', () => {
         expect(problemsOf(results, 'restores from value')).toEqual([
             'value was replaced or changed by the element (report a new value through hyperion-shipping:data)',
         ]);
+    });
+});
+
+describe('payment contract, the order of the calls', () => {
+    it('asks validate() before getPaymentData(), like the checkout', async () => {
+        /** @type {string[]} */
+        const calls = [];
+        const tag = define('ordered-payment', class extends HTMLElement {
+            static hyperionApi = '1';
+            validate() {
+                calls.push('validate');
+                return true;
+            }
+            async getPaymentData() {
+                calls.push('getPaymentData');
+                return calls[calls.length - 2] === 'validate' ? { additional_data: {} } : { stray: true };
+            }
+        });
+        const results = await runSuite(({ it: register, expect: check }) => runPaymentRendererContract({ tag, it: register, expect: check }));
+        expect(problemsOf(results, 'answers getPaymentData()')).toEqual([]);
+    });
+});
+
+describe('shipping value hand-back', () => {
+    it('gives a reported value back to the element as its value, in the same turn, like the checkout host', () => {
+        const mounted = mountShippingElement('reference-shipping');
+        const element = /** @type {ReferenceShipping} */ (mounted.element);
+        element.choose('P7');
+        expect(element.value).toEqual({
+            address: { sample_point_id: 'P7' },
+            summary: { label: 'Pickup point', lines: ['P7'] },
+            state: { point: 'P7' },
+        });
+        const kept = element.value;
+        element.choose('P7');
+        expect(element.value).toBe(kept);
+        // A removed element is out of the host's reach: what it reports then is not taken.
+        element.remove();
+        element.choose('P8');
+        expect(element.value).toBe(kept);
+        mounted.unmount();
+    });
+
+    it('keeps only the contract keys of the reported value', () => {
+        const mounted = mountShippingElement('reference-shipping');
+        mounted.element.dispatchEvent(new CustomEvent('hyperion-shipping:data', {
+            bubbles: true, composed: true, detail: { state: { a: 1 }, extra: 'dropped' },
+        }));
+        expect(/** @type {any} */ (mounted.element).value).toEqual({ state: { a: 1 } });
+        mounted.unmount();
+    });
+});
+
+describe('slot element contract', () => {
+    it('passes for an element that follows it', async () => {
+        const results = await runSuite(({ it: register, expect: check }) => runSlotElementContract({
+            tag: 'reference-slot', it: register, expect: check,
+        }));
+        expect(Object.keys(results).length).toBe(6);
+        expect(Object.values(results).flat()).toEqual([]);
+    });
+
+    it('fails without the supported hyperionApi', async () => {
+        const tag = define('broken-slot-api', class extends HTMLElement {});
+        const results = await runSuite(({ it: register, expect: check }) => runSlotElementContract({ tag, it: register, expect: check }));
+        expect(problemsOf(results, 'hyperionApi')).toEqual(['the element class must declare static hyperionApi']);
+    });
+
+    it('fails when validate() answers no boolean or throws', async () => {
+        const vague = define('broken-slot-validate', class extends HTMLElement {
+            static hyperionApi = '1';
+            validate() {
+                return 'yes';
+            }
+        });
+        const throwing = define('broken-slot-throws', class extends HTMLElement {
+            static hyperionApi = '1';
+            validate() {
+                throw new Error('boom');
+            }
+        });
+        const a = await runSuite(({ it: register, expect: check }) => runSlotElementContract({ tag: vague, it: register, expect: check }));
+        const b = await runSuite(({ it: register, expect: check }) => runSlotElementContract({ tag: throwing, it: register, expect: check }));
+        expect(problemsOf(a, 'validate()')).toEqual(['validate() must answer a boolean']);
+        expect(problemsOf(b, 'validate()')).toEqual(['validate() must not throw']);
+    });
+
+    it('fails when the element replaces its slot or keeps a subscription after removal', async () => {
+        const tag = define('broken-slot-leaks', class extends HTMLElement {
+            static hyperionApi = '1';
+            connectedCallback() {
+                /** @type {any} */ (this).slot = 'before-place-order';
+                /** @type {any} */ (this).context.subscribe(() => undefined);
+            }
+        });
+        const results = await runSuite(({ it: register, expect: check }) => runSlotElementContract({ tag, it: register, expect: check }));
+        expect(problemsOf(results, 'keeps the properties')).toEqual([
+            'slot was replaced after connection (a TypeScript class declares it, never a field)',
+        ]);
+        expect(problemsOf(results, 'unsubscribes')).toEqual(['a subscription is still active after the element was removed']);
+    });
+
+    it('fails when an event does not bubble or is not composed', async () => {
+        const tag = define('broken-slot-event', class extends HTMLElement {
+            static hyperionApi = '1';
+            validate() {
+                this.dispatchEvent(new CustomEvent('hyperion-payment:valid', { bubbles: true }));
+                return true;
+            }
+        });
+        const results = await runSuite(({ it: register, expect: check }) => runSlotElementContract({ tag, it: register, expect: check }));
+        expect(problemsOf(results, 'bubbling, composed')).toEqual(['the hyperion-payment:valid event must bubble and be composed']);
+    });
+});
+
+describe('express button contract', () => {
+    it('passes for an element that follows it', async () => {
+        const results = await runSuite(({ it: register, expect: check }) => runExpressButtonContract({
+            tag: 'reference-express', it: register, expect: check, options: { timeoutMs: 200 },
+        }));
+        expect(Object.keys(results).length).toBe(6);
+        expect(Object.values(results).flat()).toEqual([]);
+    });
+
+    it('fails when the button loads a script or calls a controller before the loading policy resolves', async () => {
+        const tag = define('broken-express-eager', class extends ReferenceExpress {
+            /** @override */
+            connectedCallback() {
+                super.connectedCallback();
+                this.context.loadScript('https://sdk.example/sdk.js').catch(() => undefined);
+                this.context.storefront('vendor/express/config').catch(() => undefined);
+            }
+        });
+        const results = await runSuite(({ it: register, expect: check }) => runExpressButtonContract({
+            tag, it: register, expect: check, options: { timeoutMs: 200 },
+        }));
+        expect(problemsOf(results, 'loads no script')).toEqual([
+            'loadScript() was called before whenWanted(), whenEngaged() or whenPageIdle() resolved',
+            'storefront() was called before whenWanted(), whenEngaged() or whenPageIdle() resolved',
+        ]);
+    });
+
+    it('fails when the button never reports ready or unavailable', async () => {
+        const tag = define('broken-express-silent', class extends HTMLElement {
+            static hyperionApi = '1';
+        });
+        const results = await runSuite(({ it: register, expect: check }) => runExpressButtonContract({
+            tag, it: register, expect: check, options: { timeoutMs: 100 },
+        }));
+        expect(problemsOf(results, 'reports ready or unavailable')).toEqual([
+            'neither hyperion-express:ready nor hyperion-express:unavailable within 100 ms',
+        ]);
+    });
+
+    it('fails when an event does not bubble or an error has no message', async () => {
+        const tag = define('broken-express-events', class extends HTMLElement {
+            static hyperionApi = '1';
+            connectedCallback() {
+                /** @type {any} */ (this).context.whenWanted().then(() => {
+                    this.dispatchEvent(new CustomEvent('hyperion-express:ready'));
+                    this.dispatchEvent(new CustomEvent('hyperion-express:error', { bubbles: true, composed: true, detail: {} }));
+                });
+            }
+        });
+        const results = await runSuite(({ it: register, expect: check }) => runExpressButtonContract({
+            tag, it: register, expect: check, options: { timeoutMs: 100 },
+        }));
+        expect(problemsOf(results, 'documented details')).toEqual([
+            'the hyperion-express:ready event must bubble and be composed',
+            'hyperion-express:error needs a non empty detail.message',
+        ]);
+    });
+
+    it('fails when the element replaces its placement', async () => {
+        const tag = define('broken-express-placement', class extends ReferenceExpress {
+            /** @override */
+            connectedCallback() {
+                super.connectedCallback();
+                /** @type {any} */ (this).placement = 'cart';
+            }
+        });
+        const results = await runSuite(({ it: register, expect: check }) => runExpressButtonContract({
+            tag, it: register, expect: check, options: { timeoutMs: 200 },
+        }));
+        expect(problemsOf(results, 'keeps the properties')).toEqual(['placement was replaced after connection']);
     });
 });

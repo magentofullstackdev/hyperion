@@ -5,7 +5,10 @@
 /**
  * The extension harness page (`harness.html`): loads a module, mounts its
  * element with a mock context of the testing kit and logs every event and
- * every context call. Only a same-origin module URL is loaded.
+ * every context call. Only a same-origin module URL is loaded. A module of
+ * the generic extension pool gets its `register(api)` call first, with a
+ * mock extension API (`harness-module.js`), so a slot element it defines
+ * there mounts too.
  */
 import {
     CONTRACT_EVENTS,
@@ -18,6 +21,7 @@ import {
     mountShippingElement,
     mountSlotElement,
 } from './index.js';
+import { loadHarnessModule } from './harness-module.js';
 
 const TYPES = ['payment', 'shipping', 'slot', 'express'];
 const TAG = /^[a-z][a-z0-9._]*-[a-z0-9._-]*$/;
@@ -214,11 +218,15 @@ async function start() {
     window.addEventListener('error', (event) => write('uncaught error', event.error ?? event.message, 'error'));
     window.addEventListener('unhandledrejection', (event) => write('unhandled rejection', event.reason, 'error'));
     try {
-        await import(/* @vite-ignore */ moduleUrl.href);
-        await Promise.race([
-            customElements.whenDefined(tag),
-            new Promise((_resolve, reject) => setTimeout(() => reject(new Error(`<${tag}> was not defined within 5 s`)), 5000)),
-        ]);
+        const api = await loadHarnessModule(moduleUrl.href, tag, { options: jsonField('options', {}), snapshot: panelSnapshot() });
+        if (api !== null) {
+            write('register(api) ran', {
+                slots: api.slots.map(({ slot, tag: slotTag, sortOrder }) => ({ slot, tag: slotTag, sortOrder })),
+                filters: api.filters.map((entry) => entry.name),
+                gates: api.gates.length,
+                gateReasons: api.evaluateGates(),
+            });
+        }
     } catch (error) {
         status.textContent = 'The module could not be loaded.';
         write('module load failed', error, 'error');

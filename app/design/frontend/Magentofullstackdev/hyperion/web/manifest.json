@@ -15,17 +15,17 @@
     "src": "../../node_modules/.pnpm/photoswipe@5.4.4/node_modules/photoswipe/dist/photoswipe.esm.js",
     "isDynamicEntry": true
   },
-  "_express.DI6rG07C.js": {
-    "file": "assets/express.DI6rG07C.js",
+  "_express.BNP6rvkM.js": {
+    "file": "assets/express.BNP6rvkM.js",
     "name": "express",
     "isDynamicEntry": true,
     "imports": [
       "src/js/entry.js",
-      "_header.DZzejRd3.js"
+      "_header.CFPY9LJJ.js"
     ]
   },
-  "_header.DZzejRd3.js": {
-    "file": "assets/header.DZzejRd3.js",
+  "_header.CFPY9LJJ.js": {
+    "file": "assets/header.CFPY9LJJ.js",
     "name": "header",
     "isDynamicEntry": true,
     "imports": [
@@ -40,8 +40,8 @@
     "file": "assets/icons.BwT9nEEy.svg",
     "src": "_icons.BwT9nEEy.svg"
   },
-  "_lists.DN8OH3kY.js": {
-    "file": "assets/lists.DN8OH3kY.js",
+  "_lists.DjTgL0AU.js": {
+    "file": "assets/lists.DjTgL0AU.js",
     "name": "lists",
     "isDynamicEntry": true,
     "imports": [
@@ -78,13 +78,13 @@
     "isEntry": true
   },
   "src/js/components/hyperion-accordion.js": {
-    "file": "assets/hyperion-accordion.BR4OedHX.js",
+    "file": "assets/hyperion-accordion.DMD1_OsT.js",
     "name": "hyperion-accordion",
     "src": "src/js/components/hyperion-accordion.js",
     "isDynamicEntry": true,
     "imports": [
       "src/js/entry.js",
-      "_header.DZzejRd3.js"
+      "_header.CFPY9LJJ.js"
     ]
   },
   "src/js/components/hyperion-account-nav.js": {
@@ -94,7 +94,7 @@
     "isDynamicEntry": true
   },
   "src/js/components/hyperion-address-card.js": {
-    "file": "assets/hyperion-address-card.jY69UfAm.js",
+    "file": "assets/hyperion-address-card.CkEQxlcB.js",
     "name": "hyperion-address-card",
     "src": "src/js/components/hyperion-address-card.js",
     "isDynamicEntry": true,
@@ -103,7 +103,7 @@
     ]
   },
   "src/js/components/hyperion-bundle-options.js": {
-    "file": "assets/hyperion-bundle-options.Djv_GvEZ.js",
+    "file": "assets/hyperion-bundle-options.jpyui1h_.js",
     "name": "hyperion-bundle-options",
     "src": "src/js/components/hyperion-bundle-options.js",
     "isDynamicEntry": true,
@@ -112,49 +112,49 @@
     ]
   },
   "src/js/components/hyperion-captcha.js": {
-    "file": "assets/hyperion-captcha.BJ9eEjC6.js",
+    "file": "assets/hyperion-captcha.D1oQtGsW.js",
     "name": "hyperion-captcha",
     "src": "src/js/components/hyperion-captcha.js",
     "isDynamicEntry": true,
     "imports": [
       "src/js/entry.js",
-      "_header.DZzejRd3.js"
+      "_header.CFPY9LJJ.js"
     ]
   },
   "src/js/components/hyperion-carousel.js": {
-    "file": "assets/hyperion-carousel.DZaW0_gm.js",
+    "file": "assets/hyperion-carousel.BFiJ8lX0.js",
     "name": "hyperion-carousel",
     "src": "src/js/components/hyperion-carousel.js",
     "isDynamicEntry": true,
     "imports": [
       "src/js/entry.js",
-      "_header.DZzejRd3.js"
+      "_header.CFPY9LJJ.js"
     ]
   },
   "src/js/components/hyperion-compare-sidebar.js": {
-    "file": "assets/hyperion-compare-sidebar.CYlEUKZe.js",
+    "file": "assets/hyperion-compare-sidebar.BG4n2lWh.js",
     "name": "hyperion-compare-sidebar",
     "src": "src/js/components/hyperion-compare-sidebar.js",
     "isDynamicEntry": true,
     "imports": [
       "src/js/entry.js",
-      "_header.DZzejRd3.js",
-      "_lists.DN8OH3kY.js",
+      "_header.CFPY9LJJ.js",
+      "_lists.DjTgL0AU.js",
       "src/js/lib/product-card.js"
     ]
   },
   "src/js/components/hyperion-coupon-form.js": {
-    "file": "assets/hyperion-coupon-form.CtoMPSCn.js",
+    "file": "assets/hyperion-coupon-form.CFIc8s9R.js",
     "name": "hyperion-coupon-form",
     "src": "src/js/components/hyperion-coupon-form.js",
     "isDynamicEntry": true,
     "imports": [
       "src/js/entry.js",
-      "_header.DZzejRd3.js"
+      "_header.CFPY9LJJ.js"
     ]
   },
   "src/js/components/hyperion-custom-options.js": {
-    "file": "assets/hyperion-custom-options.BtP7J6bL.js",
+    "file": "assets/hyperion-custom-options.BKzlw0YE.js",
     "name": "hyperion-custom-options",
     "src": "src/js/components/hyperion-custom-options.js",
     "isDynamicEntry": true,
@@ -163,13 +163,13 @@
     ]
   },
   "src/js/components/hyperion-delivery-estimate.js": {
-    "file": "assets/hyperion-delivery-estimate.geMFzSu3.js",
+    "file": "assets/hyperion-delivery-estimate.BNtuSTqr.js",
     "name": "hyperion-delivery-estimate",
     "src": "src/js/components/hyperion-delivery-estimate.js",
     "isDynamicEntry": true,
     "imports": [
       "src/js/entry.js",
-      "_header.DZzejRd3.js"
+      "_header.CFPY9LJJ.js"
     ]
   },
   "src/js/components/hyperion-filter-accordion.js": {
@@ -179,14 +179,14 @@
     "isDynamicEntry": true
   },
   "src/js/components/hyperion-gallery.js": {
-    "file": "assets/hyperion-gallery.B-2M7agW.js",
+    "file": "assets/hyperion-gallery.ts051Gae.js",
     "name": "hyperion-gallery",
     "src": "src/js/components/hyperion-gallery.js",
     "isDynamicEntry": true,
     "imports": [
       "src/js/entry.js",
       "_video-embed.DKksYnnk.js",
-      "_header.DZzejRd3.js"
+      "_header.CFPY9LJJ.js"
     ],
     "dynamicImports": [
       "../../node_modules/.pnpm/photoswipe@5.4.4/node_modules/photoswipe/dist/photoswipe-lightbox.esm.js",
@@ -194,30 +194,30 @@
     ]
   },
   "src/js/components/hyperion-gtag.js": {
-    "file": "assets/hyperion-gtag.DPH2lxI8.js",
+    "file": "assets/hyperion-gtag.BUZ8zqy4.js",
     "name": "hyperion-gtag",
     "src": "src/js/components/hyperion-gtag.js",
     "isDynamicEntry": true,
     "imports": [
       "src/js/entry.js",
-      "_header.DZzejRd3.js",
+      "_header.CFPY9LJJ.js",
       "src/js/lib/page-lifecycle.js",
-      "_express.DI6rG07C.js"
+      "_express.BNP6rvkM.js"
     ]
   },
   "src/js/components/hyperion-mini-cart.js": {
-    "file": "assets/hyperion-mini-cart.B8Y6iAQs.js",
+    "file": "assets/hyperion-mini-cart.pJLB5dsz.js",
     "name": "hyperion-mini-cart",
     "src": "src/js/components/hyperion-mini-cart.js",
     "isDynamicEntry": true,
     "imports": [
       "src/js/entry.js",
-      "_header.DZzejRd3.js",
+      "_header.CFPY9LJJ.js",
       "src/js/lib/page-lifecycle.js"
     ]
   },
   "src/js/components/hyperion-msrp-popup.js": {
-    "file": "assets/hyperion-msrp-popup.DX-THX9E.js",
+    "file": "assets/hyperion-msrp-popup.BfvppU-B.js",
     "name": "hyperion-msrp-popup",
     "src": "src/js/components/hyperion-msrp-popup.js",
     "isDynamicEntry": true,
@@ -226,7 +226,7 @@
     ]
   },
   "src/js/components/hyperion-order-cancel.js": {
-    "file": "assets/hyperion-order-cancel.DpRyjGkR.js",
+    "file": "assets/hyperion-order-cancel.BFknJ-ri.js",
     "name": "hyperion-order-cancel",
     "src": "src/js/components/hyperion-order-cancel.js",
     "isDynamicEntry": true,
@@ -235,140 +235,151 @@
     ]
   },
   "src/js/components/hyperion-passkey.js": {
-    "file": "assets/hyperion-passkey.FDOMbQ-Y.js",
+    "file": "assets/hyperion-passkey.5oAsvffv.js",
     "name": "hyperion-passkey",
     "src": "src/js/components/hyperion-passkey.js",
     "isDynamicEntry": true,
     "imports": [
       "src/js/entry.js",
-      "_header.DZzejRd3.js"
+      "_header.CFPY9LJJ.js"
     ]
   },
   "src/js/components/hyperion-paypal-message.js": {
-    "file": "assets/hyperion-paypal-message.twAu-u1r.js",
+    "file": "assets/hyperion-paypal-message.pHp4kt4k.js",
     "name": "hyperion-paypal-message",
     "src": "src/js/components/hyperion-paypal-message.js",
     "isDynamicEntry": true,
     "imports": [
       "src/js/entry.js",
-      "_header.DZzejRd3.js",
-      "_express.DI6rG07C.js"
+      "_header.CFPY9LJJ.js",
+      "_express.BNP6rvkM.js"
     ]
   },
   "src/js/components/hyperion-paypal-review.js": {
-    "file": "assets/hyperion-paypal-review.YmeoRpJS.js",
+    "file": "assets/hyperion-paypal-review.gwr-i7Hp.js",
     "name": "hyperion-paypal-review",
     "src": "src/js/components/hyperion-paypal-review.js",
     "isDynamicEntry": true,
     "imports": [
       "src/js/entry.js",
-      "_header.DZzejRd3.js"
+      "_header.CFPY9LJJ.js"
     ]
   },
   "src/js/components/hyperion-quick-add.js": {
-    "file": "assets/hyperion-quick-add.Eaq85UQS.js",
+    "file": "assets/hyperion-quick-add.m04-atxQ.js",
     "name": "hyperion-quick-add",
     "src": "src/js/components/hyperion-quick-add.js",
     "isDynamicEntry": true,
     "imports": [
-      "_header.DZzejRd3.js",
+      "_header.CFPY9LJJ.js",
       "src/js/entry.js"
     ]
   },
   "src/js/components/hyperion-recaptcha.js": {
-    "file": "assets/hyperion-recaptcha.KSMrFvli.js",
+    "file": "assets/hyperion-recaptcha.ltbKc0QG.js",
     "name": "hyperion-recaptcha",
     "src": "src/js/components/hyperion-recaptcha.js",
     "isDynamicEntry": true,
     "imports": [
       "src/js/entry.js",
-      "_header.DZzejRd3.js"
+      "_header.CFPY9LJJ.js"
     ]
   },
   "src/js/components/hyperion-recently-viewed.js": {
-    "file": "assets/hyperion-recently-viewed.CmzAgGaL.js",
+    "file": "assets/hyperion-recently-viewed.D5EoB71k.js",
     "name": "hyperion-recently-viewed",
     "src": "src/js/components/hyperion-recently-viewed.js",
     "isDynamicEntry": true,
     "imports": [
       "src/js/entry.js",
-      "_header.DZzejRd3.js",
-      "_lists.DN8OH3kY.js",
+      "_header.CFPY9LJJ.js",
+      "_lists.DjTgL0AU.js",
       "src/js/lib/product-card.js"
     ]
   },
   "src/js/components/hyperion-region-select.js": {
-    "file": "assets/hyperion-region-select.CiTPHt8Q.js",
+    "file": "assets/hyperion-region-select.Cx0lpybh.js",
     "name": "hyperion-region-select",
     "src": "src/js/components/hyperion-region-select.js",
     "isDynamicEntry": true,
     "imports": [
       "src/js/entry.js",
-      "_header.DZzejRd3.js"
+      "_header.CFPY9LJJ.js"
     ]
   },
   "src/js/components/hyperion-rma-form.js": {
-    "file": "assets/hyperion-rma-form.XzVyeaFr.js",
+    "file": "assets/hyperion-rma-form.Dc-jUVDu.js",
     "name": "hyperion-rma-form",
     "src": "src/js/components/hyperion-rma-form.js",
     "isDynamicEntry": true,
     "imports": [
       "src/js/entry.js",
-      "_header.DZzejRd3.js"
+      "_header.CFPY9LJJ.js"
     ]
   },
   "src/js/components/hyperion-slider.js": {
-    "file": "assets/hyperion-slider.BX2X28Kg.js",
+    "file": "assets/hyperion-slider.BTm3UZto.js",
     "name": "hyperion-slider",
     "src": "src/js/components/hyperion-slider.js",
     "isDynamicEntry": true,
     "imports": [
       "src/js/entry.js",
-      "_header.DZzejRd3.js"
+      "_header.CFPY9LJJ.js"
     ]
   },
   "src/js/components/hyperion-swatches.js": {
-    "file": "assets/hyperion-swatches.C4QiKZf_.js",
+    "file": "assets/hyperion-swatches.BI9K8XNw.js",
     "name": "hyperion-swatches",
     "src": "src/js/components/hyperion-swatches.js",
     "isDynamicEntry": true,
     "imports": [
       "src/js/entry.js",
-      "_header.DZzejRd3.js"
+      "_header.CFPY9LJJ.js"
     ]
   },
   "src/js/components/hyperion-tabs.js": {
-    "file": "assets/hyperion-tabs.DtgRj1bG.js",
+    "file": "assets/hyperion-tabs.CyU4xQsV.js",
     "name": "hyperion-tabs",
     "src": "src/js/components/hyperion-tabs.js",
     "isDynamicEntry": true,
     "imports": [
       "src/js/entry.js",
-      "_header.DZzejRd3.js"
+      "_header.CFPY9LJJ.js"
+    ]
+  },
+  "src/js/components/hyperion-vault-add.js": {
+    "file": "assets/hyperion-vault-add.QapRB3A_.js",
+    "name": "hyperion-vault-add",
+    "src": "src/js/components/hyperion-vault-add.js",
+    "isDynamicEntry": true,
+    "imports": [
+      "_header.CFPY9LJJ.js",
+      "_express.BNP6rvkM.js",
+      "src/js/entry.js"
     ]
   },
   "src/js/components/hyperion-wishlist-sidebar.js": {
-    "file": "assets/hyperion-wishlist-sidebar.Xonnjo5_.js",
+    "file": "assets/hyperion-wishlist-sidebar.G0Q3AXot.js",
     "name": "hyperion-wishlist-sidebar",
     "src": "src/js/components/hyperion-wishlist-sidebar.js",
     "isDynamicEntry": true,
     "imports": [
       "src/js/entry.js",
-      "_header.DZzejRd3.js",
-      "_lists.DN8OH3kY.js",
+      "_header.CFPY9LJJ.js",
+      "_lists.DjTgL0AU.js",
       "src/js/lib/product-card.js"
     ]
   },
   "src/js/entry.js": {
-    "file": "assets/entry.CKYhXnaI.js",
+    "file": "assets/entry.WGG9fDzY.js",
     "name": "entry",
     "src": "src/js/entry.js",
     "isEntry": true,
     "isDynamicEntry": true,
     "dynamicImports": [
-      "_header.DZzejRd3.js",
+      "_header.CFPY9LJJ.js",
       "src/js/components/hyperion-mini-cart.js",
-      "_header.DZzejRd3.js",
+      "_header.CFPY9LJJ.js",
       "src/js/components/hyperion-slider.js",
       "src/js/components/hyperion-carousel.js",
       "src/js/components/hyperion-gallery.js",
@@ -379,16 +390,17 @@
       "src/js/components/hyperion-coupon-form.js",
       "src/js/components/hyperion-account-nav.js",
       "src/js/components/hyperion-address-card.js",
-      "_lists.DN8OH3kY.js",
+      "_lists.DjTgL0AU.js",
       "src/js/components/hyperion-recaptcha.js",
-      "_header.DZzejRd3.js",
+      "_header.CFPY9LJJ.js",
       "src/js/components/hyperion-order-cancel.js",
       "src/js/components/hyperion-bundle-options.js",
       "src/js/components/hyperion-custom-options.js",
       "src/js/components/hyperion-region-select.js",
       "src/js/components/hyperion-msrp-popup.js",
-      "_express.DI6rG07C.js",
+      "_express.BNP6rvkM.js",
       "src/js/components/hyperion-paypal-message.js",
+      "src/js/components/hyperion-vault-add.js",
       "src/js/components/hyperion-paypal-review.js",
       "src/js/components/hyperion-wishlist-sidebar.js",
       "src/js/components/hyperion-compare-sidebar.js",
@@ -398,8 +410,8 @@
       "src/js/components/hyperion-delivery-estimate.js",
       "src/js/components/hyperion-passkey.js",
       "src/js/components/hyperion-rma-form.js",
-      "_header.DZzejRd3.js",
-      "_header.DZzejRd3.js",
+      "_header.CFPY9LJJ.js",
+      "_header.CFPY9LJJ.js",
       "src/js/lib/listing.js",
       "_product-bar.vJBDgdj3.js",
       "_product-bar.vJBDgdj3.js",
@@ -411,7 +423,7 @@
       "src/js/lib/collapsible-nav.js",
       "src/js/lib/print.js",
       "src/js/lib/cookie-notice.js",
-      "_lists.DN8OH3kY.js",
+      "_lists.DjTgL0AU.js",
       "src/js/lib/search-history.js",
       "src/js/lib/search-beacon.js",
       "src/js/lib/tooltip.js",
@@ -425,12 +437,12 @@
     ]
   },
   "src/js/lib/cart-qty.js": {
-    "file": "assets/cart-qty.w068m1bY.js",
+    "file": "assets/cart-qty.DEZb4vm1.js",
     "name": "cart-qty",
     "src": "src/js/lib/cart-qty.js",
     "isDynamicEntry": true,
     "imports": [
-      "_header.DZzejRd3.js",
+      "_header.CFPY9LJJ.js",
       "src/js/entry.js"
     ]
   },
@@ -447,27 +459,27 @@
     "isDynamicEntry": true
   },
   "src/js/lib/estimate-memory.js": {
-    "file": "assets/estimate-memory.D8azrCt_.js",
+    "file": "assets/estimate-memory.DUqu3DKh.js",
     "name": "estimate-memory",
     "src": "src/js/lib/estimate-memory.js",
     "isDynamicEntry": true,
     "imports": [
-      "_header.DZzejRd3.js",
+      "_header.CFPY9LJJ.js",
       "src/js/entry.js"
     ]
   },
   "src/js/lib/listing.js": {
-    "file": "assets/listing.Bde16NqQ.js",
+    "file": "assets/listing.DB0z5WZQ.js",
     "name": "listing",
     "src": "src/js/lib/listing.js",
     "isDynamicEntry": true,
     "imports": [
-      "_header.DZzejRd3.js",
+      "_header.CFPY9LJJ.js",
       "src/js/entry.js"
     ]
   },
   "src/js/lib/page-lifecycle.js": {
-    "file": "assets/page-lifecycle.Bf7nAej9.js",
+    "file": "assets/page-lifecycle.BoDmNDfD.js",
     "name": "page-lifecycle",
     "src": "src/js/lib/page-lifecycle.js",
     "isDynamicEntry": true,
@@ -475,7 +487,7 @@
       "src/js/entry.js"
     ],
     "dynamicImports": [
-      "_header.DZzejRd3.js"
+      "_header.CFPY9LJJ.js"
     ]
   },
   "src/js/lib/pagebuilder.js": {
@@ -494,7 +506,7 @@
     "isDynamicEntry": true
   },
   "src/js/lib/product-card.js": {
-    "file": "assets/product-card.DanuqwaJ.js",
+    "file": "assets/product-card.DjW67G_S.js",
     "name": "product-card",
     "src": "src/js/lib/product-card.js",
     "isDynamicEntry": true,
@@ -503,7 +515,7 @@
     ]
   },
   "src/js/lib/search-beacon.js": {
-    "file": "assets/search-beacon.d06GyNg0.js",
+    "file": "assets/search-beacon.OJJCLh3u.js",
     "name": "search-beacon",
     "src": "src/js/lib/search-beacon.js",
     "isDynamicEntry": true,
@@ -512,15 +524,15 @@
     ]
   },
   "src/js/lib/search-combobox.js": {
-    "file": "assets/search-combobox.CurE4jPI.js",
+    "file": "assets/search-combobox.C12WDNh1.js",
     "name": "search-combobox",
     "src": "src/js/lib/search-combobox.js",
     "isDynamicEntry": true,
     "imports": [
       "src/js/entry.js",
       "src/js/lib/search-history.js",
-      "_lists.DN8OH3kY.js",
-      "_header.DZzejRd3.js"
+      "_lists.DjTgL0AU.js",
+      "_header.CFPY9LJJ.js"
     ],
     "dynamicImports": [
       "src/js/entry.js",
@@ -540,12 +552,12 @@
     "isDynamicEntry": true
   },
   "src/js/lib/size-guide.js": {
-    "file": "assets/size-guide.Cnp098tm.js",
+    "file": "assets/size-guide.BTsV5qyG.js",
     "name": "size-guide",
     "src": "src/js/lib/size-guide.js",
     "isDynamicEntry": true,
     "imports": [
-      "_header.DZzejRd3.js",
+      "_header.CFPY9LJJ.js",
       "src/js/entry.js"
     ]
   },
@@ -556,12 +568,12 @@
     "isDynamicEntry": true
   },
   "src/js/lib/wishlist-focus.js": {
-    "file": "assets/wishlist-focus.D_tY0rkQ.js",
+    "file": "assets/wishlist-focus.CYG8ufib.js",
     "name": "wishlist-focus",
     "src": "src/js/lib/wishlist-focus.js",
     "isDynamicEntry": true,
     "imports": [
-      "_header.DZzejRd3.js",
+      "_header.CFPY9LJJ.js",
       "src/js/entry.js"
     ]
   },
@@ -601,7 +613,7 @@
     ]
   },
   "src/js/lib/scroll-lock.js": {
-    "file": "assets/header.DZzejRd3.js",
+    "file": "assets/header.CFPY9LJJ.js",
     "name": "header",
     "isDynamicEntry": true,
     "imports": [
@@ -610,7 +622,7 @@
     "src": "src/js/lib/scroll-lock.js"
   },
   "src/js/components/hyperion-dropdown.js": {
-    "file": "assets/header.DZzejRd3.js",
+    "file": "assets/header.CFPY9LJJ.js",
     "name": "header",
     "isDynamicEntry": true,
     "imports": [
@@ -619,7 +631,7 @@
     "src": "src/js/components/hyperion-dropdown.js"
   },
   "src/js/components/hyperion-notification.js": {
-    "file": "assets/header.DZzejRd3.js",
+    "file": "assets/header.CFPY9LJJ.js",
     "name": "header",
     "isDynamicEntry": true,
     "imports": [
@@ -628,7 +640,7 @@
     "src": "src/js/components/hyperion-notification.js"
   },
   "src/js/components/hyperion-messages.js": {
-    "file": "assets/header.DZzejRd3.js",
+    "file": "assets/header.CFPY9LJJ.js",
     "name": "header",
     "isDynamicEntry": true,
     "imports": [
@@ -637,7 +649,7 @@
     "src": "src/js/components/hyperion-messages.js"
   },
   "src/js/lib/mega-hover.js": {
-    "file": "assets/header.DZzejRd3.js",
+    "file": "assets/header.CFPY9LJJ.js",
     "name": "header",
     "isDynamicEntry": true,
     "imports": [
@@ -646,7 +658,7 @@
     "src": "src/js/lib/mega-hover.js"
   },
   "src/js/lib/header-scroll.js": {
-    "file": "assets/header.DZzejRd3.js",
+    "file": "assets/header.CFPY9LJJ.js",
     "name": "header",
     "isDynamicEntry": true,
     "imports": [
@@ -655,7 +667,7 @@
     "src": "src/js/lib/header-scroll.js"
   },
   "src/js/lib/product-history.js": {
-    "file": "assets/lists.DN8OH3kY.js",
+    "file": "assets/lists.DjTgL0AU.js",
     "name": "lists",
     "isDynamicEntry": true,
     "imports": [
@@ -664,7 +676,7 @@
     "src": "src/js/lib/product-history.js"
   },
   "src/js/components/hyperion-list-toggle.js": {
-    "file": "assets/lists.DN8OH3kY.js",
+    "file": "assets/lists.DjTgL0AU.js",
     "name": "lists",
     "isDynamicEntry": true,
     "imports": [
@@ -673,22 +685,22 @@
     "src": "src/js/components/hyperion-list-toggle.js"
   },
   "src/js/components/hyperion-express-slot.js": {
-    "file": "assets/express.DI6rG07C.js",
+    "file": "assets/express.BNP6rvkM.js",
     "name": "express",
     "isDynamicEntry": true,
     "imports": [
       "src/js/entry.js",
-      "_header.DZzejRd3.js"
+      "_header.CFPY9LJJ.js"
     ],
     "src": "src/js/components/hyperion-express-slot.js"
   },
   "src/js/components/hyperion-paypal-buttons.js": {
-    "file": "assets/express.DI6rG07C.js",
+    "file": "assets/express.BNP6rvkM.js",
     "name": "express",
     "isDynamicEntry": true,
     "imports": [
       "src/js/entry.js",
-      "_header.DZzejRd3.js"
+      "_header.CFPY9LJJ.js"
     ],
     "src": "src/js/components/hyperion-paypal-buttons.js"
   },

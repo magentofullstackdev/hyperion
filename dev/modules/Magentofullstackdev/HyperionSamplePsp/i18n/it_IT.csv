@@ -11,6 +11,7 @@
 "Pay with Sample","Paga con Sample"
 "The sample express payment could not start.","Non è stato possibile avviare il pagamento express di prova."
 "Sample invoice reference","Riferimento fattura di prova"
+"Two letters, a hyphen and 4 to 8 digits, as in AB-1234.","Due lettere, un trattino e da 4 a 8 cifre, come in AB-1234."
 "Enter a valid sample invoice reference.","Inserisci un riferimento fattura di prova valido."
 "Approve","Approva"
 "Decline","Rifiuta"
@@ -32,3 +33,5 @@
 "The sample express payment could not be completed.","Non è stato possibile completare il pagamento express di prova."
 "No shipping method is available for the sample address.","Nessun metodo di spedizione disponibile per l'indirizzo di prova."
 "The order could not be placed.","Non è stato possibile effettuare l'ordine."
+"Add a sample card","Aggiungi una carta di prova"
+"This is the sample bank. No card is stored.","Questa è la banca di prova. Nessuna carta viene salvata."

@@ -6,7 +6,9 @@ declare(strict_types=1);
 namespace Magentofullstackdev\HyperionCheckout\Model\Payment;
 
 use Magento\Catalog\Api\Data\ProductInterface;
+use Magento\Framework\App\Config\ScopeConfigInterface;
 use Magento\Framework\ObjectManagerInterface;
+use Magento\Store\Model\ScopeInterface;
 use Magentofullstackdev\HyperionCheckout\Api\ExpressButtonProviderInterface;
 use Magentofullstackdev\HyperionCheckout\Api\SkipExtensionException;
 use Magentofullstackdev\HyperionCheckout\Model\Extension\EntryRules;
@@ -45,6 +47,14 @@ use Magentofullstackdev\HyperionCheckout\Model\Payment\Express\ReservedHeightPro
  * drops it silently. Nothing here ever breaks the page. Class names are
  * strings resolved when a slot renders, so a broken third-party class only
  * costs its own button.
+ *
+ * A placement renders at most the number of buttons its store view setting
+ * allows (`hyperion_checkout/express/max_buttons_<placement>`, `-` written
+ * `_`: 2 on the product page, 3 in the cart, 2 in the mini-cart, 3 at the
+ * top of the checkout; 0 renders no button there). The first available
+ * buttons in sort order are kept: a button whose provider declines does not
+ * count, and the providers after the last kept button are not asked. The
+ * slot reserves the height of the kept buttons only.
  */
 class ExpressButtonPool
 {
@@ -60,6 +70,22 @@ class ExpressButtonPool
     ];
     public const MIN_HEIGHT = 24;
     public const MAX_HEIGHT = 200;
+
+    /** Store view setting of the most buttons a placement renders. */
+    public const CONFIG_MAX_BUTTONS = [
+        self::PLACEMENT_PRODUCT => 'hyperion_checkout/express/max_buttons_product',
+        self::PLACEMENT_CART => 'hyperion_checkout/express/max_buttons_cart',
+        self::PLACEMENT_MINICART => 'hyperion_checkout/express/max_buttons_minicart',
+        self::PLACEMENT_CHECKOUT_TOP => 'hyperion_checkout/express/max_buttons_checkout_top',
+    ];
+
+    /** The cap of a placement whose setting is not a whole number of 0 or more (the `config.xml` defaults). */
+    public const DEFAULT_MAX_BUTTONS = [
+        self::PLACEMENT_PRODUCT => 2,
+        self::PLACEMENT_CART => 3,
+        self::PLACEMENT_MINICART => 2,
+        self::PLACEMENT_CHECKOUT_TOP => 3,
+    ];
 
     public const KNOWN_KEYS = [
         'placements', 'tag', 'module', 'builtin', 'internal', 'reserved_height', 'sort_order', 'provider',
@@ -79,12 +105,14 @@ class ExpressButtonPool
      * @param EntryRules $rules
      * @param LogOnce $log
      * @param ObjectManagerInterface $objectManager
+     * @param ScopeConfigInterface $scopeConfig
      * @param array<string, mixed> $buttons
      */
     public function __construct(
         private readonly EntryRules $rules,
         private readonly LogOnce $log,
         private readonly ObjectManagerInterface $objectManager,
+        private readonly ScopeConfigInterface $scopeConfig,
         private readonly array $buttons = []
     ) {
     }
@@ -92,7 +120,8 @@ class ExpressButtonPool
     /**
      * The buttons of a placement, sorted, in the shape `<hyperion-express-slot>` reads
      * (`ExpressButtonConfig`: id, tag, moduleUrl, builtin, apiVersion, reservedHeight,
-     * sortOrder, options, phrases, redirectHosts).
+     * sortOrder, options, phrases, redirectHosts): the first available ones, at
+     * most the placement's cap (`getMaxButtons()`).
      *
      * @param string $placement
      * @param ProductInterface|null $product the current product, product placement only
@@ -104,9 +133,13 @@ class ExpressButtonPool
             return [];
         }
         $product = $placement === self::PLACEMENT_PRODUCT ? $product : null;
+        $max = $this->getMaxButtons($placement);
 
         $buttons = [];
         foreach ($this->getEntries() as $name => $entry) {
+            if (count($buttons) >= $max) {
+                break;
+            }
             if (!in_array($placement, $entry['placements'], true)) {
                 continue;
             }
@@ -117,6 +150,28 @@ class ExpressButtonPool
         }
 
         return $buttons;
+    }
+
+    /**
+     * The most buttons a placement renders on the current store view; the
+     * default of the placement when the setting is not a whole number of 0
+     * or more.
+     *
+     * @param string $placement
+     * @return int
+     */
+    public function getMaxButtons(string $placement): int
+    {
+        $default = self::DEFAULT_MAX_BUTTONS[$placement] ?? 0;
+        $path = self::CONFIG_MAX_BUTTONS[$placement] ?? null;
+        if ($path === null) {
+            return $default;
+        }
+        $value = $this->scopeConfig->getValue($path, ScopeInterface::SCOPE_STORE);
+        $max = is_string($value) || is_int($value)
+            ? filter_var(trim((string) $value), FILTER_VALIDATE_INT, ['options' => ['min_range' => 0]])
+            : false;
+        return $max === false ? $default : $max;
     }
 
     /**

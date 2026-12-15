@@ -12,6 +12,7 @@
       locker method, the pickup-points kit of the locker_kit method);
     - hyperion_sample_tax_code: the declarative address field, in the
       billing address extension_attributes;
+    - hyperion_sample_delivery_code: the same in the shipping address;
     - hyperion_sample_confirmation: added by the generic extension's
       paymentInformation filter.
 -->
@@ -20,6 +21,7 @@
     <extension_attributes for="Magento\Quote\Api\Data\AddressInterface">
         <attribute code="hyperion_sample_locker_id" type="string"/>
         <attribute code="hyperion_sample_tax_code" type="string"/>
+        <attribute code="hyperion_sample_delivery_code" type="string"/>
     </extension_attributes>
     <extension_attributes for="Magento\Quote\Api\Data\PaymentInterface">
         <attribute code="hyperion_sample_confirmation" type="string"/>

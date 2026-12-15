@@ -9,7 +9,10 @@ declare(strict_types=1);
  *
  * The core block decides whether it shows (placement enabled, position
  * matching the configured one); this template replaces its Knockout
- * component with <hyperion-paypal-message>.
+ * component with <hyperion-paypal-message>. The message gets its `amount`
+ * only while the page's amounts are in the currency PayPal charges
+ * (`PaypalPayLater::canDisplayAmount()`); `amount-source` is printed either
+ * way.
  *
  * @var \Magento\Paypal\Block\PayLater\Banner $block
  * @var \Magento\Framework\Escaper $escaper

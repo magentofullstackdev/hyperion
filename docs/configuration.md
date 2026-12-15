@@ -278,6 +278,10 @@ shipping line and the cart estimate.
 | Order Comment | Maximum Length | `hyperion_checkout/order_comment/max_length` | 500 | 1 to 5000 characters. |
 | Newsletter Opt-in | Offer the Newsletter at Checkout | `hyperion_checkout/newsletter/enabled` | 0 | A newsletter checkbox in the contact step; needs `Magento_Newsletter`. Guests see it only when guest subscription is allowed, subscribed customers never. |
 | Newsletter Opt-in | Ticked by Default | `hyperion_checkout/newsletter/checked_by_default` | 0 | A box ticked in advance is not valid consent under the GDPR. |
+| Express Buttons | Most Buttons on the Product Page | `hyperion_checkout/express/max_buttons_product` | 2 | The first available buttons are shown in their sort order and the page reserves the height of those only. 0 shows none ([details](./payment-renderers.md#how-many-express-buttons-a-placement-shows)). |
+| Express Buttons | Most Buttons in the Cart | `hyperion_checkout/express/max_buttons_cart` | 3 | As above. |
+| Express Buttons | Most Buttons in the Mini-Cart | `hyperion_checkout/express/max_buttons_minicart` | 2 | As above. |
+| Express Buttons | Most Buttons at the Top of the Checkout | `hyperion_checkout/express/max_buttons_checkout_top` | 3 | As above. |
 | In-Store Pickup | Offer In-Store Pickup in the Checkout | `hyperion_checkout/store_pickup/enabled` | 1 | Website scope. Shows the choice between delivery and pickup while core's In-Store Pickup Delivery carrier is active (`carriers/instore/active`, off in core). 0 shows no pickup at all. Needs `HyperionStorePickup` ([Delivery](./delivery.md#in-store-pickup)). |
 | In-Store Pickup | Stores per Search | `hyperion_checkout/store_pickup/search_limit` | 20 | Website scope, 1 to 50. |
 | In-Store Pickup | Name on the Pickup Address | `hyperion_checkout/store_pickup/name_on_address` | `collector` | Website scope. `collector`: the name and telephone of the person who collects the order stay on the order's shipping address; `store`: the store's name, as core does. |

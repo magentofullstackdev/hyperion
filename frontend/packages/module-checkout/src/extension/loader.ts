@@ -27,7 +27,7 @@
  * keep a failed module fetch in its module map for the life of the page.
  */
 import { peekCheckoutConfig } from '../bootstrap-config.js';
-import { isSupportedApi } from './api-version.js';
+import { apiVersionLogLine, apiVersionProblem } from './api-version.js';
 import { EXTENSION_API } from './version.js';
 
 export type ExtensionLoadState = 'ready' | 'load-failed' | 'timeout' | 'version-mismatch';
@@ -234,8 +234,9 @@ export async function awaitExtensionElement(
         return { state: 'timeout', elementClass: null };
     }
     const declared = (ctor as unknown as { hyperionApi?: unknown }).hyperionApi;
-    if (!isSupportedApi(declared, extensionApiVersion())) {
-        console.error(`[hyperion-checkout] an extension element was written for another API version: ${describe(descriptor, declared)}`);
+    const problem = apiVersionProblem(declared, extensionApiVersion());
+    if (problem !== null) {
+        console.error(`[hyperion-checkout] ${apiVersionLogLine(problem, describe(descriptor, declared))}`);
         return { state: 'version-mismatch', elementClass: null };
     }
     return { state: 'ready', elementClass: ctor };

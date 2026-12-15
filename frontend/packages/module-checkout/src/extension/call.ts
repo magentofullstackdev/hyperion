@@ -10,7 +10,11 @@
  * limit becomes a public `CheckoutError`: kind `timeout` for the limit, kind
  * `validation` for anything the extension threw (its own message when it
  * gave a usable one, else a translated generic message), `aborted` when the
- * caller canceled. The original error is logged once. `onSettled` runs in
+ * caller canceled. An unexpected failure is logged once, as a line of text
+ * (`describeFailure()`: name, code, message, the cause's name and code),
+ * never as the error object, whose details may hold what a gateway answered.
+ * A routine payment failure the extension marked `expected: true` (a
+ * decline, a canceled payment) is shown and not logged. `onSettled` runs in
  * every case, so a latch or a busy state never stays behind.
  *
  * A long step (tokenization, a 3-D Secure challenge) keeps its call alive
@@ -20,6 +24,7 @@
  * `callExtensionSync()` is the synchronous boundary (a property
  * assignment, `orderFailed()`, a request filter, a gate).
  */
+import { describeFailure, isExpectedFailure } from '@magentofullstackdev/hyperion-shared/payments/failure';
 import type { CheckoutError, Unsubscribe } from '../../extension-api.js';
 import { t } from '../utils/i18n.js';
 import { isPublicError, plainMessage, publicError } from './public-error.js';
@@ -107,7 +112,7 @@ export function callExtension<T>(
         };
         const fail = (error: CheckoutError, original: unknown): void => {
             if (!controller.signal.aborted) controller.abort(error);
-            console.error(`[hyperion-checkout] ${label} failed`, original);
+            if (!isExpectedFailure(original)) console.error(`[hyperion-checkout] ${label} failed: ${describeFailure(original)}`);
             finish(() => reject(error));
         };
         const arm = (): void => {
@@ -170,7 +175,7 @@ export function callExtensionSync<T>(
     try {
         return fn();
     } catch (err) {
-        console.error(`[hyperion-checkout] ${label} failed`, err);
+        console.error(`[hyperion-checkout] ${label} failed: ${describeFailure(err)}`);
         return typeof fallback === 'function'
             ? (fallback as (error: CheckoutError) => T)(extensionFailure(err))
             : fallback;

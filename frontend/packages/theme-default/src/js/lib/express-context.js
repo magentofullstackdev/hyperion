@@ -14,7 +14,9 @@
  *                              method value) with a JSON body, `{}` when
  *                              none, and the form key as the `form_key`
  *                              query parameter; `X-Requested-With`; a JSON
- *                              answer; the same contract as the checkout's
+ *                              answer; the same contract and time limits
+ *                              as the checkout's (15 s for a GET, 20 s for a
+ *                              POST, body included: kind `timeout`)
  *   addCurrentProductToCart()  product placement: posts the page's add to
  *                              cart form like its own button, marked as an
  *                              express add (`X-Hyperion-Express: 1`)
@@ -29,6 +31,8 @@
  *                              `redirectHosts` over https
  *
  * The context is frozen and never carries Lit, signals or Tailwind classes.
+ * `createStorefrontContext()` builds the same context without the cart and
+ * loading members, for elements outside a cart flow (the vault host).
  */
 
 import { htmlToText } from '@magentofullstackdev/hyperion-shared/html';
@@ -43,6 +47,9 @@ const NOTIFY_TONES = ['success', 'error', 'warning', 'info'];
 const MAX_MESSAGE_LENGTH = 500;
 const DEFAULT_OPTIONS_MESSAGE = 'You need to choose options for your item.';
 const DEFAULT_ERROR_MESSAGE = 'Something went wrong with your request. Please try again later.';
+/** The time limits of the checkout's requests (api/client.ts of the checkout): a read, a write. */
+export const READ_TIMEOUT_MS = 15000;
+export const WRITE_TIMEOUT_MS = 20000;
 
 /**
  * The event an express press dispatches on the product form before it posts
@@ -200,21 +207,19 @@ function storeBase(slot) {
 }
 
 /**
- * The context of one express button entry.
+ * The members every storefront context shares (express buttons, the vault
+ * host): `t`, `storefront`, `notify`, `loadScript`, `cspNonce`, `redirect`,
+ * read from the host element's `base-url` and `error-message` attributes and
+ * the entry's `phrases` and `redirectHosts`.
  *
- * @param {Element} slot the `<hyperion-express-slot>`
- * @param {{ id: string, phrases?: Object<string, string>, redirectHosts?: string[] }} entry
- * @param {Element} [box] the button's box (default: the express slot)
- * @returns {Readonly<object>}
+ * @param {Element} host the element that hosts the extension element
+ * @param {{ phrases?: Object<string, string>, redirectHosts?: string[] }} entry
  */
-export function createExpressContext(slot, entry, box = slot) {
+function storefrontMembers(host, entry) {
     const phrases = entry?.phrases && typeof entry.phrases === 'object' ? entry.phrases : {};
     const redirectHosts = Array.isArray(entry?.redirectHosts)
-        ? entry.redirectHosts.filter((host) => typeof host === 'string' && host !== '')
+        ? entry.redirectHosts.filter((name) => typeof name === 'string' && name !== '')
         : [];
-    const placement = String(slot?.getAttribute?.('placement') || '');
-    const waits = new Set();
-    let disposed = false;
 
     const t = (source, params) => {
         let text = typeof phrases[source] === 'string' && phrases[source] !== '' ? phrases[source] : String(source ?? '');
@@ -223,35 +228,54 @@ export function createExpressContext(slot, entry, box = slot) {
         }
         return text;
     };
-    const optionsMessage = () => slot?.getAttribute?.('options-message') || t(DEFAULT_OPTIONS_MESSAGE);
-    const errorMessage = () => slot?.getAttribute?.('error-message') || t(DEFAULT_ERROR_MESSAGE);
+    const errorMessage = () => host?.getAttribute?.('error-message') || t(DEFAULT_ERROR_MESSAGE);
 
     const storefront = async (path, init = {}) => {
         const relative = relativePath(path);
         if (relative === null) throw storefrontError('validation', null, errorMessage());
-        const url = new URL(relative, storeBase(slot));
+        const url = new URL(relative, storeBase(host));
         // GET (the default) without a body; any other method value is a POST with a JSON
         // body and the form key as a parameter (core's validator reads getParam(), a JSON
         // body is not parsed into params). The checkout's contexts send the same.
         const post = String(init.method ?? 'GET').toUpperCase() !== 'GET';
         const formKey = readCookie('form_key');
         if (post && formKey) url.searchParams.set('form_key', formKey);
+        // The time limit of the checkout's requests, body included; the caller's own
+        // signal still cancels, and its abort is rethrown as it is.
+        const controller = new AbortController();
+        const caller = init.signal;
+        let timedOut = false;
+        const timer = setTimeout(() => {
+            timedOut = true;
+            controller.abort();
+        }, post ? WRITE_TIMEOUT_MS : READ_TIMEOUT_MS);
+        const forward = () => controller.abort(caller.reason);
+        if (caller?.aborted) forward();
+        else caller?.addEventListener?.('abort', forward, { once: true });
         let response;
+        let text;
         try {
-            response = await fetch(url.href, {
-                method: post ? 'POST' : 'GET',
-                credentials: 'same-origin',
-                headers: {
-                    Accept: 'application/json',
-                    'X-Requested-With': 'XMLHttpRequest',
-                    ...(post ? { 'Content-Type': 'application/json' } : {}),
-                },
-                body: post ? JSON.stringify(init.body ?? {}) : undefined,
-                signal: init.signal,
-            });
-        } catch (error) {
-            if (error?.name === 'AbortError') throw error;
-            throw storefrontError('network', null, errorMessage());
+            try {
+                response = await fetch(url.href, {
+                    method: post ? 'POST' : 'GET',
+                    credentials: 'same-origin',
+                    headers: {
+                        Accept: 'application/json',
+                        'X-Requested-With': 'XMLHttpRequest',
+                        ...(post ? { 'Content-Type': 'application/json' } : {}),
+                    },
+                    body: post ? JSON.stringify(init.body ?? {}) : undefined,
+                    signal: controller.signal,
+                });
+                if (response.ok) text = await response.text();
+            } catch (error) {
+                if (timedOut) throw storefrontError('timeout', null, errorMessage());
+                if (error?.name === 'AbortError' || caller?.aborted) throw error;
+                throw storefrontError('network', null, errorMessage());
+            }
+        } finally {
+            clearTimeout(timer);
+            caller?.removeEventListener?.('abort', forward);
         }
         if (!response.ok) {
             const kind = response.status === 401 || response.status === 403 ? 'unauthorized'
@@ -260,7 +284,6 @@ export function createExpressContext(slot, entry, box = slot) {
                         : response.status >= 500 ? 'server' : 'validation';
             throw storefrontError(kind, response.status, errorMessage());
         }
-        const text = await response.text();
         try {
             return text === '' ? null : JSON.parse(text);
         } catch {
@@ -268,49 +291,12 @@ export function createExpressContext(slot, entry, box = slot) {
         }
     };
 
-    const track = (promise, cancel) => {
-        if (disposed) return new Promise(() => {});
-        const entryOfWait = { cancel };
-        waits.add(entryOfWait);
-        return promise.finally(() => waits.delete(entryOfWait));
-    };
-
-    const context = {
-        apiVersion: EXTENSION_API,
-        placement,
+    const members = {
         t,
         storefront,
-        async addCurrentProductToCart() {
-            if (placement !== 'product') return { ok: false, message: errorMessage() };
-            const form = productForm(slot);
-            const problem = productFormProblem(form);
-            if (problem === 'missing-form') return { ok: false, message: errorMessage() };
-            if (problem === 'options') return { ok: false, message: optionsMessage() };
-            const status = await submitProductForm(form, errorMessage());
-            if (status >= 200 && status < 300) {
-                document.dispatchEvent(new CustomEvent('hyperion:cart-changed'));
-                return { ok: true };
-            }
-            // 422: the refusal is on screen already.
-            return status === 422 ? { ok: false } : { ok: false, message: errorMessage() };
-        },
-        async getCart() {
-            const summary = await storefront(SUMMARY_PATH);
-            return summary && typeof summary === 'object' ? summary : null;
-        },
         notify(message, tone = 'success') {
-            const text = plainMessage(message);
-            if (text !== '') notify(text, NOTIFY_TONES.includes(tone) ? tone : 'error');
-        },
-        whenWanted() {
-            const wanted = wantedElement(box);
-            return track(wanted.then(waitForLoad), wanted.cancel);
-        },
-        whenEngaged() {
-            return track(whenEngaged(), () => {});
-        },
-        whenPageIdle() {
-            return track(whenPageIdle(), () => {});
+            const plain = plainMessage(message);
+            if (plain !== '') notify(plain, NOTIFY_TONES.includes(tone) ? tone : 'error');
         },
         loadScript(url, attributes) {
             return loadScript(url, attributes);
@@ -331,6 +317,78 @@ export function createExpressContext(slot, entry, box = slot) {
             window.location.assign(target.href);
         },
     };
+    return { members, t, storefront, errorMessage };
+}
+
+/**
+ * A storefront context without cart members: `apiVersion`, `t`,
+ * `storefront`, `notify`, `loadScript`, `cspNonce`, `redirect` (the
+ * `StorefrontContext` of the extension API). The vault host hands it to its
+ * element.
+ *
+ * @param {Element} host the element that hosts the extension element
+ * @param {{ phrases?: Object<string, string>, redirectHosts?: string[] }} entry
+ * @returns {Readonly<object>}
+ */
+export function createStorefrontContext(host, entry) {
+    const { members } = storefrontMembers(host, entry);
+    return Object.freeze(Object.defineProperties({ apiVersion: EXTENSION_API }, Object.getOwnPropertyDescriptors(members)));
+}
+
+/**
+ * The context of one express button entry.
+ *
+ * @param {Element} slot the `<hyperion-express-slot>`
+ * @param {{ id: string, phrases?: Object<string, string>, redirectHosts?: string[] }} entry
+ * @param {Element} [box] the button's box (default: the express slot)
+ * @returns {Readonly<object>}
+ */
+export function createExpressContext(slot, entry, box = slot) {
+    const { members, t, storefront, errorMessage } = storefrontMembers(slot, entry);
+    const placement = String(slot?.getAttribute?.('placement') || '');
+    const waits = new Set();
+    let disposed = false;
+    const optionsMessage = () => slot?.getAttribute?.('options-message') || t(DEFAULT_OPTIONS_MESSAGE);
+
+    const track = (promise, cancel) => {
+        if (disposed) return new Promise(() => {});
+        const entryOfWait = { cancel };
+        waits.add(entryOfWait);
+        return promise.finally(() => waits.delete(entryOfWait));
+    };
+
+    const context = Object.defineProperties({
+        apiVersion: EXTENSION_API,
+        placement,
+        async addCurrentProductToCart() {
+            if (placement !== 'product') return { ok: false, message: errorMessage() };
+            const form = productForm(slot);
+            const problem = productFormProblem(form);
+            if (problem === 'missing-form') return { ok: false, message: errorMessage() };
+            if (problem === 'options') return { ok: false, message: optionsMessage() };
+            const status = await submitProductForm(form, errorMessage());
+            if (status >= 200 && status < 300) {
+                document.dispatchEvent(new CustomEvent('hyperion:cart-changed'));
+                return { ok: true };
+            }
+            // 422: the refusal is on screen already.
+            return status === 422 ? { ok: false } : { ok: false, message: errorMessage() };
+        },
+        async getCart() {
+            const summary = await storefront(SUMMARY_PATH);
+            return summary && typeof summary === 'object' ? summary : null;
+        },
+        whenWanted() {
+            const wanted = wantedElement(box);
+            return track(wanted.then(waitForLoad), wanted.cancel);
+        },
+        whenEngaged() {
+            return track(whenEngaged(), () => {});
+        },
+        whenPageIdle() {
+            return track(whenPageIdle(), () => {});
+        },
+    }, Object.getOwnPropertyDescriptors(members));
     Object.defineProperty(context, DISPOSE, {
         value() {
             disposed = true;

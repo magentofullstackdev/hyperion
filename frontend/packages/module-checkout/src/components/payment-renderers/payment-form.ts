@@ -13,7 +13,10 @@
  * whole (`utils/whole-pattern.ts`: a pattern the browser cannot compile
  * makes the field invalid); the
  * error shows after the field lost the focus, or for every field when the
- * checkout asks (`validate()`, a press of Place Order). The element reports
+ * checkout asks (`validate()`, a press of Place Order). A field's `hint`
+ * (the expected format, an example) is read with the field from the start
+ * and stays next to its error, which has no other way to say how to correct
+ * the value. The element reports
  * whether it is complete (`hyperion-payment:valid` / `:invalid`), so Place
  * Order follows the typing. Values travel trimmed, in `additional_data`
  * under the field name or as the top level `po_number`.
@@ -113,7 +116,9 @@ export class PaymentForm extends LitElement {
 
     private _renderField(field: PaymentFormField): unknown {
         const value = this._values[field.name] ?? '';
-        const error = this._touched.has(field.name) ? this._errorOf(field) : '';
+        const hint = typeof field.hint === 'string' ? field.hint.trim() : '';
+        const problem = this._touched.has(field.name) ? this._errorOf(field) : '';
+        const error = problem !== '' && hint !== '' ? `${problem} ${hint}` : problem;
         if (field.type === 'select') {
             return html`<hc-select-input
                 label=${field.label}
@@ -121,6 +126,7 @@ export class PaymentForm extends LitElement {
                 .value=${value}
                 .options=${field.options.map((option) => ({ value: option.value, label: option.label }))}
                 .required=${field.required}
+                .hint=${hint}
                 .error=${error}
                 @value-change=${this._onChange}
                 @value-blur=${this._onBlur}
@@ -132,6 +138,7 @@ export class PaymentForm extends LitElement {
             type=${field.type === 'tel' || field.type === 'date' ? field.type : 'text'}
             .value=${value}
             .required=${field.required}
+            .hint=${hint}
             .error=${error}
             @value-change=${this._onChange}
             @value-blur=${this._onBlur}

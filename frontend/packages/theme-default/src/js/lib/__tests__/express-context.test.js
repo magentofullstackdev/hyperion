@@ -151,6 +151,76 @@ describe('express context', () => {
         await expect(createExpressContext(slot(), ENTRY).storefront('vendor/x')).rejects.toBe(abort);
     });
 
+    describe('storefront() time limit', () => {
+        /** A fetch that answers only when its signal aborts (with the signal's reason). */
+        function hangingFetch() {
+            return vi.spyOn(globalThis, 'fetch').mockImplementation((_url, init) => new Promise((_resolve, reject) => {
+                init.signal.addEventListener('abort', () => reject(init.signal.reason), { once: true });
+            }));
+        }
+
+        afterEach(() => vi.useRealTimers());
+
+        test('a GET that gets no answer within 15 s fails as a timeout with the generic message', async () => {
+            vi.useFakeTimers();
+            hangingFetch();
+            const call = createExpressContext(slot({ 'error-message': 'Something went wrong.' }), ENTRY).storefront('vendor/x');
+            const settled = vi.fn();
+            call.then(settled, settled);
+            await vi.advanceTimersByTimeAsync(14999);
+            expect(settled).not.toHaveBeenCalled();
+            await vi.advanceTimersByTimeAsync(1);
+            await expect(call).rejects.toMatchObject({
+                name: 'CheckoutError', kind: 'timeout', status: null, message: 'Something went wrong.',
+            });
+        });
+
+        test('a POST gets 20 s', async () => {
+            vi.useFakeTimers();
+            hangingFetch();
+            const call = createExpressContext(slot(), ENTRY).storefront('vendor/x', { method: 'POST' });
+            const settled = vi.fn();
+            call.then(settled, settled);
+            await vi.advanceTimersByTimeAsync(19999);
+            expect(settled).not.toHaveBeenCalled();
+            await vi.advanceTimersByTimeAsync(1);
+            await expect(call).rejects.toMatchObject({ kind: 'timeout', status: null });
+        });
+
+        test('the limit covers the body too', async () => {
+            vi.useFakeTimers();
+            vi.spyOn(globalThis, 'fetch').mockImplementation(async (_url, init) => ({
+                ok: true,
+                status: 200,
+                text: () => new Promise((_resolve, reject) => {
+                    init.signal.addEventListener('abort', () => reject(init.signal.reason), { once: true });
+                }),
+            }));
+            const call = createExpressContext(slot(), ENTRY).storefront('vendor/x');
+            call.catch(() => undefined);
+            await vi.advanceTimersByTimeAsync(15000);
+            await expect(call).rejects.toMatchObject({ kind: 'timeout' });
+        });
+
+        test('the caller\'s own abort is rethrown as it is, not as a timeout', async () => {
+            vi.useFakeTimers();
+            hangingFetch();
+            const controller = new AbortController();
+            const reason = new DOMException('stopped by the button', 'AbortError');
+            const call = createExpressContext(slot(), ENTRY).storefront('vendor/x', { signal: controller.signal });
+            call.catch(() => undefined);
+            controller.abort(reason);
+            await expect(call).rejects.toBe(reason);
+        });
+
+        test('an answer in time clears the timer', async () => {
+            vi.useFakeTimers();
+            vi.spyOn(globalThis, 'fetch').mockResolvedValue(json({ ok: 1 }));
+            await expect(createExpressContext(slot(), ENTRY).storefront('vendor/x')).resolves.toEqual({ ok: 1 });
+            expect(vi.getTimerCount()).toBe(0);
+        });
+    });
+
     test('notify() shows plain text in the toast', () => {
         createExpressContext(slot(), ENTRY).notify('<b>Paid</b>', 'success');
         const toast = document.querySelector('#hyperion-notification');

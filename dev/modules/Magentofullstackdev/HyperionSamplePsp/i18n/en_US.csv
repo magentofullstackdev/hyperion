@@ -11,6 +11,7 @@
 "Pay with Sample","Pay with Sample"
 "The sample express payment could not start.","The sample express payment could not start."
 "Sample invoice reference","Sample invoice reference"
+"Two letters, a hyphen and 4 to 8 digits, as in AB-1234.","Two letters, a hyphen and 4 to 8 digits, as in AB-1234."
 "Enter a valid sample invoice reference.","Enter a valid sample invoice reference."
 "Approve","Approve"
 "Decline","Decline"
@@ -32,3 +33,5 @@
 "The sample express payment could not be completed.","The sample express payment could not be completed."
 "No shipping method is available for the sample address.","No shipping method is available for the sample address."
 "The order could not be placed.","The order could not be placed."
+"Add a sample card","Add a sample card"
+"This is the sample bank. No card is stored.","This is the sample bank. No card is stored."

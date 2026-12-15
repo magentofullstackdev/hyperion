@@ -23,13 +23,13 @@ import { createStore, setStoreForTests, type Store } from '../../../../store/ind
 import type { Address } from '../../../../types/address.js';
 import type { CheckoutConfig } from '../../../../types/config.js';
 import type { Totals } from '../../../../types/totals.js';
-import { resetBraintreeClientsForTests } from '../client.js';
+import { resetBraintreeClientsForTests } from '@magentofullstackdev/hyperion-shared/payments/braintree/client';
 import type {
     GooglePayButtonOptions,
     GooglePayPaymentDataRequest,
     HostedFieldsEvent,
     PayPalButtonsOptions,
-} from '../types.js';
+} from '@magentofullstackdev/hyperion-shared/payments/braintree/types';
 
 type Json = Record<string, unknown>;
 

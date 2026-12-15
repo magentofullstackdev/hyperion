@@ -12,8 +12,7 @@
  * `canMakePayment()` of its element class may hide it. Every other method
  * is unsupported: it is not shown to the shopper, and it is listed for the
  * diagnostic rows of a store that asks for them
- * (`hyperion.debug.showUnsupportedPayments`, or `hyperion_debug_payments=1`
- * in the page URL).
+ * (`hyperion.debug.showUnsupportedPayments`).
  *
  * Stored payment tokens (Magento_Vault):
  *   - the vault METHOD (`braintree_cc_vault`, ...) is a regular entry of the

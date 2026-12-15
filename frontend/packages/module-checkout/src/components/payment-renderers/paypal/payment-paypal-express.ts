@@ -41,6 +41,7 @@
  */
 import { LitElement, html, nothing } from 'lit';
 import { state } from 'lit/decorators.js';
+import { describeFailure } from '@magentofullstackdev/hyperion-shared/payments/failure';
 
 import type {
     PaymentContext,
@@ -433,7 +434,7 @@ export class PaymentPaypalExpress extends LitElement {
             this._status = 'ready';
         } catch (err) {
             if (stale()) return;
-            console.error('[hyperion-checkout] PayPal Express could not be initialized', err);
+            console.error(`[hyperion-checkout] PayPal Express could not be initialized: ${describeFailure(err)}`);
             this._status = 'error';
         }
     }
@@ -460,7 +461,7 @@ export class PaymentPaypalExpress extends LitElement {
                 this._canceled = true;
             },
             onError: (err) => {
-                console.error('[hyperion-checkout] PayPal Express button error', err);
+                console.error(`[hyperion-checkout] PayPal Express button error: ${describeFailure(err)}`);
                 if (!this._failureReported) this._reportFailure('');
                 this._failureReported = false;
             },
@@ -480,7 +481,7 @@ export class PaymentPaypalExpress extends LitElement {
         try {
             await sdk.Messages(amount ? { amount: Number(amount) } : {}).render(element);
         } catch (err) {
-            console.error('[hyperion-checkout] PayPal Pay Later message could not be rendered', err);
+            console.error(`[hyperion-checkout] PayPal Pay Later message could not be rendered: ${describeFailure(err)}`);
         }
     }
 

@@ -27,6 +27,12 @@
                 <rate_fields>country_id,region,postcode</rate_fields>
                 <preselect>cheapest</preselect>
             </shipping>
+            <express>
+                <max_buttons_product>2</max_buttons_product>
+                <max_buttons_cart>3</max_buttons_cart>
+                <max_buttons_minicart>2</max_buttons_minicart>
+                <max_buttons_checkout_top>3</max_buttons_checkout_top>
+            </express>
             <order_comment>
                 <enabled>0</enabled>
                 <max_length>500</max_length>

@@ -379,7 +379,8 @@ would push the rest of the checkout down under the shopper's pointer (a
 layout shift). The reserved line and the click keep the page still. The
 form has a "Forgot your password?" link; a successful sign-in reloads the
 checkout as the customer with the merged cart, and the typed address comes
-back from the draft. The image CAPTCHA and the reCAPTCHA of the login form
+back from the draft, also after a sign-in with a passkey; the draft is kept
+for the account whose email the guest typed, and dropped otherwise. The image CAPTCHA and the reCAPTCHA of the login form
 apply (see [reCAPTCHA and CAPTCHA](#recaptcha-and-captcha)).
 
 ## Billing address
@@ -463,9 +464,9 @@ and the three Braintree vault codes (`braintree_cc_vault`,
 renderer out of the box: Hosted Pro, Payflow Pro / Link / Advanced, PayPal
 billing agreements, Payment Services (Adobe), Apple Pay, Venmo, ACH and
 local payment methods are hidden from shoppers when a store enables them,
-until a module registers a renderer for them; developer mode,
-`?hyperion_debug_payments=1`, `bin/magento hyperion:checkout:payments` and
-an admin message show what is hidden. Google Pay is supported through
+until a module registers a renderer for them; the checkout in developer
+mode, `bin/magento hyperion:checkout:payments` and an admin message show
+what is hidden. Google Pay is supported through
 Braintree only. With Hosted Pro active, `payment/hosted_pro/display_ec`
 must be 1 for PayPal Express to be offered at all (core rule).
 
@@ -484,7 +485,9 @@ instead of staying empty. At a zero grand total only the `free`
 method is listed when the store offers it; the whole list is back as soon
 as there is something to pay. When the display currency differs from the base
 currency, a notice under the total names the amount the card will be
-charged in the base currency. PayPal Express offers the billing agreement
+charged in the base currency, and the Pay Later messages of the product page
+and the cart name no amount (PayPal charges the base currency; the message
+of the checkout names the base total). PayPal Express offers the billing agreement
 checkbox to a logged-in customer when the store asks for it
 (`payment/paypal_express/allow_ba_signup`), in both flows.
 

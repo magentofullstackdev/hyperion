@@ -29,8 +29,9 @@
  * The lower half of the module is the plain storage (`readDraft()`,
  * `writeDraft()`, ...); the upper half binds it to the store of the running
  * checkout: `restoreDraft()` at boot, `startDraftPersistence()` for the
- * writes, `copyDraftToHandoff()` before a sign in, `discardDrafts()` once
- * the order exists or the cart is left.
+ * writes, `copyDraftToHandoff()` before a sign in (the password form calls
+ * it, a passkey sign in announces itself with `PASSKEY_SIGNED_IN`),
+ * `discardDrafts()` once the order exists or the cart is left.
  */
 import { Signal } from 'signal-polyfill';
 
@@ -67,6 +68,13 @@ export const OVERRIDE_KEY_PREFIX = `${CHECKOUT_STORAGE_PREFIX}override.v2`;
 /** Every version of the override record. */
 const OVERRIDE_RECORD_PREFIX = `${CHECKOUT_STORAGE_PREFIX}override.`;
 export const HANDOFF_TTL_MS = 10 * 60 * 1000;
+/**
+ * The event the passkey element of the theme sends right before the page
+ * reloads for a shopper who signed in with a passkey. It bubbles to the
+ * document; the checkout package never imports the theme, so the name is
+ * repeated here.
+ */
+export const PASSKEY_SIGNED_IN = 'hyperion-passkey-signed-in';
 /** How long the checkout state must stay unchanged before the draft is written. */
 export const DRAFT_WRITE_DELAY_MS = 300;
 
@@ -284,6 +292,7 @@ export function startDraftPersistence(store: Store, config: CheckoutConfig): () 
         saveDraftNow();
     };
     window.addEventListener('pagehide', onPageHide);
+    document.addEventListener(PASSKEY_SIGNED_IN, copyDraftToHandoff);
 
     const current: DraftSession = {
         store,
@@ -293,6 +302,7 @@ export function startDraftPersistence(store: Store, config: CheckoutConfig): () 
             write.cancel();
             unwatch();
             window.removeEventListener('pagehide', onPageHide);
+            document.removeEventListener(PASSKEY_SIGNED_IN, copyDraftToHandoff);
             if (session === current) session = null;
         },
     };

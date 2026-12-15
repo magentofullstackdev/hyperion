@@ -113,8 +113,9 @@ export function fakePaypal({ eligible = true } = {}) {
 
 /** Make the pending SDK script "load" with the given double. */
 export function finishSdkLoad(paypal = fakePaypal()) {
-    window.paypal = paypal;
     const [script] = sdkScripts();
+    // The SDK defines the global its script names in data-namespace.
+    window[script?.getAttribute('data-namespace') || 'paypal'] = paypal;
     script.onload();
     return paypal;
 }

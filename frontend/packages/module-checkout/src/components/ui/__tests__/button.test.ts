@@ -164,6 +164,16 @@ describe('<hc-button>', () => {
         expect(button.classList.contains('opacity-50')).toBe(true);
     });
 
+    it('the secondary button names its border style itself: the checkout styles have no reset that would draw it', async () => {
+        const el = document.createElement('hc-button') as Button;
+        el.variant = 'secondary';
+        el.label = 'Remove';
+        document.body.appendChild(el);
+        await el.updateComplete;
+        const classes = el.querySelector('button')!.classList;
+        expect(['border', 'border-solid', 'border-subtle'].every((name) => classes.contains(name))).toBe(true);
+    });
+
     it('a description id lands on the inner button as aria-describedby, and nothing without one', async () => {
         const plain = await mount({});
         expect(plain.hasAttribute('aria-describedby')).toBe(false);

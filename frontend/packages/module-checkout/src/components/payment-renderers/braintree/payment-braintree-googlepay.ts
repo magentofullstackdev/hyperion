@@ -42,24 +42,25 @@ import type {
     VaultTokenInfo,
 } from '../../../../extension-api.js';
 import { firstPartyOf, type FirstPartyQuote, type FirstPartyServices } from '../first-party.js';
-import { getBraintreeClient, getDeviceData } from './client.js';
+import { getBraintreeClient, getDeviceData } from '@magentofullstackdev/hyperion-shared/payments/braintree/client';
+import { describeFailure, isExpectedFailure } from '@magentofullstackdev/hyperion-shared/payments/failure';
 import {
     BRAINTREE_GOOGLEPAY_CODE,
     getBraintreeGooglePayConfig,
     isVaultEnabledFor,
     type BraintreeGooglePayConfig,
 } from './config.js';
-import { buildGooglePayDisplayItems } from './line-items.js';
-import { getBaseCurrencyCode, getBaseGrandTotal } from './quote.js';
-import { loadBraintreeModule, loadGooglePayLibrary } from './sdk.js';
-import { verifyThreeDSecure } from './three-d-secure.js';
+import { buildGooglePayDisplayItems } from '@magentofullstackdev/hyperion-shared/payments/braintree/line-items';
+import { loadBraintreeModule, loadGooglePayLibrary } from '@magentofullstackdev/hyperion-shared/payments/braintree/sdk';
 import type {
     GooglePayError,
     GooglePayPaymentData,
     GooglePayPaymentDataRequest,
     GooglePaymentInstance,
     GooglePaymentsClient,
-} from './types.js';
+} from '@magentofullstackdev/hyperion-shared/payments/braintree/types';
+import { getBaseCurrencyCode, getBaseGrandTotal } from './quote.js';
+import { verifyThreeDSecure } from './verify-card.js';
 import '../../ui/checkbox.js';
 
 type Status = 'idle' | 'loading' | 'ready' | 'unavailable' | 'error';
@@ -274,7 +275,7 @@ export class PaymentBraintreeGooglepay extends LitElement {
             this._status = 'ready';
         } catch (err) {
             if (stale()) return;
-            console.error('[hyperion-checkout] Braintree Google Pay could not be initialized', err);
+            console.error(`[hyperion-checkout] Braintree Google Pay could not be initialized: ${describeFailure(err)}`);
             this._status = 'error';
             this._message = this.context.t('Google Pay could not be loaded. Try again or choose another payment method.');
         }
@@ -317,7 +318,7 @@ export class PaymentBraintreeGooglepay extends LitElement {
                 paymentData = await client.loadPaymentData(instance.createPaymentDataRequest(this._request(config)));
             } catch (err) {
                 if (!isCancellation(err)) {
-                    console.error('[hyperion-checkout] Google Pay sheet failed', err);
+                    console.error(`[hyperion-checkout] Google Pay sheet failed: ${describeFailure(err)}`);
                     this._message = this.context.t(FAILED);
                 }
                 return;
@@ -329,6 +330,8 @@ export class PaymentBraintreeGooglepay extends LitElement {
             const outcome = await this.context.placeOrder({ additional_data: data });
             placed = outcome.status === 'placed' || outcome.status === 'redirect';
         } catch (err) {
+            // A failed authentication or a canceled challenge is shown only; anything else is logged once.
+            if (!isExpectedFailure(err)) console.error(`[hyperion-checkout] Google Pay payment failed: ${describeFailure(err)}`);
             this._message = (err as Error).message || this.context.t(FAILED);
         } finally {
             // Once the order exists the button stays busy until the
@@ -349,7 +352,6 @@ export class PaymentBraintreeGooglepay extends LitElement {
         try {
             payload = await instance.parseResponse(paymentData);
         } catch (err) {
-            console.error('[hyperion-checkout] Google Pay response could not be tokenized', err);
             throw new Error(this.context.t(FAILED), { cause: err });
         }
         const networkTokenized = payload.details.isNetworkTokenized === true;
@@ -381,7 +383,7 @@ export class PaymentBraintreeGooglepay extends LitElement {
         try {
             await instance.teardown();
         } catch (err) {
-            console.error('[hyperion-checkout] Braintree Google Pay teardown failed', err);
+            console.error(`[hyperion-checkout] Braintree Google Pay teardown failed: ${describeFailure(err)}`);
         }
     }
 

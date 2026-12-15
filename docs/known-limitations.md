@@ -123,7 +123,7 @@ functions without JavaScript.
 | `/multishipping/checkout/*` (9 pages) | direct URL only | no |
 | "Remember Me" row on login and register | only with persistence enabled | yes |
 | Hosted Pro / Payflow iframe pages | unreachable (methods not offered) | n/a |
-| Braintree "add a card / PayPal / Google Pay" forms on Stored Payment Methods | Braintree installed | removed (Knockout); the stored tokens still list |
+| Braintree "add a card / PayPal / Google Pay" forms on Stored Payment Methods | Braintree installed | removed (Knockout); the stored tokens still list. A module can add its own way to store a payment method ([Vault management entries](./payment-renderers.md#vault-management-entries)) |
 
 Pages checked and found fully styled: home, category, product, quick and
 advanced search, login, register, forgot password, contact, guest order
@@ -144,9 +144,8 @@ override plus a Lit component or HTMX wiring). Server-side extensions
 (pricing, shipping, tax, ERP connectors, admin modules) are unaffected.
 Payment methods without a renderer are not shown in the checkout; a
 module can register one ([Extending Hyperion](./extensions.md#payment-renderers)),
-and developer mode, `?hyperion_debug_payments=1`,
-`bin/magento hyperion:checkout:payments` and an admin message list what is
-hidden.
+and the checkout in developer mode, `bin/magento hyperion:checkout:payments`
+and an admin message list what is hidden.
 
 Head output of other modules does render: the theme keeps `head.additional`
 and removes by name only the core children that feed RequireJS. A
@@ -502,12 +501,6 @@ What [Analytics and consent](./analytics.md) does not cover:
   server: Add to Cart with none of the boxes chosen is answered with the
   message of the toast, and the focus stays on the button. Required text,
   select and radio options and grouped quantities are checked in the page.
-- **Checkout testing harness.** The harness page of the testing kit mounts
-  payment, shipping and express elements, and slot elements whose module
-  defines the tag when it is imported. An element whose tag is defined only
-  inside the module's `register(api)` (the slot elements of a checkout
-  extension, the built-in order comment and newsletter opt-in) cannot be
-  mounted by it ([Extending Hyperion](./extensions.md#testing-and-the-sample-modules)).
 
 - Catalog mode is a storefront policy (templates hide the purchase affordances, the route guard answers the storefront controllers). The web API (`/rest/V1/carts/mine/*`, `/rest/V1/guest-carts/*`, `/graphql`) still accepts cart and order calls from a restricted customer group: it does not disable any REST or GraphQL ACL and is not an access control for integrations.
 

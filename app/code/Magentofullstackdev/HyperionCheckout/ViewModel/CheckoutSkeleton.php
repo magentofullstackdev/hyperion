@@ -73,6 +73,12 @@ class CheckoutSkeleton implements ArgumentInterface
      */
     public const DELIVERY_SLOT_RADIO_LIMIT = 4;
 
+    /** Where a declared address field keeps a value that belongs to the order (`components/address-fields.ts`). */
+    private const ORDER_FIELD_TARGET = 'extension_attributes';
+
+    /** The control types of a declared address field (`TYPES` of `components/address-fields.ts`). */
+    private const ADDRESS_FIELD_TYPES = ['text', 'tel', 'email', 'date', 'select', 'checkbox'];
+
     /** The in-store pickup rate the application leaves out of the stored rate list (`isPickupRate()`). */
     private const PICKUP_CARRIER = 'instore';
     private const PICKUP_METHOD = 'pickup';
@@ -1396,6 +1402,269 @@ class CheckoutSkeleton implements ArgumentInterface
         return is_array($policy)
             && !empty($policy['isEnabled'])
             && trim(strip_tags((string) ($policy['shippingPolicyContent'] ?? ''))) !== '';
+    }
+
+    /**
+     * The declared address fields kept with the order that the application
+     * draws under the saved address cards (`data-hyperion-address-order-fields`
+     * of `components/address-selector.ts`), in their order; empty when it
+     * draws none, so the skeleton prints nothing there.
+     *
+     * The fields come from the checkout configuration the page prints
+     * (`hyperion.addressFields`, after every plugin of the configuration
+     * providers), never from the pool: a field a plugin dropped reserves no
+     * room. The rules are the application's: a customer with saved addresses
+     * (`customerData`); the address step of the quote (shipping, or billing
+     * for a virtual quote); the saved address selected at the first frame
+     * (`hydrateCustomer()` of `store/hydrate.ts`: the address of the quote
+     * when it names a saved one, else the default address, else the first
+     * saved address in a country the store sells to; an address the quote
+     * holds without a saved id opens the form, and no field is drawn); the
+     * well formed fields (`declaredFields()` of `components/address-fields.ts`)
+     * in `sortOrder`, stored in `extension_attributes`, of a form of the step
+     * (the shipping step carries the billing fields while the billing address
+     * follows it), for the country of that address.
+     *
+     * Each field is `code`, `type`, `label` (the code when it has none),
+     * `required` and `hint` (the note under a text control or a checkbox, ''
+     * for a select, whose control shows none).
+     *
+     * @param array<string, mixed> $config the decoded checkout configuration
+     * @return array<int, array{code: string, type: string, label: string, required: bool, hint: string}>
+     */
+    public function getAddressOrderFields(array $config): array
+    {
+        try {
+            $declared = $config['hyperion']['addressFields'] ?? null;
+            $customer = $config['customerData'] ?? null;
+            if (!is_array($declared) || $declared === []
+                || !$this->isRecord($customer) || !array_key_exists('id', $customer)
+            ) {
+                return [];
+            }
+            $virtual = $this->isVirtual();
+            $allowed = $this->usableSavedAddresses($config, $customer);
+            $selected = $this->firstFrameSavedAddress($config, $customer, $allowed, $virtual);
+            if ($selected === null) {
+                return [];
+            }
+            if ($virtual) {
+                $forms = ['billing'];
+            } else {
+                $forms = $this->billingFollowsShipping($config, $allowed) ? ['shipping', 'billing'] : ['shipping'];
+            }
+            $country = $this->jsTrim($this->text($selected['country_id'] ?? null));
+
+            $fields = [];
+            foreach (array_values($declared) as $index => $field) {
+                if (!is_array($field) || !$this->isWellFormedAddressField($field)) {
+                    continue;
+                }
+                $countries = is_array($field['countries'] ?? null) ? $field['countries'] : [];
+                if ($field['target'] !== self::ORDER_FIELD_TARGET
+                    || array_intersect($forms, array_filter($field['forms'], 'is_string')) === []
+                    || ($countries !== [] && !in_array($country, $countries, true))
+                ) {
+                    continue;
+                }
+                $label = $field['label'] ?? null;
+                $hint = $field['hint'] ?? null;
+                $fields[] = [
+                    'code' => $field['code'],
+                    'type' => $field['type'],
+                    'label' => is_string($label) && $label !== '' ? $label : $field['code'],
+                    'required' => !empty($field['required']),
+                    'hint' => $field['type'] !== 'select' && is_string($hint) ? $hint : '',
+                    'sort' => $this->jsNumber($field['sortOrder'] ?? null) ?? 0.0,
+                    'index' => $index,
+                ];
+            }
+            usort(
+                $fields,
+                static fn (array $a, array $b): int => [$a['sort'], $a['index']] <=> [$b['sort'], $b['index']]
+            );
+            return array_map(static fn (array $field): array => [
+                'code' => $field['code'],
+                'type' => $field['type'],
+                'label' => $field['label'],
+                'required' => $field['required'],
+                'hint' => $field['hint'],
+            ], $fields);
+        } catch (\Throwable $e) {
+            $this->logger->error('CheckoutSkeleton::getAddressOrderFields -- ' . $e->getMessage());
+            return [];
+        }
+    }
+
+    /**
+     * The saved addresses of the customer in a country the store sells to
+     * (`isCountryAllowed()`: every country while the page lists none), in
+     * the order of the address book.
+     *
+     * @param array<string, mixed> $config
+     * @param array<string, mixed> $customer the `customerData` of the page
+     * @return array<int, array<string, mixed>>
+     */
+    private function usableSavedAddresses(array $config, array $customer): array
+    {
+        $book = $customer['addresses'] ?? null;
+        $directory = $config['directoryData'] ?? null;
+        $allowed = [];
+        foreach (is_array($book) ? array_values($book) : [] as $address) {
+            $country = is_array($address) ? ($address['country_id'] ?? null) : null;
+            if (is_array($address) && (!is_array($directory) || $directory === []
+                || (is_string($country) && array_key_exists($country, $directory)))
+            ) {
+                $allowed[] = $address;
+            }
+        }
+        return $allowed;
+    }
+
+    /**
+     * The saved address the address step shows selected at the first frame,
+     * null when the step opens the new address form instead.
+     *
+     * @param array<string, mixed> $config
+     * @param array<string, mixed> $customer the `customerData` of the page
+     * @param array<int, array<string, mixed>> $allowed the usable saved addresses
+     * @param bool $virtual
+     * @return array<string, mixed>|null
+     */
+    private function firstFrameSavedAddress(array $config, array $customer, array $allowed, bool $virtual): ?array
+    {
+        if ($allowed === []) {
+            return null;
+        }
+        $selected = null;
+        $default = $customer[$virtual ? 'default_billing' : 'default_shipping'] ?? null;
+        if ($this->isJsTruthy($default)) {
+            $selected = $this->findSaved($allowed, $default) ?? $allowed[0];
+        }
+        $quote = $config['hyperion']['initial']['quoteAddresses'] ?? null;
+        if (is_array($quote)) {
+            $fromQuote = null;
+            if (!$virtual) {
+                $fromQuote = $this->quoteAddress($quote['shipping'] ?? null, $allowed);
+            } elseif (!$this->isJsTruthy($quote['billingSameAsShipping'] ?? null)) {
+                $fromQuote = $this->quoteAddress($quote['billing'] ?? null, $allowed);
+            }
+            if ($fromQuote === true) {
+                // An address typed in the checkout: the form opens with it.
+                return null;
+            }
+            if (is_array($fromQuote)) {
+                $selected = $fromQuote;
+            }
+        }
+        return $selected ?? $allowed[0];
+    }
+
+    /**
+     * What a quote address gives the address step (`quoteAddressOf()` of
+     * `store/hydrate.ts`): the saved address it names, true for an address
+     * without a saved id, null when it gives nothing (none, no country, a
+     * saved address that is gone or not usable).
+     *
+     * @param mixed $raw
+     * @param array<int, array<string, mixed>> $allowed
+     * @return array<string, mixed>|true|null
+     */
+    private function quoteAddress(mixed $raw, array $allowed): array|bool|null
+    {
+        if (!$this->isRecord($raw) || $raw === []
+            || $this->jsTrim($this->text($raw['country_id'] ?? null)) === ''
+        ) {
+            return null;
+        }
+        $id = $raw['customer_address_id'] ?? null;
+        $text = (is_string($id) || is_int($id) || is_float($id)) ? $this->jsTrim((string) $id) : '';
+        if ($text === '' || (is_numeric($text) && (float) $text === 0.0)) {
+            return true;
+        }
+        return $this->findSaved($allowed, $text);
+    }
+
+    /**
+     * The usable saved address whose id reads as `$id` (`String(a.id) === String(id)`).
+     *
+     * @param array<int, array<string, mixed>> $allowed
+     * @param mixed $id
+     * @return array<string, mixed>|null
+     */
+    private function findSaved(array $allowed, mixed $id): ?array
+    {
+        foreach ($allowed as $address) {
+            if ($this->jsString($address['id'] ?? null) === $this->jsString($id)) {
+                return $address;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Whether the billing address follows the shipping address at the first
+     * frame ("same as shipping"): on, unless the quote holds a billing
+     * address of its own that the step can use.
+     *
+     * @param array<string, mixed> $config
+     * @param array<int, array<string, mixed>> $allowed
+     * @return bool
+     */
+    private function billingFollowsShipping(array $config, array $allowed): bool
+    {
+        $quote = $config['hyperion']['initial']['quoteAddresses'] ?? null;
+        if (!is_array($quote) || $this->isJsTruthy($quote['billingSameAsShipping'] ?? null)) {
+            return true;
+        }
+        return $this->quoteAddress($quote['billing'] ?? null, $allowed) === null;
+    }
+
+    /**
+     * A declared address field the application keeps (`declaredFields()`).
+     *
+     * @param array<mixed> $field
+     * @return bool
+     */
+    private function isWellFormedAddressField(array $field): bool
+    {
+        return is_string($field['code'] ?? null)
+            && preg_match('/^[a-z][a-z0-9_]*$/', $field['code']) === 1
+            && in_array($field['type'] ?? null, self::ADDRESS_FIELD_TYPES, true)
+            && in_array($field['target'] ?? null, ['custom_attributes', self::ORDER_FIELD_TARGET], true)
+            && is_array($field['forms'] ?? null) && array_is_list($field['forms']);
+    }
+
+    /**
+     * The browser's `String(value)` for the scalar values an id takes.
+     *
+     * @param mixed $value
+     * @return string
+     */
+    private function jsString(mixed $value): string
+    {
+        return match (true) {
+            $value === null => 'null',
+            is_bool($value) => $value ? 'true' : 'false',
+            is_string($value) => $value,
+            is_int($value), is_float($value) => (string) $value,
+            default => '',
+        };
+    }
+
+    /**
+     * The browser's truthiness of a JSON value.
+     *
+     * @param mixed $value
+     * @return bool
+     */
+    private function isJsTruthy(mixed $value): bool
+    {
+        return match (true) {
+            $value === null, $value === false, $value === '' => false,
+            is_int($value), is_float($value) => $value != 0,
+            default => true,
+        };
     }
 
     /**

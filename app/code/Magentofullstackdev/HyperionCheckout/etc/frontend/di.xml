@@ -160,6 +160,16 @@
             </argument>
         </arguments>
     </type>
+    <!--
+        Ways to add a stored payment method from the Stored Payment Methods page of the account
+        (Magento_Vault::cards_list.phtml). No first-party entry: a module adds its item in its own
+        etc/frontend/di.xml.
+    -->
+    <type name="Magentofullstackdev\HyperionCheckout\Model\Payment\VaultManagementPool">
+        <arguments>
+            <argument name="providers" xsi:type="array"/>
+        </arguments>
+    </type>
     <!-- First-party consumers of the generic checkout API, off by default (their options providers skip them). -->
     <type name="Magentofullstackdev\HyperionCheckout\Model\Checkout\ExtensionPool">
         <arguments>

@@ -18,7 +18,8 @@ use Magentofullstackdev\HyperionCheckout\Model\Payment\LogOnce;
 /**
  * The one set of registration rules of the checkout extension pools
  * (payment renderers, shipping extensions, generic checkout extensions,
- * address fields; the express buttons follow the same rules).
+ * address fields; the express buttons and the vault management entries
+ * follow the same rules).
  *
  * - An item key a pool does not know is ignored with one `notice` (item
  *   name and key, once per cache lifetime); the entry stays valid.
@@ -57,6 +58,7 @@ class EntryRules
     public const POOL_CHECKOUT = 'checkout extension';
     public const POOL_EXPRESS = 'express button';
     public const POOL_ADDRESS_FIELD = 'address field';
+    public const POOL_VAULT = 'vault management entry';
 
     /**
      * The first-party chunks the checkout bundle and the theme register, per
@@ -73,6 +75,7 @@ class EntryRules
         self::POOL_CHECKOUT => ['order-comment', 'newsletter-optin'],
         self::POOL_EXPRESS => ['hyperion-paypal-buttons'],
         self::POOL_SHIPPING => [],
+        self::POOL_VAULT => [],
     ];
 
     /** Tag prefixes the checkout and the theme own; honored `internal` entries are exempt. */

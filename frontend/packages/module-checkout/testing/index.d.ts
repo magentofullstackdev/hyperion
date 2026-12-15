@@ -9,12 +9,14 @@ import type {
     CartSummary,
     CheckoutContext,
     CheckoutError,
+    CheckoutExtensionApi,
     CheckoutSlotName,
     CheckoutSnapshot,
     ExpressContext,
     ExpressPlacement,
     PaymentContext,
     PaymentMethodInfo,
+    RequestFilters,
     RequestInit,
     ShippingContext,
     ShippingExtensionValue,
@@ -204,6 +206,7 @@ export declare function mountPaymentElement<E extends HTMLElement = HTMLElement,
     host?: HTMLElement;
 }): Mounted<E, C>;
 
+/** Each `hyperion-shipping:data` the element dispatches comes back as its `value`, in the same turn, like the checkout's host. */
 export declare function mountShippingElement<E extends HTMLElement = HTMLElement, C = MockShippingContext>(tag: string, init?: {
     /** Defaults to the shipping method of the context's snapshot. */
     method?: ShippingMethodSnapshot | null;
@@ -226,6 +229,64 @@ export declare function mountExpressElement<E extends HTMLElement = HTMLElement,
     context?: C;
     host?: HTMLElement;
 }): Mounted<E, C>;
+
+/* ------------------------------------------------------------------ extension API */
+
+/** Every name of `CheckoutSlotName`. */
+export declare const CHECKOUT_SLOT_NAMES: readonly CheckoutSlotName[];
+/** The request names of `RequestFilters`. */
+export declare const REQUEST_FILTER_NAMES: readonly (keyof RequestFilters)[];
+
+export interface RecordedSlot {
+    readonly slot: CheckoutSlotName;
+    readonly tag: string;
+    readonly sortOrder: number;
+    /** False once its unsubscribe ran. */
+    active: boolean;
+}
+
+export interface RecordedFilter {
+    readonly name: keyof RequestFilters;
+    readonly fn: (payload: never, snapshot: CheckoutSnapshot) => unknown;
+    active: boolean;
+}
+
+export interface RecordedGate {
+    readonly fn: (snapshot: CheckoutSnapshot) => string | null;
+    /** How many times `refresh()` was called. */
+    refreshes: number;
+    /** False once `remove()` ran. */
+    active: boolean;
+}
+
+/**
+ * A mock `CheckoutExtensionApi` that records what a module registered. A
+ * slot name outside the public list, a tag that is not a custom element
+ * name, an unknown filter or a missing function throws, and lands in
+ * `problems`.
+ */
+export type MockExtensionApi = CheckoutExtensionApi & {
+    readonly context: MockCheckoutContext;
+    readonly slots: RecordedSlot[];
+    readonly filters: RecordedFilter[];
+    readonly gates: RecordedGate[];
+    readonly problems: string[];
+    /** The active tags of `slot`, by sort order. */
+    tagsOf(slot: CheckoutSlotName): string[];
+    /** The active filters of `name` run on a deep copy of `payload`, in registration order. */
+    runFilter<K extends keyof RequestFilters>(name: K, payload: RequestFilters[K], snapshot?: CheckoutSnapshot): RequestFilters[K];
+    /** The reason of each active gate on `snapshot` (null for an open gate), in registration order. */
+    evaluateGates(snapshot?: CheckoutSnapshot): (string | null)[];
+};
+
+export declare function createMockExtensionApi(overrides?: {
+    /** The pool item name; `test-extension` by default. */
+    name?: string;
+    options?: Record<string, unknown>;
+    /** A context of your own; a mock checkout context with `snapshot` by default. */
+    context?: MockCheckoutContext;
+    snapshot?: SnapshotOverrides;
+}): MockExtensionApi;
 
 /* ------------------------------------------------------------------ contract suites */
 
@@ -277,4 +338,37 @@ export declare function runPaymentRendererContract(
 
 export declare function runShippingExtensionContract(
     args: ContractRunner & { tag: string; options?: ShippingContractOptions }
+): void;
+
+export interface SlotContractOptions {
+    slot?: CheckoutSlotName;
+    options?: Readonly<Record<string, unknown>>;
+    snapshot?: SnapshotOverrides;
+    context?: MockContextOverrides<CheckoutContext>;
+    /** Limit for `validate()`; 5000 ms by default. */
+    timeoutMs?: number;
+    /** Drives the element before the checks of its events (tick a box). */
+    interact?(element: HTMLElement): unknown;
+}
+
+export interface ExpressContractOptions {
+    placement?: ExpressPlacement;
+    options?: Readonly<Record<string, unknown>>;
+    /** Overrides of the mock express context; its loading policy is always held until the suite releases it. */
+    context?: Partial<Omit<ExpressContext, 'apiVersion' | 'placement'>> & { phrases?: Readonly<Record<string, string>>; cart?: CartSummary | null };
+    /** Limit for ready or unavailable once the loading policy resolves; 5000 ms by default. */
+    timeoutMs?: number;
+}
+
+/** The checkout slot element contract: version, properties, `validate()`, subscriptions, reconnect, events. */
+export declare function runSlotElementContract(
+    args: ContractRunner & { tag: string; options?: SlotContractOptions }
+): void;
+
+/**
+ * The express button contract: version, properties, nothing loaded before the
+ * loading policy resolves, ready or unavailable after it, events, reconnect.
+ */
+export declare function runExpressButtonContract(
+    args: ContractRunner & { tag: string; options?: ExpressContractOptions }
 ): void;

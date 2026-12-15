@@ -23,13 +23,26 @@ class CheckoutConfigPluginTest extends TestCase
         self::assertSame('kept', $result['other']);
     }
 
-    public function testKeepsEveryEntryWhileTheModuleIsOn(): void
+    public function testTheDeliveryFieldFollowsItsOwnSwitch(): void
+    {
+        $codes = fn (bool $enabled, bool $field): array => array_column(
+            $this->plugin($enabled, $field)
+                ->afterGetConfig($this->createStub(CompositeConfigProvider::class), $this->config())
+                ['hyperion']['addressFields'],
+            'code'
+        );
+
+        self::assertSame(['hyperion_sample_delivery_code', 'other_field'], $codes(false, true));
+        self::assertSame(['hyperion_sample_tax_code', 'other_field'], $codes(true, false));
+    }
+
+    public function testKeepsEveryEntryWhileTheSwitchesAreOn(): void
     {
         $config = $this->config();
 
         self::assertSame(
             $config,
-            $this->plugin(true)->afterGetConfig($this->createStub(CompositeConfigProvider::class), $config)
+            $this->plugin(true, true)->afterGetConfig($this->createStub(CompositeConfigProvider::class), $config)
         );
     }
 
@@ -45,12 +58,14 @@ class CheckoutConfigPluginTest extends TestCase
 
     /**
      * @param bool $enabled the module's switch
+     * @param bool $deliveryField the switch of the delivery address field
      * @return CheckoutConfigPlugin
      */
-    private function plugin(bool $enabled): CheckoutConfigPlugin
+    private function plugin(bool $enabled, bool $deliveryField = false): CheckoutConfigPlugin
     {
         $config = $this->createStub(Config::class);
         $config->method('isEnabled')->willReturn($enabled);
+        $config->method('isDeliveryFieldEnabled')->willReturn($deliveryField);
 
         return new CheckoutConfigPlugin($config);
     }
@@ -70,7 +85,11 @@ class CheckoutConfigPluginTest extends TestCase
                     ['id' => 'other_shipping'],
                     ['id' => 'hyperion_sample_locker_kit'],
                 ],
-                'addressFields' => [['code' => 'hyperion_sample_tax_code'], ['code' => 'other_field']],
+                'addressFields' => [
+                    ['code' => 'hyperion_sample_tax_code'],
+                    ['code' => 'hyperion_sample_delivery_code'],
+                    ['code' => 'other_field'],
+                ],
             ],
             'other' => 'kept',
         ];

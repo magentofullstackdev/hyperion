@@ -6,8 +6,9 @@
  * same-origin controller. Braintree's `braintree/payment/getnonce` is a GET
  * action that reads `public_hash` and the customer session; it needs no
  * form key. It answers `{ paymentMethodNonce, details }` or HTTP 400 with
- * `{ message }`.
+ * `{ message }`, shown as a routine failure (`expected: true`).
  */
+import { expectedFailure } from '@magentofullstackdev/hyperion-shared/payments/failure';
 import type { CheckoutContext, VaultTokenInfo } from '../../../../extension-api.js';
 
 /** A stored token as the host hands it: the public fields plus the provider's URLs. */
@@ -46,7 +47,13 @@ export async function fetchVaultNonce(context: Pick<CheckoutContext, 't'>, token
         throw failure();
     }
     const nonce = body?.['paymentMethodNonce'];
-    if (!response.ok || typeof nonce !== 'string' || !nonce) throw failure(body?.['message']);
+    if (!response.ok || typeof nonce !== 'string' || !nonce) {
+        // A refusal the store explained (an expired or removed token) is a routine outcome.
+        const said = body?.['message'];
+        throw response.status === 400 && typeof said === 'string' && said !== ''
+            ? expectedFailure(said, 'declined')
+            : failure();
+    }
     const details = body?.['details'];
     const bin = details && typeof details === 'object' ? (details as Record<string, unknown>)['bin'] : '';
     return { nonce, bin: typeof bin === 'string' ? bin : '' };

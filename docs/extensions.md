@@ -20,6 +20,7 @@ reference for every name below.
 |---|---|---|
 | render a payment method in the checkout | an entry of `Model\Payment\RendererPool` | [Payment renderers](#payment-renderers) |
 | a wallet button on the product page, cart, mini-cart or above the checkout | an entry of `Model\Payment\ExpressButtonPool` | [Express buttons](#express-buttons) |
+| a way to store a payment method on the Stored Payment Methods page of the account | an entry of `Model\Payment\VaultManagementPool` | [Adding a stored payment method](#adding-a-stored-payment-method-in-the-account) |
 | a pickup point picker, a delivery slot, anything tied to a shipping rate | an entry of `Model\Shipping\ExtensionPool` | [Shipping extensions](#shipping-extensions) |
 | pickup points or lockers of a carrier, a delivery date, a courier note, without writing the element | a kit entry of `Model\Shipping\ExtensionPool` | [Shipping extensions: kits](./shipping-extensions.md) |
 | a map for the pickup lists | an adapter of `Model\Shipping\MapAdapterPool` | [Map adapters](./shipping-extensions.md#map-adapters) |
@@ -154,9 +155,41 @@ Every failure is logged once in the browser console with the entry id, the
 tag, the module URL and both API versions. A failed import is forgotten, so
 "Try again" imports the module again, with `?hyperion_retry=<n>` appended
 (a browser may keep a failed module fetch for the life of the page). Every
-element class (payment, shipping, slot and express) declares
-`static hyperionApi = '1'`: a class without it, or with another major, is
-not used and the console names the version mismatch.
+element class (payment, shipping, slot, express and vault) declares
+`static hyperionApi = '1'`. The checkout and the storefront read its major
+like the server reads `api_version` (digits, optionally followed by `.` or
+`-` and more characters: `'1'`, `'1.0'`, `'1.0-beta'`; spaces around are
+ignored). A class without it is not used and the console says "an extension
+element does not declare the API version it was written for (static
+hyperionApi is missing)"; a class with another major is not used and the
+console says "an extension element was written for another API version".
+Both lines name the element: its entry id, tag and module.
+
+What a failure writes to the console:
+
+| Failure | Console |
+|---|---|
+| a module, a tag, a version or a time limit of the table above | `console.error`, once, with the entry |
+| a routine payment outcome an element marks as expected: declined, insufficient funds, failed authentication, canceled by the shopper, details missing or not valid yet | nothing at error level; the message is shown |
+| any other rejection of `validate()`, `getPaymentData()`, `placeOrder()`, `afterPlaceOrder()` or a gate | `console.error`, once, as one line of text: the step, then the error's name, `code` and message (a run of 12 or more digits masked), the name and `code` of its `cause`, and the first stack frames |
+
+The console line never carries the error object: the `details` of a
+gateway error, its `cause`'s message, a nonce or card data never reach it.
+Mark a routine outcome with `expected: true` and a `reason`
+(`PaymentFailure` in `extension-api.d.ts`):
+
+```js
+throw Object.assign(new Error(this.context.t('Your card was declined.')), {
+    expected: true,
+    reason: 'declined', // 'insufficient-funds', 'authentication-failed', 'canceled', 'incomplete'
+});
+```
+
+`expectedFailure(message, reason)` of
+`@magentofullstackdev/hyperion-shared/payments/failure` builds the same
+error, and `describeFailure(error)` the safe line, for a module that logs on
+its own. The built-in Braintree card, stored card, Google Pay and PayPal
+methods follow this rule.
 
 What the shopper sees:
 
@@ -193,7 +226,11 @@ both:
   as `POST`. A GET carries no body. A POST carries `init.body` as JSON
   (`{}` when there is none) with `Content-Type: application/json`, and the
   form key as the query parameter `form_key`. Every request carries
-  `X-Requested-With: XMLHttpRequest`; `init.signal` aborts it.
+  `X-Requested-With: XMLHttpRequest`; `init.signal` aborts it, and the
+  call then rejects with that signal's `AbortError` as it is.
+- A GET has 15 s, a POST 20 s, reading the answer included. Past the limit
+  the request is aborted and the call rejects with a `CheckoutError` of
+  kind `timeout`, status null and the generic message.
 - The controller reads the body with `$this->getRequest()->getContent()`
   and checks the form key itself with
   `Magento\Framework\Data\Form\FormKey\Validator`: core's CSRF check lets an
@@ -251,7 +288,8 @@ serves a payment method code. From the sample payment module
 
 A `form` field (`fields` item, the item name is the field name,
 `^[a-z][a-z0-9_]*$`): `label`, `type` (`text`, `tel`, `date`, `select`
-with `options`), `required`, `pattern`, `target` (`additional_data`, or
+with `options`), `required`, `pattern`, `hint` (the expected format,
+[shown under the control](./payment-renderers.md#the-hint-of-a-form-field)), `target` (`additional_data`, or
 `po_number` for at most one field) and `sort_order`. From the sample:
 
 ```xml
@@ -293,7 +331,7 @@ to another method and back keeps its state. Members (all optional except
 | `validate()` | every order attempt, once the gates are open, first of all the elements asked (then the shipping extension and slot elements), before `getPaymentData()` | show what is missing, return a boolean (or a promise of one); `false`, a throw or no answer within 5 s stops the order |
 | `getPaymentData(signal)` | Place Order, on the settled quote | tokenize, run 3D Secure; return `PaymentData` (`method`, `po_number`, `additional_data`, `extension_attributes`; `agreement_ids` is refused). A rejection aborts the order and its message is shown. |
 | `placeOrder({ signal, data })` | instead of the order request | the order is created elsewhere; resolve a `PlaceOrderOutcome` (`placed`, `redirect`, `canceled`, `failed`) |
-| `afterPlaceOrder(order)` | the order exists | where to continue: `success` (default), `redirect`, `post` (an auto-submitted form), `reload` |
+| `afterPlaceOrder(order)` | the order exists | where to continue: `success` (default), `redirect`, `post` (an auto-submitted form), `reload`. `order.orderId` is the order's entity id, or `0` when the server's answer carried no positive id (a plugin of the order request may answer `0`, `"0"`, an empty string or null): the order exists and the method still runs. Treat an id that is not positive as unknown and let the page you redirect to find the order in the checkout session (`getLastRealOrder()`); never skip the redirect because of it. The method is not called when the checkout learned of the order only by reading the quote after a lost answer: the shopper then continues on the success page. |
 | `orderFailed(error)` | the order request failed | drop single use state (a nonce) |
 | `ownsPlaceOrder` | after connection and after every event | overrides the entry's `owns_place_order` |
 
@@ -375,7 +413,8 @@ element asked for it, or an element called `context.placeOrder(data)`:
    `additional_data`, and `extension_attributes` next to the accepted
    agreements).
 5. No order: `orderFailed()` once, the latch is given back.
-6. Order placed: `afterPlaceOrder()` says where to continue; redirects are
+6. Order placed: `afterPlaceOrder()` says where to continue (with
+   `orderId` 0 when the answer carried no positive id); redirects are
    followed only to the store's origin or a host of `redirect_hosts`.
 
 An element never writes to the quote on its own: it goes through
@@ -408,6 +447,38 @@ checkout. Each token is a row of its own, ahead of the other methods; its
 title is `describeToken()` of the element class when the entry is `eager`,
 else built from the token details. A stored card is ordered with its public hash in `additional_data`.
 
+### Adding a stored payment method in the account
+
+The Stored Payment Methods page of the account lists one way to add a
+method per item of the `providers` argument of
+`Magentofullstackdev\HyperionCheckout\Model\Payment\VaultManagementPool`
+(declared in your module's `etc/frontend/di.xml`;
+[keys, provider and markup](./payment-renderers.md#vault-management-entries)). An item with `route` is a plain link to a page of your module.
+An item with `tag` and `module` is a button, `<hyperion-vault-add>`, that
+loads your element when the customer presses it, never with the page:
+
+1. The button turns busy (`aria-disabled`, `aria-busy`; further presses
+   are ignored) and the module is imported like any extension module.
+2. The element is created with `context` (a `StorefrontContext`:
+   `apiVersion`, `t()` with the item's `phrases`, `storefront()` with the
+   contract of [Calling a controller of your module](#calling-a-controller-of-your-module),
+   `notify()`, `loadScript()`, `cspNonce`, and `redirect()` to the store's
+   origin) and a frozen `options`, then connected inside the form box.
+3. The element dispatches `hyperion-vault:ready` once its form can be used
+   (within 15 s): the box opens, the button says it is expanded and the
+   focus moves to the first control of the form. Another press of the
+   button hides or shows the form again.
+4. `hyperion-vault:added` once the method is stored (your controller saved
+   the token): the page reloads and lists it.
+5. `hyperion-vault:error` with `{ message }` (plain text, translated)
+   shows the message under the button. Before `ready` it ends the attempt;
+   the next press loads the form again.
+
+A module that cannot be loaded, an element written for another API
+version, or no `ready` in time shows the generic error under the button,
+and the next press tries again. Events bubble and are composed, as
+everywhere else (`VaultElement` and `VaultEvents` in `extension-api.d.ts`).
+
 ### Methods without a renderer
 
 An active payment method that no entry serves is not shown to shoppers:
@@ -417,8 +488,7 @@ all, the list says "No payment method is available for this order."
 
 To see what is hidden:
 
-- **On the storefront:** in developer mode, or in any mode with
-  `?hyperion_debug_payments=1` on the checkout URL, every hidden method
+- **On the storefront:** in developer mode only, every hidden method
   shows as a disabled row with its code and the reason (no renderer, could
   not be loaded, written for another checkout version, stopped with an
   error), with "Try again" for a failed load.
@@ -436,7 +506,9 @@ To see what is hidden:
 ## Express buttons
 
 An entry of `Model\Payment\ExpressButtonPool` renders a button in one or
-more placements. From the sample payment module:
+more placements; each placement shows at most
+[a set number of buttons](./payment-renderers.md#how-many-express-buttons-a-placement-shows).
+From the sample payment module:
 
 ```xml
 <type name="Magentofullstackdev\HyperionCheckout\Model\Payment\ExpressButtonPool">
@@ -1130,8 +1202,9 @@ contexts (`createMockPaymentContext()`, `createMockShippingContext()`,
 `createMockCheckoutContext()`, `createMockExpressContext()`, with recorded
 calls and canned REST and storefront answers), `createSnapshot()`, mount
 helpers (`mountPaymentElement()`, `mountShippingElement()`,
-`mountSlotElement()`, `mountExpressElement()`), `recordEvents()`, and two
-contract suites that run in any test runner:
+`mountSlotElement()`, `mountExpressElement()`), `recordEvents()`,
+`createMockExtensionApi()`, and contract suites that run in any test
+runner:
 
 ```js
 import { describe, it, expect } from 'vitest';
@@ -1143,8 +1216,32 @@ describe('sample-psp-card', () => {
 });
 ```
 
-`runShippingExtensionContract()` does the same for a shipping element. The
-kit also ships a harness page (`testing/harness.html`, `pnpm --filter
+`runShippingExtensionContract()`, `runSlotElementContract()` and
+`runExpressButtonContract()` do the same for a shipping element, a checkout
+slot element and an express button. The payment suite asks `validate()`
+before `getPaymentData()`, as the checkout does; the express suite holds
+the loading policy (`whenWanted()` and the others) and fails a button that
+loads a script or calls a controller before it is released, or reports
+neither ready nor unavailable after. `mountShippingElement()` hands each
+reported `hyperion-shipping:data` value back to the element as its `value`
+in the same turn, like the checkout.
+
+`createMockExtensionApi()` is the API a checkout extension module's
+`register(api)` receives: it implements `CheckoutExtensionApi` and records
+what the module asked for.
+
+```js
+import register from '../view/frontend/web/js/hyperion/checkout-extension.js';
+
+const api = createMockExtensionApi({ options: { brand: 'PSP' } });
+await register(api);
+expect(customElements.get('sample-checkout-confirmation')).toBeDefined();
+expect(api.evaluateGates(createSnapshot())).toEqual(['Tick the sample confirmation']);
+const body = api.runFilter('paymentInformation', { paymentMethod: { method: 'checkmo' } });
+// api.slots, api.tagsOf(slot): what registerSlot() declared; api.problems: what was refused.
+```
+
+The kit also ships a harness page (`testing/harness.html`, `pnpm --filter
 @magentofullstackdev/hyperion-checkout dev:harness` in a checkout of this
 repository) that mounts an element with a panel to change the snapshot and
 logs every event and context call. Open it with
@@ -1159,24 +1256,25 @@ In a project of your own that installed the package, install `vite` too
 same server from the project root:
 `npx vite --config node_modules/@magentofullstackdev/hyperion-checkout/testing/vite.config.js`,
 then open `http://localhost:5176/harness.html?module=/@fs/<absolute path>/card.js&tag=<tag>&type=payment`.
-The harness imports the module and waits for the tag to be defined: it
-mounts payment, shipping and express elements and slot elements whose
-module defines the tag on import, not an element defined only inside a
-checkout extension's `register(api)`
-([Known limitations](./known-limitations.md#other-notes)).
+The harness imports the module; a checkout extension module (a default
+export and a `hyperionApi` named export) gets its `register(api)` call with
+`createMockExtensionApi()` first, and the log lists every slot, filter and
+gate it registered. Then the harness waits for the tag and mounts the
+element, a slot element defined inside `register(api)` included.
 
 **The sample modules** are worked examples of every point above, written
 against the public contract only:
 
 - `dev/modules/Magentofullstackdev/HyperionSamplePsp`: a fake payment
   provider with a card (hosted field iframe, 3D Secure challenge, stored
-  cards), a hosted page redirect, a declarative form and an express button.
+  cards), a hosted page redirect, a declarative form, an express button and
+  a form on the Stored Payment Methods page.
 - `dev/modules/Magentofullstackdev/HyperionSampleExtension`: a pickup locker
   carrier with two methods, one served by its own picker element and one by
   the first-party `pickup-points` kit (a sample points endpoint,
   `/hyperionsample/kit/points`, and a fake map adapter registered in
-  `MapAdapterPool`), a generic extension (slot, gate, request filter), an
-  address field, a cart total with its row renderer, and marker blocks in
+  `MapAdapterPool`), a generic extension (slot, gate, request filter), two
+  address fields, a cart total with its row renderer, and marker blocks in
   every storefront container and both events.
 
 They are development and test aids: they are not part of the Composer

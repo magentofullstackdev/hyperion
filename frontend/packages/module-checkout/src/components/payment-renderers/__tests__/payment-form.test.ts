@@ -98,6 +98,32 @@ describe('<hc-payment-form>', () => {
         expect(events[events.length - 1]?.type).toBe('valid');
     });
 
+    it('a hint is read with its field from the start and stays in the error, which then says how to correct the value', async () => {
+        const hint = 'Use the format YYYY-MM-DD.';
+        const { el, events } = await mount([
+            { ...DOB_FIELD, hint },
+            { ...TITLE_FIELD, hint: 'As on your identity card.' },
+            { ...PO_FIELD, hint: null },
+        ]);
+        const described = (control: string): string => {
+            const id = el.querySelector(`[name="${control}"]:is(input, select)`)?.getAttribute('aria-describedby') ?? '';
+            return id === '' ? '' : el.querySelector(`[id="${id}"]`)?.textContent?.trim() ?? '';
+        };
+        expect(described('dob')).toBe(hint);
+        expect(described('title')).toBe('As on your identity card.');
+        expect(described('po_number')).toBe('');
+        expect(el.querySelector('input[name="dob"]')?.getAttribute('aria-invalid')).toBe('false');
+
+        type(el, 'dob', '01/02/1990');
+        await el.validate();
+        await settle(el);
+        expect(el.querySelector('input[name="dob"]')?.getAttribute('aria-invalid')).toBe('true');
+        expect(described('dob')).toBe(`Enter a valid Date of birth. ${hint}`);
+        // The sentence the checkout repeats near Place Order stays short.
+        expect(events.filter((event) => event.type === 'invalid').map((event) => event.detail))
+            .toContainEqual({ message: 'Enter a valid Date of birth.' });
+    });
+
     it('matches a pattern against the whole value, and a pattern the browser cannot compile keeps the field invalid', async () => {
         const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
         const { el, events } = await mount([

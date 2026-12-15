@@ -215,9 +215,46 @@ describe('<payment-braintree-card>', () => {
         await expect(beforePlaceOrder()).rejects.toThrow(t('Hyperion_Checkout::braintree_tokenize_failed'));
     });
 
+    it('marks a refusal the shopper can fix as expected and logs nothing itself', async () => {
+        await mountCard(sdk);
+        sdk.hostedFields.tokenize.mockRejectedValue(Object.assign(new Error('invalid'), {
+            code: 'HOSTED_FIELDS_FIELDS_INVALID',
+            details: { invalidFieldKeys: ['number'] },
+        }));
+        await expect(beforePlaceOrder()).rejects.toMatchObject({ expected: true, reason: 'incomplete' });
+        expect(console.error).not.toHaveBeenCalled();
+    });
+
+    it('leaves an unknown gateway failure unexpected, with the raw error only as its cause, and logs nothing itself', async () => {
+        await mountCard(sdk);
+        const raw = Object.assign(new Error('boom'), {
+            code: 'HOSTED_FIELDS_FAILED_TOKENIZATION',
+            details: { nonce: 'tokencc_raw', number: '4111111111111111' },
+        });
+        sdk.hostedFields.tokenize.mockRejectedValue(raw);
+        const error = await beforePlaceOrder().catch((err: unknown) => err as Error & { expected?: unknown });
+        expect(error.expected).toBeUndefined();
+        expect(error.cause).toBe(raw);
+        // The checkout logs it once at its boundary (extension/call.ts), as a line of text.
+        expect(console.error).not.toHaveBeenCalled();
+    });
+
     describe('3D Secure', () => {
         beforeEach(() => {
             sdk.hostedFields.tokenize.mockResolvedValue(TOKENIZED);
+        });
+
+        it('marks a failed authentication and a closed challenge as expected', async () => {
+            await mountCard(sdk);
+            sdk.threeDSecure.verifyCard.mockResolvedValueOnce({
+                nonce: 'tokencc_failed', liabilityShifted: false, liabilityShiftPossible: true,
+            });
+            await expect(beforePlaceOrder()).rejects.toMatchObject({ expected: true, reason: 'authentication-failed' });
+            sdk.threeDSecure.verifyCard.mockRejectedValueOnce(Object.assign(new Error('closed'), {
+                code: 'THREEDS_CARDINAL_SDK_CANCELED',
+            }));
+            await expect(beforePlaceOrder()).rejects.toMatchObject({ expected: true, reason: 'canceled' });
+            expect(console.error).not.toHaveBeenCalled();
         });
 
         it('verifies the card with amount, bin and billing address, and sends the verified nonce', async () => {

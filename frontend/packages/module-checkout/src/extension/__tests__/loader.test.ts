@@ -111,6 +111,26 @@ describe('extension loader', () => {
             expect(String(errors.mock.calls.at(-1)?.[0])).toContain('declared API "2"');
         });
 
+        it('names the element and the missing declaration when the class declares no hyperionApi', async () => {
+            const missing = freshTag();
+            defineElement(missing);
+            await loadExtensionElement({ id: 'vendor_card', tag: missing, moduleUrl: `${ORIGIN}/a.js`, builtin: null });
+            const line = String(errors.mock.calls.at(-1)?.[0]);
+            expect(line).toContain('[hyperion-checkout] an extension element does not declare the API version it was written for (static hyperionApi is missing)');
+            expect(line).toContain(`tag "${missing}"`);
+            expect(line).toContain('id "vendor_card"');
+            expect(line).not.toContain('another API version');
+        });
+
+        it('keeps the other API version sentence for a declared, different major', async () => {
+            const later = freshTag();
+            defineElement(later, '2.0');
+            await loadExtensionElement({ id: 'vendor_card', tag: later, moduleUrl: `${ORIGIN}/b.js`, builtin: null });
+            const line = String(errors.mock.calls.at(-1)?.[0]);
+            expect(line).toContain('[hyperion-checkout] an extension element was written for another API version');
+            expect(line).toContain(`tag "${later}"`);
+        });
+
         it('times out when the module never defines its tag', async () => {
             vi.useFakeTimers();
             setModuleImporterForTests(() => Promise.resolve({}));

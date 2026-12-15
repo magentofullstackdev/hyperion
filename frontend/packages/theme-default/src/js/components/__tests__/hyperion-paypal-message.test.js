@@ -142,6 +142,17 @@ describe('hyperion-paypal-message', () => {
             expect(messageOf(el).getAttribute('data-pp-amount')).toBe('57.50');
         });
 
+        test('without an amount (a display currency PayPal does not charge in) no price change ever adds one', async () => {
+            page();
+            const el = await mount(element({ 'amount-source': 'product' }));
+            document.dispatchEvent(new CustomEvent('hyperion-swatch-change', { detail: { price: 52 } }));
+            document.querySelector('[name="qty"]').dispatchEvent(new Event('change', { bubbles: true }));
+            document.querySelector('#hyperion-product-price .price').textContent = '57,50 €';
+            await settle();
+            expect(messageOf(el)).not.toBeNull();
+            expect(messageOf(el).hasAttribute('data-pp-amount')).toBe(false);
+        });
+
         test('stops listening when removed', async () => {
             page();
             const el = await mount(element({ amount: '45.00', 'amount-source': 'product' }));

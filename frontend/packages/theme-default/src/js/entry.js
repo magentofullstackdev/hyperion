@@ -116,6 +116,8 @@ const ON_PRESENCE = {
     // viewport.
     'hyperion-express-slot': () => import('./components/hyperion-express-slot.js'),
     'hyperion-paypal-message': () => import('./components/hyperion-paypal-message.js'),
+    // The account's stored payment methods: a provider's form, loaded on a press.
+    'hyperion-vault-add': () => import('./components/hyperion-vault-add.js'),
     'hyperion-paypal-review': () => import('./components/hyperion-paypal-review.js'),
     'hyperion-wishlist-sidebar': () => import('./components/hyperion-wishlist-sidebar.js'),
     'hyperion-compare-sidebar': () => import('./components/hyperion-compare-sidebar.js'),

@@ -35,7 +35,10 @@ export {
     PAYMENT_DATA_KEYS,
     SHIPPING_VALUE_KEYS,
     paymentDataProblems,
+    runExpressButtonContract,
     runPaymentRendererContract,
     runShippingExtensionContract,
+    runSlotElementContract,
     shippingValueProblems,
 } from './contract.js';
+export { CHECKOUT_SLOT_NAMES, REQUEST_FILTER_NAMES, createMockExtensionApi } from './extension-api.js';

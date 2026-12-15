@@ -12,8 +12,10 @@ use Magento\Store\Model\ScopeInterface;
  * The switches of the sample extension. Every part is inert until the
  * master switch is on, apart from the trace declared in etc/frontend/di.xml
  * (the checkout pool still resolves the kit's map adapter and records its
- * static origin); markers, the fee, the kit method of the locker carrier and
- * its map adapter have a flag of their own.
+ * static origin) and the delivery address field, which has a switch of its
+ * own so a check can show the field without the rest; markers, the fee, the
+ * kit method of the locker carrier and its map adapter have a flag of their
+ * own below the master switch.
  */
 class Config
 {
@@ -22,6 +24,7 @@ class Config
     public const XML_PATH_SAMPLE_FEE = 'hyperion_sample_extension/general/sample_fee';
     public const XML_PATH_LOCKER_KIT = 'hyperion_sample_extension/general/locker_kit';
     public const XML_PATH_LOCKER_KIT_MAP = 'hyperion_sample_extension/general/locker_kit_map';
+    public const XML_PATH_DELIVERY_FIELD = 'hyperion_sample_extension/general/delivery_field';
 
     /**
      * @param ScopeConfigInterface $scopeConfig
@@ -88,5 +91,16 @@ class Config
     {
         return $this->isLockerKitEnabled($storeId)
             && $this->scopeConfig->isSetFlag(self::XML_PATH_LOCKER_KIT_MAP, ScopeInterface::SCOPE_STORE, $storeId);
+    }
+
+    /**
+     * Whether the optional field of the shipping address shows, whatever the master switch says.
+     *
+     * @param int|string|null $storeId
+     * @return bool
+     */
+    public function isDeliveryFieldEnabled(int|string|null $storeId = null): bool
+    {
+        return $this->scopeConfig->isSetFlag(self::XML_PATH_DELIVERY_FIELD, ScopeInterface::SCOPE_STORE, $storeId);
     }
 }

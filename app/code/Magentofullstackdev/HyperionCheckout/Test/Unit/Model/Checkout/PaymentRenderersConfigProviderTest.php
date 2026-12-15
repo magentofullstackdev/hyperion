@@ -10,6 +10,7 @@ use Magento\Checkout\Model\ConfigProviderInterface;
 use Magento\Checkout\Model\Session as CheckoutSession;
 use Magento\Framework\App\Config\ScopeConfigInterface;
 use Magento\Framework\App\RequestInterface;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Magento\Framework\App\State;
 use Magento\Payment\Api\Data\PaymentMethodInterface;
 use Magento\Payment\Api\PaymentMethodListInterface;
@@ -23,7 +24,8 @@ use Psr\Log\LoggerInterface;
 
 /**
  * The payment renderers of `checkoutConfig.hyperion`: entries of active
- * methods only, the static origins, the developer mode flag, and a merged
+ * methods only, the static origins, the diagnostic flag of developer mode
+ * (never on in production or default mode, whatever the request), and a merged
  * `hyperion` key that keeps every list single and every scalar a scalar.
  *
  * @covers \Magentofullstackdev\HyperionCheckout\Model\Checkout\PaymentRenderersConfigProvider
@@ -54,20 +56,41 @@ class PaymentRenderersConfigProviderTest extends RendererPoolTestCase
         self::assertSame(['https://cdn.test'], $hyperion['staticOrigins']);
     }
 
-    public function testTheDebugFlagFollowsDeveloperMode(): void
+    /**
+     * @return array<string, array{0: string, 1: bool}>
+     */
+    public static function modes(): array
     {
-        $hyperion = $this->provider(['checkmo'], self::FIRST_PARTY, State::MODE_DEVELOPER)->getConfig()['hyperion'];
-
-        self::assertTrue($hyperion['debug']['showUnsupportedPayments']);
+        return [
+            'developer mode' => [State::MODE_DEVELOPER, true],
+            'production mode' => [State::MODE_PRODUCTION, false],
+            'default mode' => [State::MODE_DEFAULT, false],
+        ];
     }
 
-    public function testTheDebugFlagFollowsTheDiagnosticQueryParameter(): void
+    #[DataProvider('modes')]
+    public function testTheDiagnosticRowsAreShownInDeveloperModeOnly(string $mode, bool $shown): void
     {
-        $shown = $this->provider(['checkmo'], self::FIRST_PARTY, State::MODE_PRODUCTION, true, null, '1');
-        $hidden = $this->provider(['checkmo'], self::FIRST_PARTY, State::MODE_PRODUCTION, true, null, 'yes');
+        $hyperion = $this->provider(['checkmo'], self::FIRST_PARTY, $mode)->getConfig()['hyperion'];
 
-        self::assertTrue($shown->getConfig()['hyperion']['debug']['showUnsupportedPayments']);
-        self::assertFalse($hidden->getConfig()['hyperion']['debug']['showUnsupportedPayments']);
+        self::assertSame($shown, $hyperion['debug']['showUnsupportedPayments']);
+    }
+
+    /**
+     * The diagnostic query parameter of the page no longer reaches the flag:
+     * the provider takes no request to read it from.
+     */
+    public function testNoRequestParameterCanTurnTheDiagnosticRowsOn(): void
+    {
+        $constructor = (new \ReflectionClass(PaymentRenderersConfigProvider::class))->getConstructor();
+        self::assertNotNull($constructor);
+        foreach ($constructor->getParameters() as $parameter) {
+            $type = $parameter->getType();
+            self::assertFalse(
+                $type instanceof \ReflectionNamedType && is_a($type->getName(), RequestInterface::class, true),
+                'the provider reads the request through $' . $parameter->getName()
+            );
+        }
     }
 
     public function testEmitsNothingWhileTheHyperionCheckoutIsOff(): void
@@ -138,8 +161,7 @@ class PaymentRenderersConfigProviderTest extends RendererPoolTestCase
         array $renderers = self::FIRST_PARTY,
         string $mode = State::MODE_PRODUCTION,
         bool $enabled = true,
-        ?UnsupportedMethodsMonitor $monitor = null,
-        ?string $debugParam = null
+        ?UnsupportedMethodsMonitor $monitor = null
     ): PaymentRenderersConfigProvider {
         $methods = [];
         foreach ($activeCodes as $code) {
@@ -162,8 +184,6 @@ class PaymentRenderersConfigProviderTest extends RendererPoolTestCase
         $scopeConfig->method('isSetFlag')->willReturn($enabled);
         $state = $this->createStub(State::class);
         $state->method('getMode')->willReturn($mode);
-        $request = $this->createStub(RequestInterface::class);
-        $request->method('getParam')->willReturn($debugParam);
 
         return new PaymentRenderersConfigProvider(
             $this->pool($renderers),
@@ -173,8 +193,7 @@ class PaymentRenderersConfigProviderTest extends RendererPoolTestCase
             $scopeConfig,
             $state,
             $monitor ?? $this->createStub(UnsupportedMethodsMonitor::class),
-            $this->createStub(LoggerInterface::class),
-            $request
+            $this->createStub(LoggerInterface::class)
         );
     }
 }

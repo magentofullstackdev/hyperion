@@ -13,6 +13,7 @@
  *   - `payment.braintree_cc_vault` Model/Ui/Vault/ConfigProvider.php
  *   - `vault.<code>.is_enabled`    Magento_Vault Model/Ui/VaultConfigProvider.php
  */
+import type { ThreeDSecureConfig } from '@magentofullstackdev/hyperion-shared/payments/braintree/types';
 import type { CheckoutConfig } from '../../../types/config.js';
 
 export const BRAINTREE_CODE = 'braintree';
@@ -32,15 +33,6 @@ export interface BraintreeCardConfig {
     useCvv: boolean;
     environment: string;
     ccVaultCode: string;
-}
-
-export interface ThreeDSecureConfig {
-    enabled: boolean;
-    challengeRequested: boolean;
-    thresholdAmount: number;
-    specificCountries: readonly string[];
-    useCvvVault: boolean;
-    ipAddress: string;
 }
 
 export interface PayPalButtonStyle {

@@ -6,6 +6,8 @@ declare(strict_types=1);
 namespace Magentofullstackdev\HyperionCheckout\Test\Unit\Model\Payment;
 
 use Magento\Framework\ObjectManagerInterface;
+use Magento\Framework\Phrase;
+use Magento\Framework\Phrase\RendererInterface;
 use Magento\Quote\Api\Data\CartInterface;
 use Magentofullstackdev\HyperionCheckout\Api\ExtensionOptionsProviderInterface;
 use Magentofullstackdev\HyperionCheckout\Model\Payment\RendererPool;
@@ -338,7 +340,8 @@ class RendererPoolTest extends RendererPoolTestCase
                     'savesOnSelection' => true, 'sortOrder' => 0, 'options' => new \stdClass(),
                     'phrases' => new \stdClass(), 'redirectHosts' => [], 'redirect' => null,
                     'fields' => [[
-                        'name' => 'dob', 'label' => 'Date of birth', 'type' => 'date', 'required' => true,
+                        'name' => 'dob', 'label' => 'Date of birth', 'hint' => null, 'type' => 'date',
+                        'required' => true,
                         'pattern' => null, 'options' => [], 'target' => 'additional_data',
                     ]],
                 ],
@@ -380,5 +383,75 @@ class RendererPoolTest extends RendererPoolTestCase
         );
         self::assertSame([], $config['staticOrigins']);
         self::assertSame([], $this->logged);
+    }
+
+    public function testAFormFieldCarriesItsHintTranslatedNow(): void
+    {
+        $renderer = Phrase::getRenderer();
+        $translator = $this->createStub(RendererInterface::class);
+        $translator->method('render')->willReturnCallback(
+            static fn (array $source): string => ['Example: DE89 3704 0044' => 'Esempio: DE89 3704 0044'][$source[0]]
+                ?? $source[0]
+        );
+        Phrase::setRenderer($translator);
+        try {
+            $fields = $this->pool(['vendor_invoice' => $this->form([
+                'iban' => ['label' => 'IBAN', 'pattern' => '[A-Z]{2}[0-9A-Z ]{10,32}', 'hint' => 'Example: DE89 3704 0044'],
+            ])])->getRendererConfig(null, ['vendor_invoice'])['renderers'][0]['fields'];
+        } finally {
+            Phrase::setRenderer($renderer);
+        }
+
+        self::assertSame('Esempio: DE89 3704 0044', $fields[0]['hint']);
+        self::assertSame([], $this->loggedAt('notice'));
+        self::assertSame([], $this->loggedAt('error'));
+    }
+
+    public function testAFormFieldWithoutAHintEmitsNull(): void
+    {
+        $fields = $this->pool(['vendor_invoice' => $this->form([
+            'reference' => ['label' => 'Reference'],
+        ])])->getRendererConfig(null, ['vendor_invoice'])['renderers'][0]['fields'];
+
+        self::assertArrayHasKey('hint', $fields[0]);
+        self::assertNull($fields[0]['hint']);
+        self::assertSame([], $this->logged);
+    }
+
+    public function testAPatternWithoutAHintIsLoggedOnceAsANotice(): void
+    {
+        $pool = $this->pool(['vendor_invoice' => $this->form([
+            'iban' => ['label' => 'IBAN', 'pattern' => '[A-Z]{2}[0-9A-Z ]{10,32}'],
+        ])]);
+        $pool->getRendererConfig(null, ['vendor_invoice']);
+        $pool->getRendererConfig(null, ['vendor_invoice']);
+
+        $notices = $this->loggedAt('notice');
+        self::assertCount(1, $notices);
+        self::assertStringContainsString('field "iban"', $notices[0]);
+        self::assertStringContainsString('"hint"', $notices[0]);
+        self::assertSame([], $this->loggedAt('error'));
+    }
+
+    public function testAHintThatIsNotAStringIsRefusedWithOneErrorAndTheFieldStays(): void
+    {
+        $config = $this->pool(['vendor_invoice' => $this->form([
+            'reference' => ['label' => 'Reference', 'hint' => ['not', 'text']],
+        ])])->getRendererConfig(null, ['vendor_invoice']);
+
+        self::assertSame(['vendor_invoice'], array_column($config['renderers'], 'id'));
+        self::assertNull($config['renderers'][0]['fields'][0]['hint']);
+        $errors = $this->loggedAt('error');
+        self::assertCount(1, $errors);
+        self::assertStringContainsString('fields.reference.hint', $errors[0]);
+    }
+
+    /**
+     * @param array<string, array<string, mixed>> $fields
+     * @return array<string, mixed>
+     */
+    private function form(array $fields): array
+    {
+        return ['method' => 'vendor_invoice', 'type' => 'form', 'fields' => $fields];
     }
 }

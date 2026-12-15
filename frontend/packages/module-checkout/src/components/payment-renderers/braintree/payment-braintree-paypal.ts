@@ -46,7 +46,8 @@ import type {
     VaultTokenInfo,
 } from '../../../../extension-api.js';
 import { firstPartyOf, type FirstPartyQuote, type FirstPartyServices } from '../first-party.js';
-import { getBraintreeClient, getDeviceData } from './client.js';
+import { getBraintreeClient, getDeviceData } from '@magentofullstackdev/hyperion-shared/payments/braintree/client';
+import { describeFailure, expectedFailure } from '@magentofullstackdev/hyperion-shared/payments/failure';
 import {
     BRAINTREE_PAYPAL_CODE,
     getBraintreePayPalConfig,
@@ -55,16 +56,17 @@ import {
     type BraintreePayPalConfig,
     type PayPalButtonStyle,
 } from './config.js';
-import { buildPayPalLineItems } from './line-items.js';
-import { getBaseCurrencyCode, getBaseGrandTotal, regionCodeOf } from './quote.js';
-import { loadBraintreeModule } from './sdk.js';
+import { regionCodeOf } from '@magentofullstackdev/hyperion-shared/payments/braintree/format';
+import { buildPayPalLineItems } from '@magentofullstackdev/hyperion-shared/payments/braintree/line-items';
+import { loadBraintreeModule } from '@magentofullstackdev/hyperion-shared/payments/braintree/sdk';
 import type {
     PayPalButtonsInstance,
     PayPalCheckoutInstance,
     PayPalCreatePaymentOptions,
     PayPalSdkOptions,
     PayPalShippingAddressOverride,
-} from './types.js';
+} from '@magentofullstackdev/hyperion-shared/payments/braintree/types';
+import { getBaseCurrencyCode, getBaseGrandTotal } from './quote.js';
 import '../../ui/checkbox.js';
 
 type Status = 'idle' | 'loading' | 'ready' | 'error';
@@ -380,7 +382,7 @@ export class PaymentBraintreePaypal extends SignalWatcher(LitElement) {
             this._status = 'ready';
         } catch (err) {
             if (stale()) return;
-            console.error('[hyperion-checkout] Braintree PayPal could not be initialized', err);
+            console.error(`[hyperion-checkout] Braintree PayPal could not be initialized: ${describeFailure(err)}`);
             this._status = 'error';
             this._message = this.context.t('PayPal could not be loaded. Try again or choose another payment method.');
         }
@@ -433,7 +435,7 @@ export class PaymentBraintreePaypal extends SignalWatcher(LitElement) {
                 };
             },
             onError: (err) => {
-                console.error('[hyperion-checkout] PayPal button error', err);
+                console.error(`[hyperion-checkout] PayPal button error: ${describeFailure(err)}`);
                 this._message = this.context.t('The PayPal payment could not be authorized. Please try again.');
             },
         });
@@ -464,7 +466,7 @@ export class PaymentBraintreePaypal extends SignalWatcher(LitElement) {
             try {
                 await checkout.teardown();
             } catch (err) {
-                console.error('[hyperion-checkout] Braintree PayPal teardown failed', err);
+                console.error(`[hyperion-checkout] Braintree PayPal teardown failed: ${describeFailure(err)}`);
             }
         }
     }
@@ -486,7 +488,7 @@ export class PaymentBraintreePaypal extends SignalWatcher(LitElement) {
         const config = this._config();
         const current = this._approval;
         if (!config || !current || !this._isApprovalCurrent()) {
-            throw new Error(this.context.t('Authorize the payment with the PayPal button before placing your order.'));
+            throw expectedFailure(this.context.t('Authorize the payment with the PayPal button before placing your order.'), 'incomplete');
         }
         const deviceData = await getDeviceData(this.context, config.clientToken, { paypal: true });
         return {

@@ -360,6 +360,12 @@
         "Magento_Theme::messages.phtml": [
             "data-hyperion-messages"
         ],
+        "Magento_Vault::cards_list.phtml": [
+            "data-hyperion-vault",
+            "data-hyperion-vault-error",
+            "data-hyperion-vault-mount",
+            "data-hyperion-vault-open"
+        ],
         "Magento_Vault::customer_account/credit_card.phtml": [
             "data-hyperion-confirm"
         ],

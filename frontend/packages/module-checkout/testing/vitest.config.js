@@ -13,6 +13,8 @@ export default defineConfig({
     root: dirname(fileURLToPath(import.meta.url)),
     // The package's node_modules, not one inside testing/ (the folder that is published).
     cacheDir: resolve(dirname(fileURLToPath(import.meta.url)), '../node_modules/.vite'),
+    // The kit's tests import the sample modules of the repository (dev/modules/).
+    server: { fs: { allow: [resolve(dirname(fileURLToPath(import.meta.url)), '../../../..')] } },
     test: {
         environment: 'jsdom',
         include: ['__tests__/**/*.test.js'],

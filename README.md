@@ -304,6 +304,7 @@ The short version; the full list is in [Known limitations](./docs/known-limitati
 - [Design tokens](./docs/tokens.md)
 - [Checkout and payment renderers](./docs/checkout.md)
 - [Extending Hyperion](./docs/extensions.md)
+- [Payment extensions outside the checkout](./docs/payment-renderers.md)
 - [Delivery and in-store pickup](./docs/delivery.md)
 - [Shipping extensions: kits, pickup points and map adapters](./docs/shipping-extensions.md)
 - [PageBuilder](./docs/pagebuilder.md)

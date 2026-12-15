@@ -3,7 +3,8 @@
 // @ts-check
 
 /**
- * Contract suites for payment and shipping extension elements.
+ * Contract suites for payment, shipping, checkout slot and express button
+ * elements.
  *
  * Runner agnostic: the caller passes the `it` and `expect` of its own test
  * runner (Vitest, Jest, the Web Test Runner with an expect library). Each
@@ -11,8 +12,20 @@
  * `expect(problems).toEqual([])`, so a failure lists every broken rule in
  * plain words.
  */
-import { createMockPaymentContext, createMockShippingContext, isPlainObject } from './context.js';
-import { apiVersionProblem, mountPaymentElement, mountShippingElement } from './mount.js';
+import {
+    createMockCheckoutContext,
+    createMockExpressContext,
+    createMockPaymentContext,
+    createMockShippingContext,
+    isPlainObject,
+} from './context.js';
+import {
+    apiVersionProblem,
+    mountExpressElement,
+    mountPaymentElement,
+    mountShippingElement,
+    mountSlotElement,
+} from './mount.js';
 
 /** Keys a payment element may return from `getPaymentData()`. */
 export const PAYMENT_DATA_KEYS = Object.freeze(['method', 'po_number', 'additional_data', 'extension_attributes']);
@@ -309,6 +322,12 @@ export function runPaymentRendererContract({ tag, it, expect, options = {} }) {
         const element = /** @type {any} */ (mounted?.element);
         if (mounted && typeof element.getPaymentData === 'function') {
             await prepare(problems, element);
+            // The checkout asks validate() first: an element may count on that order (it marks its fields there).
+            if (typeof element.validate === 'function') {
+                const checked = await callWithin(element, 'validate', timeoutMs);
+                if (!checked.settled) problems.push(`validate() did not settle within ${timeoutMs} ms`);
+                else if (checked.rejected) problems.push('validate() must not throw');
+            }
             const controller = new AbortController();
             const outcome = await callWithin(element, 'getPaymentData', timeoutMs, [controller.signal]);
             if (!outcome.settled) {
@@ -558,4 +577,254 @@ function deepFrozenCopy(value) {
         return node;
     };
     return /** @type {T} */ (freeze(JSON.parse(JSON.stringify(value))));
+}
+
+/**
+ * @typedef {object} SlotContractOptions
+ * @property {import('../extension-api.js').CheckoutSlotName} [slot]
+ * @property {Readonly<Record<string, unknown>>} [options]
+ * @property {Record<string, unknown>} [snapshot]
+ * @property {Record<string, any>} [context]
+ * @property {number} [timeoutMs]  limit for validate() (default 5000)
+ * @property {(element: HTMLElement) => unknown} [interact]  drives the element before the checks of its events
+ */
+
+/**
+ * Register the checkout slot element contract cases with the caller's
+ * runner.
+ *
+ * @param {ContractRunner & { tag: string; options?: SlotContractOptions }} args
+ */
+export function runSlotElementContract({ tag, it, expect, options = {} }) {
+    const timeoutMs = options.timeoutMs ?? 5000;
+    const mountInit = () => ({
+        slot: options.slot ?? 'after-agreements',
+        options: options.options ?? {},
+        context: createMockCheckoutContext({ ...(options.context ?? {}), snapshot: options.snapshot ?? {} }),
+    });
+    /**
+     * @param {string[]} problems
+     * @param {ReturnType<typeof mountInit>} [init]
+     */
+    const mountFor = (problems, init = mountInit()) => guardedMount(problems, () => mountSlotElement(tag, init));
+
+    it(`<${tag}> is defined with the supported hyperionApi major`, () => {
+        expect(versionProblems(tag)).toEqual([]);
+    });
+
+    it(`<${tag}> keeps the properties set before it is connected`, async () => {
+        /** @type {string[]} */
+        const problems = [];
+        const init = mountInit();
+        const mounted = await mountFor(problems, init);
+        if (mounted) {
+            const element = /** @type {any} */ (mounted.element);
+            if (element.context !== init.context) problems.push('context was replaced or lost after connection');
+            if (element.options !== init.options) problems.push('options was replaced or lost after connection');
+            if (element.slot !== init.slot) problems.push('slot was replaced after connection (a TypeScript class declares it, never a field)');
+            mounted.unmount();
+        }
+        expect(unique(problems)).toEqual([]);
+    });
+
+    it(`<${tag}> answers validate(), when it has one, with a boolean`, async () => {
+        /** @type {string[]} */
+        const problems = [];
+        const mounted = await mountFor(problems);
+        const element = /** @type {any} */ (mounted?.element);
+        if (mounted && element.validate !== undefined) {
+            if (typeof element.validate !== 'function') {
+                problems.push('validate must be a method');
+            } else {
+                const outcome = await callWithin(element, 'validate', timeoutMs);
+                if (!outcome.settled) problems.push(`validate() did not settle within ${timeoutMs} ms`);
+                else if (outcome.rejected) problems.push('validate() must not throw');
+                else if (typeof outcome.value !== 'boolean') problems.push('validate() must answer a boolean');
+            }
+        }
+        mounted?.unmount();
+        expect(unique(problems)).toEqual([]);
+    });
+
+    it(`<${tag}> follows snapshot changes and unsubscribes when removed`, async () => {
+        /** @type {string[]} */
+        const problems = [];
+        const init = mountInit();
+        const mounted = await mountFor(problems, init);
+        if (mounted) {
+            problems.push(...await collectErrors(async () => {
+                init.context.setSnapshot({ isSettling: true });
+                init.context.setSnapshot({ isSettling: false, email: 'changed@example.com' });
+                await settle(mounted.element);
+            }));
+            mounted.unmount();
+            if (init.context.subscriberCount() > 0) problems.push('a subscription is still active after the element was removed');
+        }
+        expect(unique(problems)).toEqual([]);
+    });
+
+    it(`<${tag}> survives a disconnect and a reconnect`, async () => {
+        /** @type {string[]} */
+        const problems = [];
+        const mounted = await mountFor(problems);
+        if (mounted) {
+            const { element, host } = mounted;
+            problems.push(...await collectErrors(async () => {
+                element.remove();
+                await settle(element);
+                host.appendChild(element);
+                await settle(element);
+            }));
+            if (!element.isConnected) problems.push('the element is not connected after the reconnect');
+            mounted.unmount();
+        }
+        expect(unique(problems)).toEqual([]);
+    });
+
+    it(`<${tag}> dispatches only bubbling, composed events`, async () => {
+        /** @type {string[]} */
+        const problems = [];
+        const mounted = await mountFor([]);
+        if (mounted) {
+            const element = /** @type {any} */ (mounted.element);
+            await collectErrors(async () => {
+                if (options.interact) await options.interact(element);
+                if (typeof element.validate === 'function') await callWithin(element, 'validate', timeoutMs);
+                await settle(element);
+            });
+            problems.push(...eventFlagProblems(mounted.events));
+            mounted.unmount();
+        }
+        expect(unique(problems)).toEqual([]);
+    });
+}
+
+/**
+ * @typedef {object} ExpressContractOptions
+ * @property {import('../extension-api.js').ExpressPlacement} [placement]
+ * @property {Readonly<Record<string, unknown>>} [options]
+ * @property {Record<string, any>} [context]  overrides of the mock express context
+ * @property {number} [timeoutMs]  limit for ready or unavailable after the loading policy resolves (default 5000)
+ */
+
+/**
+ * Register the express button contract cases with the caller's runner. The
+ * button gets a context whose loading policy (`whenWanted()`,
+ * `whenEngaged()`, `whenPageIdle()`) waits until the suite releases it.
+ *
+ * @param {ContractRunner & { tag: string; options?: ExpressContractOptions }} args
+ */
+export function runExpressButtonContract({ tag, it, expect, options = {} }) {
+    const timeoutMs = options.timeoutMs ?? 5000;
+    const placement = options.placement ?? 'product';
+    const mountInit = () => ({
+        placement,
+        options: options.options ?? {},
+        context: createMockExpressContext({ ...(options.context ?? {}), placement, loading: 'manual' }),
+    });
+    /**
+     * @param {string[]} problems
+     * @param {ReturnType<typeof mountInit>} [init]
+     */
+    const mountFor = (problems, init = mountInit()) => guardedMount(problems, () => mountExpressElement(tag, init));
+    /** @param {any} context */
+    const releaseAll = (context) => {
+        for (const gate of /** @type {const} */ (['wanted', 'engaged', 'idle'])) context.release(gate);
+    };
+
+    it(`<${tag}> is defined with the supported hyperionApi major`, () => {
+        expect(versionProblems(tag)).toEqual([]);
+    });
+
+    it(`<${tag}> keeps the properties set before it is connected`, async () => {
+        /** @type {string[]} */
+        const problems = [];
+        const init = mountInit();
+        const mounted = await mountFor(problems, init);
+        if (mounted) {
+            const element = /** @type {any} */ (mounted.element);
+            if (element.context !== init.context) problems.push('context was replaced or lost after connection');
+            if (element.options !== init.options) problems.push('options was replaced or lost after connection');
+            if (element.placement !== init.placement) problems.push('placement was replaced after connection');
+            mounted.unmount();
+        }
+        expect(unique(problems)).toEqual([]);
+    });
+
+    it(`<${tag}> loads no script and calls no controller before the loading policy resolves`, async () => {
+        /** @type {string[]} */
+        const problems = [];
+        const init = mountInit();
+        const mounted = await mountFor(problems, init);
+        if (mounted) {
+            await settle(mounted.element);
+            if (init.context.calls.loadScript.length > 0) problems.push('loadScript() was called before whenWanted(), whenEngaged() or whenPageIdle() resolved');
+            if (init.context.calls.storefront.length > 0) problems.push('storefront() was called before whenWanted(), whenEngaged() or whenPageIdle() resolved');
+            mounted.unmount();
+        }
+        expect(unique(problems)).toEqual([]);
+    });
+
+    it(`<${tag}> reports ready or unavailable once the loading policy resolves`, async () => {
+        /** @type {string[]} */
+        const problems = [];
+        const init = mountInit();
+        const mounted = await mountFor(problems, init);
+        if (mounted) {
+            problems.push(...await collectErrors(async () => {
+                releaseAll(init.context);
+                await settle(mounted.element);
+            }));
+            const settledEvent = await within(Promise.race([
+                mounted.events.waitFor('hyperion-express:ready', timeoutMs),
+                mounted.events.waitFor('hyperion-express:unavailable', timeoutMs),
+            ]), timeoutMs + 100);
+            if (!settledEvent.settled || settledEvent.rejected) {
+                problems.push(`neither hyperion-express:ready nor hyperion-express:unavailable within ${timeoutMs} ms`);
+            }
+            mounted.unmount();
+        }
+        expect(unique(problems)).toEqual([]);
+    });
+
+    it(`<${tag}> dispatches only bubbling, composed events with the documented details`, async () => {
+        /** @type {string[]} */
+        const problems = [];
+        const init = mountInit();
+        const mounted = await mountFor([], init);
+        if (mounted) {
+            await collectErrors(async () => {
+                releaseAll(init.context);
+                await settle(mounted.element);
+            });
+            problems.push(...eventFlagProblems(mounted.events));
+            for (const entry of mounted.events.of('hyperion-express:error')) {
+                const message = /** @type {{ message?: unknown } | null} */ (entry.detail)?.message;
+                if (typeof message !== 'string' || message.trim() === '') problems.push('hyperion-express:error needs a non empty detail.message');
+            }
+            mounted.unmount();
+        }
+        expect(unique(problems)).toEqual([]);
+    });
+
+    it(`<${tag}> survives a disconnect and a reconnect`, async () => {
+        /** @type {string[]} */
+        const problems = [];
+        const init = mountInit();
+        const mounted = await mountFor(problems, init);
+        if (mounted) {
+            const { element, host } = mounted;
+            problems.push(...await collectErrors(async () => {
+                releaseAll(init.context);
+                await settle(element);
+                element.remove();
+                await settle(element);
+                host.appendChild(element);
+                await settle(element);
+            }));
+            if (!element.isConnected) problems.push('the element is not connected after the reconnect');
+            mounted.unmount();
+        }
+        expect(unique(problems)).toEqual([]);
+    });
 }

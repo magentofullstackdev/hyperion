@@ -29,6 +29,16 @@ use Magento\Quote\Api\Data\CartInterface;
  * same way; a key the pool does not know is ignored and logged once at
  * `notice` level. A broken entry never breaks the checkout.
  *
+ * A form entry lists its `fields` by name; keys of a field: `label`
+ * (required, `translate="true"`), `hint` (optional, `translate="true"`: the
+ * format suggestion printed under the control, emitted as `hint`, null
+ * without one; a field with a `pattern` and no hint is logged once at
+ * `notice` level, since a shopper who types a refused value is then told
+ * nothing about the expected format), `type` (`text`, `tel`, `date`,
+ * `select`), `required`, `pattern`, `options` (select only), `target`
+ * (`additional_data` or `po_number`), `sort_order`. Labels, hints and option
+ * labels are translated when the configuration is built.
+ *
  * Matching: an entry whose `method` equals the code wins; otherwise the
  * `pattern` entry that matches the WHOLE code (as the browser matches it)
  * with the lowest `sort_order` (then the item name). A shadowed entry is
@@ -68,7 +78,7 @@ class RendererPool
         'redirect_config_path', 'fields',
     ];
 
-    private const FIELD_KEYS = ['label', 'type', 'required', 'pattern', 'options', 'target', 'sort_order'];
+    private const FIELD_KEYS = ['label', 'hint', 'type', 'required', 'pattern', 'options', 'target', 'sort_order'];
     private const FIELD_TYPES = ['text', 'tel', 'date', 'select'];
     private const FIELD_TARGETS = ['additional_data', 'po_number'];
 
@@ -306,6 +316,7 @@ class RendererPool
             $fields[] = [
                 'name' => $field['name'],
                 'label' => (string)__($field['label']),
+                'hint' => $field['hint'] !== null ? (string)__($field['hint']) : null,
                 'type' => $field['type'],
                 'required' => $field['required'],
                 'pattern' => $field['pattern'],
@@ -577,6 +588,17 @@ class RendererPool
             $type = $this->optionalString($field, 'type') ?? 'text';
             $target = $this->optionalString($field, 'target') ?? 'additional_data';
             $pattern = $this->optionalString($field, 'pattern');
+            $hint = $this->optionalString($field, 'hint');
+            if (array_key_exists('hint', $field) && $hint === null
+                && !($field['hint'] === null || (is_string($field['hint']) && trim($field['hint']) === ''))
+            ) {
+                $this->rules->invalidOptional(
+                    EntryRules::POOL_PAYMENT,
+                    $id,
+                    'fields.' . $name . '.hint',
+                    'not a string'
+                );
+            }
             if (!in_array($type, self::FIELD_TYPES, true) || !in_array($target, self::FIELD_TARGETS, true)) {
                 $this->drop($id, sprintf('the field "%s" has an invalid type or target', $name));
                 return null;
@@ -589,6 +611,14 @@ class RendererPool
                     'not a regular expression both PCRE and the browser compile'
                 );
                 $pattern = null;
+            }
+            if ($pattern !== null && $hint === null) {
+                $this->log->notice(sprintf(
+                    'Hyperion checkout: payment renderer "%s", field "%s": a "pattern" without a "hint" gives the'
+                    . ' shopper no suggestion of the expected format.',
+                    $id,
+                    $name
+                ));
             }
             if ($target === 'po_number' && ++$poNumbers > 1) {
                 $this->drop($id, 'more than one field targets "po_number"');
@@ -613,6 +643,7 @@ class RendererPool
             $fields[] = [
                 'name' => $name,
                 'label' => $label,
+                'hint' => $hint,
                 'type' => $type,
                 'required' => $this->flag($id, $field, 'required', false),
                 'pattern' => $pattern,

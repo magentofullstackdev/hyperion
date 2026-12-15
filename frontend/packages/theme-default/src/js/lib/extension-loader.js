@@ -14,13 +14,21 @@
  * origin the theme's own scripts are served from (the static base URL).
  *
  * `loadExtensionElement()` waits for the tag (8 s) and compares the major of
- * the version the class declares (`static hyperionApi`) with the API's. It
+ * the version the class declares (`static hyperionApi`) with the API's,
+ * through the reader the checkout uses too (`hyperion-shared/extension/api-version`). It
  * always resolves, with `ready`, `load-failed`, `timeout` or
  * `version-mismatch`, and logs each failure once with the id, the tag, the
  * module and both versions. One import per module; a failure is forgotten
  * and the retry appends `?hyperion_retry=<n>` (a browser may keep a failed
  * module fetch in its module map for the life of the page).
  */
+
+import {
+    apiMajor,
+    apiVersionLogLine,
+    apiVersionProblem,
+    isSupportedApi as supports,
+} from '@magentofullstackdev/hyperion-shared/extension/api-version';
 
 /** Version of the storefront extension API (same value as the checkout's). */
 export const EXTENSION_API = '1.0-beta';
@@ -51,16 +59,11 @@ const builtins = new Map();
 const inFlight = new Map();
 const failures = new Map();
 
-/** The major of a version string, NaN when it has none. */
-export function apiMajor(version) {
-    const match = /^(\d+)(?:[.-]|$)/.exec(String(version ?? ''));
-    return match ? Number(match[1]) : Number.NaN;
-}
+export { apiMajor };
 
 /** True when a class written for `declared` runs on this API. */
 export function isSupportedApi(declared) {
-    const major = apiMajor(declared);
-    return Number.isFinite(major) && major === apiMajor(EXTENSION_API);
+    return supports(declared, EXTENSION_API);
 }
 
 /** Register the module of a first-party `builtin` id. */
@@ -188,8 +191,9 @@ export async function loadExtensionElement(entry, timeoutMs = DEFINE_TIMEOUT_MS)
         return { state: 'timeout', elementClass: null };
     }
     const declared = ctor.hyperionApi;
-    if (!isSupportedApi(declared)) {
-        console.error(`[hyperion] an extension element was written for another API version: ${describe(entry, declared)}`);
+    const problem = apiVersionProblem(declared, EXTENSION_API);
+    if (problem !== null) {
+        console.error(`[hyperion] ${apiVersionLogLine(problem, describe(entry, declared))}`);
         return { state: 'version-mismatch', elementClass: null };
     }
     return { state: 'ready', elementClass: ctor };

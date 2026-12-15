@@ -42,6 +42,7 @@ The custom elements of the theme, read from the JSDoc of their classes. The same
 | [`<hyperion-swatches>`](#hyperion-swatches) | Swatch selector of a configurable product. |
 | [`<hyperion-tab>`](#hyperion-tab) | One panel of a tab set. |
 | [`<hyperion-tabs>`](#hyperion-tabs) | Tabs that turn into an accordion on small screens. |
+| [`<hyperion-vault-add>`](#hyperion-vault-add) | Opens the form a payment provider renders to store a new payment method in the account. |
 | [`<hyperion-wishlist-sidebar>`](#hyperion-wishlist-sidebar) | Sidebar of the newest products in the wish list. |
 
 ## `<hyperion-accordion>`
@@ -1977,7 +1978,7 @@ page after each htmx swap.
 
 | Attribute | Type | Default | Description |
 | --- | --- | --- | --- |
-| `amount` | `string` | `''` | Initial amount; leave it out to show a message without an amount. |
+| `amount` | `string` | `''` | Initial amount, in the currency PayPal charges; leave it out to show a message without an amount, which then stays without one. |
 | `amount-source` | `string` | `''` | `product`: follow the displayed product price (`price-target`, swatch changes, options, quantity); `cart`: follow the cart total after htmx swaps (`[data-hyperion-paypal-amount]`). |
 | `message` | `string` | `''` | JSON, the `data-pp-*` attributes of the message (`HyperionCheckout\ViewModel\PaypalPayLater`). |
 | `price-target` | `string` | `DEFAULT_PRICE_TARGET` | Selector of the product price element (default `#hyperion-product-price`). |
@@ -2777,6 +2778,79 @@ is defined).
     <hyperion-tab label="Details">...</hyperion-tab>
     <hyperion-tab label="Reviews">...</hyperion-tab>
 </hyperion-tabs>
+```
+
+## `<hyperion-vault-add>`
+
+**Opens the form a payment provider renders to store a new payment method in the account.**
+
+Class `HyperionVaultAdd` in `frontend/packages/theme-default/src/js/components/vault-add.js`.
+
+The button that adds a stored payment method from the account's "Stored
+Payment Methods" page, for a provider whose form is an extension element.
+
+Light DOM contract, the server markup
+(`Magento_Vault::cards_list.phtml`, one host per entry of the vault
+management pool that names an element): the host with the entry as JSON,
+the store base URL and the generic error phrase; inside it the open button
+(`data-hyperion-vault-open`, `aria-expanded="false"`, `aria-controls`
+naming the mount), the error paragraph (`data-hyperion-vault-error`,
+`role="alert"`, empty) and the mount box (`data-hyperion-vault-mount`,
+`hidden`). Nothing loads before the shopper presses the button.
+
+A press marks the button busy (`aria-disabled="true"`, `aria-busy="true"`,
+never `disabled`: the button keeps the focus) and swallows later presses
+until the attempt ends. The host loads the module (a first-party `builtin`
+chunk, or the entry's module URL from an allowed origin), creates the
+element, gives it `context` (a storefront context: `apiVersion`, `t`,
+`storefront`, `notify`, `loadScript`, `cspNonce`, `redirect`, no cart
+members) and the frozen `options` before connecting it, and appends it to
+the mount box. It listens to these events of that element (bubbling,
+composed):
+
+```text
+hyperion-vault:ready   ends the busy state, shows the mount box, sets
+                       `aria-expanded="true"` and moves the focus to
+                       the first control of the form (a control that
+                       is not a text field when there is one)
+hyperion-vault:added   the method is stored: the page reloads, so the
+                       list shows it
+hyperion-vault:error   writes `detail.message` (plain text, capped) in
+                       the error paragraph and ends the busy state
+```
+
+A module that fails to load, an element that cannot be created, or no
+`ready` within `VAULT_READY_TIMEOUT_MS` writes the `error-message` phrase
+and removes the element: the next press tries again. Once the form is
+there, a press toggles it (shown, `aria-expanded="true"`, or hidden).
+
+### Attributes
+
+| Attribute | Type | Default | Description |
+| --- | --- | --- | --- |
+| `base-url` |  |  | Store base URL of the storefront requests the element makes. |
+| `data-hyperion-vault` |  |  | JSON entry of the vault management pool: `id`, `method`, `label`, `url`, `tag`, `moduleUrl`, `builtin`, `apiVersion`, `sortOrder`, `options`, `phrases`. |
+| `error-message` |  |  | Translated message shown when the form cannot be loaded. |
+
+### Events
+
+None.
+
+### Slots
+
+None: light DOM, see the contract in the description.
+
+### Example
+
+```html
+<hyperion-vault-add class="block"
+    data-hyperion-vault='{"id":"vendor_card","method":"vendor_card","label":"Add a card","url":null,"tag":"vendor-vault-card","moduleUrl":"https://example.com/static/vendor/vault.js","builtin":null,"apiVersion":"1.0-beta","sortOrder":10,"options":{},"phrases":{}}'
+    base-url="https://example.com/"
+    error-message="Something went wrong with your request. Please try again later.">
+    <button type="button" data-hyperion-vault-open aria-expanded="false" aria-controls="hyperion-vault-form-vendor_card">Add a card</button>
+    <p data-hyperion-vault-error role="alert"></p>
+    <div id="hyperion-vault-form-vendor_card" data-hyperion-vault-mount hidden></div>
+</hyperion-vault-add>
 ```
 
 ## `<hyperion-wishlist-sidebar>`

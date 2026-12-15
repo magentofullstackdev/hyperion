@@ -20,6 +20,12 @@ declare(strict_types=1);
  * Pay Later message for the cart. With PayPal switched off, or a visitor
  * who may not buy, nothing is printed at all.
  *
+ * A message gets its `amount` only while the page's amounts are in the
+ * currency PayPal charges (`PaypalPayLater::canDisplayAmount()`); in another
+ * display currency it shows without an amount and keeps its `amount-source`,
+ * on which the component follows the cart (and hides with an empty cart)
+ * without ever writing an amount.
+ *
  * @var \Magento\Framework\View\Element\Template $block
  * @var \Magento\Framework\Escaper $escaper
  * @var \Magentofullstackdev\HyperionCore\Model\ViewModelRegistry $viewModels
@@ -82,8 +88,10 @@ $amount = $isProduct ? $express->getProductAmount($product) : $express->getCartA
             sdk-url="<?= $escaper->escapeUrl($payLater->getSdkUrl()) ?>"
             sdk-attributes="<?= $escaper->escapeHtmlAttr($payLater->getSdkAttributesJson()) ?>"
             message="<?= $escaper->escapeHtmlAttr($payLater->getAttributesJson($context)) ?>"
-            <?php if ($payLater->canDisplayAmount() && $amount > 0): ?>
-                amount="<?= $escaper->escapeHtmlAttr(number_format($amount, 2, '.', '')) ?>"
+            <?php if ($payLater->allowsAmount() && $amount > 0): ?>
+                <?php if ($payLater->canDisplayAmount()): ?>
+                    amount="<?= $escaper->escapeHtmlAttr(number_format($amount, 2, '.', '')) ?>"
+                <?php endif; ?>
                 amount-source="<?= $escaper->escapeHtmlAttr($context) ?>"
             <?php endif; ?>>
         </hyperion-paypal-message>

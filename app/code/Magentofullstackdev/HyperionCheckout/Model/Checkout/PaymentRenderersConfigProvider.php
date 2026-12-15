@@ -11,7 +11,6 @@ use Magentofullstackdev\HyperionCheckout\Model\Payment\UnsupportedMethodsMonitor
 use Magento\Checkout\Model\ConfigProviderInterface;
 use Magento\Checkout\Model\Session as CheckoutSession;
 use Magento\Framework\App\Config\ScopeConfigInterface;
-use Magento\Framework\App\RequestInterface;
 use Magento\Framework\App\State;
 use Magento\Payment\Api\PaymentMethodListInterface;
 use Magento\Quote\Api\Data\CartInterface;
@@ -28,11 +27,10 @@ use Psr\Log\LoggerInterface;
  *   carries nothing for a gateway the store does not use;
  * - `staticOrigins`: the static files origins those entries' modules are
  *   served from when that is not the store's own origin;
- * - `debug.showUnsupportedPayments`: true in developer mode or when the
- *   page was asked with `?hyperion_debug_payments=1` (the checkout page is
- *   never cached); the browser then lists the hidden methods as disabled
- *   diagnostic rows, and the server skeleton
- *   (`ViewModel\CheckoutSkeleton`) reads this same flag.
+ * - `debug.showUnsupportedPayments`: true in developer mode only, false in
+ *   production and default mode whatever the request carries; the browser
+ *   then lists the hidden methods as disabled diagnostic rows, and the
+ *   server skeleton (`ViewModel\CheckoutSkeleton`) reads this same flag.
  *
  * `CompositeConfigProvider` merges the providers with
  * `array_merge_recursive()`: a scalar emitted by two providers would turn
@@ -47,9 +45,6 @@ use Psr\Log\LoggerInterface;
  */
 class PaymentRenderersConfigProvider implements ConfigProviderInterface
 {
-    /** Query parameter of the checkout page that shows the hidden methods as diagnostic rows. */
-    public const DEBUG_PARAM = 'hyperion_debug_payments';
-
     /**
      * @param RendererPool $rendererPool
      * @param PaymentMethodListInterface $paymentMethodList
@@ -59,7 +54,6 @@ class PaymentRenderersConfigProvider implements ConfigProviderInterface
      * @param State $appState
      * @param UnsupportedMethodsMonitor $monitor
      * @param LoggerInterface $logger
-     * @param RequestInterface $request
      */
     public function __construct(
         private readonly RendererPool $rendererPool,
@@ -69,8 +63,7 @@ class PaymentRenderersConfigProvider implements ConfigProviderInterface
         private readonly ScopeConfigInterface $scopeConfig,
         private readonly State $appState,
         private readonly UnsupportedMethodsMonitor $monitor,
-        private readonly LoggerInterface $logger,
-        private readonly RequestInterface $request
+        private readonly LoggerInterface $logger
     ) {
     }
 
@@ -141,15 +134,13 @@ class PaymentRenderersConfigProvider implements ConfigProviderInterface
     }
 
     /**
-     * Developer mode, or the diagnostic query parameter of the page.
+     * Developer mode: the diagnostic rows name the gateways a store runs, so
+     * no request may ask for them in production or default mode.
      *
      * @return bool
      */
     private function showUnsupportedPayments(): bool
     {
-        if ((string)$this->request->getParam(self::DEBUG_PARAM) === '1') {
-            return true;
-        }
         try {
             return $this->appState->getMode() === State::MODE_DEVELOPER;
         } catch (\Throwable $e) {

@@ -50,6 +50,11 @@
 // frame to the mounted kits, and a load and a reload do not shift; the
 // summary line a held date adds under the shipping total sits where the
 // skeleton reserved it.
+// The address fields a module declares, under the saved address cards, with
+// the Magento install directory and the sample extension module
+// (install-dev-modules.mjs): a customer whose selected address asks for one
+// loads and reloads the checkout without a shift, and the skeleton reserves
+// the row where the application renders it.
 // In-store pickup, with the Magento install directory, the pickup modules and
 // fixtures/instore-pickup-fixture.php (applied by the part and ALWAYS removed
 // at its end, also after a failure or an interruption: it rebinds the stock
@@ -72,12 +77,13 @@
 // node e2e/pw-cls.mjs <baseUrl> [<slotDir>] [--only=<parts>] [--viewport=desktop|phone] [--dump=<file>] [--customer=<email>:<password>] [--coupon=<code>:<product path>]
 //   <slotDir>   the Magento install directory (Docker Compose project): the
 //               prepend part, the tiles part with the rating row shown, the
-//               checkout-kits, the checkout-pickup and the consent parts need it
+//               checkout-order-fields, the checkout-kits, the checkout-pickup
+//               and the consent parts need it
 //               (they switch settings for the run); skipped without it
 //   --only      comma separated: pages, skeletons, motion, coupon, interactions,
 //               tiles, quick-add, transition, drawers, overflow, prepend,
 //               checkout-flow, checkout-parity, checkout-customer,
-//               checkout-kits, checkout-pickup, tooltips, consent (default: all
+//               checkout-order-fields, checkout-kits, checkout-pickup, tooltips, consent (default: all
 //               of them)
 //   --coupon    a valid coupon code and the product its rule applies to
 //               (default: the Luma sample data coupon H20 on the Affirm Water
@@ -113,7 +119,7 @@ if (!/^https?:\/\//.test(base)) {
 }
 // Options are written --name=value.
 const option = (name) => (process.argv.find((a) => a.startsWith(name + '=')) ?? '').slice(name.length + 1);
-const PARTS = ['pages', 'skeletons', 'motion', 'coupon', 'interactions', 'tiles', 'quick-add', 'transition', 'drawers', 'overflow', 'prepend', 'checkout-flow', 'checkout-parity', 'checkout-customer', 'checkout-kits', 'checkout-pickup', 'tooltips', 'consent'];
+const PARTS = ['pages', 'skeletons', 'motion', 'coupon', 'interactions', 'tiles', 'quick-add', 'transition', 'drawers', 'overflow', 'prepend', 'checkout-flow', 'checkout-parity', 'checkout-customer', 'checkout-order-fields', 'checkout-kits', 'checkout-pickup', 'tooltips', 'consent'];
 // The install, for the parts that switch a setting.
 const slotArg = process.argv.slice(3).find((a) => !a.startsWith('--'));
 const slotDir = slotArg ? path.resolve(slotArg) : '';
@@ -358,6 +364,7 @@ const collectCheckoutRects = () => {
         const names = (el) => (el.getAttribute('name') ? [el.getAttribute('name')] : [...el.querySelectorAll('hc-text-input, hc-select-input, [data-hyperion-region-placeholder]')].map((f) => f.getAttribute('name') || 'region placeholder')).join(' + ');
         list('address-row', form ? [...(q('.hc-fields', form) || form).children].filter((el) => el.getBoundingClientRect().height > 0) : [], names);
         list('address-card', addressHost ? all('[data-hyperion-address-card]', addressHost) : []);
+        put('address-order-fields', addressHost && q('[data-hyperion-address-order-fields]', addressHost));
         put('address-new', addressHost && q('[data-hyperion-address-new]', addressHost));
         put('address-save', addressHost && q('hc-checkbox[name="save_in_address_book"]', addressHost));
         const methods = q('shipping-method-list');
@@ -424,6 +431,7 @@ const collectCheckoutRects = () => {
         put('address-heading', address?.children[0]);
         list('address-row', all('[data-hyperion-skeleton-row]', address), (el) => el.getAttribute('data-hyperion-skeleton-row'));
         list('address-card', all('[data-hyperion-skeleton-address-card]', address));
+        put('address-order-fields', address?.querySelector('[data-hyperion-skeleton-address-order-fields]'));
         put('address-new', address?.querySelector('[data-hyperion-skeleton-address-new]'));
         put('address-save', address?.querySelector('[data-hyperion-skeleton-row="save_in_address_book"]'));
         const methods = part('shipping-methods');
@@ -1797,6 +1805,99 @@ try {
         } finally {
             check('checkout customer: no page errors, no HTTP 5xx', problems.length === 0, problems.slice(0, 4).join(' | '));
             for (const { ctx } of sessions) await ctx.close();
+        }
+    }
+
+    // ---- checkout: the address fields a module declares, under the saved address cards of a customer
+    if (want('checkout-order-fields')) {
+        const TITLE = 'checkout order fields: the declared address fields under the saved address cards';
+        const MODULE = 'Magentofullstackdev_HyperionSampleExtension';
+        const FIELD_SWITCH = 'hyperion_sample_extension/general/delivery_field';
+        const moduleEnabled = () => {
+            try {
+                return compose('php-fpm', `cd /var/www/html && php -r '$c = include "app/etc/config.php"; echo (int) ($c["modules"]["${MODULE}"] ?? 0);'`, 'www-data').trim() === '1';
+            } catch {
+                return false;
+            }
+        };
+        if (!runConfig) {
+            console.log(`SKIP  ${TITLE}  -- no <slotDir> argument (the part switches the sample field on for the run)`);
+        } else if (!moduleEnabled()) {
+            console.log(`SKIP  ${TITLE}  -- ${MODULE} is not enabled on this install (node e2e/install-dev-modules.mjs <slotDir>)`);
+        } else {
+            const problems = [];
+            const contexts = [];
+            const customerContext = customerSession('fields', 'checkout order fields');
+            try {
+                runConfig.set(FIELD_SWITCH, '1');
+                flushCaches();
+                for (const mobile of VIEWPORTS) contexts.push({ mobile, ctx: await customerContext(mobile) });
+                // The quote: a saved address in the country of the field, selected, with a shipping method.
+                {
+                    const page = await contexts[0].ctx.newPage();
+                    watch(page, problems);
+                    await page.goto(base + '/customer/address/new/', { waitUntil: 'networkidle' });
+                    const form = page.locator('form:has(input[name="street[0]"])');
+                    await form.locator('input[name="telephone"]').fill(ADDRESS_IT.telephone);
+                    await form.locator('input[name="street[0]"]').fill(ADDRESS_IT.street_0);
+                    await form.locator('select[name="country_id"]').selectOption('IT');
+                    await form.locator('input[name="city"]').fill(ADDRESS_IT.city);
+                    await form.locator('select[name="region_id"]').selectOption({ label: ADDRESS_IT.region });
+                    await form.locator('input[name="postcode"]').fill(ADDRESS_IT.postcode);
+                    await Promise.all([page.waitForURL(/customer\/address\/(index\/)?$/, { timeout: 45000 }).catch(() => {}), form.locator('button[type="submit"]').first().click()]);
+                    const settle = trackNetwork(page);
+                    await addToCart(page);
+                    await openCheckout(page);
+                    await settle();
+                    const card = page.locator('[data-hyperion-address-card]', { hasText: ADDRESS_IT.city }).first();
+                    check('checkout order fields: the saved Italian address is offered as a card', await card.count() === 1);
+                    const radio = card.locator('input[type="radio"]');
+                    if (!(await radio.isChecked())) await radio.check();
+                    const rates = await waitForRates(page);
+                    await settle();
+                    const shown = await page.locator('[data-hyperion-address-order-fields] input').count();
+                    await page.close();
+                    check('checkout order fields: the declared field shows under the cards and the quote has a shipping method', rates && shown === 1, `${shown} fields`);
+                }
+                for (const { mobile, ctx } of contexts) {
+                    const name = `checkout order fields (${viewportName(mobile)})`;
+                    const page = await ctx.newPage();
+                    watch(page, problems);
+                    await observeShifts(page);
+                    await throttle(ctx, page);
+                    const settle = trackNetwork(page);
+                    await openCheckout(page);
+                    await settle();
+                    const load = await takeShifts(page);
+                    await page.reload({ waitUntil: 'load' });
+                    await page.waitForSelector('[data-hyperion-place-order] button', { timeout: 45000 });
+                    await settle();
+                    const reload = await takeShifts(page);
+                    await page.close();
+                    const all = [...load.counted, ...reload.counted];
+                    check(`${name}: no layout shift when the checkout loads and reloads (slow network, 4x slower CPU)`, sumShifts(all) === 0,
+                        `load ${sumShifts(load.counted).toFixed(4)}, reload ${sumShifts(reload.counted).toFixed(4)}${all.length ? '  ' + shiftSummary(all).slice(0, 300) : ''}`);
+                    const m = await measureCheckoutParity(ctx, problems);
+                    dump.parity[`order fields ${viewportName(mobile)}`] = reportParity('customer with a declared address field', mobile, m);
+                    const [sk, first, settled] = [m.skeleton.rects['address-order-fields'], m.first?.rects['address-order-fields'], m.settled.rects['address-order-fields']];
+                    check(`${name}: the field keeps the box the skeleton reserved, from the first frame on`, !!sk && same(sk, first) && same(first, settled),
+                        `skeleton ${box(sk)} | first frame ${box(first)} | settled ${box(settled)}`);
+                }
+                // The field dropped from the page's configuration: the skeleton reserves nothing for it.
+                runConfig.set(FIELD_SWITCH, '0');
+                flushCaches();
+                const m = await measureCheckoutParity(contexts[0].ctx, problems);
+                check('checkout order fields: with the field switched off neither the skeleton nor the application keeps a row for it',
+                    m.skeleton.mode === 'skeleton' && !m.skeleton.rects['address-order-fields'] && !m.settled.rects['address-order-fields'],
+                    `skeleton ${box(m.skeleton.rects['address-order-fields'])} | settled ${box(m.settled.rects['address-order-fields'])}`);
+            } catch (e) {
+                check('checkout order fields run completed', false, e.message);
+            } finally {
+                runConfig.restore(FIELD_SWITCH);
+                flushCaches();
+                check('checkout order fields: no page errors, no HTTP 5xx', problems.length === 0, problems.slice(0, 4).join(' | '));
+                for (const { ctx } of contexts) await ctx.close();
+            }
         }
     }
 

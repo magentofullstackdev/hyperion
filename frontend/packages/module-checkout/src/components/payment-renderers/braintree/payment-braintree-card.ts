@@ -18,7 +18,10 @@
  * time), then hand Magento the `additional_data` the gateway expects:
  * `payment_method_nonce`, `device_data` and, for customers of an active
  * vault, `is_active_payment_token_enabler`. Any failure rejects with a
- * translated message and the order is not placed.
+ * translated message and the order is not placed; what the shopper can fix
+ * (empty or invalid fields, a brand the store does not take, a refused
+ * security code, a failed authentication) is a routine failure
+ * (`expected: true`), which the checkout shows without logging an error.
  *
  * The "save for later" box starts unchecked: storing a card is an explicit
  * opt-in (core pre-checks it).
@@ -35,23 +38,25 @@ import type {
 import type { RecaptchaAction } from '../../../types/captcha.js';
 import type { CheckoutConfig } from '../../../types/config.js';
 import { firstPartyOf, type FirstPartyServices } from '../first-party.js';
-import { getBraintreeClient, getDeviceData } from './client.js';
+import { getBraintreeClient, getDeviceData } from '@magentofullstackdev/hyperion-shared/payments/braintree/client';
+import { describeFailure, expectedFailure, type PaymentFailureReason } from '@magentofullstackdev/hyperion-shared/payments/failure';
 import {
     BRAINTREE_CODE,
     getBraintreeCardConfig,
     isVaultEnabledFor,
     type BraintreeCardConfig,
 } from './config.js';
-import { HOSTED_FIELD_BOX, resolveHostedFieldStyles } from './hosted-field-styles.js';
-import { loadBraintreeModule } from './sdk.js';
-import { verifyThreeDSecure } from './three-d-secure.js';
+import { resolveHostedFieldStyles } from '@magentofullstackdev/hyperion-shared/payments/braintree/hosted-field-styles';
+import { loadBraintreeModule } from '@magentofullstackdev/hyperion-shared/payments/braintree/sdk';
 import type {
     BraintreeError,
     HostedFieldName,
     HostedFieldOptions,
     HostedFieldsEvent,
     HostedFieldsInstance,
-} from './types.js';
+} from '@magentofullstackdev/hyperion-shared/payments/braintree/types';
+import { HOSTED_FIELD_BOX } from './hosted-field-box.js';
+import { verifyThreeDSecure } from './verify-card.js';
 import '../../ui/checkbox.js';
 
 type Status = 'loading' | 'ready' | 'error';
@@ -79,6 +84,14 @@ const TOKENIZE_ERRORS: Readonly<Record<string, string>> = {
     HOSTED_FIELDS_TOKENIZATION_FAIL_ON_DUPLICATE: 'This card is already stored in your account. Pick it from your stored cards or use another one.',
     HOSTED_FIELDS_TOKENIZATION_CVV_VERIFICATION_FAILED: 'The security code could not be verified. Check it and try again.',
     HOSTED_FIELDS_TOKENIZATION_NETWORK_ERROR: 'The payment service could not be reached. Check your connection and try again.',
+};
+
+/** Tokenization refusals that are the shopper's to fix: shown, not logged. */
+const ROUTINE_TOKENIZE_REASONS: Readonly<Record<string, PaymentFailureReason>> = {
+    HOSTED_FIELDS_FIELDS_EMPTY: 'incomplete',
+    HOSTED_FIELDS_FIELDS_INVALID: 'incomplete',
+    HOSTED_FIELDS_TOKENIZATION_FAIL_ON_DUPLICATE: 'incomplete',
+    HOSTED_FIELDS_TOKENIZATION_CVV_VERIFICATION_FAILED: 'declined',
 };
 
 const TOKENIZE_FAILED = 'Your card could not be processed. Check the details or use another card.';
@@ -273,7 +286,7 @@ export class PaymentBraintreeCard extends LitElement {
             this._emit('ready');
         } catch (err) {
             if (stale()) return;
-            console.error('[hyperion-checkout] Braintree hosted fields could not be initialized', err);
+            console.error(`[hyperion-checkout] Braintree hosted fields could not be initialized: ${describeFailure(err)}`);
             this._status = 'error';
             // Shown with its own error and retry instead of the placeholder.
             this._emit('ready');
@@ -287,7 +300,7 @@ export class PaymentBraintreeCard extends LitElement {
         try {
             await instance.teardown();
         } catch (err) {
-            console.error('[hyperion-checkout] Braintree hosted fields teardown failed', err);
+            console.error(`[hyperion-checkout] Braintree hosted fields teardown failed: ${describeFailure(err)}`);
         }
     }
 
@@ -370,19 +383,21 @@ export class PaymentBraintreeCard extends LitElement {
         const config = this._config();
         const instance = this._hostedFields;
         if (!config || !instance || this._status !== 'ready') {
-            throw new Error(this.context.t(NOT_READY));
+            throw expectedFailure(this.context.t(NOT_READY), 'incomplete');
         }
         if (!this._isBrandAccepted()) {
-            throw new Error(this.context.t(NOT_ACCEPTED, {
+            throw expectedFailure(this.context.t(NOT_ACCEPTED, {
                 type: this._brand?.niceType ?? '',
-            }));
+            }), 'incomplete');
         }
 
         let payload;
         try {
             payload = await instance.tokenize({});
         } catch (err) {
-            throw new Error(this._explainTokenizeError(err as BraintreeError), { cause: err });
+            const message = this._explainTokenizeError(err as BraintreeError);
+            const reason = ROUTINE_TOKENIZE_REASONS[(err as BraintreeError | null)?.code ?? ''];
+            throw reason ? expectedFailure(message, reason) : new Error(message, { cause: err });
         }
 
         const vaultEnabled = isVaultEnabledFor(this._services.config(), config.ccVaultCode);
@@ -410,7 +425,6 @@ export class PaymentBraintreeCard extends LitElement {
     }
 
     private _explainTokenizeError(err: BraintreeError): string {
-        console.error('[hyperion-checkout] Braintree tokenization failed', err);
         const code = err?.code ?? '';
         const useCvv = this._config()?.useCvv ?? false;
         const names: HostedFieldName[] = useCvv

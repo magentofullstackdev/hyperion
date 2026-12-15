@@ -33,6 +33,17 @@ describe('extension API version', () => {
         expect(isSupportedApi(undefined)).toBe(false);
     });
 
+    it('reads the major like the server (EntryRules::API_VERSION_PATTERN after trim)', () => {
+        expect(apiMajor(' 1.0-beta ')).toBe('1');
+        expect(apiMajor('01')).toBe('1');
+        expect(apiMajor('1-rc.1')).toBe('1');
+        expect(apiMajor('1x')).toBeNull();
+        expect(apiMajor('1 beta')).toBeNull();
+        expect(apiMajor('1.0_beta')).toBeNull();
+        expect(apiMajor('')).toBeNull();
+        expect(isSupportedApi('1x')).toBe(false);
+    });
+
     it('fills in the extension keys a page from an older module does not carry', () => {
         const config = normaliseCheckoutConfig({ hyperion: { enabled: true } } as unknown as CheckoutConfig);
         expect(config.hyperion).toMatchObject({

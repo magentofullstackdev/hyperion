@@ -284,7 +284,7 @@ describe('<hc-delivery-date>', () => {
         expect(status.textContent).toBe('');
     });
 
-    it('says nothing for a restored day that is no longer offered: the sentence is only shown', async () => {
+    it('shows no sentence for a restored day that is no longer offered until Place Order asks', async () => {
         const mounted = mountDate({
             method: TABLE,
             options: options({ required: true }),
@@ -292,6 +292,13 @@ describe('<hc-delivery-date>', () => {
         });
         await mounted.element.updateComplete;
         expect(mounted.element.querySelector('[role="status"]')?.textContent).toBe('');
+        expect(mounted.element.querySelector('[data-delivery-date-error]')).toBeNull();
+        expect(daySelect(mounted.element)?.getAttribute('aria-invalid')).toBe('false');
+        // The checkout knows all the same that the date is missing.
+        expect(mounted.events.last('hyperion-shipping:invalid')?.detail).toEqual({ message: 'Choose a delivery date.' });
+
+        await expect(mounted.element.validate()).resolves.toBe(false);
+        await mounted.element.updateComplete;
         expect(mounted.element.querySelector('[data-delivery-date-error]')?.textContent?.trim()).toBe('Choose a delivery date.');
     });
 

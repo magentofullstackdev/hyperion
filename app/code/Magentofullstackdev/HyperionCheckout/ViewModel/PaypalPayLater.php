@@ -36,12 +36,14 @@ class PaypalPayLater implements ArgumentInterface
      * @param ObjectManagerInterface $objectManager
      * @param Json $json
      * @param LoggerInterface $logger
+     * @param PaypalExpress $paypalExpress
      */
     public function __construct(
         private readonly ModuleManager $moduleManager,
         private readonly ObjectManagerInterface $objectManager,
         private readonly Json $json,
-        private readonly LoggerInterface $logger
+        private readonly LoggerInterface $logger,
+        private readonly PaypalExpress $paypalExpress
     ) {
     }
 
@@ -164,13 +166,28 @@ class PaypalPayLater implements ArgumentInterface
     }
 
     /**
-     * Whether the amount is sent to PayPal.
+     * Whether the message is given an amount (`amount`).
      *
-     * Core rule: not when billing agreements are enabled.
+     * Core's rule (`allowsAmount()`), and only while the amount of the page
+     * is in the currency PayPal charges
+     * (`PaypalExpress::isAmountInPaymentCurrency()`): an amount in another
+     * display currency would be read by PayPal as base currency.
      *
      * @return bool
      */
     public function canDisplayAmount(): bool
+    {
+        return $this->allowsAmount() && $this->paypalExpress->isAmountInPaymentCurrency();
+    }
+
+    /**
+     * Core rule for the amount of a message: not when billing agreements
+     * are enabled. The templates print `amount-source` under this rule
+     * alone; `amount` also needs `canDisplayAmount()`.
+     *
+     * @return bool
+     */
+    public function allowsAmount(): bool
     {
         $config = $this->resolve(self::PAY_LATER_CONFIG_CLASS);
         if ($config === null) {

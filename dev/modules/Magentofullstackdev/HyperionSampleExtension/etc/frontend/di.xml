@@ -18,7 +18,8 @@
         module adds no entry to the checkout: the options providers of the
         locker picker, of the kit entry and of the generic extension throw
         SkipExtensionException, and Plugin\CheckoutConfigPlugin drops the
-        address field (an address field has no provider). One trace is
+        address field (an address field has no provider); the delivery address
+        field follows its own switch (general/delivery_field). One trace is
         left: the shipping extension pool resolves the kit entry's map
         adapter before it asks the entry's options provider, so the sample
         adapter's module URL is still built on every checkout page and its
@@ -154,6 +155,21 @@
                     </item>
                     <item name="hint" xsi:type="string" translate="true">Six to sixteen letters or digits.</item>
                     <item name="sort_order" xsi:type="number">200</item>
+                </item>
+                <!-- Under the saved address cards and in the address form; switch general/delivery_field. -->
+                <item name="hyperion_sample_delivery_code" xsi:type="array">
+                    <item name="label" xsi:type="string" translate="true">Sample delivery code</item>
+                    <item name="type" xsi:type="string">text</item>
+                    <item name="target" xsi:type="string">extension_attributes</item>
+                    <item name="forms" xsi:type="array">
+                        <item name="shipping" xsi:type="string">shipping</item>
+                    </item>
+                    <item name="required" xsi:type="boolean">false</item>
+                    <item name="max_length" xsi:type="number">16</item>
+                    <item name="countries" xsi:type="array">
+                        <item name="it" xsi:type="string">IT</item>
+                    </item>
+                    <item name="sort_order" xsi:type="number">210</item>
                 </item>
             </argument>
         </arguments>

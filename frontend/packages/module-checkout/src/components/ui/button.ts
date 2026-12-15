@@ -55,7 +55,7 @@ export class Button extends LitElement {
         const soft = this.softDisabled && !this.disabled && !this.loading;
         const variants = {
             primary: soft ? 'bg-muted text-on-accent' : 'bg-accent text-on-accent hover:bg-accent/90',
-            secondary: 'bg-surface-raised text-brand border border-subtle hover:bg-subtle',
+            secondary: 'bg-surface-raised text-brand border border-solid border-subtle hover:bg-subtle',
             ghost: 'bg-transparent text-accent hover:underline',
         };
         // Dimmed only when truly inactive; a busy button keeps its colors

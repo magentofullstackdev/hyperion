@@ -156,6 +156,10 @@ const previous = Object.fromEntries([
     ...(withFpt ? FPT_SETTINGS : []),
     'checkout/cart/redirect_to_cart',
     'hyperion/catalog/add_to_cart_from_listing',
+    'payment/paypal_paylater/enabled',
+    'payment/paypal_paylater/productpage_display',
+    'payment/paypal_paylater/cartpage_display',
+    'payment/paypal_billing_agreement/active',
 ].map((configPath) => [configPath, configSnapshot(configPath)]));
 const firstLine = (e) => String(e?.message ?? e).split('\n')[0];
 // An interrupted run (a signal, an uncaught exception, an unhandled rejection: the `finally` of the run does not
@@ -1091,6 +1095,48 @@ try {
                 compared.length > 0 && compared.every((c) => c.checked),
                 JSON.stringify(compared.map((c) => ({ code: c.code, checked: c.checked })))
             );
+            // The Pay Later messages: PayPal charges the base currency, so in another display currency they name no amount.
+            const PAY_LATER = Object.fromEntries(Object.entries({
+                'payment/paypal_paylater/enabled': 1,
+                'payment/paypal_paylater/productpage_display': 1,
+                'payment/paypal_paylater/cartpage_display': 1,
+                // Core shows no amount at all while billing agreements are a payment method.
+                'payment/paypal_billing_agreement/active': 0,
+            }).map(([configPath, value]) => [configPath, { value, found: configSnapshot(configPath) }]));
+            const messages = async () => {
+                const seen = {};
+                for (const [where, at] of [['product', u('/joust-duffle-bag.html')], ['cart', '/checkout/cart/']]) {
+                    await page.goto(base + at, { waitUntil: 'domcontentloaded' });
+                    seen[where] = await page.evaluate(() => [...document.querySelectorAll('hyperion-paypal-message')].map((el) => ({
+                        amount: el.getAttribute('amount'), sent: el.querySelector('[data-pp-amount]')?.getAttribute('data-pp-amount') ?? null,
+                    })));
+                }
+                return seen;
+            };
+            const named = (seen) => Object.values(seen).map((list) => list.filter((m) => Number(m.amount) > 0).length);
+            try {
+                for (const [configPath, { value }] of Object.entries(PAY_LATER)) setConfig(configPath, value);
+                magento('cache:flush');
+                const converted = await messages();
+                await Promise.all([
+                    page.waitForNavigation({ waitUntil: 'networkidle', timeout: 30000 }).catch(() => {}),
+                    page.evaluate((code) => document.querySelector(`form[action*="directory/currency/switch"] input[name="currency"][value="${code}"]`)?.form.requestSubmit(), baseCurrency),
+                ]);
+                const charged = await messages();
+                if (charged.product.length === 0 || charged.cart.length === 0) {
+                    console.log(`SKIP  multi-currency: the Pay Later messages name no amount in ${display}  -- no message on the product page or in the cart (PayPal Express off, or the merchant country has no Pay Later)`);
+                } else {
+                    check(`multi-currency: the Pay Later messages of the product page and of the cart name the amount in ${baseCurrency}, the currency PayPal charges`, named(charged).every((n) => n > 0), JSON.stringify(charged));
+                    check(`multi-currency: in ${display} the same messages are shown without an amount`,
+                        converted.product.length === charged.product.length && converted.cart.length === charged.cart.length
+                            && Object.values(converted).flat().every((m) => m.amount === null && m.sent === null), JSON.stringify(converted));
+                }
+            } finally {
+                await restoreAll([
+                    ...Object.entries(PAY_LATER).map(([configPath, { found }]) => [`${configPath} restored`, () => restoreConfig(configPath, found)]),
+                    ['cache flushed after the Pay Later settings', () => magento('cache:flush')],
+                ]);
+            }
             check('multi-currency: no page errors / HTTP 5xx', j.problems.length === 0, j.problems.slice(0, 4).join(' | '));
             await j.ctx.close();
         }

@@ -61,7 +61,7 @@ export function parsePrice(text) {
  * @attr sdk-url - URL of the PayPal SDK (`Magento\Paypal\Model\SdkUrl`).
  * @attr sdk-attributes - JSON, the `data-*` attributes of the SDK script tag.
  * @attr message - JSON, the `data-pp-*` attributes of the message (`HyperionCheckout\ViewModel\PaypalPayLater`).
- * @attr amount - Initial amount; leave it out to show a message without an amount.
+ * @attr amount - Initial amount, in the currency PayPal charges; leave it out to show a message without an amount, which then stays without one.
  * @attr amount-source - `product`: follow the displayed product price (`price-target`, swatch changes, options, quantity); `cart`: follow the cart total after htmx swaps (`[data-hyperion-paypal-amount]`).
  * @attr price-target - Selector of the product price element (default `#hyperion-product-price`).
  * @attr qty-selector - Selector of the quantity input (default `#product_addtocart_form [name="qty"]`).

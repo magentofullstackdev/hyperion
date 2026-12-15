@@ -7,6 +7,7 @@ namespace Magentofullstackdev\HyperionCheckout\Test\Unit\Model\Payment;
 
 use Magento\Catalog\Api\Data\ProductInterface;
 use Magento\Framework\App\CacheInterface;
+use Magento\Framework\App\Config\ScopeConfigInterface;
 use Magento\Framework\ObjectManagerInterface;
 use Magento\Framework\Phrase;
 use Magento\Framework\Phrase\RendererInterface;
@@ -361,6 +362,123 @@ class ExpressButtonPoolTest extends TestCase
     }
 
     /**
+     * @return array<string, array{0: string, 1: int}>
+     */
+    public static function defaultCaps(): array
+    {
+        return [
+            'product page' => ['product', 2],
+            'cart' => ['cart', 3],
+            'mini-cart' => ['minicart', 2],
+            'top of the checkout' => ['checkout-top', 3],
+        ];
+    }
+
+    #[DataProvider('defaultCaps')]
+    public function testEachPlacementRendersAtMostItsDefaultCapInSortOrder(string $placement, int $cap): void
+    {
+        $everywhere = [
+            'product' => 'product',
+            'cart' => 'cart',
+            'minicart' => 'minicart',
+            'checkout-top' => 'checkout-top',
+        ];
+        $pool = $this->pool([
+            'd' => $this->item(['placements' => $everywhere, 'sort_order' => 40, 'tag' => 'vendor-d']),
+            'a' => $this->item(['placements' => $everywhere, 'sort_order' => 10, 'tag' => 'vendor-a']),
+            'c' => $this->item(['placements' => $everywhere, 'sort_order' => 30, 'tag' => 'vendor-c']),
+            'b' => $this->item(['placements' => $everywhere, 'sort_order' => 20, 'tag' => 'vendor-b']),
+        ]);
+
+        self::assertSame($cap, $pool->getMaxButtons($placement));
+        self::assertSame(
+            array_slice(['a', 'b', 'c', 'd'], 0, $cap),
+            array_column($pool->getButtons($placement, $this->createStub(ProductInterface::class)), 'id')
+        );
+    }
+
+    public function testTheCapOfAPlacementComesFromItsStoreViewSetting(): void
+    {
+        $pool = $this->pool([
+            'a' => $this->item(['sort_order' => 10, 'tag' => 'vendor-a']),
+            'b' => $this->item(['sort_order' => 20, 'tag' => 'vendor-b']),
+            'c' => $this->item(['sort_order' => 30, 'tag' => 'vendor-c']),
+        ], null, null, null, ['cart' => '1', 'minicart' => 5]);
+
+        self::assertSame(['a'], array_column($pool->getButtons('cart'), 'id'));
+        self::assertSame(['a', 'b', 'c'], array_column($pool->getButtons('minicart'), 'id'));
+    }
+
+    public function testAnUnavailableButtonDoesNotConsumeTheCap(): void
+    {
+        $this->providers['Vendor\No\Provider'] = $this->provider(static fn (): bool => false);
+        $pool = $this->pool([
+            'declines' => $this->item([
+                'sort_order' => 10,
+                'tag' => 'vendor-declines',
+                'provider' => 'Vendor\No\Provider',
+            ]),
+            'b' => $this->item(['sort_order' => 20, 'tag' => 'vendor-b']),
+            'c' => $this->item(['sort_order' => 30, 'tag' => 'vendor-c']),
+            'd' => $this->item(['sort_order' => 40, 'tag' => 'vendor-d']),
+        ], null, null, null, ['cart' => '2']);
+
+        self::assertSame(['b', 'c'], array_column($pool->getButtons('cart'), 'id'));
+    }
+
+    public function testAProviderAfterTheLastKeptButtonIsNotAsked(): void
+    {
+        $late = $this->createMock(ExpressButtonProviderInterface::class);
+        $late->expects(self::never())->method('isAvailable');
+        $this->providers['Vendor\Late\Provider'] = $late;
+        $pool = $this->pool([
+            'a' => $this->item(['sort_order' => 10, 'tag' => 'vendor-a']),
+            'late' => $this->item([
+                'sort_order' => 20,
+                'tag' => 'vendor-late',
+                'provider' => 'Vendor\Late\Provider',
+            ]),
+        ], null, null, null, ['cart' => '1']);
+
+        self::assertSame(['a'], array_column($pool->getButtons('cart'), 'id'));
+    }
+
+    public function testACapOfZeroRendersNoButtonInThatPlacementOnly(): void
+    {
+        $pool = $this->pool(['a' => $this->item(['tag' => 'vendor-a'])], null, null, null, ['cart' => '0']);
+
+        self::assertSame([], $pool->getButtons('cart'));
+        self::assertSame(['a'], array_column($pool->getButtons('minicart'), 'id'));
+    }
+
+    /**
+     * @return array<string, array{0: mixed}>
+     */
+    public static function invalidCaps(): array
+    {
+        return [
+            'negative' => ['-1'],
+            'not a number' => ['two'],
+            'a fraction' => ['1.5'],
+            'empty' => [''],
+            'unset' => [null],
+        ];
+    }
+
+    #[DataProvider('invalidCaps')]
+    public function testASettingThatIsNotAWholeNumberOfZeroOrMoreFallsBackToTheDefault(mixed $value): void
+    {
+        self::assertSame(3, $this->pool([], null, null, null, ['cart' => $value])->getMaxButtons('cart'));
+    }
+
+    public function testTheTopOfTheCheckoutHasNoButtonWhenNoEntryListsIt(): void
+    {
+        $pool = $this->pool(['a' => $this->item(['tag' => 'vendor-a'])]);
+
+        self::assertSame([], $pool->getButtons('checkout-top'));
+    }
+
+    /**
      * @param array<string, mixed> $override
      * @return array<string, mixed>
      */
@@ -410,12 +528,14 @@ class ExpressButtonPoolTest extends TestCase
 
     /**
      * @param array<string, mixed> $buttons
+     * @param array<string, mixed> $caps configuration value by placement; a missing one reads null
      */
     private function pool(
         array $buttons,
         ?LoggerInterface $logger = null,
         ?AssetRepository $assets = null,
-        ?CacheInterface $cache = null
+        ?CacheInterface $cache = null,
+        array $caps = []
     ): ExpressButtonPool {
         if ($assets === null) {
             $assets = $this->createStub(AssetRepository::class);
@@ -444,10 +564,17 @@ class ExpressButtonPoolTest extends TestCase
 
         $log = new LogOnce($logger ?? $this->createStub(LoggerInterface::class), $cache);
 
+        $scopeConfig = $this->createStub(ScopeConfigInterface::class);
+        $scopeConfig->method('getValue')->willReturnCallback(static function (string $path) use ($caps): mixed {
+            $placement = array_search($path, ExpressButtonPool::CONFIG_MAX_BUTTONS, true);
+            return $placement === false ? null : ($caps[$placement] ?? null);
+        });
+
         return new ExpressButtonPool(
             new EntryRules($objectManager, $assets, $storeManager, $log),
             $log,
             $objectManager,
+            $scopeConfig,
             $buttons
         );
     }

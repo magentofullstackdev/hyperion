@@ -77,6 +77,10 @@ export class PaymentMethodRow extends SignalWatcher(LitElement) {
     }
 
     protected override updated(): void {
+        // A row taken out of the page may still update once. The element of its
+        // key then belongs to the row on the page: two rows that both put it
+        // into their body would move it back and forth without an end.
+        if (!this.isConnected) return;
         const row = this.row;
         if (!this.selected || row === null || this.unsupported !== null) return;
         const host = paymentHostNow();

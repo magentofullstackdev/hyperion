@@ -16,6 +16,9 @@
 //                message, Place Order is usable again and no order exists
 //   vault        customer: the card is saved with the order, the next checkout lists it as a stored card row and
 //                a second order is paid with it; the saved token is removed at the end
+//   vault-add    customer, the Stored Payment Methods page: no action while the method is off; on, the button loads
+//                the sample module on the first press only, opens the form with the focus in it, shows a declined
+//                card in the alert line and reloads the page when the card was added
 //   redirect     guest, hosted page method: the order is placed, the browser lands on the fake hosted page, Pay
 //                ends on the success page; Cancel returns to the cart with a message and the quote restored
 //   form         guest, declarative form method: the required field blocks Place Order and gets the focus, the
@@ -24,8 +27,8 @@
 //                not requested before the shopper engages; the product placement adds the product and completes
 //                (guest), the cart placement completes (customer); with catalog mode blocking the group no slot
 //   cls          layout shift of the product and cart pages with the express button active: 0
-//   unsupported  an active method with no renderer entry: absent for the shopper, a diagnostic row with
-//                ?hyperion_debug_payments=1, listed by bin/magento hyperion:checkout:payments, named by the admin
+//   unsupported  an active method with no renderer entry: absent for the shopper, a diagnostic row in
+//                developer mode (in another mode ?hyperion_debug_payments=1 shows nothing), listed by bin/magento hyperion:checkout:payments, named by the admin
 //                system message
 //   italian      the Italian store view shows the sample phrases translated
 //   inactive     with the sample methods off: no request for any sample module and no extension chunk
@@ -123,7 +126,7 @@ const PRODUCTS = {
 };
 const MICHIGAN = { firstname: 'Payment', lastname: 'Checker', country: 'US', street: '1 Gateway Street', postcode: '49628', city: 'Calder', region: 'Michigan', telephone: '5552293326' };
 const ADMIN = { user: 'hyperion_e2e_payments', password: 'E2e' + Math.random().toString(36).slice(2, 10) + 'Aa1' };
-const PARTS = ['card', 'currency', 'threeds', 'vault', 'redirect', 'form', 'express', 'cls', 'unsupported', 'italian', 'inactive'];
+const PARTS = ['card', 'currency', 'threeds', 'vault', 'vault-add', 'redirect', 'form', 'express', 'cls', 'unsupported', 'italian', 'inactive'];
 
 // ---------------------------------------------------------------- run setup
 const h = await createHarness({ usage: `<baseUrl> <slotDir> [--only ${PARTS.join(',')}] [--shots dir]`, parts: PARTS });
@@ -464,6 +467,58 @@ scenarios.vault = async () => {
     } finally { await j.close(); }
 };
 
+scenarios['vault-add'] = async () => {
+    const PAGE = '/vault/cards/listaction/';
+    const HOST = 'hyperion-vault-add';
+    const isModule = (r) => r.url.includes('/js/hyperion/vault.js');
+    const facts = (page) => page.evaluate((host) => {
+        const el = document.querySelector(host);
+        const button = el?.querySelector('[data-hyperion-vault-open]');
+        const form = el?.querySelector('[data-hyperion-vault-mount]');
+        return {
+            actions: document.querySelectorAll('[data-hyperion-vault-actions]').length,
+            label: button?.textContent.trim() ?? null,
+            expanded: button?.getAttribute('aria-expanded') ?? null,
+            controls: form !== null && form !== undefined && button?.getAttribute('aria-controls') === form.id,
+            busy: button?.getAttribute('aria-busy') ?? null,
+            hidden: form?.hidden ?? null,
+            focusInForm: !!form?.contains(document.activeElement) && document.activeElement !== document.body,
+            error: el?.querySelector('[data-hyperion-vault-error][role="alert"]')?.textContent.trim() ?? null,
+        };
+    }, HOST);
+    const j = await journey();
+    const { page } = j;
+    try {
+        await login(page);
+        // The sample methods as the install has them: off, so the pool's entry must not show.
+        if (sql(`select count(*) from core_config_data where path = ${quote(CONFIG.cardActive)} and value = '1'`) === '0') {
+            await page.goto(base + PAGE, { waitUntil: 'networkidle' });
+            expectEqual('vault page: no way to add a card while the method is off', (await facts(page)).actions, 0);
+        }
+        sampleOn();
+        const mark = j.mark();
+        await page.goto(base + PAGE, { waitUntil: 'networkidle' });
+        const before = await facts(page);
+        check('vault page: a closed button named by the entry, tied to its form', before.label === 'Add a sample card' && before.expanded === 'false' && before.controls && before.hidden === true, JSON.stringify(before));
+        expectEqual('vault page: the module is not requested with the page', j.requestsSince(mark).filter(isModule).length, 0);
+        await page.locator(`${HOST} [data-hyperion-vault-open]`).focus();
+        await page.keyboard.press('Enter');
+        await page.waitForSelector(`${HOST} [data-sample-psp-vault="approve"]`, { state: 'visible', timeout: 20000 }).catch(() => {});
+        const open = await facts(page);
+        check('vault page: the press loads the module, opens the form and moves the focus into it',
+            j.requestsSince(mark).filter(isModule).length === 1 && open.expanded === 'true' && open.hidden === false && open.focusInForm && open.busy === null, JSON.stringify(open));
+        await page.locator('[data-sample-psp-vault="decline"]').click();
+        await page.waitForFunction((host) => document.querySelector(`${host} [data-hyperion-vault-error]`)?.textContent.trim(), HOST, { timeout: 5000 }).catch(() => {});
+        const declined = await facts(page);
+        check('vault page: a declined card is said in the alert line and the form stays open', declined.error === 'The sample card was declined.' && declined.hidden === false, JSON.stringify(declined));
+        await page.evaluate(() => { window.__beforeReload = true; });
+        await page.locator('[data-sample-psp-vault="approve"]').click();
+        await page.waitForFunction(() => window.__beforeReload === undefined && document.readyState === 'complete', null, { timeout: 30000 }).catch(() => {});
+        check('vault page: an added card reloads the page', await page.evaluate(() => window.__beforeReload === undefined) && new URL(page.url()).pathname.endsWith(PAGE), page.url().replace(base, ''));
+        h.noProblems(j, 'vault page');
+    } finally { await j.close(); }
+};
+
 scenarios.redirect = async () => {
     sampleOn();
     for (const outcome of ['pay', 'cancel']) {
@@ -736,7 +791,11 @@ scenarios.unsupported = async () => {
             await waitForRates(page);
             await j.settled();
             const diagnostic = await page.evaluate(([sel, codes]) => [...document.querySelectorAll(sel)].map((el) => ({ text: el.textContent.replace(/\s+/g, ' ').trim().slice(0, 160), disabled: el.querySelector('input')?.disabled ?? true, codes: codes.filter((c) => el.textContent.includes(c) || el.outerHTML.includes(c)) })), [SEL.diagnosticAny, hidden]);
-            check(`with ?${DEBUG_PARAM} every hidden method is a disabled diagnostic row naming its code`, hidden.every((code) => diagnostic.some((d) => d.codes.includes(code) && d.disabled)), JSON.stringify(diagnostic).slice(0, 300));
+            if (showsDiagnostics) {
+                check(`developer mode, with ?${DEBUG_PARAM}: every hidden method is a disabled diagnostic row naming its code`, hidden.every((code) => diagnostic.some((d) => d.codes.includes(code) && d.disabled)), JSON.stringify(diagnostic).slice(0, 300));
+            } else {
+                check(`another mode than developer: ?${DEBUG_PARAM} shows no diagnostic row`, diagnostic.length === 0, JSON.stringify(diagnostic).slice(0, 300));
+            }
             check('the diagnostic rows are never selected', !hidden.includes(await page.evaluate(() => document.querySelector('payment-method-row input:checked')?.id.replace('hc-pay-', '') ?? '')));
         }
         h.noProblems(j, 'shopper');

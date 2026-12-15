@@ -15,6 +15,7 @@ use Magento\Framework\Serialize\Serializer\Json;
 use Magento\Framework\UrlInterface;
 use Magento\Payment\Helper\Data as PaymentHelper;
 use Magento\Quote\Model\QuoteIdToMaskedQuoteIdInterface;
+use Magento\Store\Model\StoreManagerInterface;
 use Magentofullstackdev\HyperionCheckout\ViewModel\PaypalExpress;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
@@ -96,7 +97,8 @@ class PaypalExpressTest extends TestCase
             $this->createStub(QuoteIdToMaskedQuoteIdInterface::class),
             $this->createStub(UrlInterface::class),
             new Json(),
-            $this->createStub(LoggerInterface::class)
+            $this->createStub(LoggerInterface::class),
+            $this->createStub(StoreManagerInterface::class)
         );
     }
 }

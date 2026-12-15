@@ -47,7 +47,10 @@
  *     there. One loop draws every address row
  *     (ViewModel\CheckoutSkeleton::getAddressRows(): one, two or three
  *     fields that stack below `md`), another the saved address cards of a
- *     customer who has some. A quote that ships to a pickup point put in
+ *     customer who has some, followed by the declared address fields kept
+ *     with the order that the application asks under the selected card
+ *     (ViewModel\CheckoutSkeleton::getAddressOrderFields(), nothing at all
+ *     when there is none). A quote that ships to a pickup point put in
  *     place of the typed address draws the read-only card of that address
  *     instead (ViewModel\CheckoutSkeleton::getReplacedAddressCard(): its
  *     lines as the address card writes them), and no "same as shipping"
@@ -155,6 +158,8 @@ $paymentRows = $skeleton->getPaymentRows($config);
 $bodyPreloads = $block->getSectionPreloadUrls($skeleton->getBodySections($config));
 $crossOrigin = $bodyPreloads !== [] && $block->isStaticCrossOrigin();
 $addressRows = $skeleton->getAddressRows();
+// The declared fields kept with the order that the application draws under the saved address cards.
+$addressOrderFields = $savedCards === [] ? [] : $skeleton->getAddressOrderFields($config);
 $items = $skeleton->getItems();
 $totalsRows = $skeleton->getTotalsRowCount();
 // The lines of the shipping extensions under the shipping total, and the place of that total among the
@@ -365,7 +370,29 @@ $addressCard = $isVirtual ? 'payment' : 'shipping';
                                                 </div>
                                             <?php endforeach; ?>
                                         </div>
-                                        <div class="mt-4 h-9 w-40 rounded-lg border border-subtle bg-surface-raised" data-hyperion-skeleton-address-new></div>
+<?php if ($addressOrderFields !== []): ?>
+                                        <?php /* The declared fields kept with the order, under the cards (components/address-selector.ts): one column, no gap, each a text or select field (label line, 6px, 42px control, 4px, message line) or a checkbox line over its message line; label and hint in transparent ink so they wrap like the real ones. */ ?>
+                                        <div class="mt-4" data-hyperion-skeleton-address-order-fields>
+                                            <?php foreach ($addressOrderFields as $orderField): ?>
+                                                <?php if ($orderField['type'] === 'checkbox'): ?>
+                                                    <div data-hyperion-skeleton-field="<?= $escaper->escapeHtmlAttr($orderField['code']) ?>">
+                                                        <span class="inline-flex items-center gap-2">
+                                                            <span class="block h-4 w-4 shrink-0 rounded border border-field"></span>
+                                                            <span class="text-sm text-transparent select-none"><?= $escaper->escapeHtml($orderField['label']) ?><?php if ($orderField['required']): ?> <span>*</span><?php endif; ?></span>
+                                                        </span>
+                                                        <div class="mt-1 min-h-5 text-sm text-transparent select-none"><?= $escaper->escapeHtml($orderField['hint']) ?></div>
+                                                    </div>
+                                                <?php else: ?>
+                                                    <div data-hyperion-skeleton-field="<?= $escaper->escapeHtmlAttr($orderField['code']) ?>">
+                                                        <div class="block min-h-5 text-sm font-medium text-transparent select-none"><?= $escaper->escapeHtml($orderField['label']) ?><?php if ($orderField['required']): ?> <span>*</span><?php endif; ?></div>
+                                                        <div class="mt-1.5 h-[2.625rem] rounded-lg border border-field bg-surface"></div>
+                                                        <div class="mt-1 min-h-5 text-sm text-transparent select-none"><?= $escaper->escapeHtml($orderField['hint']) ?></div>
+                                                    </div>
+                                                <?php endif; ?>
+                                            <?php endforeach; ?>
+                                        </div>
+<?php endif; ?>
+                                        <div class="mt-4 box-content h-9 w-40 rounded-lg border border-subtle bg-surface-raised" data-hyperion-skeleton-address-new></div>
                                     <?php elseif ($replacedAddress === null): ?>
                                         <div class="space-y-4">
                                             <?php foreach ($addressRows as $row): ?>

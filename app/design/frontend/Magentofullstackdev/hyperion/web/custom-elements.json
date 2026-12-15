@@ -3239,6 +3239,21 @@
     },
     {
       "kind": "javascript-module",
+      "path": "src/js/components/hyperion-vault-add.js",
+      "declarations": [],
+      "exports": [
+        {
+          "kind": "custom-element-definition",
+          "name": "hyperion-vault-add",
+          "declaration": {
+            "name": "HyperionVaultAdd",
+            "module": "src/js/components/vault-add.js"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "javascript-module",
       "path": "src/js/components/hyperion-wishlist-sidebar.js",
       "declarations": [],
       "exports": [
@@ -5193,7 +5208,7 @@
           ],
           "attributes": [
             {
-              "description": "Initial amount; leave it out to show a message without an amount.",
+              "description": "Initial amount, in the currency PayPal charges; leave it out to show a message without an amount, which then stays without one.",
               "name": "amount",
               "type": {
                 "text": "string"
@@ -7527,6 +7542,69 @@
           "declaration": {
             "name": "HyperionTabs",
             "module": "src/js/components/tabs.js"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "javascript-module",
+      "path": "src/js/components/vault-add.js",
+      "declarations": [
+        {
+          "kind": "class",
+          "description": "The button that adds a stored payment method from the account's \"Stored\nPayment Methods\" page, for a provider whose form is an extension element.\n\nLight DOM contract, the server markup\n(`Magento_Vault::cards_list.phtml`, one host per entry of the vault\nmanagement pool that names an element): the host with the entry as JSON,\nthe store base URL and the generic error phrase; inside it the open button\n(`data-hyperion-vault-open`, `aria-expanded=\"false\"`, `aria-controls`\nnaming the mount), the error paragraph (`data-hyperion-vault-error`,\n`role=\"alert\"`, empty) and the mount box (`data-hyperion-vault-mount`,\n`hidden`). Nothing loads before the shopper presses the button.\n\nA press marks the button busy (`aria-disabled=\"true\"`, `aria-busy=\"true\"`,\nnever `disabled`: the button keeps the focus) and swallows later presses\nuntil the attempt ends. The host loads the module (a first-party `builtin`\nchunk, or the entry's module URL from an allowed origin), creates the\nelement, gives it `context` (a storefront context: `apiVersion`, `t`,\n`storefront`, `notify`, `loadScript`, `cspNonce`, `redirect`, no cart\nmembers) and the frozen `options` before connecting it, and appends it to\nthe mount box. It listens to these events of that element (bubbling,\ncomposed):\n\n  hyperion-vault:ready   ends the busy state, shows the mount box, sets\n                         `aria-expanded=\"true\"` and moves the focus to\n                         the first control of the form (a control that\n                         is not a text field when there is one)\n  hyperion-vault:added   the method is stored: the page reloads, so the\n                         list shows it\n  hyperion-vault:error   writes `detail.message` (plain text, capped) in\n                         the error paragraph and ends the busy state\n\nA module that fails to load, an element that cannot be created, or no\n`ready` within `VAULT_READY_TIMEOUT_MS` writes the `error-message` phrase\nand removes the element: the next press tries again. Once the form is\nthere, a press toggles it (shown, `aria-expanded=\"true\"`, or hidden).",
+          "name": "HyperionVaultAdd",
+          "members": [],
+          "attributes": [
+            {
+              "description": "Store base URL of the storefront requests the element makes.",
+              "name": "base-url"
+            },
+            {
+              "description": "JSON entry of the vault management pool: `id`, `method`, `label`, `url`, `tag`, `moduleUrl`, `builtin`, `apiVersion`, `sortOrder`, `options`, `phrases`.",
+              "name": "data-hyperion-vault"
+            },
+            {
+              "description": "Translated message shown when the form cannot be loaded.",
+              "name": "error-message"
+            }
+          ],
+          "superclass": {
+            "name": "HyperionLightElement",
+            "package": "@magentofullstackdev/hyperion-shared/lit"
+          },
+          "summary": "Opens the form a payment provider renders to store a new payment method in the account.",
+          "examples": [
+            "<hyperion-vault-add class=\"block\"\n    data-hyperion-vault='{\"id\":\"vendor_card\",\"method\":\"vendor_card\",\"label\":\"Add a card\",\"url\":null,\"tag\":\"vendor-vault-card\",\"moduleUrl\":\"https://example.com/static/vendor/vault.js\",\"builtin\":null,\"apiVersion\":\"1.0-beta\",\"sortOrder\":10,\"options\":{},\"phrases\":{}}'\n    base-url=\"https://example.com/\"\n    error-message=\"Something went wrong with your request. Please try again later.\">\n    <button type=\"button\" data-hyperion-vault-open aria-expanded=\"false\" aria-controls=\"hyperion-vault-form-vendor_card\">Add a card</button>\n    <p data-hyperion-vault-error role=\"alert\"></p>\n    <div id=\"hyperion-vault-form-vendor_card\" data-hyperion-vault-mount hidden></div>\n</hyperion-vault-add>"
+          ],
+          "tagName": "hyperion-vault-add",
+          "customElement": true
+        },
+        {
+          "kind": "variable",
+          "name": "VAULT_READY_TIMEOUT_MS",
+          "type": {
+            "text": "number"
+          },
+          "default": "15000",
+          "description": "How long a loaded element may take to say it is ready, in milliseconds."
+        }
+      ],
+      "exports": [
+        {
+          "kind": "js",
+          "name": "HyperionVaultAdd",
+          "declaration": {
+            "name": "HyperionVaultAdd",
+            "module": "src/js/components/vault-add.js"
+          }
+        },
+        {
+          "kind": "js",
+          "name": "VAULT_READY_TIMEOUT_MS",
+          "declaration": {
+            "name": "VAULT_READY_TIMEOUT_MS",
+            "module": "src/js/components/vault-add.js"
           }
         }
       ]

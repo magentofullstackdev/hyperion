@@ -19,6 +19,8 @@ use Magento\Framework\View\Element\Block\ArgumentInterface;
 use Magento\Payment\Helper\Data as PaymentHelper;
 use Magento\Quote\Model\Quote;
 use Magento\Quote\Model\QuoteIdToMaskedQuoteIdInterface;
+use Magento\Store\Model\Store;
+use Magento\Store\Model\StoreManagerInterface;
 use Psr\Log\LoggerInterface;
 
 /**
@@ -33,6 +35,12 @@ use Psr\Log\LoggerInterface;
  * The product context never reads the session: the product page is
  * cached, and the login state comes from the HTTP context the page cache
  * already varies on.
+ *
+ * PayPal charges in the base currency of the store (core's `SdkUrl` loads the
+ * SDK with it, `Express\Checkout` sends the quote's base amounts), while the
+ * storefront shows prices in the display currency: an amount is passed to a
+ * Pay Later message only while the two are the same currency
+ * (`isAmountInPaymentCurrency()`), otherwise the message shows without one.
  */
 class PaypalExpress implements ArgumentInterface
 {
@@ -78,6 +86,7 @@ class PaypalExpress implements ArgumentInterface
      * @param UrlInterface $urlBuilder
      * @param Json $json
      * @param LoggerInterface $logger
+     * @param StoreManagerInterface $storeManager
      * @SuppressWarnings(PHPMD.ExcessiveParameterList)
      */
     public function __construct(
@@ -91,7 +100,8 @@ class PaypalExpress implements ArgumentInterface
         private readonly QuoteIdToMaskedQuoteIdInterface $quoteIdToMaskedQuoteId,
         private readonly UrlInterface $urlBuilder,
         private readonly Json $json,
-        private readonly LoggerInterface $logger
+        private readonly LoggerInterface $logger,
+        private readonly StoreManagerInterface $storeManager
     ) {
     }
 
@@ -295,9 +305,36 @@ class PaypalExpress implements ArgumentInterface
     }
 
     /**
+     * Whether an amount of the page is in the currency PayPal charges: the
+     * display currency of the store view is its base currency. False when
+     * the currencies cannot be read.
+     *
+     * The product page varies by currency in the page cache and in the
+     * block cache (the HTTP context carries the display currency), so the
+     * answer of a cached page is the answer of its visitors.
+     *
+     * @return bool
+     */
+    public function isAmountInPaymentCurrency(): bool
+    {
+        try {
+            $store = $this->storeManager->getStore();
+            if (!$store instanceof Store) {
+                return false;
+            }
+            $base = (string) $store->getBaseCurrencyCode();
+            return $base !== '' && $base === (string) $store->getCurrentCurrencyCode();
+        } catch (\Throwable $e) {
+            $this->logger->error('Hyperion PaypalExpress: currency check failed', ['exception' => $e]);
+            return false;
+        }
+    }
+
+    /**
      * Grand total of the cart in the base currency, 0.0 for an empty cart.
      *
-     * The base currency is the currency of the PayPal SDK.
+     * The base currency is the currency of the PayPal SDK. A message shows
+     * it only while `isAmountInPaymentCurrency()` holds.
      *
      * @return float
      */
@@ -315,6 +352,9 @@ class PaypalExpress implements ArgumentInterface
     /**
      * Final price of a product as displayed, 0.0 when it has none yet
      * (configurable sets, bundles with a dynamic price).
+     *
+     * In the display currency: a message shows it only while
+     * `isAmountInPaymentCurrency()` holds.
      *
      * @param Product $product
      * @return float

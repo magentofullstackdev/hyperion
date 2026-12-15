@@ -37,7 +37,7 @@ describe('paypal-sdk loader', () => {
         vi.restoreAllMocks();
     });
 
-    test('appends one script with the data attributes and resolves with window.paypal', async () => {
+    test('appends one script with the data attributes and the PayPal Express namespace, and resolves with its global', async () => {
         const promise = loadPaypalSdk(URL_A, {
             'data-partner-attribution-id': 'Magento_2_Community',
             'data-csp-nonce': 'abc',
@@ -52,8 +52,11 @@ describe('paypal-sdk loader', () => {
         expect(script.hasAttribute('onload')).toBe(false);
         expect(script.hasAttribute('data-empty')).toBe(false);
 
+        expect(script.getAttribute('data-namespace')).toBe('hyperionPaypalExpress');
+
         const paypal = finishSdkLoad();
         await expect(promise).resolves.toBe(paypal);
+        expect(window.paypal).toBeUndefined();
     });
 
     test('shares the script between callers, also when the URL differs', async () => {

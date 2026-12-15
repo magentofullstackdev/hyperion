@@ -16,10 +16,11 @@
  * PayPal loads the same SDK with other parameters into `window.paypal`,
  * and a store may offer both methods.
  */
+import { PAYPAL_EXPRESS_NAMESPACE } from '@magentofullstackdev/hyperion-shared/payments/paypal-namespaces';
 import type { PaymentContext } from '../../../../extension-api.js';
 import type { PaypalSdk } from './types.js';
 
-export const PAYPAL_SDK_NAMESPACE = 'hyperionPaypalExpress';
+export const PAYPAL_SDK_NAMESPACE = PAYPAL_EXPRESS_NAMESPACE;
 
 export class PaypalSdkLoadError extends Error {
     public constructor(public readonly src: string) {

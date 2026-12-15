@@ -78,6 +78,7 @@
                             <item name="type" xsi:type="string">text</item>
                             <item name="required" xsi:type="boolean">true</item>
                             <item name="pattern" xsi:type="string">^[A-Z]{2}-[0-9]{4,8}$</item>
+                            <item name="hint" xsi:type="string" translate="true">Two letters, a hyphen and 4 to 8 digits, as in AB-1234.</item>
                             <item name="target" xsi:type="string">additional_data</item>
                         </item>
                     </item>
@@ -104,6 +105,28 @@
                     <item name="phrases" xsi:type="array">
                         <item name="pay" xsi:type="string" translate="true">Pay with Sample</item>
                         <item name="failed" xsi:type="string" translate="true">The sample express payment could not start.</item>
+                    </item>
+                </item>
+            </argument>
+        </arguments>
+    </type>
+
+    <!-- The account's Stored Payment Methods page: shown while the sample card method is active. -->
+    <type name="Magentofullstackdev\HyperionCheckout\Model\Payment\VaultManagementPool">
+        <arguments>
+            <argument name="providers" xsi:type="array">
+                <item name="hyperion_sample_vault" xsi:type="array">
+                    <item name="method" xsi:type="string">hyperion_sample_card</item>
+                    <item name="label" xsi:type="string" translate="true">Add a sample card</item>
+                    <item name="tag" xsi:type="string">sample-psp-vault</item>
+                    <item name="module" xsi:type="string">Magentofullstackdev_HyperionSamplePsp::js/hyperion/vault.js</item>
+                    <item name="api_version" xsi:type="string">1</item>
+                    <item name="sort_order" xsi:type="number">90</item>
+                    <item name="phrases" xsi:type="array">
+                        <item name="note" xsi:type="string" translate="true">This is the sample bank. No card is stored.</item>
+                        <item name="approve" xsi:type="string" translate="true">Approve</item>
+                        <item name="decline" xsi:type="string" translate="true">Decline</item>
+                        <item name="declined" xsi:type="string" translate="true">The sample card was declined.</item>
                     </item>
                 </item>
             </argument>

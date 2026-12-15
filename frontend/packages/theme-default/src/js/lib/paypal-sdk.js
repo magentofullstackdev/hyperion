@@ -6,8 +6,10 @@
  * (<hyperion-paypal-buttons>, <hyperion-paypal-message>) and the express
  * button context (lib/express-context.js).
  *
- * `loadPaypalSdk()`: one `<script>` per page. The SDK registers a single
- * `window.paypal`, and every placement of a page gets the same URL from
+ * `loadPaypalSdk()`: one `<script>` per page. The SDK is bound to the
+ * PayPal Express namespace (`data-namespace`, `window.hyperionPaypalExpress`),
+ * so another PayPal configuration on the page (Braintree, Payment Services)
+ * never replaces it, and every placement of a page gets the same URL from
  * Magento (`Magento\Paypal\Model\SdkUrl`), so the first URL asked for wins
  * and later callers share its promise. `loadScript()` is the general form:
  * one script per URL, the page's CSP nonce, a failed load forgotten so a
@@ -18,6 +20,7 @@
  */
 
 import { htmlToText } from '@magentofullstackdev/hyperion-shared/html';
+import { PAYPAL_EXPRESS_NAMESPACE } from '@magentofullstackdev/hyperion-shared/payments/paypal-namespaces';
 
 export { whenWanted, whenEngaged, whenPageIdle } from './engagement.js';
 
@@ -92,7 +95,7 @@ export function resetScripts() {
 }
 
 /**
- * Load the SDK (once) and resolve with `window.paypal`.
+ * Load the SDK (once) and resolve with `window.hyperionPaypalExpress`.
  *
  * @param {string} url
  * @param {Object<string, string>} [attributes] `data-*` attributes of the script tag
@@ -112,9 +115,11 @@ export function loadPaypalSdk(url, attributes = {}) {
     sdkPromise = new Promise((resolve, reject) => {
         const script = createScript(url, attributes);
         script.setAttribute('data-hyperion-paypal-sdk', '');
+        script.setAttribute('data-namespace', PAYPAL_EXPRESS_NAMESPACE);
         script.onload = () => {
-            if (window.paypal) {
-                resolve(window.paypal);
+            const sdk = window[PAYPAL_EXPRESS_NAMESPACE];
+            if (sdk) {
+                resolve(sdk);
             } else {
                 // The file arrived and left no SDK behind: the next caller
                 // gets a fresh request, not this rejection.
@@ -135,8 +140,9 @@ export function loadPaypalSdk(url, attributes = {}) {
     return sdkPromise;
 }
 
-/** Forget the loaded SDK (tests only). */
+/** Forget the loaded SDK and its global (tests only). */
 export function resetPaypalSdk() {
+    delete window[PAYPAL_EXPRESS_NAMESPACE];
     sdkPromise = null;
     sdkUrl = '';
     document.head.querySelectorAll('script[data-hyperion-paypal-sdk]').forEach((script) => script.remove());

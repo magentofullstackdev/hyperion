@@ -7,9 +7,10 @@
  * disabled divider line (between the first choices and the full list).
  * When a value occurs twice in the list only its first option is selected.
  *
- * Emits `value-change` (`{ value, name }`) and `value-blur`. The error
- * line is always in the flow, like the one of the text input, so a select
- * and a text input are interchangeable without moving the fields below.
+ * Emits `value-change` (`{ value, name }`) and `value-blur`. `error` and
+ * `hint` (a neutral note, replaced by the error) share one message line that
+ * is always in the flow, like the one of the text input, so a select and a
+ * text input are interchangeable without moving the fields below.
  */
 import { LitElement, html, nothing } from 'lit';
 import { property } from 'lit/decorators.js';
@@ -30,6 +31,7 @@ export class SelectInput extends LitElement {
     @property({ type: Array }) public options: readonly SelectOption[] = [];
     @property({ type: Boolean, reflect: true }) public required = false;
     @property({ type: String }) public error: string = '';
+    @property({ type: String }) public hint: string = '';
     @property({ type: String }) public placeholder = '';
     @property({ type: String }) public autocomplete: string = '';
     /** The first part of the control id; a per-element one when the form gives none. */
@@ -54,6 +56,7 @@ export class SelectInput extends LitElement {
     public override render(): unknown {
         const id = this.controlId;
         const messageId = `${id}-msg`;
+        const message = this.error || this.hint;
         const selectedIndex = this.options.findIndex((opt) => !opt.separator && opt.value === this.value);
         return html`
             <label for=${id} class="hc-field-label text-brand">
@@ -68,7 +71,7 @@ export class SelectInput extends LitElement {
                 ?required=${this.required}
                 aria-required=${this.required ? 'true' : 'false'}
                 aria-invalid=${this.error ? 'true' : 'false'}
-                aria-describedby=${ifDefined(this.error ? messageId : undefined)}
+                aria-describedby=${ifDefined(message ? messageId : undefined)}
                 @change=${this._onChange}
                 @blur=${this._onBlur}
             >
@@ -83,7 +86,9 @@ export class SelectInput extends LitElement {
                           </option>
                       `)}
             </select>
-            <p id=${messageId} data-tone="error" class="hc-field-message text-danger">${this.error}</p>
+            <p id=${messageId}
+               data-tone=${this.hint && !this.error ? 'hint' : 'error'}
+               class="hc-field-message ${this.hint && !this.error ? 'text-muted' : 'text-danger'}">${message}</p>
         `;
     }
 

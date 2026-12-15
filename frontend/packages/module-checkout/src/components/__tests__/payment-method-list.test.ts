@@ -297,13 +297,13 @@ describe('<payment-method-list>', () => {
             });
         });
 
-        it('is a diagnostic row when the page URL asks for them', async () => {
+        it('is not shown either when only the page URL asks for diagnostic rows', async () => {
             window.history.replaceState(null, '', '/checkout/?hyperion_debug_payments=1');
             try {
                 store.appliedShippingMethod.set(FLATRATE);
                 store.availablePaymentMethods.set(METHODS);
                 const el = await mount();
-                expect(el.querySelector('[data-payment-unsupported="some_unknown_gateway"]')).not.toBeNull();
+                expect(el.querySelector('[data-payment-unsupported]')).toBeNull();
             } finally {
                 window.history.replaceState(null, '', '/');
             }
@@ -362,6 +362,20 @@ describe('<payment-method-list>', () => {
         const ids = Array.from(el.querySelectorAll<HTMLInputElement>('input[name="payment_method"]')).map((input) => input.id);
         expect(ids).toEqual(['hc-pay-braintree_paypal_vault_0', 'hc-pay-checkmo']);
         expect(el.querySelector('[data-payment-unsupported]')).toBeNull();
+    });
+
+    it('a selected method that leaves the list hands the selection to the next one, and the list settles', async () => {
+        store.appliedShippingMethod.set(FLATRATE);
+        store.availablePaymentMethods.set([{ code: 'checkmo', title: 'Check' }, { code: 'banktransfer', title: 'Bank Transfer' }]);
+        store.selectedPaymentMethod.set('banktransfer');
+        const el = await mount();
+
+        store.availablePaymentMethods.set([{ code: 'checkmo', title: 'Check' }]);
+        store.selectedPaymentMethod.set('checkmo');
+        await settle(el);
+
+        const inputs = Array.from(el.querySelectorAll<HTMLInputElement>('input[name="payment_method"]'));
+        expect(inputs.map((input) => [input.id, input.checked])).toEqual([['hc-pay-checkmo', true]]);
     });
 
     it('selecting a method stores the selection and asks for it to be saved; a stored token is a choice inside the client', async () => {
@@ -495,6 +509,28 @@ describe('<payment-method-list>', () => {
 
             expect(steps()).toEqual(['add_payment_info: banktransfer']);
         });
+    });
+
+    it('a selected row that updates after it left the page does not take the element of its method from the row on the page', async () => {
+        store.availablePaymentMethods.set([{ code: 'fakecard', title: 'Card' }]);
+        store.selectedPaymentMethod.set('fakecard');
+        await loadPaymentHost();
+        const first = await mount();
+        await vi.waitFor(() => expect(first.querySelector('fake-hosted-fields')).not.toBeNull());
+        const staleRow = first.querySelector('payment-method-row')!;
+        first.remove();
+
+        const second = await mount();
+        await vi.waitFor(() => expect(second.querySelector('fake-hosted-fields')).not.toBeNull());
+        const fields = second.querySelector('fake-hosted-fields');
+        const mountedBefore = mounted;
+
+        staleRow.requestUpdate();
+        await staleRow.updateComplete;
+        await settle(second);
+
+        expect(second.querySelector('fake-hosted-fields')).toBe(fields);
+        expect(mounted).toBe(mountedBefore);
     });
 
     it('a list change above the selected gateway row neither tears down nor recreates its fields; removing the method does', async () => {

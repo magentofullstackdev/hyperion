@@ -244,6 +244,49 @@ describe('the order pipeline', () => {
         });
     });
 
+    describe('a refusal of getPaymentData()', () => {
+        it('shows a decline the element marks as expected and writes nothing at error level', async () => {
+            host({
+                getPaymentData: () => Promise.reject(Object.assign(new Error('Your card was declined.'), {
+                    expected: true,
+                    reason: 'declined',
+                })),
+            });
+            const result = await runOrder(null, null);
+            expect(result).toEqual({ status: 'done', outcome: { status: 'failed', message: 'Your card was declined.' } });
+            expect(store.globalError.get()).toBe('Your card was declined.');
+            expect(flow.submitOrder).not.toHaveBeenCalled();
+            expect(console.error).not.toHaveBeenCalled();
+        });
+
+        it('shows a payment the shopper canceled the same way', async () => {
+            host({
+                getPaymentData: () => Promise.reject(Object.assign(new Error('The payment was canceled.'), {
+                    expected: true,
+                    reason: 'canceled',
+                })),
+            });
+            await runOrder(null, null);
+            expect(store.globalError.get()).toBe('The payment was canceled.');
+            expect(console.error).not.toHaveBeenCalled();
+        });
+
+        it('logs an unexpected failure once, with no card data or nonce in the arguments', async () => {
+            const raw = { nonce: 'tokencc_abc', details: { bin: '411111', cardNumber: '4111111111111111' } };
+            host({ getPaymentData: () => Promise.reject(new Error('The card could not be read.', { cause: raw })) });
+            await runOrder(null, null);
+            expect(store.globalError.get()).toBe('The card could not be read.');
+            expect(console.error).toHaveBeenCalledTimes(1);
+            // Plain text only: an error object would carry its cause (the raw gateway answer) into the console.
+            const args = vi.mocked(console.error).mock.calls[0] ?? [];
+            expect(args.every((arg) => typeof arg === 'string')).toBe(true);
+            const logged = args.join(' ');
+            expect(logged).not.toContain('tokencc_abc');
+            expect(logged).not.toContain('4111111111111111');
+            expect(logged).not.toContain('411111');
+        });
+    });
+
     describe('after the order', () => {
         it('a failing afterPlaceOrder continues on the success page, never suggesting the order failed', async () => {
             host({ afterPlaceOrder: () => Promise.reject(new Error('3DS crashed')) });
@@ -269,6 +312,39 @@ describe('the order pipeline', () => {
             await runOrder(null, null);
             expect(afterPlaceOrder).not.toHaveBeenCalled();
             expect(navigateTo).toHaveBeenCalledWith(SUCCESS);
+        });
+
+        it.each([
+            ['the number 0', 0],
+            ['the string "0"', '0'],
+            ['an empty string', ''],
+        ])('a placed order the server answered with %s still runs afterPlaceOrder, with orderId 0, and follows its redirect', async (_label, answer) => {
+            const afterPlaceOrder = vi.fn(async () => ({ action: 'redirect' as const, url: 'https://pay.vendor-psp.example/finish' }));
+            host({ afterPlaceOrder });
+            flow.submitOrder.mockResolvedValue(answer as unknown as number);
+            const result = await runOrder(null, null);
+            expect(afterPlaceOrder).toHaveBeenCalledWith({ orderId: 0, successUrl: SUCCESS });
+            expect(navigateTo).toHaveBeenCalledWith('https://pay.vendor-psp.example/finish');
+            expect(result).toEqual({ status: 'done', outcome: { status: 'placed' } });
+        });
+
+        it('a placed order the server answered with null still runs afterPlaceOrder and follows its redirect', async () => {
+            const afterPlaceOrder = vi.fn(async () => ({ action: 'redirect' as const, url: 'https://pay.vendor-psp.example/finish' }));
+            host({ afterPlaceOrder });
+            // The order request succeeded (the checkout counts the order as placed) with an empty answer.
+            flow.submitOrder.mockImplementation(async () => { store.orderOutcome.set('placed'); return null; });
+            const result = await runOrder(null, null);
+            expect(afterPlaceOrder).toHaveBeenCalledWith({ orderId: 0, successUrl: SUCCESS });
+            expect(navigateTo).toHaveBeenCalledWith('https://pay.vendor-psp.example/finish');
+            expect(result).toEqual({ status: 'done', outcome: { status: 'placed' } });
+        });
+
+        it('an element that placed the order itself without a usable id still gets afterPlaceOrder', async () => {
+            const afterPlaceOrder = vi.fn(async () => ({ action: 'redirect' as const, url: 'https://pay.vendor-psp.example/finish' }));
+            host({ placeOrder: async () => ({ status: 'placed', orderId: '0' as unknown as number }), afterPlaceOrder });
+            await runOrder(null, null);
+            expect(afterPlaceOrder).toHaveBeenCalledWith({ orderId: 0, successUrl: SUCCESS });
+            expect(navigateTo).toHaveBeenCalledWith('https://pay.vendor-psp.example/finish');
         });
     });
 

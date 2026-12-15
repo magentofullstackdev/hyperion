@@ -41,6 +41,7 @@
             {
                 "name": "po_number",
                 "label": "Purchase Order Number",
+                "hint": null,
                 "type": "text",
                 "required": true,
                 "pattern": null,

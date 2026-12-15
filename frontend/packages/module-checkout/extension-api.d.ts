@@ -125,13 +125,45 @@ export interface StorefrontInit {
     readonly signal?: AbortSignal;
 }
 
-/** Thrown by rest() and storefront(); passed to orderFailed(). */
+/**
+ * Thrown by rest() and storefront(); passed to orderFailed(). Every request
+ * has a time limit; `storefront()` of every context gives a GET 15 s and a
+ * POST 20 s, the answer's body included. Past it the request is aborted and
+ * rejects with kind `timeout`, status null. An abort through the caller's
+ * own `signal` rejects with that signal's `AbortError` as it is.
+ */
 export interface CheckoutError extends Error {
     readonly kind: 'network' | 'timeout' | 'unauthorized' | 'not-found' | 'rate-limited'
         | 'server' | 'validation' | 'aborted';
     readonly status: number | null;
     /** Translated, safe to show. Never a raw response body. */
     readonly message: string;
+}
+
+/** Why a routine payment failure happened (`PaymentFailure`). */
+export type PaymentFailureReason =
+    | 'declined'
+    | 'insufficient-funds'
+    | 'authentication-failed'
+    | 'canceled'
+    | 'incomplete';
+
+/**
+ * A routine payment outcome an element rejects with: the card was declined,
+ * the funds were insufficient, the authentication failed, the shopper
+ * canceled, or a detail is missing or not valid yet. The checkout shows its
+ * `message` (translated by the element) and writes nothing to the console at
+ * error level. Any other rejection is unexpected: it is shown with its
+ * message too, and logged once as a line of text (name, code, message, the
+ * cause's name and code), never as the error object.
+ *
+ * Plain data, no import needed:
+ * `Object.assign(new Error(t('Your card was declined.')), { expected: true, reason: 'declined' })`.
+ * `expectedFailure()` of `@magentofullstackdev/hyperion-shared/payments/failure` builds the same.
+ */
+export interface PaymentFailure extends Error {
+    readonly expected: true;
+    readonly reason: PaymentFailureReason;
 }
 
 /** Shared by every checkout extension element. One stable object per element. */
@@ -201,6 +233,13 @@ export type AfterOrderOutcome =
         readonly fields: Readonly<Record<string, string>> }
     | { readonly action: 'reload' };                                   // payment failed, quote restored by the module
 
+/**
+ * The order `afterPlaceOrder()` continues. `orderId` is the entity id the
+ * server answered, or 0 when the answer carried no positive id (0, "0", an
+ * empty string, null): the order exists either way. Treat a non-positive id
+ * as unknown and find the order from the session (the last real order id of
+ * the checkout session), never skip the redirect because of it.
+ */
 export interface PlacedOrder { readonly orderId: number; readonly successUrl: string }
 
 export interface PaymentContext extends CheckoutContext {
@@ -587,6 +626,49 @@ export interface ExpressEvents {
     'hyperion-express:error': CustomEvent<{ message: string }>;
 }
 
+/* ------------------------------------------------------------------ stored payment methods (theme side) */
+
+/**
+ * The context of a storefront element outside a cart flow: the members of
+ * `ExpressContext` without the cart and loading ones. Frozen.
+ */
+export interface StorefrontContext {
+    readonly apiVersion: string;
+    t(source: string, params?: Params): string;
+    /** The contract of `ExpressContext.storefront()`, time limits included. */
+    storefront<T>(path: string, init?: StorefrontInit): Promise<T>;
+    notify(message: string, tone?: 'success' | 'error'): void;
+    loadScript(url: string, attributes?: Readonly<Record<string, string>>): Promise<void>;
+    readonly cspNonce: string | null;
+    /** Same origin only. */
+    redirect(url: string): void;
+}
+
+/**
+ * The form a payment provider renders in the account to store a new payment
+ * method, hosted by `<hyperion-vault-add>`. Its class declares
+ * `static hyperionApi` (`ExtensionElementClass`). `context` and `options` are
+ * set before the element is connected; it loads no SDK before it is
+ * connected, which happens only after the shopper pressed the button.
+ */
+export interface VaultElement extends HTMLElement {
+    context: StorefrontContext;
+    options: Readonly<Record<string, unknown>>;
+}
+
+/**
+ * Events of a vault element (bubbling, composed).
+ * `ready`: the form can be used; the host shows it and moves the focus into it.
+ * `added`: the method is stored; the host reloads the page.
+ * `error`: a message to show (plain text, translated); before `ready` it ends
+ * the attempt, and the next press of the button loads the form again.
+ */
+export interface VaultEvents {
+    'hyperion-vault:ready': CustomEvent<Record<string, never>>;
+    'hyperion-vault:added': CustomEvent<Record<string, never>>;
+    'hyperion-vault:error': CustomEvent<{ message: string }>;
+}
+
 /* ------------------------------------------------------------------ emitted config */
 
 export interface PaymentRendererConfig {
@@ -621,6 +703,8 @@ export interface PaymentFormField {
     readonly pattern: string | null;
     readonly options: readonly { readonly value: string; readonly label: string }[];
     readonly target: 'additional_data' | 'po_number';
+    /** Help text shown under the field, translated; null or absent for none. */
+    readonly hint?: string | null;
 }
 
 export interface ExpressButtonConfig {
@@ -647,6 +731,22 @@ export interface ShippingExtensionConfig {
     readonly options: Readonly<Record<string, unknown>>;
     readonly phrases: Readonly<Record<string, string>>;
     readonly value: ShippingExtensionValue | null;     // what the quote already holds
+}
+
+/** One entry of the vault management pool, the JSON of `<hyperion-vault-add data-hyperion-vault>`. */
+export interface VaultManagementConfig {
+    readonly id: string;
+    readonly method: string;
+    readonly label: string;
+    /** A page of the provider instead of an element: the account shows a link, no element loads. */
+    readonly url: string | null;
+    readonly tag: string | null;
+    readonly moduleUrl: string | null;
+    readonly builtin: string | null;
+    readonly apiVersion: string;
+    readonly sortOrder: number;
+    readonly options: Readonly<Record<string, unknown>>;
+    readonly phrases: Readonly<Record<string, string>>;
 }
 
 export interface CheckoutExtensionConfig {

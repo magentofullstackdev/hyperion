@@ -13,6 +13,9 @@
     Shipping: `hyperion_checkout/shipping/rate_fields` (the address fields whose
     change asks for new rates) and `.../preselect` (which rate is selected for a
     shopper who has not chosen one).
+    Express buttons: `hyperion_checkout/express/max_buttons_product`, `..._cart`,
+    `..._minicart` and `..._checkout_top`, the most express buttons each placement
+    renders (Model\Payment\ExpressButtonPool; 0 renders none there).
 
     Five fields join the Cart group (`cart`) of the Hyperion Theme section
     (Magentofullstackdev_HyperionCore), all of website scope: the free shipping progress line of
@@ -116,6 +119,29 @@
                     <label>Hidden payment methods</label>
                     <frontend_model>Magentofullstackdev\HyperionCheckout\Block\Adminhtml\System\Config\UnsupportedMethods</frontend_model>
                     <comment>Active payment methods that no checkout renderer serves are not shown to shoppers.</comment>
+                </field>
+            </group>
+            <group id="express" translate="label" type="text" sortOrder="35" showInDefault="1" showInWebsite="1" showInStore="1">
+                <label>Express Buttons</label>
+                <field id="max_buttons_product" translate="label comment" type="text" sortOrder="10" showInDefault="1" showInWebsite="1" showInStore="1">
+                    <label>Most Buttons on the Product Page</label>
+                    <validate>validate-zero-or-greater validate-digits</validate>
+                    <comment>The first available express buttons are shown, in their sort order, and the page reserves their height. 0 shows none.</comment>
+                </field>
+                <field id="max_buttons_cart" translate="label comment" type="text" sortOrder="20" showInDefault="1" showInWebsite="1" showInStore="1">
+                    <label>Most Buttons in the Cart</label>
+                    <validate>validate-zero-or-greater validate-digits</validate>
+                    <comment>The first available express buttons are shown, in their sort order, and the page reserves their height. 0 shows none.</comment>
+                </field>
+                <field id="max_buttons_minicart" translate="label comment" type="text" sortOrder="30" showInDefault="1" showInWebsite="1" showInStore="1">
+                    <label>Most Buttons in the Mini-Cart</label>
+                    <validate>validate-zero-or-greater validate-digits</validate>
+                    <comment>The first available express buttons are shown, in their sort order, and the page reserves their height. 0 shows none.</comment>
+                </field>
+                <field id="max_buttons_checkout_top" translate="label comment" type="text" sortOrder="40" showInDefault="1" showInWebsite="1" showInStore="1">
+                    <label>Most Buttons at the Top of the Checkout</label>
+                    <validate>validate-zero-or-greater validate-digits</validate>
+                    <comment>The first available express buttons are shown, in their sort order, and the page reserves their height. 0 shows none.</comment>
                 </field>
             </group>
             <group id="order_comment" translate="label" type="text" sortOrder="40" showInDefault="1" showInWebsite="1" showInStore="1">

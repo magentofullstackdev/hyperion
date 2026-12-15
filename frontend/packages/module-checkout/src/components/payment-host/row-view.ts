@@ -9,8 +9,7 @@
  * element is put into), the title of a stored token (before the host the
  * row shows the method title), and the diagnostic lines of the methods the
  * checkout cannot render, for a store that asks for them
- * (`hyperion.debug.showUnsupportedPayments`, or `hyperion_debug_payments=1`
- * in the page URL).
+ * (`hyperion.debug.showUnsupportedPayments`).
  */
 import { html, nothing } from 'lit';
 
@@ -105,14 +104,13 @@ export function unsupportedRows(methods: readonly PaymentMethodConfig[]): Unsupp
     return out;
 }
 
-/** Whether the page asks for the diagnostic rows of unsupported methods. */
+/**
+ * Whether the page shows the diagnostic rows of unsupported methods. The
+ * server decides alone (developer mode only), so a shopper cannot ask a
+ * live store for them through the page URL.
+ */
 export function showsUnsupportedPayments(): boolean {
-    if (peekCheckoutConfig()?.hyperion?.debug?.showUnsupportedPayments === true) return true;
-    try {
-        return new URLSearchParams(window.location.search).get('hyperion_debug_payments') === '1';
-    } catch {
-        return false;
-    }
+    return peekCheckoutConfig()?.hyperion?.debug?.showUnsupportedPayments === true;
 }
 
 const CARD_TYPE_NAMES: Readonly<Record<string, string>> = {

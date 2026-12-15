@@ -27,6 +27,7 @@ import {
     readDraft,
     restoreDraft,
     saveDraftNow,
+    PASSKEY_SIGNED_IN,
     startDraftPersistence,
     writeDraft,
     type CheckoutDraft,
@@ -582,6 +583,32 @@ describe('drafts', () => {
             again.quoteId.set('465');
             restoreDraft(again, config());
             expect(again.shippingAddress.get()).toBeNull();
+        });
+
+        it('a passkey sign in hands the typed draft over like the password form, and only while the checkout runs', () => {
+            const guest = guestStore();
+            stop = startDraftPersistence(guest, config());
+            guest.email.set('veronica@example.com');
+            guest.shippingAddress.set(typed);
+            couponDraft.set('SAVE10');
+            const signedIn = (): void => {
+                const element = document.body.appendChild(document.createElement('div'));
+                element.dispatchEvent(new CustomEvent(PASSKEY_SIGNED_IN, { bubbles: true, composed: true }));
+                element.remove();
+            };
+            signedIn();
+            expect(stored(handoffKey(STORE_CODE))?.writer).toBe('');
+            stop();
+            couponDraft.set('');
+
+            const customer = customerStore('4', 'veronica@example.com');
+            restoreDraft(customer, config());
+            expect(customer.shippingAddress.get()?.city).toBe('Calder');
+            expect(couponDraft.get()).toBe('SAVE10');
+            expect(window.sessionStorage.getItem(handoffKey(STORE_CODE))).toBeNull();
+
+            signedIn();
+            expect(window.sessionStorage.getItem(handoffKey(STORE_CODE))).toBeNull();
         });
 
         it('a form nobody typed in never replaces the default address of the account after a sign in', () => {

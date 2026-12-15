@@ -198,7 +198,21 @@ function successUrl(): string {
     return getCheckoutConfig().defaultSuccessPageUrl ?? '';
 }
 
-/** The order exists: where to continue. */
+/**
+ * The id a placed order is reported with: the server's positive integer, or
+ * 0 when its answer carried none (0, "0", an empty string, null). The order
+ * exists either way, so `afterPlaceOrder()` still runs; an element treats a
+ * non-positive id as unknown.
+ */
+function placedOrderId(answer: unknown): number {
+    return typeof answer === 'number' && Number.isInteger(answer) && answer > 0 ? answer : 0;
+}
+
+/**
+ * The order exists: where to continue. `orderId` null means the quote
+ * confirmed an order whose answer was lost: no `afterPlaceOrder()` then,
+ * the success page.
+ */
 async function afterPlaced(hosted: HostedElement | null, orderId: number | null): Promise<PlaceOrderOutcome> {
     const element = hosted?.element ?? null;
     const entry = hosted?.entry ?? null;
@@ -216,7 +230,7 @@ async function afterPlaced(hosted: HostedElement | null, orderId: number | null)
         }
     }
     navigateAfterOrder(outcome, entry, successUrl());
-    return orderId === null ? { status: 'placed' } : { status: 'placed', orderId };
+    return orderId === null || orderId === 0 ? { status: 'placed' } : { status: 'placed', orderId };
 }
 
 function failed(message: string | null): PlaceOrderOutcome {
@@ -264,8 +278,7 @@ async function settleElementOutcome(
     }
     if (status === 'placed') {
         flow.confirmOrderPlaced();
-        const id = (answer as { orderId?: unknown }).orderId;
-        return afterPlaced(hosted, typeof id === 'number' && Number.isInteger(id) ? id : null);
+        return afterPlaced(hosted, placedOrderId((answer as { orderId?: unknown }).orderId));
     }
     if (status === 'canceled') {
         flow.cancelOrder();
@@ -414,14 +427,16 @@ async function runPrepared(rowKey: string | null, handed: PaymentData | null): P
             return { status: 'done', outcome: await settleElementOutcome(hosted, answer) };
         }
 
-        const orderId = await flow.submitOrder(payment);
-        if (orderId === null) {
+        const orderId: unknown = await flow.submitOrder(payment);
+        if (orderId === 'placed-unconfirmed') return { status: 'done', outcome: await afterPlaced(hosted, null) };
+        // Null is a refusal, unless the request itself succeeded with an empty answer.
+        if (orderId === null && store.orderOutcome.get() !== 'placed') {
             if (store.orderOutcome.get() === 'none') {
                 tellOrderFailed(publicError('server', store.globalError.get() ?? t('Hyperion_Checkout::unexpected_error')));
             }
             return { status: 'done', outcome: failed(store.globalError.get()) };
         }
-        return { status: 'done', outcome: await afterPlaced(hosted, typeof orderId === 'number' ? orderId : null) };
+        return { status: 'done', outcome: await afterPlaced(hosted, placedOrderId(orderId)) };
     } finally {
         stopWatch();
     }

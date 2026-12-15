@@ -15,6 +15,7 @@ import {
     createMockExpressContext,
     createMockPaymentContext,
     createMockShippingContext,
+    isPlainObject,
 } from './context.js';
 
 /**
@@ -23,7 +24,8 @@ import {
  */
 function majorOf(declared) {
     if (typeof declared !== 'string' && typeof declared !== 'number') return null;
-    const match = /^\s*(\d+)/.exec(String(declared));
+    // The server's rule (EntryRules::API_VERSION_PATTERN) after a trim: "1", "1.0", "1.0-beta".
+    const match = /^([0-9]+)(?:[.-][0-9A-Za-z.-]*)?$/.exec(String(declared).trim());
     return match ? String(Number(match[1])) : null;
 }
 
@@ -265,7 +267,9 @@ export function mountPaymentElement(tag, init = {}) {
 
 /**
  * Mount a shipping extension element: `context`, `options`, `method` and
- * `value` are set before it is connected.
+ * `value` are set before it is connected. Like the checkout, each
+ * `hyperion-shipping:data` it dispatches is handed back as its `value` (a
+ * copy of `address`, `information`, `summary` and `state`), in the same turn.
  *
  * @param {string} tag
  * @param {{ method?: import('../extension-api.js').ShippingMethodSnapshot | null;
@@ -281,8 +285,40 @@ export function mountShippingElement(tag, init = {}) {
         method,
         value: init.value ?? null,
     }, init.host);
-    return { ...mounted, context };
+    // Like the host of the checkout: a reported value comes back as the element's `value`
+    // in the same turn, a copy of the allowed keys; the same value again is not reassigned.
+    // The listener sits on the host, so what a removed element reports is not taken.
+    /** @param {Event} event */
+    const handBack = (event) => {
+        if (event.target !== mounted.element && !event.composedPath().includes(mounted.element)) return;
+        const detail = /** @type {CustomEvent} */ (event).detail;
+        if (!isPlainObject(detail)) return;
+        /** @type {Record<string, unknown>} */
+        const value = {};
+        for (const key of ['address', 'information', 'summary', 'state']) {
+            if (detail[key] === undefined || (key !== 'state' && !isPlainObject(detail[key]))) continue;
+            try {
+                value[key] = structuredClone(detail[key]);
+            } catch (_error) {
+                // A value that cannot be copied is dropped, as the checkout does.
+            }
+        }
+        const element = /** @type {any} */ (mounted.element);
+        if (JSON.stringify(element.value ?? null) === JSON.stringify(value)) return;
+        element.value = value;
+    };
+    mounted.host.addEventListener('hyperion-shipping:data', handBack);
+    const unmount = mounted.unmount;
+    return {
+        ...mounted,
+        context,
+        unmount() {
+            mounted.host.removeEventListener('hyperion-shipping:data', handBack);
+            unmount();
+        },
+    };
 }
+
 
 /**
  * Mount an element of a checkout slot: `context`, `options` and `slot` are

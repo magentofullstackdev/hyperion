@@ -24,6 +24,13 @@ All notable changes to Hyperion are documented here. The format follows
 - `hyperion create-extension <Vendor_Module> --type payment|shipping|block`: a module on the public extension contracts, with a Lit element, a Vite build and the contract test of `@magentofullstackdev/hyperion-checkout/testing` ([Extending Hyperion](./docs/extensions.md#starting-from-a-scaffold)).
 - A Custom Elements Manifest of every `<hyperion-*>` component, in the theme's `web/custom-elements.json` and, with the data file for VS Code, in the npm package; the [component reference](./docs/components.md), the [token reference](./docs/tokens.md) and `tokens.json` of `@magentofullstackdev/hyperion-shared` (W3C design tokens format) are generated from the sources.
 
+**Payment extensions** ([Payment extensions outside the checkout](./docs/payment-renderers.md))
+- A payment module can add its own way to store a payment method on the Stored Payment Methods page of the account: an item of `Model\Payment\VaultManagementPool`, either a link to a route of the module or a custom element that `<hyperion-vault-add>` loads when the customer presses its button. `Api\VaultManagementProviderInterface` decides availability and options. Without an entry the page is unchanged.
+- Express buttons: each placement shows at most a set number of buttons, the first available ones in sort order (Hyperion Theme > Checkout > Express Buttons, `hyperion_checkout/express/max_buttons_product` 2, `max_buttons_cart` 3, `max_buttons_minicart` 2, `max_buttons_checkout_top` 3; 0 shows none).
+- A field of a `form` payment renderer takes an optional `hint`, announced with the field and kept in its error message. A field with a `pattern` and no hint is logged once as a notice.
+- Testing kit of `@magentofullstackdev/hyperion-checkout`: `createMockExtensionApi()` for a module's `register(api)`, the contract suites `runSlotElementContract()` and `runExpressButtonContract()`, and a harness page that calls `register(api)` before it mounts, so an element defined only there can be tried.
+- `@magentofullstackdev/hyperion-shared`: `./payments/*` (the Braintree SDK helpers without a framework, a loader for PayPal SDK parameters given by the server with one namespace per configuration, the payment failure helpers) and `./extension/api-version`.
+
 ### Changed
 
 - Varnish: the marketing parameters the shipped VCL strips from the cache key now follow the default list of Mage-OS 4.1. New names: `_ga`, `_ke`, `_branch_match_id`, `campid`, `ceneo_cid`, `clickId`, `customid`, `dm_i`, `ef_id`, `pcrid`, `redirect_mongo_id`, `redirect_log_mongo_id`, `s_kwcid`, `sb_referer_host`, `ScCid`, `tduid`, the families `gdf*`, `hsa_*`, `mtm_*`, `matomo_*`, `pk_*`, `piwik_*`, `snrai_*`, `trk_*`, and `mk` plus three letters (`mkwid`). `ie` and `origin` are no longer stripped. `HyperionCore\Model\Http\MarketingParameters` carries the same list ([Varnish](./docs/varnish.md)).
@@ -37,9 +44,22 @@ All notable changes to Hyperion are documented here. The format follows
 - Development toolchain: a `pnpm.overrides` entry resolves the `chrome-launcher` of Lighthouse CI (`@lhci/cli`) to 1.2.3, the version Lighthouse itself already uses. `glob` 7 and 13 other packages leave the lockfile, and with them the moderate advisory that 0.9.0-beta.9 left open: `pnpm audit` reports nothing. The built assets are unchanged.
 - `hyperion create`: the theme also gets a `composer.json`, `jsconfig.json`, `.gitignore`, editor settings, an `i18n/en_US.csv`, Vitest with a `test` script, every color token with its value and a font example (commented out), and `data-hyperion-theme-css` on its stylesheet link, so the sheet reaches the mini-cart drawer. The Hyperion packages are asked for as `>=<version> <2`: the former `^0.9.0-beta.N` would have kept a theme below 0.10.
 - Node.js 22 stays the minimum of the 0.9 releases; 1.0 raises it to Node.js 24.
+- Payment methods without a renderer are listed as diagnostic rows in developer mode only: `?hyperion_debug_payments=1` on the checkout URL changes nothing in default and production mode.
+- Checkout, console: a routine payment outcome (declined, insufficient funds, failed authentication, canceled, incomplete details) that an element marks with `expected: true` shows its message without a console error. Any other failure is logged once as a line of text, never with the gateway's error object ([Extending Hyperion](./docs/extensions.md#loading-and-failure-behavior)).
+- Checkout and storefront: an extension element without `static hyperionApi` has a console line of its own, different from the one of another API version, and both read the version like the server does: `1x` is no version 1.
+- Express buttons: `context.storefront()` has the time limits of the checkout (15 s for a GET, 20 s for a POST, the answer included) and rejects with kind `timeout`.
+- PayPal Express on the product page, in the cart and in the mini-cart binds its SDK to `window.hyperionPaypalExpress` instead of `window.paypal`, as the checkout does, so another PayPal configuration on the page does not replace it.
 
 ### Fixed
 
+- Pay Later messages of the product page and of the cart: in a display currency other than the base one they name no amount. The product page sent PayPal the converted price as if it were in the base currency.
+- Checkout, a stored card or a method that leaves the list while it is selected (its token is gone, the server no longer offers it): the list could keep rendering without end and freeze the page.
+- Checkout, a guest who signs in with a passkey: what was typed comes back after the reload, as after a sign-in with a password, when the email typed is the one of the account.
+- Checkout, a customer with saved addresses: the server rendered page reserves the rows of the address fields a module declares, which used to push the shipping methods down when the application started.
+- Checkout, a required delivery date: a day kept from an earlier visit that is no longer offered shows its error when the order is placed or the field is used, not while the page loads.
+- Checkout: the secondary buttons ("Add new address") draw their border.
+- Checkout: an order whose answer carries no positive id (0, an empty string, null) still runs `afterPlaceOrder()` of its payment element, with `orderId` 0, and follows the redirect.
+- Testing kit: a reported shipping value is handed back to the element, and the payment contract asks `validate()` before `getPaymentData()`, as the checkout does.
 - Testing kit of `@magentofullstackdev/hyperion-checkout`: an event of a field inside the element (an `input` that bubbles) was judged as one of the element's own, so a correct element could fail the contract test.
 
 ### Upgrade notes

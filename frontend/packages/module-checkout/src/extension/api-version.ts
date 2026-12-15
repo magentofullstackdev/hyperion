@@ -5,19 +5,20 @@
  * The version handshake: an element class declares the major it was
  * written for (`static hyperionApi = '1'`), a module of the generic pool
  * exports it (`hyperionApi`), and the checkout uses it only when that major
- * equals the major of its own version (`hyperion.extensionApi`).
+ * equals the major of its own version (`hyperion.extensionApi`). The reader
+ * is the one the storefront uses too (`hyperion-shared/extension/api-version`).
  */
+import { isSupportedApi as supports } from '@magentofullstackdev/hyperion-shared/extension/api-version';
 import { EXTENSION_API } from './version.js';
 
-/** The major of a version string (`"1.0-beta"` -> `"1"`), null when there is none. */
-export function apiMajor(version: unknown): string | null {
-    if (typeof version !== 'string' && typeof version !== 'number') return null;
-    const match = /^\s*(\d+)/.exec(String(version));
-    return match ? String(Number(match[1])) : null;
-}
+export {
+    apiMajor,
+    apiVersionLogLine,
+    apiVersionProblem,
+    type ApiVersionProblem,
+} from '@magentofullstackdev/hyperion-shared/extension/api-version';
 
 /** True when `declared` (an element's `hyperionApi`) has the major of `supported`. */
 export function isSupportedApi(declared: unknown, supported: string = EXTENSION_API): boolean {
-    const major = apiMajor(declared);
-    return major !== null && major === apiMajor(supported);
+    return supports(declared, supported);
 }

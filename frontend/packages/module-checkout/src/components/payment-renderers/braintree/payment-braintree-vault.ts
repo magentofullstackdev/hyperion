@@ -35,7 +35,11 @@ import { state } from 'lit/decorators.js';
 
 import type { PaymentContext, PaymentData, PaymentMethodInfo } from '../../../../extension-api.js';
 import { firstPartyOf, type FirstPartyServices } from '../first-party.js';
-import { getBraintreeClient, getDeviceData } from './client.js';
+import { getBraintreeClient, getDeviceData } from '@magentofullstackdev/hyperion-shared/payments/braintree/client';
+import { describeFailure, expectedFailure } from '@magentofullstackdev/hyperion-shared/payments/failure';
+import { resolveHostedFieldStyles } from '@magentofullstackdev/hyperion-shared/payments/braintree/hosted-field-styles';
+import { loadBraintreeModule } from '@magentofullstackdev/hyperion-shared/payments/braintree/sdk';
+import type { HostedFieldsInstance } from '@magentofullstackdev/hyperion-shared/payments/braintree/types';
 import {
     BRAINTREE_CC_VAULT_CODE,
     BRAINTREE_PAYPAL_VAULT_CODE,
@@ -43,10 +47,8 @@ import {
     getBraintreeGooglePayConfig,
     isCcVaultCvvVerifyEnabled,
 } from './config.js';
-import { HOSTED_FIELD_BOX, resolveHostedFieldStyles } from './hosted-field-styles.js';
-import { loadBraintreeModule } from './sdk.js';
-import { verifyThreeDSecure } from './three-d-secure.js';
-import type { HostedFieldsInstance } from './types.js';
+import { HOSTED_FIELD_BOX } from './hosted-field-box.js';
+import { verifyThreeDSecure } from './verify-card.js';
 import { fetchVaultNonce, type StoredToken } from './vault-nonce.js';
 
 type Status = 'idle' | 'loading' | 'ready' | 'error';
@@ -167,7 +169,7 @@ export class PaymentBraintreeVault extends LitElement {
             this._status = 'ready';
         } catch (err) {
             if (stale()) return;
-            console.error('[hyperion-checkout] Braintree CVV field could not be initialized', err);
+            console.error(`[hyperion-checkout] Braintree CVV field could not be initialized: ${describeFailure(err)}`);
             this._status = 'error';
         }
     }
@@ -179,7 +181,7 @@ export class PaymentBraintreeVault extends LitElement {
         try {
             await instance.teardown();
         } catch (err) {
-            console.error('[hyperion-checkout] Braintree CVV field teardown failed', err);
+            console.error(`[hyperion-checkout] Braintree CVV field teardown failed: ${describeFailure(err)}`);
         }
     }
 
@@ -190,15 +192,19 @@ export class PaymentBraintreeVault extends LitElement {
             ?? token.nonceUrl?.replace(/\/getnonce/i, '/updatepaymentmethod')
             ?? null;
         if (!instance || this._status !== 'ready' || target === null) {
-            throw new Error(this.context.t('The payment form is still loading. Please wait a moment and try again.'));
+            throw expectedFailure(this.context.t('The payment form is still loading. Please wait a moment and try again.'), 'incomplete');
         }
         let cvvNonce: string;
         try {
             cvvNonce = (await instance.tokenize({})).nonce;
         } catch (err) {
-            console.error('[hyperion-checkout] Braintree CVV tokenization failed', err);
             this._cvvInvalid = true;
-            throw new Error(this.context.t('Enter a valid security code.'), { cause: err });
+            const message = this.context.t('Enter a valid security code.');
+            // An empty or malformed code is the shopper's to fix; any other refusal is logged once by the checkout.
+            const code = (err as { code?: unknown } | null)?.code;
+            throw code === 'HOSTED_FIELDS_FIELDS_EMPTY' || code === 'HOSTED_FIELDS_FIELDS_INVALID'
+                ? expectedFailure(message, 'incomplete')
+                : new Error(message, { cause: err });
         }
         const failure = new Error(this.context.t('The security code could not be verified. Check it and try again.'));
         const url = new URL(target, window.location.href);
@@ -216,7 +222,8 @@ export class PaymentBraintreeVault extends LitElement {
         } catch {
             throw failure;
         }
-        if (body?.success !== true) throw failure;
+        // The store answered: the bank refused this code for the stored card.
+        if (body?.success !== true) throw expectedFailure(failure.message, 'declined');
     }
 
     /** Nonce, 3D Secure and device data of a stored card: the part both card vaults share. */
@@ -237,7 +244,7 @@ export class PaymentBraintreeVault extends LitElement {
 
     public async getPaymentData(): Promise<PaymentData> {
         const token = this.token;
-        if (!token) throw new Error(this.context.t('Select one of your stored payment methods.'));
+        if (!token) throw expectedFailure(this.context.t('Select one of your stored payment methods.'), 'incomplete');
         if (this.method.code === BRAINTREE_PAYPAL_VAULT_CODE) {
             const { nonce } = await fetchVaultNonce(this.context, token);
             return { additional_data: { public_hash: token.publicHash, payment_method_nonce: nonce } };

@@ -7,10 +7,23 @@ declare(strict_types=1);
  * renderer children of the block (`Magento_Vault::customer_account/credit_card.phtml`
  * for cards; other modules register their own), styled from the table.
  *
+ * Under the list, the ways to add a payment method that modules register in
+ * `HyperionCheckout\Model\Payment\VaultManagementPool`
+ * (`HyperionCheckout\ViewModel\VaultManagement`), printed only when there is
+ * at least one: a route entry is a plain link; an element entry is a
+ * `<hyperion-vault-add>` host whose button loads the module's element into
+ * the mount below it on the first press, never with the page. The error
+ * line exists empty from the first render (`role="alert"`), only its text
+ * changes.
+ *
  * @var \Magento\Vault\Block\Customer\CreditCards $block
  * @var \Magento\Framework\Escaper $escaper
+ * @var \Magentofullstackdev\HyperionCore\Model\ViewModelRegistry $viewModels
  */
 $tokens = $block->getPaymentTokens();
+/** @var \Magentofullstackdev\HyperionCheckout\ViewModel\VaultManagement|null $vaultManagement */
+$vaultManagement = $viewModels->optional(\Magentofullstackdev\HyperionCheckout\ViewModel\VaultManagement::class);
+$vaultEntries = $vaultManagement?->getEntries() ?? [];
 ?>
 <section class="space-y-4" aria-labelledby="hyperion-vault-cards-heading" data-hyperion-vault-cards>
     <h2 id="hyperion-vault-cards-heading" class="text-base font-semibold text-secondary">
@@ -39,4 +52,37 @@ $tokens = $block->getPaymentTokens();
             <?= $escaper->escapeHtml(__('You have no stored payment methods.')) ?>
         </p>
     <?php endif; ?>
+<?php if ($vaultManagement !== null && $vaultEntries !== []): ?>
+    <div class="flex flex-col items-start gap-3" data-hyperion-vault-actions>
+        <?php foreach ($vaultEntries as $vaultEntry): ?>
+            <?php if ($vaultEntry['url'] !== null): ?>
+                <a href="<?= $escaper->escapeUrl((string) $vaultEntry['url']) ?>"
+                   class="inline-flex min-h-11 md:min-h-0 items-center justify-center gap-2 px-4 py-2.5 rounded-lg
+                          bg-primary text-on-primary text-sm font-semibold shadow-sm
+                          hover:bg-primary-hover hover:shadow-md transition-all
+                          focus:outline-none focus:ring-2 focus:ring-primary"
+                   data-hyperion-vault-link="<?= $escaper->escapeHtmlAttr((string) $vaultEntry['id']) ?>">
+                    <?= $escaper->escapeHtml((string) $vaultEntry['label']) ?>
+                </a>
+            <?php else: ?>
+                <?php $vaultFormId = 'hyperion-vault-form-' . $vaultEntry['id']; ?>
+                <hyperion-vault-add class="block"
+                    data-hyperion-vault="<?= $escaper->escapeHtmlAttr($vaultManagement->getEntryJson($vaultEntry)) ?>"
+                    base-url="<?= $escaper->escapeUrl($vaultManagement->getBaseUrl()) ?>"
+                    error-message="<?= $escaper->escapeHtmlAttr(__('Something went wrong with your request. Please try again later.')) ?>">
+                    <button type="button"
+                            class="inline-flex min-h-11 md:min-h-0 items-center justify-center gap-2 px-4 py-2.5 rounded-lg
+                                   bg-primary text-on-primary text-sm font-semibold shadow-sm
+                                   hover:bg-primary-hover hover:shadow-md transition-all
+                                   focus:outline-none focus:ring-2 focus:ring-primary"
+                            data-hyperion-vault-open
+                            aria-expanded="false"
+                            aria-controls="<?= $escaper->escapeHtmlAttr($vaultFormId) ?>"><?= $escaper->escapeHtml((string) $vaultEntry['label']) ?></button>
+                    <p data-hyperion-vault-error role="alert" class="mt-2 text-sm text-error-strong"></p>
+                    <div id="<?= $escaper->escapeHtmlAttr($vaultFormId) ?>" data-hyperion-vault-mount hidden></div>
+                </hyperion-vault-add>
+            <?php endif; ?>
+        <?php endforeach; ?>
+    </div>
+<?php endif; ?>
 </section>

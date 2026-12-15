@@ -34,6 +34,8 @@
         "./lit/*": "./src/lit/*",
         "./html": "./src/html/index.ts",
         "./captcha": "./src/captcha/index.ts",
+        "./extension/*": "./src/extension/*.ts",
+        "./payments/*": "./src/payments/*.ts",
         "./tokens.json": "./tokens.json"
     },
     "files": [
