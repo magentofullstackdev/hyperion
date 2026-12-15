@@ -122,7 +122,9 @@ export function recordEvents(element, host, names = CONTRACT_EVENTS) {
     };
     const own = element.dispatchEvent;
     element.dispatchEvent = function (event) {
-        record(event);
+        // happy-dom also calls this for an event of a child that bubbles through
+        // (the `input` of a field): only an event not dispatched yet is the element's.
+        if (event.target === null || event.target === element) record(event);
         return own.call(this, event);
     };
     for (const name of names) {

@@ -216,34 +216,104 @@ function _loadSharedThemeSheets() {
     return _sharedThemeSheetsPromise;
 }
 
-// Mini-cart renders as a fixed off-canvas drawer from the right edge.
-// - Trigger stays in the host slot / document flow.
-// - Backdrop + panel are fixed to the viewport (escape the header stacking
-//   context) with a slide-in transform and a dark overlay behind.
-// - Full-width on mobile, capped to 32rem.
-// - The panel is a flex column: the header with the title, the list that
-//   scrolls, and the footer pinned to the bottom (the safe area of a phone
-//   included). A note, an error or the cross-sell row lives in the list and
-//   never moves the footer.
-// - Styling hooks are exposed via CSS custom properties and ::part();
-//   `--panel-overshoot-color` is the plain color of the strip that covers
-//   the gap the entering curve opens past the right edge (keep it the
-//   panel's color when `--panel-background` is a gradient or an image).
-//
-// Labels (attributes the header fills with translated phrases; English
-// fallbacks): title-label "Cart (%1)", error-label, retry-label,
-// remove-label, empty-label (or the older empty-message), continue-label,
-// crosssell-label, line-updated-label "Quantity updated: %1, %2" (name and
-// new quantity) and line-removed-label "%1 was removed from your cart."
-// (name). `data-open-after-add` opens the drawer after a product was added
-// (event `hyperion:cart-added`).
-//
-// Status line: the open drawer makes the page inert, so the page's live
-// regions cannot speak for it. A visually hidden `role="status"` line of the
-// panel, outside the list the fragment replaces, says what a quantity change
-// or a removal made in the drawer did once the server accepted it. A refused
-// change is told by the notice of the panel (role="alert") and leaves the
-// status line alone.
+/**
+ * The cart drawer of the header. The trigger stays in the header; the
+ * backdrop and the panel are fixed to the viewport, the panel sliding in
+ * from the right edge over a dark overlay, full width on phones and capped to
+ * `--panel-width`. The panel is a flex column: the header with the title,
+ * the list that scrolls, and the footer pinned to the bottom (the safe area
+ * of a phone included). A note, an error or the cross-sell row lives in the
+ * list and never moves the footer.
+ *
+ * The body is the HTML of `fragment-url` (`/hyperion/minicart/fragment`),
+ * fetched on the first intent (a pointer over the trigger, a touch, the
+ * focus) or on open, and again after the cart changed (a product added on
+ * this page, a change in another tab). The fragment is styled with the
+ * theme's utility classes: the theme stylesheets
+ * (`link[data-hyperion-theme-css]`) are adopted into the shadow root at
+ * upgrade. A visitor without a session cookie sees the empty state without a
+ * request; a failed fetch shows an error row with Try again, never an empty
+ * cart. Quantity steps and removals made in the drawer are posted through
+ * htmx (removals confirmed by `<hyperion-confirm>` with `remove-confirm`);
+ * on the cart page the answer also replaces the item list of the page.
+ *
+ * Status line: the open drawer makes the page inert, so the page's live
+ * regions cannot speak for it. A visually hidden `role="status"` line of the
+ * panel, outside the list the fragment replaces, says what a quantity change
+ * or a removal made in the drawer did once the server accepted it. A refused
+ * change is told by the notice of the panel (`role="alert"`) and leaves the
+ * status line alone.
+ *
+ * Light DOM contract: the slotted trigger link (`slot="trigger"`) is the
+ * fallback before the upgrade; once upgraded the shadow button is the only
+ * control (the link gives up its `href` and name, kept in `data-hyperion-*`
+ * attributes). The badge `#hyperion-mini-cart-count` inside it shows the
+ * quantity and is followed by the element. API: `openPanel()`, `close()`,
+ * `refresh()` (the next open fetches again).
+ *
+ * @summary Cart drawer of the header.
+ *
+ * @attr count - Quantity of the cart, read from the badge; reflected.
+ * @attr fragment-url - URL of the drawer body fragment.
+ * @attr trigger-url - URL of the cart page, the link of the error row.
+ * @attr trigger-label - Name of the trigger while the cart is empty, and text of the cart page link of the error row.
+ * @attr trigger-count-label - Name of the trigger while the badge shows a count, `%1` the badge text.
+ * @attr close-label - Name of the close button.
+ * @attr title-label - Title of the drawer, `%1` the quantity (default "Cart (%1)").
+ * @attr error-label - Text of the error row (default "We could not load your cart.").
+ * @attr retry-label - Text of the Try again button (default "Try again").
+ * @attr remove-label - Name of the remove buttons and of the confirming button of the remove question (default "Remove").
+ * @attr remove-confirm - Question asked before a line is removed; without it a line is removed at once.
+ * @attr empty-label - Text of the empty cart state.
+ * @attr empty-message - Older name of `empty-label`, used when `empty-label` is absent.
+ * @attr continue-label - Text of the continue shopping control (default "Continue shopping").
+ * @attr crosssell-label - Name of the cross-sell row (default "You might also like").
+ * @attr line-updated-label - Status line after a quantity change, `%1` the product name and `%2` the new quantity (default "Quantity updated: %1, %2").
+ * @attr line-removed-label - Status line after a removal, `%1` the product name (default "%1 was removed from your cart.").
+ * @attr data-open-after-add - When present, the drawer opens after a product was added on the page (`hyperion:cart-added`).
+ *
+ * @fires hyperion:rendered - Bubbles and is composed; `detail: { root }` is the shadow root. Sent once per new body while the drawer is open, so the theme's chunk loader finds the custom elements of the body (the express buttons).
+ * @fires hyperion-mini-cart-error - Bubbles and is composed; `detail: { status }`, the HTTP status (0 for a network failure or a time out). Sent when the body could not be fetched.
+ * @fires hyperion:header-state-refresh - Dispatched on the document when another tab reports a cart change; the entry asks for the header state again.
+ *
+ * @slot trigger - The header link to the cart page with the count badge.
+ * @slot loading - Shown while the first body loads.
+ * @slot empty-message - Text of the empty state; the `empty-label` attribute otherwise.
+ * @slot footer - Extra content at the end of the pinned footer.
+ *
+ * @csspart trigger - The trigger button.
+ * @csspart backdrop - The overlay behind the open drawer.
+ * @csspart panel - The drawer (`role="dialog"`).
+ * @csspart header - Header of the drawer.
+ * @csspart title - Title of the drawer.
+ * @csspart close - Close button.
+ * @csspart status - The visually hidden status line.
+ * @csspart item-list - The scrolling list.
+ * @csspart footer - The pinned footer (subtotal, checkout links, express buttons).
+ * @csspart notice - The notice of a refused change.
+ * @csspart error - The error row.
+ *
+ * @cssproperty --panel-width - Maximum width of the drawer (default 32rem).
+ * @cssproperty --panel-background - Background of the drawer.
+ * @cssproperty --panel-overshoot-color - Plain color of the strip that covers the gap the entering curve opens past the right edge; keep it the panel's color when `--panel-background` is a gradient or an image.
+ * @cssproperty --panel-header-background - Background of the drawer header.
+ * @cssproperty --panel-text-color - Text color of the trigger and the drawer.
+ * @cssproperty --panel-focus-ring - Color of the focus outline.
+ * @cssproperty --panel-shadow - Shadow of the drawer.
+ * @cssproperty --backdrop-color - Color of the overlay.
+ * @cssproperty --transition-duration - Duration of the drawer entering.
+ * @cssproperty --transition-exit-duration - Duration of the drawer leaving.
+ *
+ * @example
+ * <hyperion-mini-cart fragment-url="/hyperion/minicart/fragment/" trigger-url="/checkout/cart/"
+ *     trigger-label="Shopping cart" trigger-count-label="Shopping cart, items: %1"
+ *     close-label="Close shopping cart" title-label="Cart (%1)">
+ *     <a slot="trigger" href="/checkout/cart/">
+ *         <span class="sr-only">Shopping cart</span>
+ *         <span id="hyperion-mini-cart-count" class="hidden"></span>
+ *     </a>
+ * </hyperion-mini-cart>
+ */
 export class HyperionMiniCart extends LitElement {
     static properties = {
         count: { type: Number, reflect: true },

@@ -1,35 +1,36 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Sergiu Ro -- magentofullstackdev
 
-/**
- * hyperion-address-card -- server-rendered customer address tile.
- *
- * Light-DOM custom element: the server emits the entire card markup
- * (name, address, phone, edit + delete actions). This element only
- * intercepts the Delete form submit to ask through the site-styled
- * <hyperion-confirm> dialog (the one every confirmation of the theme goes
- * through: `hx-confirm`, `data-post`, the mini-cart remove) before the form
- * actually POSTs. No `window.confirm()`.
- *
- * Why a dedicated component instead of inline JS:
- *   * SRP -- delete-confirm is discrete behavior worth isolating.
- *   * Re-renderable -- the address book list can be swapped by HTMX
- *     without re-attaching document-level listeners.
- *
- * Server markup contract:
- *   <hyperion-address-card data-delete-confirm="Are you sure?">
- *     <form data-hyperion-address-delete method="post" action="...">
- *       ...
- *       <button type="submit">Delete</button>
- *     </form>
- *   </hyperion-address-card>
- */
-
 import { HyperionConfirm } from './confirm.js';
 
 // Set on the form once the dialog answered yes, so the re-submission passes.
 const CONFIRMED_ATTRIBUTE = 'data-hyperion-confirmed';
 
+/**
+ * A customer address tile whose whole markup (name, address, phone, edit
+ * and delete actions) comes from the server. The element only intercepts the
+ * submit of the delete form and asks through `<hyperion-confirm>` first; the
+ * form is submitted again once the shopper confirms. Listening on the
+ * element (not on the document) keeps it working when the address list is
+ * swapped by htmx.
+ *
+ * Light DOM contract: the delete form inside the element carries
+ * `data-hyperion-address-delete`; any other form submits as usual. The form
+ * gets `data-hyperion-confirmed` once confirmed.
+ *
+ * @summary Customer address card that confirms a delete.
+ *
+ * @attr data-delete-confirm - Question of the confirmation dialog (default "Are you sure you want to delete this address?").
+ *
+ * @example
+ * <hyperion-address-card data-delete-confirm="Are you sure you want to delete this address?">
+ *     <address>Jane Doe, 1 Main Street, Springfield</address>
+ *     <form data-hyperion-address-delete method="post" action="/customer/address/delete/id/12/">
+ *         <input type="hidden" name="form_key" value="...">
+ *         <button type="submit">Delete</button>
+ *     </form>
+ * </hyperion-address-card>
+ */
 class HyperionAddressCard extends HTMLElement {
     connectedCallback() {
         if (this._wired) return;

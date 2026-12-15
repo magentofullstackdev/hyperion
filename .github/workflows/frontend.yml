@@ -61,7 +61,12 @@ jobs:
         run: |
           cd ..
           # The trailing /* is what makes the pathspec match the files inside the asset directories.
-          paths=('app/**/web/assets/*' 'app/**/web/css/*' 'app/**/web/manifest.json' 'app/**/.vite/manifest.json' 'app/**/BUILD_INFO.json' 'app/**/web/THIRD_PARTY_LICENSES.txt')
+          paths=(
+            'app/**/web/assets/*' 'app/**/web/css/*' 'app/**/web/manifest.json' 'app/**/.vite/manifest.json'
+            'app/**/BUILD_INFO.json' 'app/**/web/THIRD_PARTY_LICENSES.txt' 'app/**/web/custom-elements.json'
+            'docs/components.md' 'docs/tokens.md' 'frontend/packages/shared/tokens.json'
+            'frontend/packages/theme-default/src/js/lib/contract.json'
+          )
           git status --porcelain -- "${paths[@]}"
           test -z "$(git status --porcelain -- "${paths[@]}")"
       - name: Size budget (entry script, theme stylesheet, checkout bundle)
@@ -74,6 +79,8 @@ jobs:
         run: |
           pnpm -r exec pnpm pack --pack-destination "$RUNNER_TEMP/tarballs"
           node build/check-tarballs.mjs "$RUNNER_TEMP/tarballs"
+      - name: Consumer smoke (child theme, extension, exported subpaths, hyperion doctor)
+        run: node build/consumer-smoke.mjs "$RUNNER_TEMP/tarballs"
       - name: pnpm audit (production dependencies, reported only)
         if: matrix.node == '22'
         run: |

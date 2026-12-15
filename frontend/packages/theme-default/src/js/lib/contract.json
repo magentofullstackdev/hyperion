@@ -1,0 +1,541 @@
+{
+    "attributes": {
+        "MageOS_PasskeyAuth::account/passkeys.phtml": [
+            "data-hyperion-passkey-add",
+            "data-hyperion-passkey-add-form",
+            "data-hyperion-passkey-alert",
+            "data-hyperion-passkey-delete",
+            "data-hyperion-passkey-empty",
+            "data-hyperion-passkey-list",
+            "data-hyperion-passkey-name",
+            "data-hyperion-passkey-new-name",
+            "data-hyperion-passkey-rename",
+            "data-hyperion-passkey-rename-cancel",
+            "data-hyperion-passkey-rename-field",
+            "data-hyperion-passkey-rename-form",
+            "data-hyperion-passkey-rename-save",
+            "data-hyperion-passkey-row",
+            "data-hyperion-passkey-row-name"
+        ],
+        "MageOS_PasskeyAuth::enrollment-prompt.phtml": [
+            "data-hyperion-passkey-prompt-dismiss"
+        ],
+        "MageOS_PasskeyAuth::login/passkey-buttons.phtml": [
+            "data-hyperion-passkey-alert",
+            "data-hyperion-passkey-busy",
+            "data-hyperion-passkey-label",
+            "data-hyperion-passkey-panel",
+            "data-hyperion-passkey-signin"
+        ],
+        "MageOS_RMA::customer/rma/create.phtml": [
+            "data-hyperion-rma-alert",
+            "data-hyperion-rma-attachments",
+            "data-hyperion-rma-file",
+            "data-hyperion-rma-file-alert",
+            "data-hyperion-rma-files",
+            "data-hyperion-rma-items",
+            "data-hyperion-rma-items-status",
+            "data-hyperion-rma-order",
+            "data-hyperion-rma-submit"
+        ],
+        "MageOS_RMA::customer/rma/view/comments.phtml": [
+            "data-hyperion-rma-alert",
+            "data-hyperion-rma-attachments",
+            "data-hyperion-rma-file",
+            "data-hyperion-rma-file-alert",
+            "data-hyperion-rma-files",
+            "data-hyperion-rma-submit"
+        ],
+        "MageOS_RMA::guest/rma/create.phtml": [
+            "data-hyperion-rma-alert",
+            "data-hyperion-rma-items",
+            "data-hyperion-rma-items-status",
+            "data-hyperion-rma-submit"
+        ],
+        "Magento_Bundle::catalog/product/view/type/bundle/options.phtml": [
+            "data-hyperion-bundle-can-change-qty",
+            "data-hyperion-bundle-option",
+            "data-hyperion-bundle-qty",
+            "data-hyperion-bundle-summary-list",
+            "data-hyperion-bundle-total"
+        ],
+        "Magento_Captcha::default.phtml": [
+            "data-hyperion-captcha-image",
+            "data-hyperion-captcha-input",
+            "data-hyperion-captcha-reload"
+        ],
+        "Magento_Catalog::category/view.phtml": [
+            "data-hyperion-inline-filters",
+            "data-hyperion-listing-status"
+        ],
+        "Magento_Catalog::product/compare/list.phtml": [
+            "data-hyperion-print"
+        ],
+        "Magento_Catalog::product/list.phtml": [
+            "data-hyperion-gtag-event",
+            "data-hyperion-gtag-payload",
+            "data-hyperion-list-mode",
+            "data-hyperion-listing-count-text",
+            "data-hyperion-listing-error",
+            "data-hyperion-product-grid",
+            "data-hyperion-tile-deferred",
+            "data-hyperion-tiles"
+        ],
+        "Magento_Catalog::product/list/filter-bar.phtml": [
+            "data-hyperion-filter",
+            "data-hyperion-filter-chips",
+            "data-hyperion-filter-open",
+            "data-hyperion-listing-bar",
+            "data-hyperion-toolbar-control"
+        ],
+        "Magento_Catalog::product/list/load-more.phtml": [
+            "data-hyperion-gtag-event",
+            "data-hyperion-gtag-payload",
+            "data-hyperion-load-more",
+            "data-hyperion-load-more-auto-pages",
+            "data-hyperion-load-more-button",
+            "data-hyperion-load-more-first",
+            "data-hyperion-load-more-label",
+            "data-hyperion-load-more-last",
+            "data-hyperion-load-more-loading",
+            "data-hyperion-load-more-mode",
+            "data-hyperion-load-more-page",
+            "data-hyperion-load-more-range",
+            "data-hyperion-load-more-status",
+            "data-hyperion-load-more-text",
+            "data-hyperion-load-more-total",
+            "data-hyperion-load-previous-button",
+            "data-hyperion-load-previous-first",
+            "data-hyperion-tiles",
+            "data-hyperion-toolbar"
+        ],
+        "Magento_Catalog::product/list/quick-add.phtml": [
+            "data-hyperion-atc",
+            "data-hyperion-atc-added",
+            "data-hyperion-atc-busy",
+            "data-hyperion-atc-label",
+            "data-hyperion-qty-step",
+            "data-hyperion-quick-add-content",
+            "data-hyperion-quick-add-name",
+            "data-hyperion-super"
+        ],
+        "Magento_Catalog::product/list/tile.phtml": [
+            "data-hyperion-atc",
+            "data-hyperion-atc-added",
+            "data-hyperion-atc-busy",
+            "data-hyperion-atc-label",
+            "data-hyperion-product-meta",
+            "data-hyperion-quick-add",
+            "data-hyperion-super",
+            "data-hyperion-tile",
+            "data-hyperion-tile-actions",
+            "data-hyperion-tile-badge",
+            "data-hyperion-tile-cart",
+            "data-hyperion-tile-cart-icon",
+            "data-hyperion-tile-color",
+            "data-hyperion-tile-price",
+            "data-hyperion-tile-rating-md"
+        ],
+        "Magento_Catalog::product/list/toolbar.phtml": [
+            "data-hyperion-toolbar",
+            "data-hyperion-toolbar-control"
+        ],
+        "Magento_Catalog::product/swatches/skeleton.phtml": [
+            "data-hyperion-swatch-skeleton"
+        ],
+        "Magento_Catalog::product/view.phtml": [
+            "data-hyperion-accordion-skeleton",
+            "data-hyperion-atc",
+            "data-hyperion-atc-added",
+            "data-hyperion-atc-busy",
+            "data-hyperion-atc-label",
+            "data-hyperion-gallery-main",
+            "data-hyperion-gallery-skeleton",
+            "data-hyperion-gtag-event",
+            "data-hyperion-gtag-payload",
+            "data-hyperion-pdp-price",
+            "data-hyperion-product-meta",
+            "data-hyperion-product-view",
+            "data-hyperion-qty-step",
+            "data-hyperion-super",
+            "data-hyperion-tabs-skeleton",
+            "data-hyperion-tier-prices",
+            "data-hyperion-toggle-label"
+        ],
+        "Magento_Catalog::product/view/addtocart.phtml": [
+            "data-hyperion-atc",
+            "data-hyperion-atc-busy",
+            "data-hyperion-atc-label"
+        ],
+        "Magento_Catalog::product/view/sticky-bar.phtml": [
+            "data-hyperion-atc",
+            "data-hyperion-atc-added",
+            "data-hyperion-atc-busy",
+            "data-hyperion-atc-label",
+            "data-hyperion-sticky-atc",
+            "data-hyperion-sticky-for",
+            "data-hyperion-sticky-price"
+        ],
+        "Magento_Catalog::product/view/swatches.phtml": [
+            "data-hyperion-size-guide",
+            "data-hyperion-size-guide-body",
+            "data-hyperion-size-guide-close",
+            "data-hyperion-size-guide-dialog",
+            "data-hyperion-size-guide-status",
+            "data-hyperion-sticky-price"
+        ],
+        "Magento_CatalogSearch::result.phtml": [
+            "data-hyperion-gtag-event",
+            "data-hyperion-gtag-payload",
+            "data-hyperion-listing-status",
+            "data-hyperion-search-beacon"
+        ],
+        "Magento_Checkout::cart.phtml": [
+            "data-hyperion-checkout-link"
+        ],
+        "Magento_Checkout::cart/coupon.phtml": [
+            "data-hyperion-coupon-error",
+            "data-hyperion-coupon-message",
+            "data-hyperion-coupon-skeleton"
+        ],
+        "Magento_Checkout::cart/estimate.phtml": [
+            "data-hyperion-cart-estimate",
+            "data-hyperion-cart-estimate-form",
+            "data-hyperion-cart-estimate-rates",
+            "data-hyperion-cart-estimate-rates-slot",
+            "data-hyperion-estimate-key",
+            "data-hyperion-estimate-outcome",
+            "data-hyperion-shipping-policy",
+            "data-hyperion-shipping-policy-close",
+            "data-hyperion-shipping-policy-open"
+        ],
+        "Magento_Checkout::cart/item/qty.phtml": [
+            "data-hyperion-minicart-qty",
+            "data-hyperion-minicart-qty-step",
+            "data-hyperion-qty",
+            "data-hyperion-qty-step"
+        ],
+        "Magento_Checkout::cart/items.phtml": [
+            "data-hyperion-cart-edit",
+            "data-hyperion-cart-item",
+            "data-hyperion-cart-lines",
+            "data-hyperion-cart-remove",
+            "data-hyperion-cart-root",
+            "data-hyperion-fpt",
+            "data-hyperion-move-to-wishlist",
+            "data-hyperion-qty"
+        ],
+        "Magento_Checkout::cart/sticky-bar.phtml": [
+            "data-hyperion-checkout-bar",
+            "data-hyperion-checkout-bar-link",
+            "data-hyperion-sticky-for"
+        ],
+        "Magento_Checkout::cart/totals.phtml": [
+            "data-hyperion-cart-totals",
+            "data-hyperion-checkout-link"
+        ],
+        "Magento_Checkout::minicart/crosssell.phtml": [
+            "data-hyperion-minicart-crosssell"
+        ],
+        "Magento_Checkout::minicart/fragment.phtml": [
+            "data-hyperion-checkout-link",
+            "data-hyperion-fpt",
+            "data-hyperion-minicart-continue",
+            "data-hyperion-minicart-count",
+            "data-hyperion-minicart-empty",
+            "data-hyperion-minicart-footer",
+            "data-hyperion-minicart-item",
+            "data-hyperion-minicart-item-name",
+            "data-hyperion-minicart-remove",
+            "data-hyperion-minicart-update-url"
+        ],
+        "Magento_Checkout::success.phtml": [
+            "data-hyperion-gtag-event",
+            "data-hyperion-gtag-payload"
+        ],
+        "Magento_Cms::noroute.phtml": [
+            "data-hyperion-search-toggle"
+        ],
+        "Magento_Cookie::html/notices.phtml": [
+            "data-hyperion-cookie-allow",
+            "data-hyperion-cookie-decline",
+            "data-hyperion-cookie-notice"
+        ],
+        "Magento_Customer::account/navigation.phtml": [
+            "data-hyperion-nav-skip"
+        ],
+        "Magento_Customer::address/grid.phtml": [
+            "data-hyperion-address-delete"
+        ],
+        "Magento_Customer::logout.phtml": [
+            "data-hyperion-signed-out"
+        ],
+        "Magento_Customer::widget/dob.phtml": [
+            "data-hyperion-date-format"
+        ],
+        "Magento_GroupedProduct::product/view/type/grouped.phtml": [
+            "data-hyperion-grouped-required"
+        ],
+        "Magento_LayeredNavigation::layer/filter.phtml": [
+            "data-hyperion-swatch-option"
+        ],
+        "Magento_LayeredNavigation::layer/state.phtml": [
+            "data-hyperion-filter"
+        ],
+        "Magento_LayeredNavigation::layer/view.phtml": [
+            "data-hyperion-filter",
+            "data-hyperion-filter-close",
+            "data-hyperion-filter-footer",
+            "data-hyperion-swatch-option"
+        ],
+        "Magento_Msrp::product/price/msrp.phtml": [
+            "data-hyperion-msrp",
+            "data-hyperion-msrp-dialog",
+            "data-hyperion-msrp-open"
+        ],
+        "Magento_OrderCancellationUi::order/history.phtml": [
+            "data-hyperion-tooltip"
+        ],
+        "Magento_OrderCancellationUi::order/recent.phtml": [
+            "data-hyperion-tooltip"
+        ],
+        "Magento_Paypal::hyperion/buttons.phtml": [
+            "data-hyperion-paypal-amount"
+        ],
+        "Magento_ProductAlert::email/email.phtml": [
+            "data-hyperion-autosubmit"
+        ],
+        "Magento_ReCaptchaFrontendUi::recaptcha.phtml": [
+            "data-hyperion-recaptcha-legal",
+            "data-hyperion-recaptcha-token",
+            "data-hyperion-recaptcha-widget"
+        ],
+        "Magento_Review::helper/summary_short.phtml": [
+            "data-hyperion-review-link"
+        ],
+        "Magento_Sales::order/history.phtml": [
+            "data-hyperion-tooltip"
+        ],
+        "Magento_Sales::order/print/creditmemo.phtml": [
+            "data-hyperion-print"
+        ],
+        "Magento_Sales::order/print/invoice.phtml": [
+            "data-hyperion-print"
+        ],
+        "Magento_Sales::order/print/shipment.phtml": [
+            "data-hyperion-print"
+        ],
+        "Magento_Sales::order/recent.phtml": [
+            "data-hyperion-tooltip"
+        ],
+        "Magento_SendFriend::send.phtml": [
+            "data-hyperion-sendfriend",
+            "data-hyperion-sendfriend-add",
+            "data-hyperion-sendfriend-recipient",
+            "data-hyperion-sendfriend-remove"
+        ],
+        "Magento_Theme::html/breadcrumbs.phtml": [
+            "data-hyperion-breadcrumbs"
+        ],
+        "Magento_Theme::html/header.phtml": [
+            "data-hyperion-compare-ids",
+            "data-hyperion-header-autohide",
+            "data-hyperion-search-close",
+            "data-hyperion-search-panel",
+            "data-hyperion-search-status",
+            "data-hyperion-search-status-label",
+            "data-hyperion-search-suggestions",
+            "data-hyperion-search-toggle",
+            "data-hyperion-wishlist-items"
+        ],
+        "Magento_Theme::html/notifications.phtml": [
+            "data-hyperion-notification",
+            "data-hyperion-quick-add-body",
+            "data-hyperion-quick-add-close"
+        ],
+        "Magento_Theme::html/pager.phtml": [
+            "data-hyperion-pager",
+            "data-hyperion-toolbar"
+        ],
+        "Magento_Theme::messages.phtml": [
+            "data-hyperion-messages"
+        ],
+        "Magento_Vault::customer_account/credit_card.phtml": [
+            "data-hyperion-confirm"
+        ],
+        "Magento_Wishlist::item/column/remove.phtml": [
+            "data-hyperion-wishlist-remove"
+        ],
+        "Magentofullstackdev_HyperionCatalog::compare/fragment.phtml": [
+            "data-hyperion-compare-ids",
+            "data-hyperion-compare-items"
+        ],
+        "Magentofullstackdev_HyperionCatalog::product/addtocart-response.phtml": [
+            "data-hyperion-notification"
+        ],
+        "Magentofullstackdev_HyperionCheckout::cart/gift-message.phtml": [
+            "data-hyperion-gift-message"
+        ],
+        "Magentofullstackdev_HyperionCheckout::cart/gtag.phtml": [
+            "data-hyperion-gtag-event",
+            "data-hyperion-gtag-payload"
+        ],
+        "Magentofullstackdev_HyperionCheckout::checkout.phtml": [
+            "data-hyperion-checkout-skeleton",
+            "data-hyperion-gtag-event",
+            "data-hyperion-gtag-payload",
+            "data-hyperion-skeleton-extension",
+            "data-hyperion-skeleton-part"
+        ],
+        "Magentofullstackdev_HyperionCheckout::express/slot.phtml": [
+            "data-hyperion-express",
+            "data-hyperion-express-button",
+            "data-hyperion-express-skeleton",
+            "data-hyperion-hidden-for-pickup"
+        ],
+        "Magentofullstackdev_HyperionCheckout::order/gift-message.phtml": [
+            "data-hyperion-gift-message"
+        ],
+        "Magentofullstackdev_HyperionCore::head/scripts.phtml": [
+            "data-hyperion-critical",
+            "data-hyperion-theme-css"
+        ],
+        "Magentofullstackdev_HyperionCustomer::form/date-format-js.phtml": [
+            "data-hyperion-date-format"
+        ],
+        "Magentofullstackdev_HyperionCustomer::form/user-attributes.phtml": [
+            "data-hyperion-date-format"
+        ],
+        "Magentofullstackdev_HyperionCustomer::wishlist/fragment.phtml": [
+            "data-hyperion-wishlist-items",
+            "data-hyperion-wishlist-summary"
+        ],
+        "Magentofullstackdev_HyperionDelivery::product/delivery-estimate.phtml": [
+            "data-hyperion-estimate-text"
+        ],
+        "Magentofullstackdev_HyperionSearch::suggest.phtml": [
+            "data-hyperion-atc",
+            "data-hyperion-atc-busy",
+            "data-hyperion-atc-label",
+            "data-hyperion-history-scope",
+            "data-hyperion-product-id",
+            "data-hyperion-recent-searches",
+            "data-hyperion-recent-searches-clear",
+            "data-hyperion-recent-searches-list",
+            "data-hyperion-recent-term",
+            "data-hyperion-search-suggest",
+            "data-hyperion-suggest-aside",
+            "data-hyperion-suggest-empty",
+            "data-hyperion-suggest-instant",
+            "data-hyperion-suggest-viewed",
+            "data-hyperion-suggest-viewed-list"
+        ],
+        "PayPal_Braintree::ach/vault_token.phtml": [
+            "data-hyperion-confirm"
+        ],
+        "PayPal_Braintree::paypal/vault_token.phtml": [
+            "data-hyperion-confirm"
+        ],
+        "PayPal_Braintree::venmo/vault_token.phtml": [
+            "data-hyperion-confirm"
+        ]
+    },
+    "fold": {
+        "common": [
+            "Magento_Newsletter::subscribe.phtml",
+            "Magento_ReCaptchaFrontendUi::recaptcha.phtml",
+            "Magento_Store::switch/languages.phtml",
+            "Magento_Store::switch/stores.phtml",
+            "Magento_Theme::html/breadcrumbs.phtml",
+            "Magento_Theme::html/footer.phtml",
+            "Magento_Theme::html/header.phtml",
+            "Magento_Theme::html/header/links.phtml",
+            "Magento_Theme::html/icons.phtml",
+            "Magento_Theme::html/notices.phtml",
+            "Magento_Theme::html/notifications.phtml",
+            "Magento_Theme::html/title.phtml",
+            "Magento_Theme::html/topmenu.phtml",
+            "Magento_Theme::messages.phtml",
+            "Magento_Theme::root.phtml",
+            "Magentofullstackdev_HyperionCatalog::compare/fragment.phtml",
+            "Magentofullstackdev_HyperionCustomer::welcome/fragment.phtml",
+            "Magentofullstackdev_HyperionCustomer::wishlist/fragment.phtml"
+        ],
+        "cms": [
+            "Magento_Catalog::product/list/tile.phtml",
+            "Magento_Catalog::product/price/amount/default.phtml",
+            "Magento_Catalog::product/widget/compared/grid.phtml",
+            "Magento_Catalog::product/widget/compared/list.phtml",
+            "Magento_Catalog::product/widget/compared/sidebar.phtml",
+            "Magento_Catalog::product/widget/history.phtml",
+            "Magento_Catalog::product/widget/new/column/new_default_list.phtml",
+            "Magento_Catalog::product/widget/new/column/new_images_list.phtml",
+            "Magento_Catalog::product/widget/new/column/new_names_list.phtml",
+            "Magento_Catalog::product/widget/new/content/new_grid.phtml",
+            "Magento_Catalog::product/widget/new/content/new_list.phtml",
+            "Magento_Catalog::product/widget/viewed/grid.phtml",
+            "Magento_Catalog::product/widget/viewed/list.phtml",
+            "Magento_Catalog::product/widget/viewed/sidebar.phtml",
+            "Magento_CatalogWidget::product/widget/content/grid.phtml",
+            "Magento_Cms::noroute.phtml",
+            "Magento_Cms::widget/static_block/default.phtml",
+            "Magento_PageBuilder::catalog/product/view/attribute_list.phtml",
+            "Magento_PageBuilder::catalog/product/widget/content/carousel.phtml",
+            "Magento_Review::helper/summary_short.phtml"
+        ],
+        "category": [
+            "Magento_Catalog::category/products.phtml",
+            "Magento_Catalog::category/rss.phtml",
+            "Magento_Catalog::category/title.phtml",
+            "Magento_Catalog::category/view.phtml",
+            "Magento_Catalog::navigation/left.phtml",
+            "Magento_Catalog::product/list.phtml",
+            "Magento_Catalog::product/list/filter-bar.phtml",
+            "Magento_Catalog::product/list/items.phtml",
+            "Magento_Catalog::product/list/load-more.phtml",
+            "Magento_Catalog::product/list/quick-add.phtml",
+            "Magento_Catalog::product/list/tile.phtml",
+            "Magento_Catalog::product/list/toolbar.phtml",
+            "Magento_Catalog::product/price/amount/default.phtml",
+            "Magento_Catalog::product/swatches/skeleton.phtml",
+            "Magento_CatalogSearch::result.phtml",
+            "Magento_Cms::noroute.phtml",
+            "Magento_Cms::widget/static_block/default.phtml",
+            "Magento_LayeredNavigation::layer/filter.phtml",
+            "Magento_LayeredNavigation::layer/state.phtml",
+            "Magento_LayeredNavigation::layer/view.phtml",
+            "Magento_Msrp::product/price/msrp.phtml",
+            "Magento_Review::helper/summary_short.phtml"
+        ],
+        "product": [
+            "Magento_Bundle::catalog/product/view/type/bundle/options.phtml",
+            "Magento_Bundle::product/price/final_price.phtml",
+            "Magento_Catalog::product/price/amount/default.phtml",
+            "Magento_Catalog::product/swatches/skeleton.phtml",
+            "Magento_Catalog::product/view.phtml",
+            "Magento_Catalog::product/view/addtocart.phtml",
+            "Magento_Catalog::product/view/attributes.phtml",
+            "Magento_Catalog::product/view/description.phtml",
+            "Magento_Catalog::product/view/details.phtml",
+            "Magento_Catalog::product/view/options.phtml",
+            "Magento_Catalog::product/view/options/type/date.phtml",
+            "Magento_Catalog::product/view/options/type/default.phtml",
+            "Magento_Catalog::product/view/options/type/file.phtml",
+            "Magento_Catalog::product/view/options/type/select.phtml",
+            "Magento_Catalog::product/view/options/type/text.phtml",
+            "Magento_Catalog::product/view/sendfriend.phtml",
+            "Magento_Catalog::product/view/sticky-bar.phtml",
+            "Magento_Catalog::product/view/structured-data.phtml",
+            "Magento_Catalog::product/view/swatches.phtml",
+            "Magento_GroupedProduct::product/view/type/grouped.phtml",
+            "Magento_Msrp::product/price/msrp.phtml",
+            "Magento_Paypal::hyperion/buttons.phtml",
+            "Magento_Paypal::paylater/banner.phtml",
+            "Magento_Review::helper/summary.phtml",
+            "Magento_Swatches::product/view/renderer.phtml",
+            "Magento_Wishlist::item/configure/addto/wishlist.phtml",
+            "Magentofullstackdev_HyperionCheckout::express/slot.phtml",
+            "Magentofullstackdev_HyperionDelivery::product/delivery-estimate.phtml"
+        ]
+    }
+}

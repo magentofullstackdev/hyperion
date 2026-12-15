@@ -104,6 +104,10 @@ untested.
 Three places are marked `ADAPT` in the file: two need editing before use, the
 third (the debug ACL) only when another host must read the cache verdict.
 
+**Revision.** The line `# hyperion-vcl-version:` at the top of the file is
+raised with every change to it. Keep it in your copy: `hyperion doctor --vcl
+<your file>` then tells when the shipped VCL has moved on.
+
 **Backend.** `backend default` ships with the example values `web` / `8080`
 (the service name and port of a docker compose stack). Set the host and port
 of the web server that runs Magento. The health probe hits

@@ -614,8 +614,12 @@ Composer packages and merchants never run Node. Rules:
 - Rebuild before you commit a frontend change; the assets are part of the
   change. The `Frontend` workflow rebuilds and fails when
   `app/**/web/assets`, `app/**/web/manifest.json`, `app/**/.vite/manifest.json`,
-  `app/**/web/css` or `app/**/web/THIRD_PARTY_LICENSES.txt` differ from the
-  sources.
+  `app/**/web/css`, `app/**/web/THIRD_PARTY_LICENSES.txt` or
+  `app/**/web/custom-elements.json` differ from the sources. The same holds
+  for what the build writes outside `app/`: `docs/components.md`,
+  `docs/tokens.md`, `frontend/packages/shared/tokens.json` and
+  `frontend/packages/theme-default/src/js/lib/contract.json` (the template
+  attributes and fold lists `hyperion doctor` compares with).
 - `THIRD_PARTY_LICENSES.txt` (theme `web/`, checkout `view/frontend/web/`) is
   written by the build too (`frontend/build/third-party-licenses.ts`,
   rollup-plugin-license): the full license text of every bundled library, for
@@ -713,7 +717,8 @@ and `pnpm -r build`. Then:
 
 - the committed-assets check, on the `.nvmrc` leg only (`git status
   --porcelain` over `app/**/web/assets/*`, `app/**/web/css/*`, the two
-  manifests, the two `BUILD_INFO.json` and `app/**/web/THIRD_PARTY_LICENSES.txt`;
+  manifests, the two `BUILD_INFO.json`, `app/**/web/THIRD_PARTY_LICENSES.txt`
+  and the generated references (see [Committed build assets](#committed-build-assets));
   the trailing `/*` is what makes a git pathspec match the files of a
   directory). `BUILD_INFO.json` records the Node major and minor version of
   the build, so build the committed assets with the version of `.nvmrc`;
@@ -727,6 +732,10 @@ and `pnpm -r build`. Then:
   file of a tarball comes from its package's `files`, `LICENSE` and
   `README.md` are there, no test, test runner configuration, sandbox fixture
   or development stylesheet ships;
+- `node build/consumer-smoke.mjs <tarballs>`: installs those tarballs outside
+  the workspace, scaffolds a child theme and a payment extension with the
+  packed CLI, tests and builds both, bundles every exported subpath and runs
+  `hyperion doctor --json` on the result;
 - `pnpm audit --prod` on the `.nvmrc` leg, reported as a warning, never
   blocking.
 

@@ -1,89 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Sergiu Ro -- magentofullstackdev
 
-/**
- * hyperion-gallery: the product page media gallery. A horizontal scroll snap
- * track (native swipe physics), thumbnails from md and dots below, keyboard
- * navigation, a hover zoom on fine pointers, variant aware image sets and a
- * lazily loaded PhotoSwipe lightbox.
- *
- * -- Markup the template prints --------------------------------------
- *
- *     <hyperion-gallery product-id="42" images="<json>" alt="Product name"
- *                       zoom-scale="2.5" gallery-label="..." ...>
- *         <picture>
- *             <source type="image/avif" srcset="..." sizes="...">
- *             <img slot="main" data-hyperion-gallery-main
- *                  src srcset sizes width height ...>
- *         </picture>
- *         <div data-hyperion-gallery-skeleton>...</div>
- *     </hyperion-gallery>
- *
- * The server image is the largest paint of the product page and is painted
- * before this element exists, so it is ADOPTED: while the first image of the
- * base set is the active set's first slide, that slide renders
- * `<slot name="main">` and the server element stays the painted one (never
- * replaced, re-requested or faded). When the image sits in a `<picture>`
- * that is a direct child of the host, the `<picture>` is the element that
- * takes `slot="main"` (only a direct child can be slotted). The stage ratio
- * comes from the `width` / `height` attributes of that image, the same
- * numbers the template takes from the theme's `etc/view.xml`; the `sizes` of
- * the shadow slides is the server image's `sizes`, so every slide picks its
- * candidate exactly like the first one. The skeleton is a light child that
- * no slot renders: it disappears at upgrade.
- *
- * Labels (translated by the template, English defaults here):
- * `gallery-label` (stage and thumbnail group, lightbox dialog),
- * `roledescription-label` (the role description of the track: none without
- * it), `expand-label`, `play-label`,
- * `close-label`, `zoom-label`, `previous-label`, `next-label` (lightbox
- * buttons), `image-label` / `video-label` (thumbnail names, `%1` is the
- * position) and the optional `position-label` (`%1` position, `%2` count) of
- * the live position text shown to screen readers below md.
- *
- * -- Payload (`images`, JSON) -----------------------------------------
- *
- *     GalleryImage = {
- *       thumb, img, full: string,              // cache URLs per role
- *       thumbWebp, imgWebp, fullWebp: string,  // companions, '' when missing
- *       thumbAvif, imgAvif, fullAvif: string,
- *       sources?: [{ w, url, webp, avif }],    // stage candidates, width order
- *       fullW?, fullH?: number | null,         // pixel size of `full`
- *       caption | label?: string, isMain?, position?,
- *       type?: 'image' | 'video', videoUrl?, videoTitle?
- *     }
- *
- * An entry without `sources` renders its `img` as the only candidate (with
- * its WebP / AVIF companion when present). An entry without `fullW` / `fullH`
- * gets its lightbox size from the loaded file.
- *
- * -- Deferred slides --------------------------------------------------
- *
- * `loading="lazy"` does not hold inside the track: the browser's distance
- * threshold covers more than one slide of a horizontal scroller. So only the
- * active slide and its direct neighbors carry a fetchable source (`src`,
- * `srcset`, `<source srcset>`); a farther slide renders the same box without
- * one (`data-deferred`) and gets its sources when it becomes a neighbor of
- * the active slide. A slide that has its sources keeps them. The slides are
- * rendered only in the shadow root (the server prints the first image), so
- * no request of a farther slide can have started before the upgrade. The
- * slide box is sized by the track, never by its image.
- *
- * -- Variant images ---------------------------------------------------
- *
- * `hyperion:gallery-update` on the document, `detail: { productId, images }`.
- * When the element has a `product-id`, an update for another product id is
- * ignored (a second gallery or a related product's swatches on the page).
- * An empty `images` array restores the base set. An update that resolves to
- * the set already shown (same files, the base set included) changes nothing:
- * the active slide and the track stay where they are. A different set closes
- * an open lightbox and starts again from its first slide.
- *
- * The swatches and the gallery are separate chunks defined in no fixed
- * order, so the gallery dispatches `hyperion:gallery-request` on the document
- * (`detail: { productId }`) when it connects: swatches that already hold a
- * selection (default values, a deep link) answer with their update.
- */
 
 import { LitElement, html, css, nothing } from 'lit';
 import { videoEmbedUrl } from '../lib/video-embed.js';
@@ -254,6 +171,134 @@ const cancelRaf = (id) => (typeof cancelAnimationFrame === 'function' ? cancelAn
 
 let lightboxTokens = 0;
 
+/**
+ * The product page media gallery. A horizontal scroll snap
+ * track (native swipe physics), thumbnails from md and dots below, keyboard
+ * navigation, a hover zoom on fine pointers, variant aware image sets and a
+ * lazily loaded PhotoSwipe lightbox.
+ *
+ * -- Markup the template prints --------------------------------------
+ *
+ *     <hyperion-gallery product-id="42" images="<json>" alt="Product name"
+ *                       zoom-scale="2.5" gallery-label="..." ...>
+ *         <picture>
+ *             <source type="image/avif" srcset="..." sizes="...">
+ *             <img slot="main" data-hyperion-gallery-main
+ *                  src srcset sizes width height ...>
+ *         </picture>
+ *         <div data-hyperion-gallery-skeleton>...</div>
+ *     </hyperion-gallery>
+ *
+ * The server image is the largest paint of the product page and is painted
+ * before this element exists, so it is ADOPTED: while the first image of the
+ * base set is the active set's first slide, that slide renders
+ * `<slot name="main">` and the server element stays the painted one (never
+ * replaced, re-requested or faded). When the image sits in a `<picture>`
+ * that is a direct child of the host, the `<picture>` is the element that
+ * takes `slot="main"` (only a direct child can be slotted). The stage ratio
+ * comes from the `width` / `height` attributes of that image, the same
+ * numbers the template takes from the theme's `etc/view.xml`; the `sizes` of
+ * the shadow slides is the server image's `sizes`, so every slide picks its
+ * candidate exactly like the first one. The skeleton is a light child that
+ * no slot renders: it disappears at upgrade.
+ *
+ * -- Payload (`images`, JSON) -----------------------------------------
+ *
+ *     GalleryImage = {
+ *       thumb, img, full: string,              // cache URLs per role
+ *       thumbWebp, imgWebp, fullWebp: string,  // companions, '' when missing
+ *       thumbAvif, imgAvif, fullAvif: string,
+ *       sources?: [{ w, url, webp, avif }],    // stage candidates, width order
+ *       fullW?, fullH?: number | null,         // pixel size of `full`
+ *       caption | label?: string, isMain?, position?,
+ *       type?: 'image' | 'video', videoUrl?, videoTitle?
+ *     }
+ *
+ * An entry without `sources` renders its `img` as the only candidate (with
+ * its WebP / AVIF companion when present). An entry without `fullW` / `fullH`
+ * gets its lightbox size from the loaded file.
+ *
+ * -- Deferred slides --------------------------------------------------
+ *
+ * `loading="lazy"` does not hold inside the track: the browser's distance
+ * threshold covers more than one slide of a horizontal scroller. So only the
+ * active slide and its direct neighbors carry a fetchable source (`src`,
+ * `srcset`, `<source srcset>`); a farther slide renders the same box without
+ * one (`data-deferred`) and gets its sources when it becomes a neighbor of
+ * the active slide. A slide that has its sources keeps them. The slides are
+ * rendered only in the shadow root (the server prints the first image), so
+ * no request of a farther slide can have started before the upgrade. The
+ * slide box is sized by the track, never by its image.
+ *
+ * -- Variant images ---------------------------------------------------
+ *
+ * `hyperion:gallery-update` on the document, `detail: { productId, images }`.
+ * When the element has a `product-id`, an update for another product id is
+ * ignored (a second gallery or a related product's swatches on the page).
+ * An empty `images` array restores the base set. An update that resolves to
+ * the set already shown (same files, the base set included) changes nothing:
+ * the active slide and the track stay where they are. A different set closes
+ * an open lightbox and starts again from its first slide.
+ *
+ * The swatches and the gallery are separate chunks defined in no fixed
+ * order, so the gallery dispatches `hyperion:gallery-request` on the document
+ * (`detail: { productId }`) when it connects: swatches that already hold a
+ * selection (default values, a deep link) answer with their update.
+ *
+ * @summary Product media gallery with thumbnails, zoom and lightbox.
+ *
+ * @attr images - JSON list of the base set (`GalleryImage` entries, see above).
+ * @attr alt - Alternative text of the images (the product name).
+ * @attr product-id - Product id; a `hyperion:gallery-update` for another product is ignored.
+ * @attr zoom-scale - Magnification of the hover zoom (default 2.5).
+ * @attr gallery-label - Name of the stage, the thumbnail group and the lightbox dialog (default "Product image gallery").
+ * @attr roledescription-label - Role description of the track; none without it.
+ * @attr expand-label - Name of the fullscreen button (default "Open fullscreen").
+ * @attr play-label - Name of the video play button (default "Play video").
+ * @attr close-label - Name of the lightbox close button (default "Close").
+ * @attr zoom-label - Name of the lightbox zoom button (default "Zoom").
+ * @attr previous-label - Name of the lightbox previous button (default "Previous image").
+ * @attr next-label - Name of the lightbox next button (default "Next image").
+ * @attr image-label - Name of an image thumbnail, `%1` the position (default "Image %1").
+ * @attr video-label - Name of a video thumbnail, `%1` the position (default "Video %1").
+ * @attr position-label - Optional live position text for screen readers below md, `%1` the position and `%2` the count.
+ *
+ * @fires hyperion:gallery-request - Dispatched on the document when the element connects; `detail: { productId }` (a number, or null without `product-id`). Swatches that already hold a selection answer with their `hyperion:gallery-update`.
+ *
+ * @slot main - The server image (or its `<picture>`), adopted as the first slide of the base set.
+ * @slot - Rendered only when the payload holds no image: the server content stays as it is.
+ *
+ * @csspart main - The stage, the box of the server image.
+ * @csspart track - The scroll snap track of the slides.
+ * @csspart slide - One slide.
+ * @csspart main-image - The image of a slide.
+ * @csspart video - The video of a slide (poster or player).
+ * @csspart video-frame - The player frame of a playing video.
+ * @csspart play-button - The play button of a video slide.
+ * @csspart zoom-overlay - The hover zoom layer.
+ * @csspart expand-button - The fullscreen button.
+ * @csspart spinner - Busy indicator of the fullscreen button while the lightbox loads.
+ * @csspart status - The live position text.
+ * @csspart thumbs - The thumbnail strip (from md) or the dots.
+ * @csspart thumb - One thumbnail or dot; the current one has `aria-selected="true"`.
+ * @csspart thumb-play - Play mark of a video thumbnail.
+ *
+ * @cssproperty --hg-radius - Corner radius of the stage (default 1rem).
+ * @cssproperty --hg-thumb-size - Size of a thumbnail (default 5rem).
+ * @cssproperty --hg-zoom-scale - Magnification of the hover zoom; set from `zoom-scale`.
+ * @cssproperty --hg-ratio - Aspect ratio of the stage (default 4 / 5); set from the server image.
+ * @cssproperty --hg-border - Border of the round buttons over the stage.
+ * @cssproperty --hg-border-active - Border of the current thumbnail.
+ * @cssproperty --hg-surface - Background of the stage and the slides.
+ * @cssproperty --hg-surface-raised - Background of the thumbnails.
+ *
+ * @example
+ * <hyperion-gallery product-id="42" images='[{"img":"/media/catalog/product/cache/x/a.jpg","full":"/media/catalog/product/a.jpg","thumb":"/media/catalog/product/cache/y/a.jpg"}]'
+ *                   alt="Fusion Backpack" gallery-label="Product image gallery">
+ *     <img slot="main" data-hyperion-gallery-main src="/media/catalog/product/cache/x/a.jpg" width="700" height="875" alt="Fusion Backpack">
+ *     <div data-hyperion-gallery-skeleton>...</div>
+ * </hyperion-gallery>
+ */
 export class HyperionGallery extends LitElement {
     static properties = {
         images: { type: String },

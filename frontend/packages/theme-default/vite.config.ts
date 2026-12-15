@@ -38,6 +38,7 @@ import { createRequire } from 'node:module';
 import { globSync } from 'glob';
 import { thirdPartyLicensesPlugin } from '../../build/third-party-licenses';
 import { buildInfoPlugin } from '../../build/build-info';
+import { hyperionCustomElementsPlugin } from '../../build/cem/plugin';
 
 const packageDir = dirname(fileURLToPath(import.meta.url));
 // frontend/packages/theme-default/ -> hyperion-repo root is three levels up.
@@ -467,6 +468,9 @@ export default defineConfig({
         hyperionIconSpritePlugin(),
         hyperionEmailCssPlugin(),
         hyperionGroupedEntriesPlugin(),
+        // web/custom-elements.json: the Custom Elements Manifest of the
+        // components, unhashed and outside manifest.json.
+        hyperionCustomElementsPlugin({ packageDir }),
         // web/THIRD_PARTY_LICENSES.txt: the full license text of every bundled
         // library, for Composer consumers who never see the npm packages. The
         // htmx UMD copy is not in the module graph and the `lit` facade leaves

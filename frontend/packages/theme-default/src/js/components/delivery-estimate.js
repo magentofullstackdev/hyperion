@@ -58,8 +58,6 @@ function payloadFor(payload, state) {
 }
 
 /**
- * hyperion-delivery-estimate -- the delivery estimate of the product page.
- *
  * The server prints the element with a sentence that is true at any time
  * ("Delivery in 1 to 2 working days after dispatch") and the store's
  * calendar; the element replaces the TEXT of that sentence with the dates
@@ -76,19 +74,8 @@ function payloadFor(payload, state) {
  * disconnect. The text is no live region: a tick is not announced. Nothing
  * animates.
  *
- * Attributes:
- * - `data-estimate` -- JSON payload, version `v` 1: `tz`, `cutoff` (`HH:MM`),
- *   `handling`, `dispatch` and `deliver` (ISO weekdays), `holidays` (ISO
- *   dates), `min`, `max`, `state` (`in_stock`, `backorder`, `preorder`),
- *   `backorderExtra` (the dispatch days a back order adds to the handling;
- *   `handling` already includes them when `state` is `backorder`), `from`
- *   (the first day of a preorder), `countdown` (false hides the remaining
- *   time), `locale` (BCP 47 tag of the store).
- * - `data-l10n` -- JSON phrases translated by the server: `single`, `range`
- *   (`%1` the remaining time, `%2` and `%3` the dates), `laterSingle`,
- *   `laterRange` (`%1`, `%2` the dates), `hm` (`%1` hours, `%2` minutes), `m`.
- *
- * Children: `[data-hyperion-estimate-text]`, the sentence that is replaced.
+ * Light DOM contract: the child `[data-hyperion-estimate-text]` holds the
+ * sentence that is replaced.
  *
  * Variants: on the `hyperion-swatch-change` event of the product's
  * <hyperion-swatches> (`detail.state`, the matched child's availability)
@@ -101,6 +88,17 @@ function payloadFor(payload, state) {
  *
  * An invalid payload, an unknown time zone or locale, a missing phrase or
  * another payload version leave the server's sentence untouched.
+ *
+ * @summary Delivery date estimate of the product page, kept current.
+ *
+ * @attr data-estimate - JSON payload, version `v` 1: `tz`, `cutoff` (`HH:MM`), `handling`, `dispatch` and `deliver` (ISO weekdays), `holidays` (ISO dates), `min`, `max`, `state` (`in_stock`, `backorder`, `preorder`), `backorderExtra` (the dispatch days a back order adds to the handling; `handling` already includes them when `state` is `backorder`), `from` (the first day of a preorder), `countdown` (false hides the remaining time), `locale` (BCP 47 tag of the store).
+ * @attr data-l10n - JSON phrases translated by the server: `single`, `range` (`%1` the remaining time, `%2` and `%3` the dates), `laterSingle`, `laterRange` (`%1`, `%2` the dates), `hm` (`%1` hours, `%2` minutes), `m`.
+ *
+ * @example
+ * <hyperion-delivery-estimate data-estimate='{"v":1,"tz":"Europe/Rome","cutoff":"14:00","handling":1,"dispatch":[1,2,3,4,5],"deliver":[1,2,3,4,5],"holidays":[],"min":1,"max":2,"state":"in_stock","locale":"en-US"}'
+ *     data-l10n='{"single":"Order within %1 for delivery on %2","range":"Order within %1 for delivery between %2 and %3","laterSingle":"Order now for delivery on %1","laterRange":"Order now for delivery between %1 and %2","hm":"%1 h %2 min","m":"%1 min"}'>
+ *     <p data-hyperion-estimate-text>Delivery in 1 to 2 working days after dispatch</p>
+ * </hyperion-delivery-estimate>
  */
 export class HyperionDeliveryEstimate extends HyperionLightElement {
     constructor() {

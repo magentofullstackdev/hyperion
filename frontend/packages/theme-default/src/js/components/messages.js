@@ -1,26 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Sergiu Ro -- magentofullstackdev
 
-/**
- * hyperion-messages -- page-level Magento messages.
- *
- * Magento_Theme's MessagePlugin moves session messages (login errors,
- * "Thanks for contacting us", "reCAPTCHA verification failed", ...) into the
- * `mage-messages` cookie so cached pages can still show them; Luma renders
- * them with a Knockout component. This element does the same job: it reads
- * the cookie, renders one alert per message, and deletes the cookie so the
- * messages show once.
- *
- * The cookie can arrive after the page: a cached page carries none, and a
- * message waiting in the session (a form post refused before dispatch, for
- * example by the reCAPTCHA check) only reaches the browser with the first
- * response PHP renders, usually the header state request. The cookie is
- * therefore read again each time an htmx request finishes.
- *
- * The cookie is readable and writable by any script and by sibling
- * subdomains, so its text is untrusted: it is rebuilt from core's message
- * allowlist (div span b strong i em u a[href]) before it is inserted.
- */
 
 import { LitElement, nothing } from 'lit';
 import { sanitizeMessageHtml } from '@magentofullstackdev/hyperion-shared/html';
@@ -59,6 +39,36 @@ function leavesThePage(event) {
     return ['HX-Redirect', 'HX-Location', 'HX-Refresh'].some((name) => !!xhr.getResponseHeader(name));
 }
 
+/**
+ * Page-level Magento messages. Magento_Theme's MessagePlugin moves session
+ * messages (login errors, "Thanks for contacting us", "reCAPTCHA
+ * verification failed", ...) into the `mage-messages` cookie so cached pages
+ * can still show them. This element reads the cookie, appends one alert per
+ * message after the ones the server printed, deletes the cookie so the
+ * messages show once, and scrolls itself into view when it added any.
+ *
+ * The cookie can arrive after the page: a cached page carries none, and a
+ * message waiting in the session (a form post refused before dispatch, for
+ * example by the reCAPTCHA check) only reaches the browser with the first
+ * response PHP renders, usually the header state request. The cookie is
+ * therefore read again each time an htmx request finishes, except after a
+ * response that sends the browser to another page (`HX-Redirect`,
+ * `HX-Location`, `HX-Refresh`): its messages belong to the next page.
+ *
+ * The cookie is readable and writable by any script and by sibling
+ * subdomains, so its text is untrusted: it is rebuilt from core's message
+ * allowlist (div span b strong i em u a[href]) before it is inserted.
+ *
+ * Light DOM contract: the server prints the messages it holds as
+ * `<div role="alert" data-tone="...">` children; the element appends its own
+ * in the same shape (`data-tone` is `success`, `error`, `warning` or
+ * `notice`).
+ *
+ * @summary Shows the Magento page messages of the `mage-messages` cookie.
+ *
+ * @example
+ * <hyperion-messages class="block container mx-auto px-4 empty:hidden" data-hyperion-messages></hyperion-messages>
+ */
 export class HyperionMessages extends LitElement {
     createRenderRoot() {
         return this;

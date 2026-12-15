@@ -15,12 +15,10 @@ const explicitBoolean = {
 };
 
 /**
- * Multi-item scroll carousel.
- *
- * Own API: `autoplay`, `autoplay-interval`, `show-arrows`, `show-dots`,
- * `loop`, `label` (the accessible name of the carousel region),
- * `roledescription-label`, `prev-label`, `next-label`, `dot-label`,
- * `pause-label`, `play-label` (the translated copy; English defaults).
+ * Multi-item scroll carousel: the slotted children are the items, several
+ * per view (`--items-base` to `--items-xl`), with arrows, optional dots and
+ * an optional autoplay. The labels are the translated copy the template
+ * passes; the English defaults only keep the controls named without them.
  *
  * PageBuilder API: inside a "Products" content type with the carousel
  * appearance, the settings core's slick widget reads from the content type
@@ -62,6 +60,55 @@ const explicitBoolean = {
  * compare buttons. It is rendered while autoplay can run (more than one page,
  * no reduced motion); the first measure of the track, which sets the page
  * count, runs before the first paint.
+ *
+ * @summary Multi-item scroll carousel with arrows, dots and autoplay.
+ *
+ * @attr autoplay - When present, the track pages on its own (see above for when it holds).
+ * @attr autoplay-interval - Milliseconds between two automatic moves (default 4000).
+ * @attr show-arrows - "false" or "0" hides the previous and next arrows (shown by default).
+ * @attr show-dots - Any value other than "false" or "0" shows one dot per page (hidden by default).
+ * @attr loop - "false" or "0" stops at the ends instead of wrapping (wraps by default).
+ * @attr label - Accessible name of the carousel region.
+ * @attr roledescription-label - `aria-roledescription` of the region (default "carousel").
+ * @attr prev-label - Name of the previous arrow (default "Previous slide").
+ * @attr next-label - Name of the next arrow (default "Next slide").
+ * @attr dot-label - Name of a dot, followed by the page number (default "Go to page").
+ * @attr pause-label - Name of the autoplay button while the rotation runs (default "Stop automatic slide show").
+ * @attr play-label - Name of the autoplay button while the rotation is stopped (default "Start automatic slide show").
+ * @attr data-continuous - Set by the element in the continuous mode of a PageBuilder carousel.
+ * @attr data-arrows-outside - Set by the element when the page leaves room for the arrows outside the track.
+ *
+ * @slot - The items, one child each.
+ *
+ * @csspart controls - Row of the autoplay button, above the track.
+ * @csspart autoplay-toggle - The pause and play button.
+ * @csspart viewport - Box of the track and the arrows.
+ * @csspart track - The scrolling track that holds the slot.
+ * @csspart prev-button - The previous arrow.
+ * @csspart next-button - The next arrow.
+ * @csspart dots - Row of the page dots.
+ * @csspart dot - One page dot; the current one has `aria-current="true"`.
+ *
+ * @cssproperty --items-base - Items per view below 640px (default 2).
+ * @cssproperty --items-sm - Items per view from 640px (default 3).
+ * @cssproperty --items-lg - Items per view from 1024px (default 4).
+ * @cssproperty --items-xl - Items per view from 1280px (default 5).
+ * @cssproperty --carousel-gap - Gap between two items (default 16px).
+ * @cssproperty --carousel-center-padding - Inline padding of the track through which the neighbors peek in (continuous mode).
+ * @cssproperty --carousel-fade - Width of the faded track edge that still has items behind it (default 2rem).
+ * @cssproperty --carousel-arrow-size - Size of the arrows (default 2.75rem).
+ * @cssproperty --carousel-button-background - Background of the arrows and the autoplay button.
+ * @cssproperty --carousel-button-color - Icon color of the arrows and the autoplay button.
+ * @cssproperty --carousel-dot-color - Color of a dot.
+ * @cssproperty --carousel-dot-active-color - Color of the current dot.
+ *
+ * @example
+ * <hyperion-carousel label="You may also like" roledescription-label="carousel"
+ *                    prev-label="Previous slide" next-label="Next slide" dot-label="Go to page">
+ *     <div>First product tile</div>
+ *     <div>Second product tile</div>
+ *     <div>Third product tile</div>
+ * </hyperion-carousel>
  */
 export class HyperionCarousel extends LitElement {
     static properties = {

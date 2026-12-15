@@ -1,0 +1,18 @@
+/* SPDX-License-Identifier: MIT */
+/* Copyright (c) 2026 Sergiu Ro -- magentofullstackdev */
+
+:root {
+    /* --- Section heading, no description --- */
+    --color-surface: 255 255 255; /* #ffffff */
+    /* Text color of the fixture. */
+    --color-ink: 17 24 39; /* #111827, gray-900 -- body copy */
+    --color-pale: 229 231 235; /* #e5e7eb */
+    --color-sale: var(--color-ink);
+    --checkout-color-brand: var(--color-ink);
+}
+
+@media (prefers-color-scheme: dark) {
+    :root {
+        --color-surface: 0 0 0;
+    }
+}

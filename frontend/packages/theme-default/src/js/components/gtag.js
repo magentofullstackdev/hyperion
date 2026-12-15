@@ -1,9 +1,60 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Sergiu Ro -- magentofullstackdev
 
+import { nothing } from 'lit';
+import { HyperionLightElement } from '@magentofullstackdev/hyperion-shared/lit';
+import { whenActivated } from '../lib/page-lifecycle.js';
+import { whenEngaged, whenPageIdle } from '../lib/engagement.js';
+
+export const EVENT_SELECTOR = '[data-hyperion-gtag-event][data-hyperion-gtag-payload]';
+export const CONSENT_COOKIE = 'user_allowed_save_cookie';
+const PROCESSED = 'data-hyperion-gtag-processed';
+const IDLE_DELAY = 4000;
+const DEFAULT_ORIGIN = 'https://www.googletagmanager.com';
+const CONTAINER_ID = /^GTM-[A-Z0-9]{4,}$/;
+const LOAD_POLICIES = ['interaction', 'idle', 'immediate'];
+const CONSENT_MODES = ['off', 'basic', 'advanced'];
+const CONSENT_SIGNALS = ['ad_storage', 'ad_user_data', 'ad_personalization', 'analytics_storage'];
+// Events a container receives flat, without the `ecommerce` object.
+const FLAT_EVENTS = ['login', 'sign_up', 'search'];
+const META = 'data-hyperion-product-meta';
+const LIST_RECORD = '[data-hyperion-gtag-event="view_item_list"][data-hyperion-gtag-payload]';
+
+export function readConsentCookie(name = CONSENT_COOKIE) {
+    for (const piece of document.cookie.split(';')) {
+        const trimmed = piece.trim();
+        if (trimmed.startsWith(name + '=')) {
+            try {
+                return JSON.parse(decodeURIComponent(trimmed.slice(name.length + 1)));
+            } catch {
+                return null;
+            }
+        }
+    }
+    return null;
+}
+
+const isPlainObject = (value) => {
+    if (!value || typeof value !== 'object') return false;
+    const proto = Object.getPrototypeOf(value);
+    return proto === Object.prototype || proto === null;
+};
+
+const parseJson = (text) => {
+    if (!text) return null;
+    try {
+        const value = JSON.parse(text);
+        return isPlainObject(value) ? value : null;
+    } catch {
+        return null;
+    }
+};
+
+const signals = (state) => Object.fromEntries(CONSENT_SIGNALS.map((name) => [name, state]));
+
 /**
- * <hyperion-gtag> -- Google Analytics 4, Google Ads or a Google Tag Manager
- * container, without RequireJS.
+ * Google Analytics 4, Google Ads or a Google Tag Manager container,
+ * without RequireJS.
  *
  * Rendered on every page by Magentofullstackdev_HyperionCore::html/gtag.phtml
  * while analytics is configured. It owns `window.dataLayer` and
@@ -59,62 +110,30 @@
  * A page the browser prerenders or prefetches is not a page view yet:
  * nothing is queued, pushed or loaded until the page is activated
  * (`whenActivated`, lib/page-lifecycle.js).
+
  *
- * Attributes: measurement-id, ads-id, ads-label, container-id,
- * script-origin, load-policy (interaction | idle | immediate), consent-mode
- * (off | basic | advanced), website-id, consent-required.
+ * Light DOM contract: the element renders nothing; the event records are
+ * elements anywhere in the page (`#hyperion-gtag-events` holds those an
+ * htmx answer brings).
+ *
+ * @summary Google tag loader and ecommerce event bridge.
+ *
+ * @attr measurement-id - GA4 measurement id (`G-...`), direct mode.
+ * @attr ads-id - Google Ads id (`AW-...`), direct mode.
+ * @attr ads-label - Google Ads conversion label; with `ads-id` a `purchase` also sends the conversion.
+ * @attr container-id - Google Tag Manager container id (`GTM-...`); switches to container mode.
+ * @attr script-origin - Container mode: an https origin that serves the container instead of googletagmanager.com.
+ * @attr load-policy - `interaction` (default), `idle` or `immediate`.
+ * @attr consent-mode - `off`, `basic` (default) or `advanced`.
+ * @attr website-id - Website id the consent cookie must name before the script loads.
+ * @attr consent-required - Boolean; printed while the cookie restriction mode is on.
+ *
+ * @example
+ * <hyperion-gtag measurement-id="G-XXXXXXX" load-policy="interaction" consent-mode="basic"
+ *                website-id="1" consent-required hidden></hyperion-gtag>
+ * <div id="hyperion-gtag-events" hidden></div>
+ * <span data-hyperion-gtag-event="view_cart" data-hyperion-gtag-payload='{"currency":"USD","value":45,"items":[{"item_id":"24-MB04"}]}' hidden></span>
  */
-import { nothing } from 'lit';
-import { HyperionLightElement } from '@magentofullstackdev/hyperion-shared/lit';
-import { whenActivated } from '../lib/page-lifecycle.js';
-import { whenEngaged, whenPageIdle } from '../lib/engagement.js';
-
-export const EVENT_SELECTOR = '[data-hyperion-gtag-event][data-hyperion-gtag-payload]';
-export const CONSENT_COOKIE = 'user_allowed_save_cookie';
-const PROCESSED = 'data-hyperion-gtag-processed';
-const IDLE_DELAY = 4000;
-const DEFAULT_ORIGIN = 'https://www.googletagmanager.com';
-const CONTAINER_ID = /^GTM-[A-Z0-9]{4,}$/;
-const LOAD_POLICIES = ['interaction', 'idle', 'immediate'];
-const CONSENT_MODES = ['off', 'basic', 'advanced'];
-const CONSENT_SIGNALS = ['ad_storage', 'ad_user_data', 'ad_personalization', 'analytics_storage'];
-// Events a container receives flat, without the `ecommerce` object.
-const FLAT_EVENTS = ['login', 'sign_up', 'search'];
-const META = 'data-hyperion-product-meta';
-const LIST_RECORD = '[data-hyperion-gtag-event="view_item_list"][data-hyperion-gtag-payload]';
-
-export function readConsentCookie(name = CONSENT_COOKIE) {
-    for (const piece of document.cookie.split(';')) {
-        const trimmed = piece.trim();
-        if (trimmed.startsWith(name + '=')) {
-            try {
-                return JSON.parse(decodeURIComponent(trimmed.slice(name.length + 1)));
-            } catch {
-                return null;
-            }
-        }
-    }
-    return null;
-}
-
-const isPlainObject = (value) => {
-    if (!value || typeof value !== 'object') return false;
-    const proto = Object.getPrototypeOf(value);
-    return proto === Object.prototype || proto === null;
-};
-
-const parseJson = (text) => {
-    if (!text) return null;
-    try {
-        const value = JSON.parse(text);
-        return isPlainObject(value) ? value : null;
-    } catch {
-        return null;
-    }
-};
-
-const signals = (state) => Object.fromEntries(CONSENT_SIGNALS.map((name) => [name, state]));
-
 export class HyperionGtag extends HyperionLightElement {
     static properties = {
         measurementId: { type: String, attribute: 'measurement-id' },

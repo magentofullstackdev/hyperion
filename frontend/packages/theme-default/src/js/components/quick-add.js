@@ -1,10 +1,70 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Sergiu Ro -- magentofullstackdev
 
+
+import { HyperionLightElement } from '@magentofullstackdev/hyperion-shared/lit';
+import { lockBodyScroll, unlockBodyScroll, dismissAllNotifications } from '../lib/scroll-lock.js';
+import { errorPhrase, isToastRefusal, isUnselectedFullPage, requestErrorText } from '../lib/request-errors.js';
+
+const TRIGGER = '[data-hyperion-quick-add]';
+const installed = new WeakSet();
+// The clicks dispatched while the trigger listener existed, and the clicks
+// an install call already performed: none of them is performed again.
+const seen = new WeakSet();
+
+// The loading state: the image row (a 6rem plate at the ratio of the image,
+// 4:5 unless `_imageRatio()` knows better, beside three text bars in a column
+// of the 104px minimum of the content's text column), two option groups of
+// 73px with the 16px gap between them, and the 44px quantity row and button
+// 12px apart; 16px between the three parts. A constant: nothing from a
+// response or a cookie is parsed here.
+const SKELETON = '<div class="flex flex-col gap-4" data-hyperion-quick-add-skeleton aria-hidden="true">'
+    + '<div class="flex gap-4"><span class="block aspect-[4/5] w-24 shrink-0 self-start rounded-lg bg-surface-raised" data-hyperion-quick-add-plate></span>'
+    + '<span class="flex min-h-[6.5rem] flex-1 flex-col gap-2 pt-1"><span class="block h-4 w-3/4 rounded bg-surface-raised"></span>'
+    + '<span class="block h-4 w-1/2 rounded bg-surface-raised"></span><span class="block h-4 w-1/3 rounded bg-surface-raised"></span></span></div>'
+    + '<span class="block h-[10.125rem] rounded-lg bg-surface-raised"></span>'
+    + '<span class="flex flex-col gap-3"><span class="block h-11 w-40 rounded-lg bg-surface-raised"></span>'
+    + '<span class="block h-11 w-full rounded-lg bg-surface-raised"></span></span></div>';
+
+const TOAST = '#hyperion-notification, [data-hyperion-notification]';
+
 /**
- * hyperion-quick-add -- the options dialog of a product tile.
+ * Splits an answer that carries a toast: the toast's message text, and the
+ * answer without the toast (the out of band parts stay, the toast goes even
+ * when it is itself marked out of band). Parsed the way htmx parses a
+ * fragment, inside a template of a DOMParser document: nothing runs, nothing
+ * loads, and nothing of it is inserted here.
  *
- * Light DOM: the host and its native `<dialog>` come from
+ * @param {string} html
+ * @returns {{ text: string, rest: string }}
+ */
+function splitToast(html) {
+    const parsed = new DOMParser().parseFromString(`<body><template>${html}</template></body>`, 'text/html');
+    const template = parsed.querySelector('template');
+    const content = template?.content;
+    const toasts = content ? [...content.querySelectorAll(TOAST)] : [];
+    const message = toasts[0]?.querySelector('p') || toasts[0];
+    const text = (message?.textContent || '').replace(/\s+/g, ' ').trim();
+    toasts.forEach((toast) => toast.remove());
+    return { text, rest: template ? template.innerHTML : '' };
+}
+
+// The `width / height` of an image's attributes, or ''.
+function ratioOf(image) {
+    const width = Number(image?.getAttribute('width'));
+    const height = Number(image?.getAttribute('height'));
+    return width > 0 && height > 0 ? `${width} / ${height}` : '';
+}
+
+function triggerOf(event) {
+    const target = event?.target;
+    return target && typeof target.closest === 'function' ? target.closest(TRIGGER) : null;
+}
+
+/**
+ * The options dialog of a product tile.
+ *
+ * Light DOM contract: the host and its native `<dialog>` come from
  * `Magento_Theme::html/notifications.phtml` (printed once per page while the
  * quick add is on), so Tailwind reaches the content and htmx processes the
  * form inside it. Styles: `_quick-add.css`. The host holds:
@@ -66,70 +126,25 @@
  * answer). The listener prevents the default of a later click only when the
  * dialog opens for it: otherwise a link trigger navigates.
  *
- * Attributes: `fragment-url`, `loading-label`, `error-label`, `retry-label`,
- * `details-label`, `close-label` (the close button's name, printed by the
- * template too).
- */
-
-import { HyperionLightElement } from '@magentofullstackdev/hyperion-shared/lit';
-import { lockBodyScroll, unlockBodyScroll, dismissAllNotifications } from '../lib/scroll-lock.js';
-import { errorPhrase, isToastRefusal, isUnselectedFullPage, requestErrorText } from '../lib/request-errors.js';
-
-const TRIGGER = '[data-hyperion-quick-add]';
-const installed = new WeakSet();
-// The clicks dispatched while the trigger listener existed, and the clicks
-// an install call already performed: none of them is performed again.
-const seen = new WeakSet();
-
-// The loading state: the image row (a 6rem plate at the ratio of the image,
-// 4:5 unless `_imageRatio()` knows better, beside three text bars in a column
-// of the 104px minimum of the content's text column), two option groups of
-// 73px with the 16px gap between them, and the 44px quantity row and button
-// 12px apart; 16px between the three parts. A constant: nothing from a
-// response or a cookie is parsed here.
-const SKELETON = '<div class="flex flex-col gap-4" data-hyperion-quick-add-skeleton aria-hidden="true">'
-    + '<div class="flex gap-4"><span class="block aspect-[4/5] w-24 shrink-0 self-start rounded-lg bg-surface-raised" data-hyperion-quick-add-plate></span>'
-    + '<span class="flex min-h-[6.5rem] flex-1 flex-col gap-2 pt-1"><span class="block h-4 w-3/4 rounded bg-surface-raised"></span>'
-    + '<span class="block h-4 w-1/2 rounded bg-surface-raised"></span><span class="block h-4 w-1/3 rounded bg-surface-raised"></span></span></div>'
-    + '<span class="block h-[10.125rem] rounded-lg bg-surface-raised"></span>'
-    + '<span class="flex flex-col gap-3"><span class="block h-11 w-40 rounded-lg bg-surface-raised"></span>'
-    + '<span class="block h-11 w-full rounded-lg bg-surface-raised"></span></span></div>';
-
-const TOAST = '#hyperion-notification, [data-hyperion-notification]';
-
-/**
- * Splits an answer that carries a toast: the toast's message text, and the
- * answer without the toast (the out of band parts stay, the toast goes even
- * when it is itself marked out of band). Parsed the way htmx parses a
- * fragment, inside a template of a DOMParser document: nothing runs, nothing
- * loads, and nothing of it is inserted here.
+ * @summary Quick add dialog of the product tiles.
  *
- * @param {string} html
- * @returns {{ text: string, rest: string }}
+ * @attr fragment-url - URL of the product fragment (`hyperion/product/quickadd`); the product id is added as `?id=`.
+ * @attr loading-label - Text of the status line while a product loads (default "Loading product...").
+ * @attr error-label - Text of a failed load (default "We could not load this product. Try again.").
+ * @attr retry-label - Text of the Try again button (default "Try again").
+ * @attr details-label - Text of the product page link of a failed load (default "View full details").
+ * @attr close-label - Name of the close button (default "Close"; the template prints it on the button too).
+ *
+ * @example
+ * <hyperion-quick-add fragment-url="/hyperion/product/quickadd/" loading-label="Loading product..."
+ *     error-label="We could not load this product. Try again." retry-label="Try again"
+ *     details-label="View full details" close-label="Close">
+ *     <dialog id="hyperion-quick-add" aria-labelledby="hyperion-quick-add-title">
+ *         <div><h2 id="hyperion-quick-add-title">Quick add</h2><button data-hyperion-quick-add-close aria-label="Close">...</button></div>
+ *         <div data-hyperion-quick-add-body></div>
+ *     </dialog>
+ * </hyperion-quick-add>
  */
-function splitToast(html) {
-    const parsed = new DOMParser().parseFromString(`<body><template>${html}</template></body>`, 'text/html');
-    const template = parsed.querySelector('template');
-    const content = template?.content;
-    const toasts = content ? [...content.querySelectorAll(TOAST)] : [];
-    const message = toasts[0]?.querySelector('p') || toasts[0];
-    const text = (message?.textContent || '').replace(/\s+/g, ' ').trim();
-    toasts.forEach((toast) => toast.remove());
-    return { text, rest: template ? template.innerHTML : '' };
-}
-
-// The `width / height` of an image's attributes, or ''.
-function ratioOf(image) {
-    const width = Number(image?.getAttribute('width'));
-    const height = Number(image?.getAttribute('height'));
-    return width > 0 && height > 0 ? `${width} / ${height}` : '';
-}
-
-function triggerOf(event) {
-    const target = event?.target;
-    return target && typeof target.closest === 'function' ? target.closest(TRIGGER) : null;
-}
-
 export class HyperionQuickAdd extends HyperionLightElement {
     static properties = {
         fragmentUrl: { type: String, attribute: 'fragment-url' },

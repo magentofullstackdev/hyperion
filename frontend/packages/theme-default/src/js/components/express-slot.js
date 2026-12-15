@@ -1,42 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Sergiu Ro -- magentofullstackdev
 
-/**
- * hyperion-express-slot -- the express buttons of one placement.
- *
- * Server markup (`Magentofullstackdev_HyperionCheckout::express/slot.phtml`,
- * printed only when at least one button is available): the express slot with the
- * total reserved height and one box per button with its own height, so the
- * page has its final geometry before any script runs. On the product page
- * a box also holds a placeholder bar (`data-hyperion-express-skeleton`,
- * `aria-hidden`), kept until the box is marked ready (the stylesheet hides
- * it then) and dropped with the rest of a collapsed box.
- *
- * Attributes:
- *   placement               `product` | `cart` | `minicart` | `checkout-top`
- *   data-hyperion-express   JSON list of the buttons (`ExpressButtonConfig`)
- *   form                    product placement: selector of the add to cart form
- *   base-url                the store base URL (storefront requests)
- *   options-message, error-message
- *                           translated messages of the context
- *
- * For each button, once its box comes near the viewport (or is touched),
- * the express slot loads the module (a first-party `builtin` chunk, or the entry's
- * module URL from an allowed origin), creates the element, gives it
- * `context`, `options` and `placement` before connecting it, and appends it
- * to the box. Events of that element (bubbling, composed):
- *
- *   hyperion-express:ready        marks the box `data-hyperion-express-ready`
- *   hyperion-express:error        shows `detail.message` in the page toast
- *   hyperion-express:unavailable  collapses the box, but only when that
- *                                 cannot move what the shopper sees: at once
- *                                 when the box is out of the viewport,
- *                                 otherwise as soon as it leaves it
- *
- * A module that fails to load counts as unavailable. The cart and the
- * mini-cart replace the express slot through htmx swaps: every new slot starts
- * again and creates new elements, which must tolerate it.
- */
 
 import { HyperionLightElement } from '@magentofullstackdev/hyperion-shared/lit';
 import { whenWanted } from '../lib/engagement.js';
@@ -74,6 +38,55 @@ function isInViewport(element) {
     return rect.bottom > 0 && rect.top < height && rect.height > 0;
 }
 
+/**
+ * The express checkout buttons of one placement.
+ *
+ * Light DOM contract, the server markup
+ * (`Magentofullstackdev_HyperionCheckout::express/slot.phtml`,
+ * printed only when at least one button is available): the express slot
+ * with the total reserved height and one box per button
+ * (`[data-hyperion-express-button="<id>"]`) with its own height, so the page
+ * has its final geometry before any script runs. On the product page a box
+ * also holds a placeholder bar (`data-hyperion-express-skeleton`,
+ * `aria-hidden`), kept until the box is marked ready (the stylesheet hides it
+ * then) and dropped with the rest of a collapsed box.
+ *
+ * For each button, once its box comes near the viewport (or is touched), the
+ * express slot loads the module (a first-party `builtin` chunk, or the
+ * entry's module URL from an allowed origin), creates the element, gives it
+ * `context`, `options` and `placement` before connecting it, and appends it
+ * to the box. It listens to these events of that element (bubbling,
+ * composed):
+ *
+ *   hyperion-express:ready        marks the box `data-hyperion-express-ready`
+ *   hyperion-express:error        shows `detail.message` in the page toast
+ *   hyperion-express:unavailable  collapses the box, but only when that
+ *                                 cannot move what the shopper sees: at once
+ *                                 when the box is out of the viewport,
+ *                                 otherwise as soon as it leaves it
+ *
+ * A module that fails to load counts as unavailable. The cart and the
+ * mini-cart replace the express slot through htmx swaps: every new slot
+ * starts again and creates new elements, which must tolerate it.
+ *
+ * @summary Loads the express checkout buttons of one placement.
+ *
+ * @attr placement - `product`, `cart`, `minicart` or `checkout-top`.
+ * @attr data-hyperion-express - JSON list of the buttons (`ExpressButtonConfig`): `id`, `tag`, the module to load and the options of each.
+ * @attr form - Product placement: selector of the add to cart form (default `#product_addtocart_form`).
+ * @attr base-url - Store base URL of the storefront requests the buttons make.
+ * @attr options-message - Translated message shown when the product options are not chosen.
+ * @attr error-message - Translated message shown when a request fails.
+ *
+ * @example
+ * <hyperion-express-slot class="block mt-3 space-y-2" placement="cart" style="min-height: 48px"
+ *     data-hyperion-express='[{"id":"paypal","tag":"hyperion-paypal-buttons","builtin":"hyperion-paypal-buttons"}]'
+ *     base-url="https://example.com/"
+ *     options-message="You need to choose options for your item."
+ *     error-message="Something went wrong with your request. Please try again later.">
+ *     <div data-hyperion-express-button="paypal" style="min-height: 48px"></div>
+ * </hyperion-express-slot>
+ */
 export class HyperionExpressSlot extends HyperionLightElement {
     static properties = {
         placement: { type: String, reflect: true },

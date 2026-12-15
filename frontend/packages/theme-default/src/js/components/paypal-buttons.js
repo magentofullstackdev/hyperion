@@ -1,47 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Sergiu Ro -- magentofullstackdev
 
-/**
- * hyperion-paypal-buttons -- PayPal Express Checkout smart buttons, the
- * first-party `paypal_express` entry of the express button pool.
- *
- * Replaces Magento_Paypal's RequireJS widgets (`js/in-context/button`,
- * `product-express-checkout`, `express-checkout-smart-buttons`) on the
- * cart page, in the mini-cart drawer and on the product page. Created by
- * `<hyperion-express-slot>`, which sets the properties of an express element
- * before connecting it:
- *
- *   context    the ExpressContext (lib/express-context.js)
- *   options    the button configuration from
- *              HyperionCheckout\ViewModel\PaypalExpress: sdkUrl,
- *              dataAttributes, styles, getTokenUrl, onAuthorizeUrl,
- *              onCancelUrl, quoteId, customerId, button, declined
- *   placement  `cart` | `minicart` | `product`
- *
- * Its messages are entry phrases (`context.t()`). The requests are the core
- * ones:
- *
- *   onClick      guest checkout not allowed, product options missing:
- *                the click is rejected with a message, no PayPal window.
- *   createOrder  product placement only: `context.addCurrentProductToCart()`
- *                first (same request as the Add to Cart button, so options,
- *                swatches and quantities are honored and validated);
- *                then POST `getTokenUrl` with `quote_id`, `customer_id`,
- *                `form_key`, `button` and hand the token to PayPal.
- *   onApprove    POST `onAuthorizeUrl` with `paymentToken`, `payerId`,
- *                `paypalFundingSource`, `form_key`; follow `redirectUrl`
- *                (the PayPal review page, or the success page).
- *   onCancel     GET `onCancelUrl` (drops the token), toast the message.
- *
- * The SDK is loaded by lib/paypal-sdk.js after the context's loading
- * policy: the box near the viewport and the page loaded, a shopper engaged,
- * an idle slot.
- *
- * Events (bubbling, composed): `hyperion-express:ready` once the buttons
- * are rendered, `hyperion-express:unavailable` when there is nothing to
- * render (no configuration, PayPal not eligible, the SDK failed), and
- * `hyperion-express:error` with `{ message }` for an SDK error.
- */
 
 import { html, nothing } from 'lit';
 import { HyperionLightElement } from '@magentofullstackdev/hyperion-shared/lit';
@@ -80,6 +39,59 @@ class HandledError extends Error {
     }
 }
 
+/**
+ * PayPal Express Checkout smart buttons, the first-party `paypal_express` entry of the express button pool.
+ *
+ * Replaces Magento_Paypal's RequireJS widgets (`js/in-context/button`,
+ * `product-express-checkout`, `express-checkout-smart-buttons`) on the
+ * cart page, in the mini-cart drawer and on the product page. Created by
+ * `<hyperion-express-slot>`, which sets the properties of an express element
+ * before connecting it:
+ *
+ *   context    the ExpressContext (lib/express-context.js)
+ *   options    the button configuration from
+ *              HyperionCheckout\ViewModel\PaypalExpress: sdkUrl,
+ *              dataAttributes, styles, getTokenUrl, onAuthorizeUrl,
+ *              onCancelUrl, quoteId, customerId, button, declined
+ *   placement  `cart` | `minicart` | `product`
+ *
+ * Its messages are entry phrases (`context.t()`). The requests are the core
+ * ones:
+ *
+ *   onClick      guest checkout not allowed, product options missing:
+ *                the click is rejected with a message, no PayPal window.
+ *   createOrder  product placement only: `context.addCurrentProductToCart()`
+ *                first (same request as the Add to Cart button, so options,
+ *                swatches and quantities are honored and validated);
+ *                then POST `getTokenUrl` with `quote_id`, `customer_id`,
+ *                `form_key`, `button` and hand the token to PayPal.
+ *   onApprove    POST `onAuthorizeUrl` with `paymentToken`, `payerId`,
+ *                `paypalFundingSource`, `form_key`; follow `redirectUrl`
+ *                (the PayPal review page, or the success page).
+ *   onCancel     GET `onCancelUrl` (drops the token), toast the message.
+ *
+ * The SDK is loaded by lib/paypal-sdk.js after the context's loading
+ * policy: the box near the viewport and the page loaded, a shopper engaged,
+ * an idle slot.
+ *
+ * Light DOM: the element renders the PayPal container
+ * (`[data-hyperion-paypal-container]`) and, while an order is submitted, a
+ * status line.
+ *
+ * @summary PayPal Express Checkout buttons of an express slot.
+ *
+ * @attr placement - `cart` (default), `minicart` or `product`; set by the express slot.
+ *
+ * @fires hyperion-express:ready - Bubbles and is composed; empty detail. Sent once the buttons are rendered; the express slot marks the box ready.
+ * @fires hyperion-express:unavailable - Bubbles and is composed; empty detail. Sent when there is nothing to render (no configuration, PayPal not eligible, the SDK failed); the express slot collapses the box.
+ * @fires hyperion-express:error - Bubbles and is composed; `detail: { message }`. Sent for an SDK error; the express slot shows the message in the page toast.
+ *
+ * @example
+ * <hyperion-express-slot placement="cart"
+ *     data-hyperion-express='[{"id":"paypal_express","tag":"hyperion-paypal-buttons","builtin":"hyperion-paypal-buttons","options":{"sdkUrl":"https://www.paypal.com/sdk/js?client-id=..."}}]'>
+ *     <div data-hyperion-express-button="paypal_express"></div>
+ * </hyperion-express-slot>
+ */
 export class HyperionPaypalButtons extends HyperionLightElement {
     /** Major of the extension API this element was written for. */
     static hyperionApi = '1';

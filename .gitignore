@@ -12,6 +12,11 @@ vendor/
 # Declarations of the theme package, written by `build:types` when it is packed
 frontend/packages/theme-default/types/
 
+# Component manifest copies of the theme package, written by `build:cem` when
+# it is packed (the committed copy is the theme's web/custom-elements.json)
+frontend/packages/theme-default/custom-elements.json
+frontend/packages/theme-default/vscode.html-custom-data.json
+
 # IDE
 .idea/
 .vscode/

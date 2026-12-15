@@ -6,34 +6,6 @@ import { deepActiveElement, focusFirst, trapTabKey } from '../lib/focus-trap.js'
 import { dismissAllNotifications, lockBodyScroll, setPageInert, unlockBodyScroll } from '../lib/scroll-lock.js';
 import { reducedMotion } from '../lib/motion-styles.js';
 
-// Hyperion dropdown -- two placement modes:
-//   placement="inline" (default) and the popover placements (`bottom-end`,
-//     `bottom-start`, ...): an absolute panel below the trigger, for in-page
-//     menus such as the account menu. It closes on Escape, on a click outside
-//     and when the focus leaves it.
-//   placement="drawer": a modal off-canvas drawer sliding in from the right
-//     edge over a dark backdrop, with a header holding the title
-//     (`menu-label`) and a close button (`close-label`). While it is open the
-//     body does not scroll, the page behind it is inert and the toasts are
-//     dismissed.
-//
-// `drawer-below="sm|md|lg|xl"` limits the drawer to viewports narrower than
-// that breakpoint. From the breakpoint up the element is a plain block: its
-// content shows in place, without a panel, a backdrop or a built-in trigger,
-// and `show()` does nothing. A resize across the breakpoint while the drawer
-// is open closes it. Such a drawer is opened from elsewhere on the page
-// through `show()` and gives the focus back to the element that held it.
-//
-// Public API: `show()`, `close()`; events `hyperion-dropdown-open` and
-// `hyperion-dropdown-close` (bubbling, composed, detail `{ open }`), plus
-// `hyperion-dropdown-toggle` on both.
-//
-// Custom properties of the drawer: `--dropdown-background` (the panel),
-// `--dropdown-overshoot-color` (the strip that covers the gap the entering
-// curve opens past the right edge: a plain color, keep it the panel's color
-// when the background is a gradient or an image), `--drawer-width`,
-// `--drawer-shadow`, `--backdrop-color`.
-
 /** Viewports narrower than each Tailwind breakpoint of the theme. */
 const BELOW = {
     sm: '(max-width: 639.98px)',
@@ -42,6 +14,74 @@ const BELOW = {
     xl: '(max-width: 1279.98px)',
 };
 
+/**
+ * Disclosure panel with two placement modes.
+ *
+ * `placement="inline"` (the default) and the popover placements
+ * (`bottom-end`, `bottom-start`, ...): an absolute panel below the trigger,
+ * for in-page menus such as the account menu. It closes on Escape, on a
+ * click outside and when the focus leaves it.
+ *
+ * `placement="drawer"`: a modal off-canvas drawer sliding in from the right
+ * edge over a dark backdrop, with a header holding the title
+ * (`menu-label`) and a close button (`close-label`). While it is open the
+ * body does not scroll, the page behind it is inert and the toasts are
+ * dismissed. It closes on Escape, the backdrop or the close button only, and
+ * gives the focus back to its opener.
+ *
+ * `drawer-below="sm|md|lg|xl"` limits the drawer to viewports narrower than
+ * that breakpoint. From the breakpoint up the element is a plain block: its
+ * content shows in place, without a panel, a backdrop or a built-in trigger,
+ * and `show()` does nothing. A resize across the breakpoint while the drawer
+ * is open closes it. Such a drawer is opened from elsewhere on the page
+ * through `show()` and gives the focus back to the element that held it.
+ *
+ * API: `show()`, `close()`.
+ *
+ * @summary Dropdown panel or modal drawer.
+ *
+ * @attr label - Text of the built-in trigger button.
+ * @attr menu-label - Title of the drawer and accessible name of its dialog.
+ * @attr close-label - Name of the close button of the drawer (default "Close").
+ * @attr placement - `inline` (default), a popover placement such as `bottom-end`, or `drawer`.
+ * @attr drawer-below - `sm`, `md`, `lg` or `xl`: the element is a drawer only below that breakpoint.
+ * @attr open - Present while the panel is open; set by the element.
+ *
+ * @fires hyperion-dropdown-toggle - Bubbles and is composed; `detail: { open }`. Sent on every open and close.
+ * @fires hyperion-dropdown-open - Bubbles and is composed; `detail: { open: true }`. Sent when the panel opens, after `hyperion-dropdown-toggle`.
+ * @fires hyperion-dropdown-close - Bubbles and is composed; `detail: { open: false }`. Sent when the panel closes, after `hyperion-dropdown-toggle`.
+ *
+ * @slot - Content of the panel (of the page, above the `drawer-below` breakpoint).
+ * @slot trigger - A control of the page that opens the panel; it hides the built-in trigger.
+ * @slot trigger-icon - Icon shown before the label of the built-in trigger.
+ *
+ * @csspart trigger - The built-in trigger button.
+ * @csspart backdrop - The backdrop of the drawer.
+ * @csspart panel - The panel (`role="dialog"` in drawer mode).
+ * @csspart header - Header of the drawer, with the title and the close button.
+ * @csspart title - Title of the drawer.
+ * @csspart close - Close button of the drawer.
+ * @csspart body - Box of the slotted content inside the panel.
+ *
+ * @cssproperty --dropdown-background - Background of the panel.
+ * @cssproperty --dropdown-overshoot-color - Strip that covers the gap the entering curve opens past the edge: a plain color, keep it the panel's color when the background is a gradient or an image.
+ * @cssproperty --dropdown-surface-raised - Background of the close button under the pointer.
+ * @cssproperty --dropdown-border-radius - Corner radius of the trigger, the inline panel and the close button.
+ * @cssproperty --dropdown-border-color - Border color of the panel and the drawer header.
+ * @cssproperty --dropdown-text-color - Text color of the trigger and the panel.
+ * @cssproperty --dropdown-focus-ring-color - Color of the focus outline.
+ * @cssproperty --drawer-width - Width of the drawer (default 20rem).
+ * @cssproperty --drawer-shadow - Shadow of the drawer.
+ * @cssproperty --backdrop-color - Color of the drawer backdrop.
+ * @cssproperty --transition-duration - Duration of the drawer entering.
+ * @cssproperty --transition-exit-duration - Duration of the drawer leaving.
+ *
+ * @example
+ * <hyperion-dropdown id="hyperion-filter-drawer" placement="drawer" drawer-below="md"
+ *                    menu-label="Filters" close-label="Close" class="block">
+ *     <div id="hyperion-layered-nav">...</div>
+ * </hyperion-dropdown>
+ */
 export class HyperionDropdown extends LitElement {
     static properties = {
         label: { type: String, reflect: true },

@@ -32,6 +32,28 @@ reference for every name below.
 All class names in this document are relative to
 `Magentofullstackdev\HyperionCheckout` unless they name another module.
 
+## Starting from a scaffold
+
+```bash
+npx -p @magentofullstackdev/hyperion-theme hyperion create-extension Acme_DemoPay --type payment
+```
+
+run from the Magento root writes a module into `app/code/Acme/DemoPay` that
+installs, builds and passes its own tests as it is:
+
+| `--type` | What it registers | What it contains |
+|---|---|---|
+| `payment` | an entry of `Model\Payment\RendererPool` | a payment method without a gateway call, the element with one field, the options provider, the observer that stores the field on the payment |
+| `shipping` | an entry of `Model\Shipping\ExtensionPool`, under Flat Rate | the element with one field, the extension attribute, its columns on the quote and order address, the value provider |
+| `block` | a block in `hyperion.product.info.extra` | a template and its element; no checkout involved |
+
+The element is written with Lit and bundled by Vite into one file with a
+fixed name under `view/frontend/web/js/hyperion/`, which you commit; the test
+of the two checkout types runs the contract suite of
+`@magentofullstackdev/hyperion-checkout/testing`. The module's `README.md`
+names what to change first. The tag comes from the module name
+(`<acme-demo-pay>`), so a vendor whose name is a reserved prefix is refused.
+
 ## Rules common to every pool
 
 These rules are shared by every pool above (`Model\Extension\EntryRules`).

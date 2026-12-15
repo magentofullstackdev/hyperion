@@ -1,9 +1,48 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Sergiu Ro -- magentofullstackdev
 
+
+import { html, nothing, render as renderInto } from 'lit';
+import { HyperionLightElement } from '@magentofullstackdev/hyperion-shared/lit';
+import { ensureFormKey, getCachedFormKey } from '../lib/form-key.js';
+
+let instanceCount = 0;
+
+function parseObject(text) {
+    if (!text) return {};
+    try {
+        const parsed = JSON.parse(text);
+        return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
+    } catch {
+        return {};
+    }
+}
+
+function format(template, ...args) {
+    return String(template ?? '').replace(/%(\d+)/g, (match, index) => {
+        const value = args[Number(index) - 1];
+        return value === undefined ? match : String(value);
+    });
+}
+
+/** Human file size, the same units as the module's own upload list. */
+export function formatFileSize(bytes) {
+    const size = Number(bytes) || 0;
+    if (size < 1024) return `${size} B`;
+    if (size < 1024 * 1024) return `${(size / 1024).toFixed(1)} KB`;
+    return `${(size / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+/** Lower-case extension of a file name, '' when it has none. */
+export function fileExtension(name) {
+    const text = String(name ?? '');
+    const dot = text.lastIndexOf('.');
+    return dot > 0 && dot < text.length - 1 ? text.slice(dot + 1).toLowerCase() : '';
+}
+
 /**
- * hyperion-rma-form -- the return request form and the comment form of the
- * optional MageOS_RMA module, without RequireJS, jQuery or Alpine.
+ * The return request form and the comment form of the optional MageOS_RMA
+ * module, without RequireJS, jQuery or Alpine.
  *
  * Light DOM. The element wraps a server-rendered `<form>` that posts to the
  * module's own controllers, so the page reads correctly before the chunk
@@ -45,19 +84,8 @@
  * it handed out). While an upload runs the submit button is busy
  * (`aria-disabled` + `aria-busy`, still focusable) and a submit is swallowed.
  *
- * Attributes:
- *   mode     `create` | `comment`
- *   config   JSON: `itemsAjaxUrl`, `conditions` ([{value, label}]),
- *            `preloadOrderId`, `uploadUrl`, `allowedExtensions` (comma list),
- *            `maxFileSize` (MB), `maxFiles` (the block's getConfigJson() on the
- *            create pages; the comment template builds the same keys)
- *   labels   JSON of translated phrases: selectOrder, loading, empty,
- *            loadError, items, select, product, sku, quantity, condition,
- *            conditionPlaceholder, max, selectItem, typeNotAllowed (%1 the
- *            extension), tooLarge (%1 the file name), maxFiles (%1 the count),
- *            uploading (%1 the file name), uploadFailed, remove, commentFailed
- *
- * Hooks of the server markup (all optional except the form):
+ * Light DOM contract, the hooks of the server markup (all optional except
+ * the form):
  *   [data-hyperion-rma-order]         the order select
  *   [data-hyperion-rma-items-status]  `role="status"` line of the items area
  *   [data-hyperion-rma-items]         empty host of the items table
@@ -74,46 +102,25 @@
  * (why a row cannot be returned); uploaded files
  * `[data-hyperion-rma-file-item]` with `[data-hyperion-rma-file-remove]`,
  * uploads in progress `[data-hyperion-rma-file-pending]`.
+ *
+ * @summary Return request and return comment form of the RMA module.
+ *
+ * @attr mode - `create` (default) or `comment`.
+ * @attr config - JSON: `itemsAjaxUrl`, `conditions` (`[{ value, label }]`), `preloadOrderId`, `uploadUrl`, `allowedExtensions` (comma list), `maxFileSize` (MB), `maxFiles` (the block's `getConfigJson()` on the create pages; the comment template builds the same keys).
+ * @attr labels - JSON of translated phrases: `selectOrder`, `loading`, `empty`, `loadError`, `items`, `select`, `product`, `sku`, `quantity`, `condition`, `conditionPlaceholder`, `max`, `selectItem`, `typeNotAllowed` (`%1` the extension), `tooLarge` (`%1` the file name), `maxFiles` (`%1` the count), `uploading` (`%1` the file name), `uploadFailed`, `remove`, `commentFailed`.
+ *
+ * @example
+ * <hyperion-rma-form mode="create" config='{"itemsAjaxUrl":"/rma/customer/items/","conditions":[{"value":"1","label":"Opened"}]}'
+ *                    labels='{"selectItem":"Select at least one item to return."}'>
+ *     <form method="post" action="/rma/customer/save/">
+ *         <select name="order_id" data-hyperion-rma-order>...</select>
+ *         <p role="status" data-hyperion-rma-items-status></p>
+ *         <div data-hyperion-rma-items></div>
+ *         <p role="alert" data-hyperion-rma-alert></p>
+ *         <button type="submit" data-hyperion-rma-submit>Submit Return</button>
+ *     </form>
+ * </hyperion-rma-form>
  */
-
-import { html, nothing, render as renderInto } from 'lit';
-import { HyperionLightElement } from '@magentofullstackdev/hyperion-shared/lit';
-import { ensureFormKey, getCachedFormKey } from '../lib/form-key.js';
-
-let instanceCount = 0;
-
-function parseObject(text) {
-    if (!text) return {};
-    try {
-        const parsed = JSON.parse(text);
-        return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
-    } catch {
-        return {};
-    }
-}
-
-function format(template, ...args) {
-    return String(template ?? '').replace(/%(\d+)/g, (match, index) => {
-        const value = args[Number(index) - 1];
-        return value === undefined ? match : String(value);
-    });
-}
-
-/** Human file size, the same units as the module's own upload list. */
-export function formatFileSize(bytes) {
-    const size = Number(bytes) || 0;
-    if (size < 1024) return `${size} B`;
-    if (size < 1024 * 1024) return `${(size / 1024).toFixed(1)} KB`;
-    return `${(size / (1024 * 1024)).toFixed(1)} MB`;
-}
-
-/** Lower-case extension of a file name, '' when it has none. */
-export function fileExtension(name) {
-    const text = String(name ?? '');
-    const dot = text.lastIndexOf('.');
-    return dot > 0 && dot < text.length - 1 ? text.slice(dot + 1).toLowerCase() : '';
-}
-
 export class HyperionRmaForm extends HyperionLightElement {
     static properties = {
         mode: { type: String },

@@ -57,8 +57,6 @@ const revealInViewport = (element) => {
 };
 
 /**
- * hyperion-coupon-form -- reusable discount-code UI.
- *
  * The discount code form of the Shopping Cart page. It owns:
  *
  *   - the expand/collapse state of the "Apply Discount Code" section;
@@ -181,19 +179,39 @@ const revealInViewport = (element) => {
  * observer skips the validation whenever the parameter is present, even
  * as `remove=0`, so an apply request must not carry it.
  *
- * Attributes (strings unless noted):
- * - `applied-coupon` -- when non-empty, the form renders in "cancel" mode
- *   with a readonly input and a "Cancel Coupon" button.
- * - `expanded` (boolean) -- renders the form open; the answer to the form's
- *   own request (apply or cancel) sets it, so the form the shopper just used
- *   does not collapse and move the page when the answer arrives.
- * - `action-url` -- `checkout/cart/couponPost` URL (store-scoped).
- * - `form-key` -- Magento form_key for CSRF.
- * - `attempted-code`, `error-message` -- the refused code and the reason;
- *   ignored while a coupon is applied.
- * - `heading-label`, `placeholder-label`, `apply-label`, `cancel-label`,
- *   `input-label`, `required-label` -- translated copy; the English strings
- *   are the defaults.
+ * Light DOM contract: the template prints the element with its skeleton
+ * section (`[data-hyperion-coupon-skeleton]`) and the server rendered
+ * children in `[data-coupon-extra-slot]`; the element replaces the skeleton
+ * with its own form, `form[data-hyperion-coupon-form]`. The element keeps the
+ * id `hyperion-coupon-form`: the answers target it.
+ *
+ * @summary Discount code form of the cart page.
+ *
+ * @attr applied-coupon - The applied coupon code; when not empty the form renders in cancel mode, with a read-only input and a "Cancel Coupon" button.
+ * @attr expanded - Boolean; renders the form open. The answer to the form's own request (apply or cancel) sets it, so the form just used does not collapse.
+ * @attr action-url - URL of the `checkout/cart/couponPost` action (store scoped).
+ * @attr form-key - Magento form key of the request.
+ * @attr attempted-code - The refused code, shown in the field; ignored while a coupon is applied.
+ * @attr error-message - Why the code was refused, shown under the field; ignored while a coupon is applied.
+ * @attr heading-label - Text of the disclosure toggle (default "Apply Discount Code").
+ * @attr placeholder-label - Placeholder of the field (default "Enter discount code").
+ * @attr apply-label - Text of the submit button in apply mode (default "Apply Discount").
+ * @attr cancel-label - Text of the submit button in cancel mode (default "Cancel Coupon").
+ * @attr input-label - Label of the field (default "Discount code").
+ * @attr required-label - Message of an empty submit (default "This is a required field.").
+ *
+ * @example
+ * <hyperion-coupon-form id="hyperion-coupon-form" class="block"
+ *     applied-coupon="" action-url="/checkout/cart/couponPost/" form-key="..."
+ *     heading-label="Apply Discount Code" apply-label="Apply Discount" cancel-label="Cancel Coupon">
+ *     <section data-hyperion-coupon-skeleton>
+ *         <form method="post" action="/checkout/cart/couponPost/">
+ *             <input type="text" name="coupon_code">
+ *             <button type="submit">Apply Discount</button>
+ *             <div data-coupon-extra-slot></div>
+ *         </form>
+ *     </section>
+ * </hyperion-coupon-form>
  */
 export class HyperionCouponForm extends LitElement {
     static properties = {

@@ -13,6 +13,6 @@ export default defineConfig({
     test: {
         environment: 'happy-dom',
         setupFiles: ['src/js/components/__tests__/setup.js'],
-        include: ['src/**/__tests__/**/*.test.{js,ts}'],
+        include: ['src/**/__tests__/**/*.test.{js,ts}', 'bin/__tests__/**/*.test.js'],
     },
 });

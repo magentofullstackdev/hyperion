@@ -23,10 +23,24 @@ function safeDecode(value) {
 const labelOf = (tab) => tab.label || tab.getAttribute('label') || '';
 
 // --- hyperion-tab (child component) -----------------------------------------
-// A panel. The parent shows or hides it through the `hidden` attribute: a
-// closed panel is `hidden="until-found"` where the browser supports it (laid
-// out as an empty box, its text still reachable by find in page), plainly
-// hidden elsewhere.
+
+/**
+ * A panel of `<hyperion-tabs>`. The parent shows or hides it through the
+ * `hidden` attribute: a closed panel is `hidden="until-found"` where the
+ * browser supports it (laid out as an empty box, its text still reachable by
+ * find in page), plainly hidden elsewhere. The parent also gives it its
+ * `slot` name.
+ *
+ * @summary One panel of a tab set.
+ *
+ * @attr label - Text of the tab button or the accordion header of this panel.
+ * @attr active - Set by the parent while the panel is open.
+ *
+ * @slot - The content of the panel.
+ *
+ * @example
+ * <hyperion-tab label="Details">...</hyperion-tab>
+ */
 export class HyperionTab extends LitElement {
     static properties = {
         label: { type: String },
@@ -56,6 +70,50 @@ export class HyperionTab extends LitElement {
 // --- hyperion-tabs (parent component) ---------------------------------------
 let _tabsInstanceCounter = 0;
 
+/**
+ * Tab set over its `<hyperion-tab>` children: a tab strip (`role="tablist"`,
+ * one panel open) or, below the `accordion-below` breakpoint, an accordion
+ * in which several items may be open. Switching between the two keeps the
+ * open panel. A link to an element inside a closed panel (`#reviews`) and a
+ * find in page match open the panel that holds it. API: `activate(index)`.
+ *
+ * Light DOM contract: the `<hyperion-tab>` children are the panels; every
+ * other child stays in the default slot (the product page prints its
+ * skeleton there, which the theme stylesheet shows only until the element
+ * is defined).
+ *
+ * @summary Tabs that turn into an accordion on small screens.
+ *
+ * @attr tablist-label - Accessible name of the tab list.
+ * @attr accordion-below - Breakpoint (`sm`, `md`, `lg` or `xl`) below which the set is an accordion; empty keeps the tabs at every width.
+ *
+ * @fires hyperion-tabs-change - Bubbles and is composed; `detail: { index }`, the panel opened. Sent when a panel opens (a tab, an accordion header, `activate()`, a link or find in page); closing an accordion item sends nothing.
+ *
+ * @slot - The `<hyperion-tab>` panels (each is moved to a named slot of its own) and the skeleton.
+ *
+ * @csspart tab-list - Row of the tab buttons.
+ * @csspart tab - A tab button (`aria-selected`).
+ * @csspart panel - Box of the open panel in the tab layout.
+ * @csspart accordion - Box of the accordion items.
+ * @csspart accordion-item - One item of the accordion.
+ * @csspart accordion-heading - Heading (level 2) that holds an accordion header.
+ * @csspart accordion-header - The button that opens or closes an item (`aria-expanded`).
+ * @csspart accordion-icon - Chevron of an accordion header.
+ * @csspart accordion-panel - Box of a panel in the accordion layout.
+ *
+ * @cssproperty --tabs-background - Background of the tab list.
+ * @cssproperty --tabs-border-color - Rule under the tab list and between accordion items.
+ * @cssproperty --tabs-active-color - Text and underline of the selected tab, and the focus outline.
+ * @cssproperty --tabs-text-color - Text of a tab and color of the accordion chevron.
+ * @cssproperty --tabs-heading-color - Text of an accordion header.
+ * @cssproperty --tabs-header-padding - Padding of a tab button (default `0.75rem 1rem`).
+ *
+ * @example
+ * <hyperion-tabs class="block" accordion-below="md" tablist-label="Product information">
+ *     <hyperion-tab label="Details">...</hyperion-tab>
+ *     <hyperion-tab label="Reviews">...</hyperion-tab>
+ * </hyperion-tabs>
+ */
 export class HyperionTabs extends LitElement {
     static properties = {
         tablistLabel: { type: String, attribute: 'tablist-label' },

@@ -1,75 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Sergiu Ro -- magentofullstackdev
 
-/**
- * hyperion-passkey -- passkey (WebAuthn) sign-in, enrollment prompt and
- * passkey management of the optional MageOS_PasskeyAuth module, without
- * RequireJS, jQuery or Alpine. The theme templates of that module print the
- * element; it only exists where the module is installed and enabled.
- *
- * Light DOM: the markup is server rendered by the templates (Tailwind
- * utilities, the semantic tokens) and the element enhances it. It renders
- * nothing of its own.
- *
- * Modes (`mode` attribute):
- *   login        the passkey sign-in button of the login form. Its
- *                panel (`[data-hyperion-passkey-panel]`) keeps its room
- *                while invisible, is shown once WebAuthn is known to be
- *                available and removed (`hidden`) when it is not. With the
- *                boolean `conditional` attribute it also arms passkey
- *                autofill on the email field.
- *   conditional  passkey autofill only (the checkout email field): an
- *                element without content, kept `hidden`.
- *   enroll       the account banner that invites a customer without a
- *                passkey to add one. `hidden` until the `passkey` customer
- *                section says so; dismissing it snoozes it in the browser's
- *                local storage under the module's own keys.
- *   manage       the passkey list of the account page: add, rename, delete.
- *
- * Attributes:
- *   options-url     login / conditional: `passkey/authentication/options`;
- *                   manage: `passkey/registration/options`
- *   verify-url      login / conditional: `passkey/authentication/verify`;
- *                   manage: `passkey/registration/verify`
- *   rename-url      manage: `passkey/account/rename`
- *   delete-url      manage: `passkey/account/delete`
- *   section-url     enroll: `customer/section/load` (the `sections` query
- *                   parameter is added here)
- *   email-selector  login / conditional: the email field(s) to mark with the
- *                   `webauthn` autofill token and, for the button, to read
- *                   the email from (default: the login form's field)
- *   conditional     login: also arm passkey autofill
- *   labels          JSON object of the translated texts, filled by the
- *                   templates: `cancelled`, `optionsError`, `verifyError`,
- *                   `failed`, `conditionalError`, `signedIn` (sign-in);
- *                   `unsupported`, `insecure`, `nameTooLong`, `nameInvalid`,
- *                   `nameEmpty`, `registrationFailed`, `registered`,
- *                   `registrationCancelled`, `alreadyRegistered`, `renamed`,
- *                   `renameFailed`, `deleteQuestion` (with `%1`),
- *                   `deleteConfirm`, `unnamed`, `deleted`, `deleteFailed`,
- *                   `browser`, `namePattern` (with `%1` and `%2`) (manage)
- *
- * Markup hooks (`data-hyperion-passkey-*`): `panel`, `signin`, `alert` (an
- * empty `role="alert"` line from the first render), `label` / `busy` (the
- * two texts of a busy button, stacked in one grid cell), `add-form`,
- * `new-name`, `add`, `list`, `empty`, `row` (with `data-entity-id`), `name`,
- * `row-name` (the visually hidden name in the row's buttons), `rename`,
- * `rename-form`, `rename-field`, `rename-save`, `rename-cancel`, `delete`,
- * `prompt-dismiss`.
- *
- * Every request is a same-origin POST (the section load a GET) with
- * `X-Requested-With: XMLHttpRequest`: the module's registration and account
- * controllers accept a request without a form key only with that header.
- * A reply with `errors` is an error with the server's message.
- *
- * Only one WebAuthn request may be pending: the button aborts the autofill
- * request first and arms it again after a failure. A failed autofill request
- * is armed again at most three times; a fresh challenge replaces it every
- * four minutes (the server keeps one for five), once the tab is visible.
- *
- * Events: `hyperion-passkey-signed-in` (bubbles, composed) right before the
- * page navigates after a passkey sign-in.
- */
 
 import { nothing } from 'lit';
 import { HyperionLightElement } from '@magentofullstackdev/hyperion-shared/lit';
@@ -333,6 +264,73 @@ function signInTarget(url) {
     return target.href;
 }
 
+/**
+ * Passkey (WebAuthn) sign-in, enrollment prompt and
+ * passkey management of the optional MageOS_PasskeyAuth module, without
+ * RequireJS, jQuery or Alpine. The theme templates of that module print the
+ * element; it only exists where the module is installed and enabled.
+ *
+ * Light DOM: the markup is server rendered by the templates (Tailwind
+ * utilities, the semantic tokens) and the element enhances it. It renders
+ * nothing of its own.
+ *
+ * Modes (`mode` attribute):
+ *   login        the passkey sign-in button of the login form. Its
+ *                panel (`[data-hyperion-passkey-panel]`) keeps its room
+ *                while invisible, is shown once WebAuthn is known to be
+ *                available and removed (`hidden`) when it is not. With the
+ *                boolean `conditional` attribute it also arms passkey
+ *                autofill on the email field.
+ *   conditional  passkey autofill only (the checkout email field): an
+ *                element without content, kept `hidden`.
+ *   enroll       the account banner that invites a customer without a
+ *                passkey to add one. `hidden` until the `passkey` customer
+ *                section says so; dismissing it snoozes it in the browser's
+ *                local storage under the module's own keys.
+ *   manage       the passkey list of the account page: add, rename, delete.
+ *
+ * Light DOM contract, the markup hooks (`data-hyperion-passkey-*`): `panel`, `signin`, `alert` (an
+ * empty `role="alert"` line from the first render), `label` / `busy` (the
+ * two texts of a busy button, stacked in one grid cell), `add-form`,
+ * `new-name`, `add`, `list`, `empty`, `row` (with `data-entity-id`), `name`,
+ * `row-name` (the visually hidden name in the row's buttons), `rename`,
+ * `rename-form`, `rename-field`, `rename-save`, `rename-cancel`, `delete`,
+ * `prompt-dismiss`.
+ *
+ * Every request is a same-origin POST (the section load a GET) with
+ * `X-Requested-With: XMLHttpRequest`: the module's registration and account
+ * controllers accept a request without a form key only with that header.
+ * A reply with `errors` is an error with the server's message.
+ *
+ * Only one WebAuthn request may be pending: the button aborts the autofill
+ * request first and arms it again after a failure. A failed autofill request
+ * is armed again at most three times; a fresh challenge replaces it every
+ * four minutes (the server keeps one for five), once the tab is visible.
+ *
+ * @summary Passkey sign-in, enrollment prompt and passkey management.
+ *
+ * @attr mode - `login`, `conditional`, `enroll` or `manage` (see above).
+ * @attr options-url - Login and conditional: `passkey/authentication/options`; manage: `passkey/registration/options`.
+ * @attr verify-url - Login and conditional: `passkey/authentication/verify`; manage: `passkey/registration/verify`.
+ * @attr rename-url - Manage: `passkey/account/rename`.
+ * @attr delete-url - Manage: `passkey/account/delete`.
+ * @attr section-url - Enroll: `customer/section/load` (the `sections` query parameter is added by the element).
+ * @attr email-selector - Login and conditional: the email field or fields to mark with the `webauthn` autofill token and, for the button, to read the email from (default: the login form's field).
+ * @attr conditional - Login: also arm passkey autofill on the email field.
+ * @attr labels - JSON object of the translated texts, filled by the templates: `cancelled`, `optionsError`, `verifyError`, `failed`, `conditionalError`, `signedIn` (sign-in); `unsupported`, `insecure`, `nameTooLong`, `nameInvalid`, `nameEmpty`, `registrationFailed`, `registered`, `registrationCancelled`, `alreadyRegistered`, `renamed`, `renameFailed`, `deleteQuestion` (with `%1`), `deleteConfirm`, `unnamed`, `deleted`, `deleteFailed`, `browser`, `namePattern` (with `%1` and `%2`) (manage).
+ *
+ * @fires hyperion-passkey-signed-in - Bubbles and is composed; no detail. Sent right before the page navigates after a passkey sign-in.
+ * @fires hyperion:notify - Dispatched on the document with `detail: { tone: 'error', text }` when an element without its own alert line (the checkout's) has an error to show.
+ *
+ * @example
+ * <hyperion-passkey mode="login" conditional options-url="/passkey/authentication/options/"
+ *                   verify-url="/passkey/authentication/verify/" labels='{"failed":"Passkey sign-in failed."}'>
+ *     <div class="invisible mt-5" data-hyperion-passkey-panel>
+ *         <button type="button" data-hyperion-passkey-signin>Sign in with a passkey</button>
+ *         <p role="alert" data-hyperion-passkey-alert></p>
+ *     </div>
+ * </hyperion-passkey>
+ */
 export class HyperionPasskey extends HyperionLightElement {
     static properties = {
         mode: { type: String },

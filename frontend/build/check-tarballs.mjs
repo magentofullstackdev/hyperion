@@ -5,8 +5,9 @@
 // Inspects the npm tarballs of the workspace packages before they are
 // published: every entry must sit under a path the package's `files` field
 // allows (plus the package.json, README.md and LICENSE npm always adds), the
-// LICENSE and README.md must be there, and no test, fixture of a sandbox or
-// development only file may ship. The npm packages ship sources, not bundles:
+// LICENSE and README.md must be there, every file the manifest names (the
+// `customElements` field, each export target without a wildcard) must ship,
+// and no test, fixture of a sandbox or development only file may ship. The npm packages ship sources, not bundles:
 // the third party license notices travel with the built assets of the
 // Composer packages (THIRD_PARTY_LICENSES.txt, checked by the Satis build).
 //
@@ -43,6 +44,21 @@ const FORBIDDEN = [
     [/(^|\/)dev-harness\.css$/, 'a development stylesheet'],
 ];
 
+/**
+ * The files a manifest names: its `customElements` file and every export
+ * target without a wildcard (conditional targets included).
+ */
+function namedFiles(manifest) {
+    const targets = [];
+    const collect = (value) => {
+        if (typeof value === 'string') targets.push(value);
+        else if (value && typeof value === 'object') Object.values(value).forEach(collect);
+    };
+    collect(manifest.exports);
+    if (typeof manifest.customElements === 'string') targets.push(manifest.customElements);
+    return [...new Set(targets.filter((target) => !target.includes('*')).map((target) => target.replace(/^\.\//, '')))];
+}
+
 const tarballs = readdirSync(dir).filter((f) => f.endsWith('.tgz'));
 let failed = 0;
 const fail = (message) => {
@@ -74,6 +90,9 @@ for (const manifest of packages) {
         for (const [pattern, what] of FORBIDDEN) {
             if (pattern.test(entry)) fail(`${entry} is ${what}`);
         }
+    }
+    for (const named of namedFiles(manifest)) {
+        if (!entries.includes(named)) fail(`${named} is named by package.json but missing`);
     }
     log.log(`  ${entries.length} files`);
 }

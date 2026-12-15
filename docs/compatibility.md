@@ -19,7 +19,7 @@ the date of the run.
 | Magento modules | `magento/module-catalog >= 104.0.8` and `magento/module-media-storage >= 100.4.7` (HyperionImage, the 2.4.8 versions), the others unconstrained. Hard requirements on core modules that a store could in principle remove: `magento/module-re-captcha-ui` (Core), `magento/module-page-builder` (Cms), `magento/module-wishlist` (Customer), `magento/module-elasticsearch` and `magento/module-advanced-search` (Search), `magento/module-backend`, `module-ui`, `module-widget` (MegaMenu); all of them ship with every Open Source and Mage-OS install |
 | Search engine | Elasticsearch or OpenSearch (the Search module queries the engine) |
 | Varnish | Varnish 7.4 to 8.x tested; the VCL is `vcl 4.1` and uses only `std`; 6.0 LTS untested |
-| Node.js | `>= 22` (child themes and development only) |
+| Node.js | `>= 22` (child themes and development only); 1.0 raises it to 24 |
 
 The two optional delivery modules add requirements of their own, met by
 every Open Source and Mage-OS install that keeps Magento's Multi-Source

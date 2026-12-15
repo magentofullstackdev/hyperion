@@ -1,22 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Sergiu Ro -- magentofullstackdev
 
-/**
- * <hyperion-wishlist-sidebar> -- the wishlist sidebar of 2 / 3 column pages.
- *
- * Rendered from the header-state wishlist fragment (lib/list-state.js,
- * `state.wishlistItems`: the newest items as product records with the
- * wishlist item id and quantity), so a cached page shows the visitor's
- * own wishlist without a request of its own. Hidden for guests and empty
- * wishlists. Remove is an HTMX POST to `remove-url` (the wishlist plugin
- * answers with the toast and the refreshed fragment, which re-renders this
- * list); Add to Cart is a plain POST to `cart-url` (`wishlist/index/cart`,
- * which may redirect to the configure page).
- *
- * Attributes: wishlist-url, remove-url, cart-url, heading, cart-label,
- * remove-label, view-label, confirm-label, count-labels (the count line per
- * plural category, `%1` for the number).
- */
 import { html, nothing } from 'lit';
 import { HyperionLightElement } from '@magentofullstackdev/hyperion-shared/lit';
 import { subscribe } from '../lib/list-state.js';
@@ -52,6 +36,38 @@ function countText(labels, count) {
     return typeof label === 'string' ? label.replace('%1', String(count)) : String(count);
 }
 
+/**
+ * The wish list sidebar of two and three column pages. It renders from the
+ * wish list of the header state fragment (`lib/list-state.js`,
+ * `state.wishlistItems`: the newest items as product records with the wish
+ * list item id and quantity), so a cached page shows the visitor's own wish
+ * list without a request of its own. Hidden for guests and empty wish
+ * lists. Remove is an htmx POST to `remove-url` (the wish list plugin
+ * answers with the toast and the refreshed fragment, which renders this
+ * list again); Add to Cart is a plain POST to `cart-url`
+ * (`wishlist/index/cart`, which may redirect to the configure page).
+ *
+ * Light DOM contract: the element renders its own markup; the template
+ * prints it empty.
+ *
+ * @summary Sidebar of the newest products in the wish list.
+ *
+ * @attr wishlist-url - URL of the wish list page.
+ * @attr remove-url - POST URL that removes one item.
+ * @attr cart-url - POST URL that moves one item to the cart.
+ * @attr heading - Heading of the sidebar (default "My Wish List").
+ * @attr cart-label - Text of the Add to Cart buttons (default "Add to Cart").
+ * @attr remove-label - Text of the remove buttons (default "Remove This Item").
+ * @attr view-label - Text of the link to the wish list page (default "Go to Wish List").
+ * @attr confirm-label - Question asked before an item is removed; without it the item is removed without asking.
+ * @attr count-labels - JSON map of plural categories (`one`, `few`, `many`, `other`) to the count line, `%1` for the number; without it the bare number shows.
+ *
+ * @example
+ * <hyperion-wishlist-sidebar class="block"
+ *     wishlist-url="/wishlist/" remove-url="/wishlist/index/remove/" cart-url="/wishlist/index/cart/"
+ *     heading="My Wish List" confirm-label="Remove this item from your wish list?"
+ *     count-labels='{"one":"%1 item","other":"%1 items"}' hidden></hyperion-wishlist-sidebar>
+ */
 export class HyperionWishlistSidebar extends HyperionLightElement {
     static properties = {
         wishlistUrl: { type: String, attribute: 'wishlist-url' },

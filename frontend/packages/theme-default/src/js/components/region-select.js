@@ -1,50 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Sergiu Ro -- magentofullstackdev
 
-/**
- * hyperion-region-select -- country-aware State/Province control.
- *
- * Replaces Magento's RequireJS `directoryRegionUpdater` widget on the
- * address forms (registration, address book). It wraps server-rendered
- * light-DOM controls, so the form also works without JavaScript: the
- * server accepts both `region_id` and `region`.
- *
- *   <hyperion-region-select regions='{"US":{"12":{"code":"CA","name":"California"}}}'
- *                           required-countries='["US","CA"]'
- *                           optional-zip-countries='["IE"]'
- *                           region-id="12" region="" optional-allowed>
- *       <select name="country_id" data-country-select>...</select>
- *       <div data-region-field>
- *           <label data-region-label for="region_id">State/Province</label>
- *           <select name="region_id" id="region_id" data-region-select>...</select>
- *           <input type="text" name="region" id="region" data-region-input hidden>
- *       </div>
- *       <input type="text" name="postcode" data-postcode-input>
- *   </hyperion-region-select>
- *
- * Attributes:
- *   regions                JSON map `{countryId: {regionId: {code, name}}}`
- *                          (Magento\Directory\Helper\Data::getRegionJson()).
- *                          When absent, a `<script type="application/json"
- *                          data-regions>` child is read instead.
- *   required-countries     JSON array of country ids whose region is
- *                          mandatory (`general/region/state_required`).
- *   optional-zip-countries JSON array of country ids whose postcode is
- *                          optional (`general/country/optional_zip_countries`).
- *   region-id              region id to restore (saved address, failed submit).
- *   region                 free-text region to restore for a country
- *                          without regions.
- *   optional-allowed       keep the region select for a country that has
- *                          regions but does not require one
- *                          (`general/region/display_all`); without it the
- *                          whole `[data-region-field]` is hidden for those.
- *   placeholder            text of the empty option of the select.
- *
- * On every country change the select is rebuilt from the map (sorted by
- * name) and only the active control keeps its `name` and `required`, so
- * the POST carries either `region_id` or `region`, never a stale pair.
- * `hyperion-region-change` bubbles with `{ countryId, hasRegions, required }`.
- */
 
 import { nothing } from 'lit';
 import { HyperionLightElement } from '@magentofullstackdev/hyperion-shared/lit';
@@ -61,6 +17,52 @@ function parseJson(text, fallback) {
     }
 }
 
+/**
+ * Country-aware State/Province control, in place of Magento's RequireJS
+ * `directoryRegionUpdater` widget on the address forms (registration,
+ * address book, the shipping estimate of the cart). It wraps
+ * server-rendered light DOM controls, so the form also works without
+ * JavaScript: the server accepts both `region_id` and `region`.
+ *
+ * On every country change the select is rebuilt from the map (sorted by
+ * name) and only the active control keeps its `name` and `required`, so the
+ * POST carries either `region_id` or `region`, never a stale pair. The
+ * postcode input is required unless the country is in
+ * `optional-zip-countries`.
+ *
+ * Light DOM contract: the country select `[data-country-select]` (or
+ * `select[name="country_id"]`), the field
+ * `[data-region-field]` with its label `[data-region-label]`, the region
+ * select `[data-region-select]` and the text input `[data-region-input]`,
+ * and the optional postcode input `[data-postcode-input]`. Without the
+ * `regions` attribute a `<script type="application/json" data-regions>`
+ * child is read instead.
+ *
+ * @summary Region select or text field that follows the country.
+ *
+ * @attr regions - JSON map `{ countryId: { regionId: { code, name } } }` (`Magento\Directory\Helper\Data::getRegionJson()`).
+ * @attr required-countries - JSON array of the country ids whose region is mandatory (`general/region/state_required`).
+ * @attr optional-zip-countries - JSON array of the country ids whose postcode is optional (`general/country/optional_zip_countries`).
+ * @attr region-id - Region id to restore (a saved address, a failed submit).
+ * @attr region - Free-text region to restore for a country without regions.
+ * @attr optional-allowed - Boolean; keep the region select for a country that has regions but does not require one (`general/region/display_all`); without it the whole `[data-region-field]` is hidden for those.
+ * @attr placeholder - Text of the empty option of the select (default "Please select a region, state or province.").
+ *
+ * @fires hyperion-region-change - Bubbles, not composed; `detail: { countryId, hasRegions, required }`. Sent when the element connects and after each country change, once the controls are updated.
+ *
+ * @example
+ * <hyperion-region-select regions='{"US":{"12":{"code":"CA","name":"California"}}}'
+ *                         required-countries='["US","CA"]' optional-zip-countries='["IE"]'
+ *                         region-id="12" region="" optional-allowed>
+ *     <select name="country_id" data-country-select>...</select>
+ *     <div data-region-field>
+ *         <label data-region-label for="region_id">State/Province</label>
+ *         <select name="region_id" id="region_id" data-region-select>...</select>
+ *         <input type="text" name="region" id="region" data-region-input hidden>
+ *     </div>
+ *     <input type="text" name="postcode" data-postcode-input>
+ * </hyperion-region-select>
+ */
 export class HyperionRegionSelect extends HyperionLightElement {
     static properties = {
         regions: { type: String },

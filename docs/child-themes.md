@@ -12,8 +12,8 @@ Node at all.
 
 ## The `hyperion` CLI
 
-`@magentofullstackdev/hyperion-theme` ships a scaffolding command. Run it from
-the Magento root:
+`@magentofullstackdev/hyperion-theme` ships the `hyperion` command. Its first
+use creates a theme, from the Magento root:
 
 ```bash
 npx -p @magentofullstackdev/hyperion-theme hyperion create Vendor/Theme
@@ -25,24 +25,46 @@ resolves to this CLI only inside a project where
 `npx hyperion create Vendor/Theme` works); anywhere else `npx` downloads and
 runs an unrelated third-party `hyperion` package from the npm registry.
 
-Options: `--force` writes into a directory that already exists (files are
-overwritten), `-h` / `--help`, `-v` / `--version`. Vendor and theme names
-must start with a letter and contain letters, digits and underscores.
+A scaffolded theme has the package installed, so in the theme directory every
+other command is `npx hyperion ...`:
 
-It writes `app/design/frontend/Vendor/Theme/`:
+| Command | What it does |
+|---|---|
+| `create <Vendor>/<Theme>` | scaffolds a child theme (below) |
+| `add component <name> [--shadow]` | adds a Lit component, its registration and its test ([Your own component](#your-own-component)) |
+| `override <Module_Name::path/file.phtml>` | copies a parent template into the theme ([Keeping overrides current](#keeping-overrides-current)) |
+| `diff <Module_Name::path/file.phtml>` | shows what separates such a copy from the installed parent |
+| `doctor [--json] [--vcl <file>]` | checks the install and its child themes ([Checking an install](#checking-an-install)) |
+| `create-extension <Vendor_Module> --type payment\|shipping\|block` | scaffolds a module on the [extension contracts](./extensions.md#starting-from-a-scaffold) |
+
+Options: `--force` overwrites files that exist; without it a command that
+would replace one writes nothing. `--magento-root <dir>` names the install
+(default: the nearest Magento root at or above the current directory, for
+`create` the current directory), `--theme <Vendor/Theme>` the child theme
+(default: the one the current directory is in, else the only one of the
+install). `-h` / `--help`, `-v` / `--version`. Vendor and theme names must
+start with a letter and contain letters, digits and underscores.
+
+### What `create` writes
+
+`app/design/frontend/Vendor/Theme/`:
 
 | File | Purpose |
 |---|---|
 | `registration.php` | registers `frontend/Vendor/Theme` |
-| `theme.xml` | title "Theme by Vendor", parent `Magentofullstackdev/hyperion` |
-| `package.json` | private package with `@magentofullstackdev/hyperion-shared` and `@magentofullstackdev/hyperion-theme` at `^<hyperion version>` and `lit` (declared directly so pnpm resolves it too), Vite, Tailwind, PostCSS; scripts `build` and `dev` (`vite build --watch`); `pnpm.onlyBuiltDependencies: ["esbuild"]` so pnpm 10 runs esbuild's binary install without a prompt or an "Ignored build scripts" notice (no other dependency script is enabled) |
+| `theme.xml` | title "Theme by Vendor", parent `Magentofullstackdev/hyperion`; the preview image of the admin is commented out until you add `media/preview.jpg` (Magento fails on one that is missing) |
+| `composer.json` | type `magento2-theme`, requires `magentofullstackdev/theme-hyperion` |
+| `package.json` | private package with `@magentofullstackdev/hyperion-shared` and `@magentofullstackdev/hyperion-theme` at `>=<hyperion version> <2` (a theme started on a beta reaches 1.0 and every 1.x release; the lockfile keeps the installed version) and `lit` (declared directly so pnpm resolves it too), Vite, Vitest, Tailwind, PostCSS; scripts `build`, `dev` (`vite build --watch`) and `test`; `pnpm.onlyBuiltDependencies: ["esbuild"]` so pnpm 10 runs esbuild's binary install without a prompt or an "Ignored build scripts" notice (no other dependency script is enabled) |
 | `vite.config.js` | builds `src/js/entry.js` into `web/assets/`: `entry.js` and `entry.css` under fixed names, every other chunk and asset with a hash in its name (`<name>.<hash>.js`), `base: './'`, source maps, no manifest |
 | `tailwind.config.js` | Hyperion preset; scans this theme's `*/templates/**/*.phtml`, `*/layout/**/*.xml` and `src/**/*.{js,ts}` only |
 | `postcss.config.js` | Tailwind + autoprefixer |
 | `src/js/entry.js` | imports `../css/entry.css`; add your components here |
-| `src/css/entry.css` | `@tailwind components; @tailwind utilities;` (preflight comes from the parent) and a place for token overrides |
+| `src/css/entry.css` | `@tailwind components; @tailwind utilities;` (preflight comes from the parent), then, commented out, every color token with the parent's value and an `@font-face` example |
 | `Magento_Theme/layout/default.xml` | adds a block after `hyperion.head.scripts` that links the built assets |
-| `Magento_Theme/templates/html/theme-assets.phtml` | `<link>` and `<script type="module">` for `assets/entry.css` and `assets/entry.js` |
+| `Magento_Theme/templates/html/theme-assets.phtml` | `<link>` and `<script type="module">` for `assets/entry.css` and `assets/entry.js`; the link carries `data-hyperion-theme-css`, so the sheet reaches the mini-cart drawer too |
+| `i18n/en_US.csv` | your own phrases, or your wording of the parent's; add a file per locale |
+| `jsconfig.json`, `.vscode/settings.json` | editor support: module resolution, `.phtml` as PHP, and the `<hyperion-*>` elements with their attributes (from the `vscode.html-custom-data.json` of the theme package) |
+| `.gitignore` | `node_modules/`; `web/assets/` is yours to decide |
 | `README.md` | the build steps |
 
 Then:
@@ -56,6 +78,67 @@ cd - && bin/magento setup:upgrade && bin/magento cache:flush
 
 Assign "Theme by Vendor" in Content > Design > Configuration. In production
 mode run `bin/magento setup:static-content:deploy` after every build.
+
+### Toolchain
+
+- **Node.js 22** is the minimum of the 0.9 releases (`engines.node` is
+  `>=22`). Release 1.0 raises it to Node.js 24; CI runs both today.
+- **Tailwind CSS 3.4** serves the whole 1.x line (stated in December 2026).
+  The preset, the tokens and the critical sheets are built for it; a move to
+  Tailwind 4 changes how a child theme is configured and is left to 2.0.
+- **htmx 2** serves the whole 1.x line, see
+  [The htmx contract](#the-htmx-contract).
+
+### Keeping overrides current
+
+```bash
+npx hyperion override Magento_Catalog::product/view.phtml
+```
+
+copies the template the installed parent ships (the theme's, or that of a
+Hyperion module) to the same place in your theme and records in a comment
+where it came from: `@hyperion-parent-version` and `@hyperion-parent-hash`
+(the SHA-256 of the parent file). After an update of the parent, `hyperion
+doctor` lists the copies whose parent changed, and
+
+```bash
+npx hyperion diff Magento_Catalog::product/view.phtml
+```
+
+prints a unified diff from the parent's current file to yours. Merge what you
+need, then raise the two values: `override --force` on a copy kept in git is
+the shortest way to the new ones.
+
+### Checking an install
+
+`npx hyperion doctor` reads an install and its child themes and changes
+nothing. It exits 1 when a check finds an error and 0 with warnings; `--json`
+prints the report for a pipeline. Every finding comes with its remedy.
+
+| Check | Looks at | Finding |
+|---|---|---|
+| `node` | the Node version | error |
+| `parent-present`, `manifest` | the parent theme is installed, its `web/manifest.json` is complete and every file it names exists | error |
+| `static-deployed` | the entry files in every deployed locale directory (not in developer mode) | error |
+| `minify` | JS / CSS minification is on without the exclude of the hashed build files | error |
+| `caching-application`, `http-cache-hosts`, `trusted-proxies` | Varnish is the page cache, Magento can purge it, shoppers are told apart behind it | warning |
+| `vcl-version` | with `--vcl <file>`: the revision of a deployed VCL against the shipped one | warning |
+| `checkout-flag`, `multishipping` | the Hyperion checkout is on, shipping to multiple addresses (which has no Hyperion pages) is off | warning |
+| `consumers`, `image-companions` | the image queue is worked off, a sample of the resized catalog images has WebP companions | warning |
+| `session-concurrency` | `max_concurrency` of the Redis or Valkey session is 12 or more | warning |
+| `child-theme-xml` | the parent in `theme.xml` | error |
+| `version-drift` | the installed npm packages are of the parent's version | warning |
+| `child-build` | the build exists and is newer than the sources | warning |
+| `stale-overrides` | copies whose parent changed | warning |
+| `critical-fold` | overrides of templates the parent's critical sheets are built from ([How the assets are linked](#how-the-assets-are-linked)) | warning |
+| `contract-attributes` | `data-hyperion-*` attributes the parent's scripts or styles read and an override lost | warning |
+| `physical-utilities` | `ml-`, `text-left` and the like while a store uses a right to left locale | warning |
+
+The configuration is read through PHP, with the values in effect in the
+default scope, so the command belongs on a machine (or in a container) where
+both `node` and `php` run and Magento boots. Where PHP cannot read it, those
+checks answer `skipped` and the others still run. Nothing else of
+`app/etc/env.php` is read into the report.
 
 ## How the assets are linked
 
@@ -695,6 +778,17 @@ module (`components/hyperion-gallery.js`) that defines the tag through
 
 ### Your own component
 
+```bash
+npx hyperion add component size-note
+```
+
+writes `src/js/components/size-note.js` (the class),
+`register-size-note.js` (defines `<vendor-size-note>`, the vendor name of
+your theme being the prefix) and `size-note.test.js` (run by `npm test`),
+imports the registration in `src/js/entry.js` and prints the markup for the
+template. `--shadow` renders it into a shadow root. What follows is what it
+wrote, and why.
+
 A child theme's components live in the child's own bundle, not in the
 parent's maps. Extend `HyperionLightElement` (a `LitElement` whose
 `createRenderRoot()` returns the element itself, so Tailwind utilities reach
@@ -736,17 +830,53 @@ the page is complete and does not shift before the module loads.
 HTMX-swapped fragments are upgraded automatically because custom elements are
 defined globally (a lazily imported chunk needs its own check after a swap).
 
-### Replacing or removing a parent component
+### Replacing, extending or removing a parent component
 
 `window.hyperion.define('<tag>', Class)` registers a class for a parent tag
 before the parent does; the parent then never defines its own class for that
-tag. Subclass the parent's class module to keep its behavior:
+tag. The [component reference](./components.md) lists every tag with its
+attributes, events, slots and parts. In `src/js/entry.js`:
+
+**Extend**: subclass the parent's class module to keep its behavior and
+change one thing.
 
 ```js
 import { HyperionGallery } from '@magentofullstackdev/hyperion-theme/components/gallery';
 
-class VendorGallery extends HyperionGallery {}
+class VendorGallery extends HyperionGallery {
+    connectedCallback() {
+        super.connectedCallback();
+        this.dataset.vendorReady = '';
+    }
+}
 hyperionDefine('hyperion-gallery', VendorGallery);
+```
+
+The public surface of a parent class is what the reference documents; a
+member that starts with `_` or `#` can change in any release.
+
+**Replace**: a class of your own under the parent's tag. It receives the
+markup and the attributes the template prints, so keep what other scripts read
+(the events it fires, its `data-hyperion-*` attributes).
+
+```js
+import { html } from 'lit';
+import { HyperionLightElement } from '@magentofullstackdev/hyperion-shared/lit';
+
+class VendorRecentlyViewed extends HyperionLightElement {
+    render() {
+        return html`<p class="text-sm text-muted">Ask us about what you saw.</p>`;
+    }
+}
+hyperionDefine('hyperion-recently-viewed', VendorRecentlyViewed);
+```
+
+**Remove**: claim the tag without a class. The element stays in the page as
+the template printed it, so take its block out in the layout as well when
+nothing of it should show.
+
+```js
+hyperionDefine('hyperion-recently-viewed', null);
 ```
 
 - `hyperion.define('<tag>', null)` claims a tag without defining anything
@@ -774,6 +904,39 @@ For confirmations use `hx-confirm` (routed to the parent's
 `#hyperion-notification` placeholder the parent renders once per page; never
 add a second one.
 
+## The htmx contract
+
+The parent loads htmx 2 and the whole 1.x line stays on it. A child theme may
+rely on what follows; it must not load a second htmx.
+
+- **Settings** (`HyperionCore\ViewModel\HtmxConfig`): no `eval` (so no
+  `hx-on`, no `js:` values and no filter expressions in `hx-trigger`), no
+  scripts in swapped markup, no history snapshots (Back and Forward reload
+  the public URL), a 20 second time limit.
+- **Inheritance** is htmx's own: `hx-target`, `hx-swap`, `hx-sync`,
+  `hx-indicator`, `hx-confirm` and the others apply to everything inside the
+  element that carries them. A form or link you add inside a parent region
+  that has them (the product grid, the layered navigation, the cart form)
+  names its own `hx-target`, `hx-swap` and `hx-sync`, or stops them with
+  `hx-disinherit="*"` on its container.
+- **htmx events** keep their version 2 names: `htmx:configRequest`,
+  `htmx:confirm`, `htmx:beforeRequest`, `htmx:beforeSwap`, `htmx:afterSwap`,
+  `htmx:oobBeforeSwap`, `htmx:oobAfterSwap`, `htmx:afterSettle`,
+  `htmx:afterRequest`, `htmx:responseError`, `htmx:sendError`,
+  `htmx:timeout`. Work on swapped markup in `htmx:afterSettle`.
+- **Theme events** on the document: `hyperion:cart-added` and
+  `hyperion:cart-changed`, `hyperion:notify` (shows a toast: `detail: { tone,
+  text, autoClose }`), `hyperion:rendered` (an element that rendered parent
+  components into its shadow root announces it: `detail.root`),
+  `hyperion:cookie-consent`.
+- **Request headers** your controllers can read: `HX-Request`, `HX-Target`,
+  `HX-Current-URL`.
+- **Response headers** the parent's controllers send, and yours may:
+  `HX-Redirect` (the session ended, or the next step is a page),
+  `HX-Push-Url` and `HX-Replace-Url` (listings: always the public URL, never
+  the fragment's), `HX-Trigger` (`hyperion:cart-added`), `HX-Reswap: none`
+  (nothing to swap, only out of band parts).
+
 ## The npm packages
 
 All three are published as source (`src/`, `tailwind.config.ts`, README,
@@ -783,7 +946,7 @@ together with the Composer packages (<!-- hyperion-version -->`0.9.0-beta.9`<!--
 | Package | Contents | Exports |
 |---|---|---|
 | `@magentofullstackdev/hyperion-shared` | design tokens, Tailwind preset, `HyperionLightElement`, HTML sanitizer | `.` (barrel), `./tokens/*` (`colors.css`, `motion.css`, `radius.css`, `spacing.css`, `typography.css`, `index.css`), `./tailwind/preset`, `./lit`, `./lit/*`, `./html`, `./captcha` (the base class of the image CAPTCHA field). Dependency: `@tailwindcss/typography`. Peer dependencies: `lit ^3.1.2`, `tailwindcss ^3.4.0` |
-| `@magentofullstackdev/hyperion-theme` | theme entry, `hyperion-*` components, critical CSS sources, the `hyperion` CLI (`bin/hyperion.js`) | `.` (the entry), `./components/*` (class and registration modules), `./lib/*`, `./css/*`, `./tailwind`, `./package.json`, with type declarations; bin `hyperion`. Dependencies: `hyperion-shared`, `lit`, `htmx.org`, `photoswipe` |
+| `@magentofullstackdev/hyperion-theme` | theme entry, `hyperion-*` components, critical CSS sources, the `hyperion` CLI (`bin/hyperion.js`) | `.` (the entry), `./components/*` (class and registration modules), `./lib/*`, `./css/*`, `./tailwind`, `./package.json`, with type declarations, and at its root `custom-elements.json` (the [Custom Elements Manifest](./components.md)) and `vscode.html-custom-data.json`; bin `hyperion`. Dependencies: `hyperion-shared`, `lit`, `htmx.org`, `photoswipe` |
 | `@magentofullstackdev/hyperion-checkout` | the Lit checkout application (`<checkout-app>`), payment renderers, REST client, signal store, the extension types and the testing kit | `main: ./src/main.ts`, `./extension-api` (types), `./testing`, `./testing/harness.html`, `./fixtures/*.json`, `./src/*`. Dependencies: `hyperion-shared`, `lit`, `@lit-labs/signals`, `signal-polyfill` |
 
 The scaffolded child theme depends on all three. Note that the checkout is a

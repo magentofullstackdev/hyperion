@@ -1,31 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Sergiu Ro -- magentofullstackdev
 
-/**
- * hyperion-filter-accordion -- exclusive-open wrapper for layered-nav filters.
- *
- * The Hyperion layered-nav template (Magento_LayeredNavigation/templates/
- * layer/view.phtml) renders each filter as a native `<details>` card.
- * Native <details> elements can all be open independently -- but the design
- * calls for only ONE filter to be expanded at a time on the category page.
- *
- * This component is a LIGHT-DOM wrapper: it doesn't render anything of its
- * own (everything stays in the light DOM so server-rendered markup keeps
- * working before the Lit bundle upgrades). Its only job is to listen for
- * the `toggle` event from every descendant `<details>` and, when one opens,
- * close the siblings.
- *
- * Usage in layer/view.phtml (wrapper around the filter cards):
- *   <hyperion-filter-accordion>
- *     <details>...</details>
- *     <details>...</details>
- *   </hyperion-filter-accordion>
- *
- * Its own component: exclusive opening of light DOM `<details>` cards does
- * not belong in `hyperion-accordion`, which renders its own shadow DOM UI
- * for the product page panels.
- */
-
 const TAG = 'hyperion-filter-accordion';
 // From `md` the 1column listings print the cards as a row of inline dropdowns
 // (`[data-hyperion-inline-filters]`, _layered-nav.css): an open panel floats
@@ -34,6 +9,30 @@ const TAG = 'hyperion-filter-accordion';
 const INLINE = '[data-hyperion-inline-filters]';
 const DROPDOWN_MEDIA = '(min-width: 768px)';
 
+/**
+ * Keeps one layered navigation filter open at a time. The layered
+ * navigation template (`Magento_LayeredNavigation::layer/view.phtml`) prints
+ * each filter as a native `<details>` card, and native cards open
+ * independently; this element listens to the `toggle` event of the cards
+ * inside it and, when one opens, closes the others. It renders nothing: the
+ * cards work before the script runs.
+ *
+ * Inside `[data-hyperion-inline-filters]` from `md` (the row of inline
+ * dropdowns of the one column listings) an open card also closes on Escape,
+ * which gives the focus back to its `<summary>`, and on a click outside it.
+ *
+ * Light DOM contract: the filter cards are `<details>` elements inside the
+ * element; a card that belongs to a nested `<hyperion-filter-accordion>` is
+ * left to that one.
+ *
+ * @summary Exclusive opening of the layered navigation filter cards.
+ *
+ * @example
+ * <hyperion-filter-accordion>
+ *     <details><summary>Color</summary>...</details>
+ *     <details><summary>Size</summary>...</details>
+ * </hyperion-filter-accordion>
+ */
 class HyperionFilterAccordion extends HTMLElement {
     // Light DOM -- the filter cards stay as server-rendered <details> so the
     // page works immediately without JS. A host moved in the DOM disconnects

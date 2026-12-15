@@ -76,6 +76,15 @@ that loads the built `web/assets/entry.{css,js}`. Then:
 cd app/design/frontend/Vendor/Theme && npm install && npm run build
 ```
 
+In that directory `npx hyperion` also adds components (`add component`),
+copies parent templates and compares them after an update (`override`,
+`diff`) and checks the install (`doctor`); `create-extension` scaffolds a
+module for the checkout or the product page. `npx hyperion --help` lists the
+options.
+
+The package root carries `custom-elements.json` (the Custom Elements Manifest
+of every component) and `vscode.html-custom-data.json` for editors.
+
 ## What you get
 
 - Lit Web Components for stateful UI (`<hyperion-slider>`, `<hyperion-mini-cart>`, ...)

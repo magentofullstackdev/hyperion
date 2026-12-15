@@ -1,8 +1,47 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Sergiu Ro -- magentofullstackdev
 
+
+import { LitElement, html, css, nothing } from 'lit';
+import { formatPrice } from '../lib/price-format.js';
+import { reducedMotion } from '../lib/motion-styles.js';
+import { scrollBehavior } from '../lib/reduced-motion.js';
+
+// Magento\Swatches\Model\Swatch constants. Type is a numeric-string
+// in jsonSwatchConfig:
+//   '0' -- empty (no swatch, fall back to option label; never matched explicitly)
+//   '1' -- visual color swatch (value is a hex like "#8f8f8f")
+//   '2' -- visual image swatch (value is a relative image path)
+//   '3' -- textual swatch (value is a short display string like "XL")
+const SWATCH_TYPE_VISUAL_COLOR = '1';
+const SWATCH_TYPE_VISUAL_IMAGE = '2';
+const SWATCH_TYPE_TEXTUAL = '3';
+
+const TIER_PRICES_SELECTOR = '[data-hyperion-tier-prices]';
+const HTMX_FORM = '[hx-post], [data-hx-post]';
+const NAVIGATION_KEYS = { ArrowRight: 1, ArrowLeft: -1, Home: 'first', End: 'last' };
+
+/** A URI component decoded, or '' when it is malformed. */
+export function safeDecode(value) {
+    try {
+        return decodeURIComponent(String(value ?? ''));
+    } catch (_e) {
+        return '';
+    }
+}
+
+/** Every element matching a selector list, none when the list is empty or invalid. */
+function queryAll(selector) {
+    if (!selector) return [];
+    try {
+        return Array.from(document.querySelectorAll(selector));
+    } catch (_e) {
+        return [];
+    }
+}
+
 /**
- * hyperion-swatches -- Configurable-product swatch selector.
+ * Configurable-product swatch selector.
  *
  * Replaces Magento's native swatch-renderer.js entirely.
  * The component accepts the merged Magento jsonConfig + jsonSwatchConfig blob
@@ -57,66 +96,53 @@
  *     left", "Available on backorder") and hides it while no variant matches
  *     or the text is empty.
  *
- * Attributes (all strings so server-render sets them verbatim):
- * - `config` -- JSON blob (required).
- * - `gallery-target` -- CSS selector for main image element (optional).
- * - `form-id` -- id of the Add-to-Cart form whose hidden `super_attribute[]`
- *   inputs should be updated and whose submit is validated (optional;
- *   without it the inputs are looked up in the document, nothing is validated).
- * - `price-currency-format` -- sprintf-style currency template ("$%s").
- * - `price-target` -- CSS selector list of light-DOM elements that mirror the
- *   variant price; every match is written (optional; without it the
- *   component renders its own `price-display` part).
- * - `summary-target` -- CSS selector of a light-DOM element that gets the
- *   selected option labels as text ("S / Orange").
- * - `stock-target` -- CSS selector of the light-DOM element that shows the
- *   matched variant's stock notice (optional; nothing is written without it,
- *   so the tiles of a listing never touch the product page's element).
- * - `select-label` -- the validation message, `%1` is the attribute label
- *   ("Select %1").
- * - `tier-price-label`, `tier-save-label`, `tier-list-label` -- the phrases
- *   of the quantity discount list ("Buy %1 for %2 each", "save %1%",
- *   "Quantity discounts") rendered into `[data-hyperion-tier-prices]`.
+ * Without a usable config the light DOM children (the server-rendered
+ * skeleton or controls) stay visible through the default slot.
+ *
+ * @summary Swatch selector of a configurable product.
+ *
+ * @attr config - JSON of the merged swatch configuration (required).
+ * @attr gallery-target - CSS selector of the main image element (optional).
+ * @attr form-id - Id of the Add to Cart form whose hidden `super_attribute[]` inputs are updated and whose submit is validated (optional; without it the inputs are looked up in the document and nothing is validated).
+ * @attr price-currency-format - Sprintf-style currency template (default "$%s").
+ * @attr price-target - CSS selector list of light DOM elements that mirror the variant price; every match is written (optional; without it the component renders its own `price-display` part).
+ * @attr summary-target - CSS selector of a light DOM element that gets the selected option labels as text ("S / Orange").
+ * @attr stock-target - CSS selector of the light DOM element that shows the matched variant's stock notice (optional; nothing is written without it, so the tiles of a listing never touch the product page's element).
+ * @attr preselect-from-url - Boolean; a link without a hash may also name an attribute by its id in the query (`?<attributeId>=<optionId>`).
+ * @attr select-label - The validation message, `%1` is the attribute label (default "Select %1").
+ * @attr tier-price-label - Phrase of a quantity discount row, "Buy %1 for %2 each".
+ * @attr tier-save-label - Phrase of the saving of a quantity discount, "save %1%".
+ * @attr tier-list-label - Name of the quantity discount list, "Quantity discounts".
+ * @attr compact - Boolean; the listing tile mode: no attribute labels, no price of its own, no validation line, only the row of chips.
+ *
+ * @fires hyperion-swatch-change - Bubbles and is composed; `detail: { superAttributes, price, sku, productId, image, stockNotice, state }`. Sent after every change of the selection.
+ * @fires hyperion:gallery-update - Dispatched on the document; `detail: { productId, images }`, the configurable's own id and the images of the selection. Sent after every change of the selection, and again when a gallery asks for it (`hyperion:gallery-request`).
+ *
+ * @slot - Server-rendered fallback, shown only while the config is missing or cannot be parsed.
+ *
+ * @csspart swatch-list - Box of all attribute groups.
+ * @csspart attribute-group - One attribute: label line, options row and message line.
+ * @csspart attribute-label - Label line of an attribute with the chosen option.
+ * @csspart options - Row of the options of an attribute (`role="group"`).
+ * @csspart swatch-item - One option button (`aria-pressed`, `data-swatch-type`, `data-available`).
+ * @csspart message - Validation line of an attribute.
+ * @csspart price-display - Price the component renders when no `price-target` is set.
+ *
+ * @cssproperty --swatch-size - Height and minimum width of an option (default 2rem).
+ * @cssproperty --swatch-border-radius - Corner radius of a text option.
+ * @cssproperty --swatch-border-color - Border of a text option.
+ * @cssproperty --swatch-selected-border-color - Border or ring of the selected option.
+ * @cssproperty --swatch-chip-border-color - Edge of a color or image chip.
+ * @cssproperty --swatch-text-color - Text of the labels and the options.
+ * @cssproperty --swatch-focus-ring-color - Focus outline of an option.
+ * @cssproperty --swatch-message-color - Text of the validation message.
+ * @cssproperty --swatch-unavailable-opacity - Opacity of an option the other picks make unreachable (default 0.4).
+ *
+ * @example
+ * <hyperion-swatches class="block" config="{...}" form-id="product_addtocart_form"
+ *     price-target="#hyperion-product-price, [data-hyperion-sticky-price]" select-label="Select %1">
+ * </hyperion-swatches>
  */
-
-import { LitElement, html, css, nothing } from 'lit';
-import { formatPrice } from '../lib/price-format.js';
-import { reducedMotion } from '../lib/motion-styles.js';
-import { scrollBehavior } from '../lib/reduced-motion.js';
-
-// Magento\Swatches\Model\Swatch constants. Type is a numeric-string
-// in jsonSwatchConfig:
-//   '0' -- empty (no swatch, fall back to option label; never matched explicitly)
-//   '1' -- visual color swatch (value is a hex like "#8f8f8f")
-//   '2' -- visual image swatch (value is a relative image path)
-//   '3' -- textual swatch (value is a short display string like "XL")
-const SWATCH_TYPE_VISUAL_COLOR = '1';
-const SWATCH_TYPE_VISUAL_IMAGE = '2';
-const SWATCH_TYPE_TEXTUAL = '3';
-
-const TIER_PRICES_SELECTOR = '[data-hyperion-tier-prices]';
-const HTMX_FORM = '[hx-post], [data-hx-post]';
-const NAVIGATION_KEYS = { ArrowRight: 1, ArrowLeft: -1, Home: 'first', End: 'last' };
-
-/** A URI component decoded, or '' when it is malformed. */
-export function safeDecode(value) {
-    try {
-        return decodeURIComponent(String(value ?? ''));
-    } catch (_e) {
-        return '';
-    }
-}
-
-/** Every element matching a selector list, none when the list is empty or invalid. */
-function queryAll(selector) {
-    if (!selector) return [];
-    try {
-        return Array.from(document.querySelectorAll(selector));
-    } catch (_e) {
-        return [];
-    }
-}
-
 export class HyperionSwatches extends LitElement {
     static properties = {
         config: { type: String },

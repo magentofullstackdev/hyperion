@@ -1,10 +1,15 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Sergiu Ro -- magentofullstackdev
 
+
+import { nothing } from 'lit';
+import { HyperionLightElement } from '@magentofullstackdev/hyperion-shared/lit';
+
+const DETAILS_MARKER = 'hyperion-paypal-review-items';
+
 /**
- * hyperion-paypal-review -- behavior of the PayPal review page.
- *
- * Replaces Magento_Paypal's RequireJS `orderReview` widget. The markup is
+ * Behavior of the PayPal review page, in place of Magento_Paypal's RequireJS
+ * `orderReview` widget. The markup is
  * server-rendered (Magento_Paypal::express/review.phtml) and works
  * without this element: the shipping form and the Place Order form are
  * plain forms, the agreements are `required` checkboxes. The element adds:
@@ -17,7 +22,7 @@
  *   * one submission only: the button is disabled once the order is
  *     being placed.
  *
- * Hooks (data attributes of the children):
+ * Light DOM contract, the data attributes of the children:
  *   data-review-shipping        shipping method <select>
  *   data-review-shipping-form   its form (HTMX `hx-post`)
  *   data-review-updating        "updating" status text
@@ -26,13 +31,21 @@
  *   data-review-submitting      "submitting" status text
  *   data-review-hint            "select a shipping method" hint
  *   data-review-no-rates        present when no shipping rate is available
+ *
+ * @summary PayPal review page: shipping method and Place Order guards.
+ *
+ * @example
+ * <hyperion-paypal-review class="block container mx-auto px-4 py-6 lg:py-10">
+ *     <form data-review-shipping-form hx-post="/paypal/express/saveShippingMethod/">
+ *         <select name="shipping_method" data-review-shipping>...</select>
+ *         <p data-review-updating hidden>Updating order...</p>
+ *     </form>
+ *     <form data-review-form method="post" action="/paypal/express/placeOrder/">
+ *         <button type="submit" data-review-submit>Place Order</button>
+ *         <p data-review-submitting hidden>Submitting order information...</p>
+ *     </form>
+ * </hyperion-paypal-review>
  */
-
-import { nothing } from 'lit';
-import { HyperionLightElement } from '@magentofullstackdev/hyperion-shared/lit';
-
-const DETAILS_MARKER = 'hyperion-paypal-review-items';
-
 export class HyperionPaypalReview extends HyperionLightElement {
     constructor() {
         super();

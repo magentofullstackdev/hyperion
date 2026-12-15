@@ -1,79 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Sergiu Ro -- magentofullstackdev
 
-/**
- * hyperion-notification -- dismissable toast with auto-hide timer.
- *
- * Wraps the server-rendered notification payload used by the HTMX add-to-
- * cart / wishlist / compare response fragments. Responsibilities:
- *
- *   * Render the icon of its tone, a close button with a 44 px hit area
- *     (Shadow DOM) and a `<slot>` for the server-emitted content: the `<p>`
- *     message and, when the server adds one, an action link
- *     `<a data-hyperion-notification-action href>` ("View cart" after an
- *     add to cart). Clicking the button, or Escape inside the toast, hides
- *     the host by adding the `hidden` attribute.
- *   * Start an auto-hide timer on connect when the host carries an
- *     `auto-close` millisecond value (default 6s); the timer clears if
- *     the element is removed from the DOM or explicitly dismissed, and
- *     it pauses while the pointer or the keyboard focus is on the toast
- *     (WCAG 2.2.1: a way to extend a time limit), resuming with the
- *     remaining time when both leave.
- *   * Paint above everything: where the Popover API exists the host is a
- *     `popover="manual"` element shown in the top layer while it is not
- *     `hidden`, so a toast raised while a drawer or a dialog is open is
- *     painted over it. The `hidden` attribute stays the contract (HTMX swaps
- *     `#hyperion-notification` with `outerHTML`, the drawers dismiss the
- *     visible toasts through `lib/scroll-lock.js`); without the API the
- *     host keeps the fixed positioning of `_components.css`.
- *   * Stay operable over a modal dialog: everything outside an open modal
- *     `<dialog>` is inert, a top layer toast included, so the page's toast
- *     moves into that dialog while it shows (still in the top layer, above
- *     the dialog) and back to its place when the dialog closes, or into the
- *     modal that is then on top. A comment marks its place while it is away;
- *     a toast removed with its dialog (no close event) comes back to it. The
- *     id goes with it, so the `#hyperion-notification` swap targets keep
- *     working.
- *   * Keep the layout contract of a plain `<div>` toast -- the
- *     host carries `id="hyperion-notification"` and the data
- *     attributes the theme stylesheet positions and colors.
- *   * Speak through the page's live regions, never as one itself: an answer
- *     replaces the whole toast and the placeholder is hidden until it shows,
- *     so a region on the toast would reach assistive technology together
- *     with its text, which is often not announced. The host drops any
- *     `role` / `aria-live` a renderer printed, and every time a toast
- *     becomes visible (swapped in with content, revealed, `show()`) its
- *     message, followed by the label of its action link, goes to
- *     `announce()` of `lib/announce.js`: the assertive region for
- *     `data-tone="error"`, the polite one for every other tone. A toast that
- *     closes (button, Escape, timer, a drawer, an empty toast swapped over
- *     it) empties the regions. The regions follow a modal dialog together
- *     with the toast.
- *
- * Document listeners, installed once by the first connected toast (the
- * placeholder of `Magento_Theme::html/notifications.phtml` is on every page):
- *
- *   * `hyperion:notify` with `detail: { tone, text, autoClose }` shows
- *     `text` (plain text) in the page's toast. `tone` is `error` (default),
- *     `success`, `warning` or `info`; `autoClose` is a number of
- *     milliseconds, `0` or `false` for a toast that stays, absent for the
- *     server's defaults (3.5 s for a success, 8 s otherwise).
- *   * `hyperion:cart-added` (the `HX-Trigger` of a successful add to cart,
- *     dispatched on the requesting form) marks the submit buttons of that
- *     form, and the buttons outside it that name it in their `form`
- *     attribute, with `data-hyperion-added` for a moment.
- *
- * The strings of the error toasts the theme raises itself travel as
- * `data-error-*` attributes on the placeholder. A toast swapped in by an
- * HTMX answer carries none, so a connecting toast takes them over from the
- * first one it saw.
- *
- * Attributes:
- * - `auto-close` -- integer ms before auto-dismissal; `0` disables the
- *   timer (used for the persistent hidden placeholder).
- * - `close-label` -- accessible label for the close button.
- * - `data-tone` -- success, error, warning or info (icon and colors).
- */
 
 import { LitElement, html, svg, css, nothing } from 'lit';
 import { reducedMotion } from '../lib/motion-styles.js';
@@ -197,6 +124,96 @@ export function notify(detail, doc = document) {
     doc.dispatchEvent(new CustomEvent('hyperion:notify', { detail }));
 }
 
+/**
+ * Dismissable toast with an auto-hide timer. It wraps the server-rendered notification payload used by the HTMX add-to-
+ * cart / wishlist / compare response fragments. Responsibilities:
+ *
+ *   * Render the icon of its tone, a close button with a 44 px hit area
+ *     (Shadow DOM) and a `<slot>` for the server-emitted content: the `<p>`
+ *     message and, when the server adds one, an action link
+ *     `<a data-hyperion-notification-action href>` ("View cart" after an
+ *     add to cart). Clicking the button, or Escape inside the toast, hides
+ *     the host by adding the `hidden` attribute.
+ *   * Start an auto-hide timer on connect when the host carries an
+ *     `auto-close` millisecond value (default 6s); the timer clears if
+ *     the element is removed from the DOM or explicitly dismissed, and
+ *     it pauses while the pointer or the keyboard focus is on the toast
+ *     (WCAG 2.2.1: a way to extend a time limit), resuming with the
+ *     remaining time when both leave.
+ *   * Paint above everything: where the Popover API exists the host is a
+ *     `popover="manual"` element shown in the top layer while it is not
+ *     `hidden`, so a toast raised while a drawer or a dialog is open is
+ *     painted over it. The `hidden` attribute stays the contract (HTMX swaps
+ *     `#hyperion-notification` with `outerHTML`, the drawers dismiss the
+ *     visible toasts through `lib/scroll-lock.js`); without the API the
+ *     host keeps the fixed positioning of `_components.css`.
+ *   * Stay operable over a modal dialog: everything outside an open modal
+ *     `<dialog>` is inert, a top layer toast included, so the page's toast
+ *     moves into that dialog while it shows (still in the top layer, above
+ *     the dialog) and back to its place when the dialog closes, or into the
+ *     modal that is then on top. A comment marks its place while it is away;
+ *     a toast removed with its dialog (no close event) comes back to it. The
+ *     id goes with it, so the `#hyperion-notification` swap targets keep
+ *     working.
+ *   * Keep the layout contract of a plain `<div>` toast -- the
+ *     host carries `id="hyperion-notification"` and the data
+ *     attributes the theme stylesheet positions and colors.
+ *   * Speak through the page's live regions, never as one itself: an answer
+ *     replaces the whole toast and the placeholder is hidden until it shows,
+ *     so a region on the toast would reach assistive technology together
+ *     with its text, which is often not announced. The host drops any
+ *     `role` / `aria-live` a renderer printed, and every time a toast
+ *     becomes visible (swapped in with content, revealed, `show()`) its
+ *     message, followed by the label of its action link, goes to
+ *     `announce()` of `lib/announce.js`: the assertive region for
+ *     `data-tone="error"`, the polite one for every other tone. A toast that
+ *     closes (button, Escape, timer, a drawer, an empty toast swapped over
+ *     it) empties the regions. The regions follow a modal dialog together
+ *     with the toast.
+ *
+ * Document listeners, installed once by the first connected toast (the
+ * placeholder of `Magento_Theme::html/notifications.phtml` is on every page):
+ *
+ *   * `hyperion:notify` with `detail: { tone, text, autoClose }` shows
+ *     `text` (plain text) in the page's toast. `tone` is `error` (default),
+ *     `success`, `warning` or `info`; `autoClose` is a number of
+ *     milliseconds, `0` or `false` for a toast that stays, absent for the
+ *     server's defaults (3.5 s for a success, 8 s otherwise).
+ *   * `hyperion:cart-added` (the `HX-Trigger` of a successful add to cart,
+ *     dispatched on the requesting form) marks the submit buttons of that
+ *     form, and the buttons outside it that name it in their `form`
+ *     attribute, with `data-hyperion-added` for a moment.
+ *
+ * The strings of the error toasts the theme raises itself travel as
+ * `data-error-*` attributes on the placeholder. A toast swapped in by an
+ * HTMX answer carries none, so a connecting toast takes them over from the
+ * first one it saw.
+ *
+ * Light DOM contract: the message is the light content (a `<p>` and, when
+ * the server adds one, an action link `<a data-hyperion-notification-action
+ * href>`). The page placeholder carries `id="hyperion-notification"` and
+ * `data-hyperion-notification`. API: `show({ tone, text, autoClose })`,
+ * `dismiss()`, and the static `install(document)` that adds the document
+ * listeners.
+ *
+ * @summary Toast of the page, shown by htmx answers and `hyperion:notify`.
+ *
+ * @attr auto-close - Milliseconds before the toast hides itself (default 6000); `0` disables the timer (the hidden placeholder of the page).
+ * @attr close-label - Name of the close button (default "Dismiss notification").
+ * @attr data-tone - `success`, `error`, `warning` or `info`: icon, colors and politeness of the announcement.
+ * @attr data-error-generic - Placeholder only: text of the generic error toast the theme raises itself.
+ * @attr data-error-network - Placeholder only: text of the network error toast.
+ * @attr data-error-status - Placeholder only: text of the error toast of a failed response.
+ * @attr data-error-rate-limit - Placeholder only: text of the error toast of a refused request rate.
+ *
+ * @slot - The message: a paragraph and an optional action link.
+ *
+ * @example
+ * <hyperion-notification id="hyperion-notification" data-hyperion-notification data-tone="success"
+ *                        auto-close="3500" close-label="Dismiss notification">
+ *     <p class="font-medium">You added Fusion Backpack to your shopping cart.</p>
+ * </hyperion-notification>
+ */
 export class HyperionNotification extends LitElement {
     static properties = {
         autoClose: { type: Number, attribute: 'auto-close' },

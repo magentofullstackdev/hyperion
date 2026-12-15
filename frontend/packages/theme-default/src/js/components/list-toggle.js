@@ -1,38 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Sergiu Ro -- magentofullstackdev
 
-/**
- * hyperion-list-toggle -- wishlist / compare button with membership state.
- *
- * Wraps the server-rendered HTMX form (progressive enhancement: without JS
- * the form still POSTs the native "add" action). Once upgraded it:
- *
- *   * reflects membership as the `active` attribute (styled by
- *     `_components.css`), sets `aria-pressed` + `title` on the button and
- *     swaps the visible label (`add-label` / `remove-label`), when the
- *     button has one; the accessible name of an icon button (its
- *     `aria-label`) stays, `aria-pressed` carries the state, which also
- *     keeps the selected look in forced colors (an outline on
- *     `[aria-pressed="true"]`, where the tint and the fill are gone);
- *   * turns the same click into a REMOVE when the product is already in
- *     the list, by rewriting the outgoing HTMX request in
- *     `htmx:configRequest` (`remove-url`, plus `remove-param` = the
- *     wishlist item id when the list needs it).
- *
- * State comes from `lib/list-state.js`, i.e. from the header counters
- * that every add / remove response refreshes out-of-band, so all toggles
- * for the same product on the page (grid tile, PDP) stay in sync.
- *
- * Attributes:
- *   kind          "wishlist" | "compare"
- *   product-id    catalog product id
- *   remove-url    POST URL of the remove controller
- *   remove-param  optional request param carrying the list item id
- *                 (wishlist: "item")
- *   add-label     label and title when NOT in the list (optional: the
- *                 button's server-rendered title and label are kept)
- *   remove-label  label and title when in the list
- */
 
 import { LitElement, nothing } from 'lit';
 import { subscribe } from '../lib/list-state.js';
@@ -40,6 +8,51 @@ import { recordComparedFromElement } from '../lib/product-history.js';
 
 const LABEL_SELECTOR = '[data-hyperion-toggle-label]';
 
+/**
+ * Wish list or compare button with the membership state. It wraps the
+ * server-rendered htmx form (progressive enhancement: without the script the
+ * form still posts the native add action). Once upgraded it:
+ *
+ *   * reflects membership as the `active` attribute (styled by
+ *     `_components.css`), sets `aria-pressed` and `title` on the button and
+ *     swaps the visible label (`add-label` / `remove-label`) when the button
+ *     has one; the accessible name of an icon button (its `aria-label`)
+ *     stays, `aria-pressed` carries the state, which also keeps the selected
+ *     look in forced colors (an outline on `[aria-pressed="true"]`, where the
+ *     tint and the fill are gone);
+ *   * turns the same click into a remove when the product is already in the
+ *     list, by rewriting the outgoing htmx request in `htmx:configRequest`
+ *     (`remove-url`, plus `remove-param` set to the wish list item id when
+ *     the list needs it);
+ *   * after a successful add to compare, records the product in the recently
+ *     compared history (`lib/product-history.js`).
+ *
+ * State comes from `lib/list-state.js`, that is from the header fragments
+ * that every add and remove response refreshes out of band, so all toggles
+ * of the same product on the page (grid tile, product page) stay in sync.
+ *
+ * Light DOM contract: one form with a submit button inside the element; an
+ * optional `[data-hyperion-toggle-label]` element holds the visible label.
+ *
+ * @summary Wish list or compare toggle that keeps the membership state.
+ *
+ * @attr kind - `wishlist` (default) or `compare`.
+ * @attr product-id - Catalog product id.
+ * @attr remove-url - POST URL of the remove action.
+ * @attr remove-param - Optional request parameter that carries the list item id (`item` for the wish list).
+ * @attr add-label - Label and title while the product is not in the list (optional: the button's server-rendered title and label are kept).
+ * @attr remove-label - Label and title while the product is in the list.
+ * @attr active - Present while the product is in the list; set by the element.
+ *
+ * @example
+ * <hyperion-list-toggle kind="wishlist" product-id="42" remove-url="/wishlist/index/remove/" remove-param="item" remove-label="In Wish List">
+ *     <form action="/wishlist/index/add/" method="post" hx-post="/wishlist/index/add/" hx-target="#hyperion-notification"
+ *           hx-swap="outerHTML" hx-select="#hyperion-notification" hx-sync="this:drop">
+ *         <input type="hidden" name="product" value="42">
+ *         <button type="submit" aria-label="Add Fusion Backpack to Wish List" title="Add to Wish List">...</button>
+ *     </form>
+ * </hyperion-list-toggle>
+ */
 export class HyperionListToggle extends LitElement {
     static properties = {
         kind: { type: String },

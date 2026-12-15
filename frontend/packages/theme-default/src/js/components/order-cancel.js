@@ -1,37 +1,45 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Sergiu Ro -- magentofullstackdev
 
-/**
- * hyperion-order-cancel -- self-service order cancellation (the optional
- * Magento_OrderCancellation module) without RequireJS or GraphQL in the browser.
- *
- * Renders a trigger (text button or icon link) and a native `<dialog>`
- * with the cancellation reason `<select>`. The dialog form is an HTMX POST
- * to `hyperion/order/cancel` (`hx-swap="none"`: the response is a toast
- * plus out-of-band swaps of the order status / actions, see
- * HyperionCustomer\Controller\Order\Cancel). Without HTMX the form falls
- * back to a plain POST, which the controller answers with a redirect.
- *
- * Light DOM, so the Tailwind utilities and semantic color tokens apply.
- *
- * Attributes:
- *   action          POST url
- *   order-id        entity id (hidden `order_id`)
- *   order-number    increment id, shown in the dialog title
- *   form-key        Magento form key (hidden `form_key`)
- *   context         "view" | "list": which out-of-band fragments the page
- *                   can host (hidden `context`)
- *   variant         "button" (default) | "icon"
- *   reasons         JSON array of reason labels
- *   button-class    classes of the text trigger (variant "button")
- *   trigger-label, title-label, prompt-label, keep-label, confirm-label
- *   tooltip-label   visible label of the icon trigger, shown on hover and
- *                   keyboard focus (`_tooltip.css`); its words are part of
- *                   `trigger-label`, which stays the accessible name
- */
 
 import { LitElement, html, nothing } from 'lit';
 
+/**
+ * Self-service order cancellation (the optional Magento_OrderCancellation
+ * module) without RequireJS or GraphQL in the browser. It renders a trigger
+ * (a text button or an icon link) and a native `<dialog>` with the
+ * cancellation reason `<select>`. The dialog form is an htmx POST to
+ * `hyperion/order/cancel` (`hx-swap="none"`: the response is a toast plus out
+ * of band swaps of the order status and actions, see
+ * `HyperionCustomer\Controller\Order\Cancel`). Without htmx the form falls
+ * back to a plain POST, which the controller answers with a redirect.
+ *
+ * Light DOM, so the Tailwind utilities and the color tokens apply; the
+ * element renders all of its markup.
+ *
+ * @summary Order cancellation button and reason dialog.
+ *
+ * @attr action - POST URL of the cancellation.
+ * @attr order-id - Order entity id (the hidden `order_id`).
+ * @attr order-number - Increment id of the order, in the dialog title when `title-label` is absent.
+ * @attr form-key - Magento form key (the hidden `form_key`).
+ * @attr context - `view` (default) or `list`: which out of band fragments the page can host (the hidden `context`).
+ * @attr variant - `button` (default) or `icon`.
+ * @attr reasons - JSON array of the reason labels.
+ * @attr button-class - Classes of the text trigger (variant `button`).
+ * @attr trigger-label - Text and accessible name of the trigger (default "Cancel Order").
+ * @attr title-label - Title of the dialog (default: `confirm-label` followed by the order number).
+ * @attr prompt-label - Label of the reason select (default "Provide a cancellation reason:").
+ * @attr keep-label - Text of the button that closes the dialog (default "Keep Order").
+ * @attr confirm-label - Text of the submit button (default "Cancel Order").
+ * @attr tooltip-label - Visible label of the icon trigger, shown on hover and keyboard focus (`_tooltip.css`); its words are part of `trigger-label`, which stays the accessible name.
+ *
+ * @example
+ * <hyperion-order-cancel id="hyperion-order-cancel-12" action="/hyperion/order/cancel/" order-id="12"
+ *     order-number="000000012" form-key="..." context="view" variant="button"
+ *     reasons='["Changed my mind","Found a better price"]'
+ *     trigger-label="Cancel Order" title-label="Cancel order #000000012"></hyperion-order-cancel>
+ */
 export class HyperionOrderCancel extends LitElement {
     static properties = {
         action: { type: String },

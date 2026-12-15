@@ -1,30 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Sergiu Ro -- magentofullstackdev
 
-/**
- * hyperion-recaptcha -- Google reCAPTCHA for server-rendered forms.
- *
- * Rendered by the theme override of Magento_ReCaptchaFrontendUi::
- * recaptcha.phtml inside the form Magento protects (login, register,
- * forgot password, contact, newsletter, review, ...). Light DOM: the
- * hidden `g-recaptcha-response` input the backend observers read is
- * server-rendered, this element only fills it.
- *
- * Modes (attribute `type`):
- *   v3            api.js?render=<key>; a token is minted on every submit
- *                 with `grecaptcha.execute(key, { action })`.
- *   v2-invisible  explicit render of an invisible widget; the challenge
- *                 (if any) opens on submit.
- *   v2-checkbox   visible checkbox widget; submit waits for the tick.
- *
- * Submission is gated with a capturing `submit` listener on the form:
- * without a token the event is canceled, the token is fetched, and the
- * form is re-submitted with `requestSubmit()`. That works for native
- * forms and for HTMX forms alike (HTMX listens to the same event and
- * sees the second submission only). When no token can be had (Google's
- * script blocked or failing), the form is submitted once without one and
- * the server reports the failure; the next attempt tries Google again.
- */
 
 import { LitElement, nothing } from 'lit';
 import { scrollBehavior } from '../lib/reduced-motion.js';
@@ -62,6 +38,53 @@ function loadApi(url) {
     return loaders.get(url);
 }
 
+/**
+ * Google reCAPTCHA for server-rendered forms.
+ *
+ * Rendered by the theme override of Magento_ReCaptchaFrontendUi::
+ * recaptcha.phtml inside the form Magento protects (login, register,
+ * forgot password, contact, newsletter, review, ...). Light DOM: the
+ * hidden `g-recaptcha-response` input the backend observers read is
+ * server-rendered, this element only fills it.
+ *
+ * Modes (attribute `type`):
+ *   v3            api.js?render=<key>; a token is minted on every submit
+ *                 with `grecaptcha.execute(key, { action })`.
+ *   v2-invisible  explicit render of an invisible widget; the challenge
+ *                 (if any) opens on submit.
+ *   v2-checkbox   visible checkbox widget; submit waits for the tick.
+ *
+ * Submission is gated with a capturing `submit` listener on the form:
+ * without a token the event is canceled, the token is fetched, and the
+ * form is re-submitted with `requestSubmit()`. That works for native
+ * forms and for HTMX forms alike (HTMX listens to the same event and
+ * sees the second submission only). When no token can be had (Google's
+ * script blocked or failing), the form is submitted once without one and
+ * the server reports the failure; the next attempt tries Google again.
+ *
+ * Google's script is requested on the first interaction with the form
+ * (focus, pointer, key) or, for a visible checkbox, when it nears the
+ * viewport, never with the page.
+ *
+ * Light DOM contract: the hidden token input (`[data-hyperion-recaptcha-token]`,
+ * named `g-recaptcha-response`) and, for the v2 widgets, the widget box
+ * (`[data-hyperion-recaptcha-widget]`) are children the template prints.
+ *
+ * @summary Google reCAPTCHA token for a server-rendered form.
+ *
+ * @attr site-key - Public reCAPTCHA key.
+ * @attr type - `v3` (default), `v2-invisible` or `v2-checkbox`.
+ * @attr action - v3 action name (default `submit`).
+ * @attr badge - Badge position of the invisible widgets (default `bottomright`).
+ * @attr theme - `light` (default) or `dark`.
+ * @attr size - Size of the v2 widget (default `normal`).
+ * @attr hl - Language code of the widget; Google's choice when empty.
+ *
+ * @example
+ * <hyperion-recaptcha class="block" site-key="6Lc..." type="v3" action="customer_login" badge="bottomright" theme="light" size="normal" hl="en">
+ *     <input type="hidden" name="g-recaptcha-response" data-hyperion-recaptcha-token>
+ * </hyperion-recaptcha>
+ */
 export class HyperionRecaptcha extends LitElement {
     static properties = {
         siteKey: { type: String, attribute: 'site-key' },

@@ -1,29 +1,43 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Sergiu Ro -- magentofullstackdev
 
-/**
- * hyperion-bundle-options -- running total for the bundle option form.
- *
- * The options are server-rendered (Magento_Bundle::catalog/product/view/
- * type/bundle/options.phtml) with `data-price` / `data-qty` / `data-name` on
- * every selection; this element recomputes "Price as configured" and the
- * "Your Customization" list (qty x selection) whenever a selection or a
- * quantity changes. The template renders the lines of the initial selection
- * with the same markup, so the upgrade changes nothing in the layout. Purely
- * cosmetic: the form posts the same fields with or without it. A quantity
- * input only scales the selections of a fieldset marked
- * `data-hyperion-bundle-can-change-qty="1"`.
- *
- * data-base-price   starting amount (fixed-price bundles), else 0
- * data-currency     ISO code for Intl.NumberFormat
- * data-locale       BCP 47 locale for Intl.NumberFormat
- */
-
 import { LitElement, nothing } from 'lit';
 
 const TOTAL_SELECTOR = '[data-hyperion-bundle-total]';
 const SUMMARY_SELECTOR = '[data-hyperion-bundle-summary-list]';
 
+/**
+ * Keeps the "Price as configured" total and the "Your Customization" list
+ * (quantity x selection) of the bundle option form up to date whenever a
+ * selection or a quantity changes. The template prints the lines of the
+ * initial selection with the same markup, so the upgrade does not move the
+ * layout. Purely cosmetic: the form posts the same fields with or without it.
+ *
+ * Light DOM contract: every option is a `[data-hyperion-bundle-option="<id>"]`
+ * fieldset; each selection (a checked input or a selected option) carries
+ * `data-price` (the price of its default quantity), `data-qty` (that default
+ * quantity) and `data-name`. A quantity input
+ * `[data-hyperion-bundle-qty="<id>"]` scales the selections of its option,
+ * unless the fieldset carries `data-hyperion-bundle-can-change-qty="0"`. The
+ * total is written into `[data-hyperion-bundle-total]`, the lines into
+ * `[data-hyperion-bundle-summary-list]`.
+ *
+ * @summary Running total of the bundle product options.
+ *
+ * @attr data-base-price - Starting amount of a fixed-price bundle; 0 when absent.
+ * @attr data-currency - ISO 4217 code for `Intl.NumberFormat`; without it the amounts get two decimals and no symbol.
+ * @attr data-locale - BCP 47 locale for `Intl.NumberFormat`.
+ *
+ * @example
+ * <hyperion-bundle-options data-currency="USD" data-locale="en-US" data-base-price="0">
+ *     <fieldset data-hyperion-bundle-option="1" data-hyperion-bundle-can-change-qty="1">
+ *         <label><input type="radio" name="bundle_option[1]" value="2" data-price="15" data-qty="1" data-name="Sprite Yoga Strap" checked> Sprite Yoga Strap</label>
+ *         <input type="number" name="bundle_option_qty[1]" value="1" data-hyperion-bundle-qty="1">
+ *     </fieldset>
+ *     <ul data-hyperion-bundle-summary-list aria-live="polite"></ul>
+ *     <strong data-hyperion-bundle-total aria-live="polite">$15.00</strong>
+ * </hyperion-bundle-options>
+ */
 export class HyperionBundleOptions extends LitElement {
     constructor() {
         super();

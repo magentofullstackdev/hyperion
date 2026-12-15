@@ -27,6 +27,7 @@
     "type": "module",
     "main": "./src/js/entry.js",
     "types": "./types/theme-default/src/js/entry.d.ts",
+    "customElements": "./custom-elements.json",
     "exports": {
         ".": {
             "types": "./types/theme-default/src/js/entry.d.ts",
@@ -42,6 +43,7 @@
         },
         "./css/*": "./src/css/*",
         "./tailwind": "./tailwind.config.ts",
+        "./custom-elements.json": "./custom-elements.json",
         "./package.json": "./package.json"
     },
     "bin": {
@@ -52,8 +54,11 @@
         "src",
         "types",
         "tailwind.config.ts",
+        "custom-elements.json",
+        "vscode.html-custom-data.json",
         "README.md",
         "LICENSE",
+        "!bin/**/__tests__",
         "!src/**/__tests__",
         "!src/**/*.test.*",
         "!src/**/*.spec.*"
@@ -63,16 +68,17 @@
     },
     "scripts": {
         "dev": "vite --port 5173",
-        "build": "vite build",
+        "build": "node ../../build/contract/generate.mjs && vite build && node ../../build/cem/render-docs.mjs",
         "preview": "vite preview",
         "test": "vitest run",
         "test:watch": "vitest",
         "typecheck": "tsc --noEmit",
         "build:types": "rm -rf types && tsc -p tsconfig.types.json && rm -rf types/shared",
+        "build:cem": "node ../../build/cem/write-package.mjs .",
         "clean": "rm -rf ../../../app/design/frontend/Magentofullstackdev/hyperion/web/assets ../../../app/design/frontend/Magentofullstackdev/hyperion/web/manifest.json",
-        "lint": "eslint 'src/**/*.{js,ts}' bin/hyperion.js '../../build/**/*.ts' '../../build/**/*.mjs'",
+        "lint": "eslint 'src/**/*.{js,ts}' 'bin/**/*.js' '../../build/**/*.ts' '../../build/**/*.mjs'",
         "prepublishOnly": "npm run typecheck && npm run lint && npm run test",
-        "prepack": "npm run build:types"
+        "prepack": "npm run build:types && npm run build:cem"
     },
     "dependencies": {
         "@magentofullstackdev/hyperion-shared": "workspace:^",
@@ -81,6 +87,7 @@
         "photoswipe": "^5.4.4"
     },
     "devDependencies": {
+        "@custom-elements-manifest/analyzer": "0.11.0",
         "@tailwindcss/typography": "^0.5.19",
         "@types/node": "^22.0.0",
         "@vitest/coverage-v8": "^4.1.12",

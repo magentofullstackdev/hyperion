@@ -7,6 +7,38 @@ import { reducedMotion } from '../lib/motion-styles.js';
 // --- hyperion-accordion-item (child component) -------------------------------
 let _accordionItemCounter = 0;
 
+/**
+ * One section of a `<hyperion-accordion>`: a header button that shows the
+ * `label` and a body region that holds the slotted content. Enter or Space on
+ * the header asks the parent to toggle the section, the arrow keys ask it to
+ * move the focus; the parent decides, so a single-open accordion closes the
+ * other sections.
+ *
+ * @summary A collapsible section of `<hyperion-accordion>`.
+ *
+ * @attr label - Text of the header button.
+ * @attr open - Present while the body is shown; set it in the markup to render the section open.
+ *
+ * @fires hyperion-accordion-item-toggle - Bubbles and is composed; `detail: { item }` is this element. Sent when the header is clicked or Enter or Space is pressed on it; the parent accordion handles it.
+ * @fires hyperion-accordion-item-focus-next - Bubbles and is composed; `detail: { item, direction }`, `direction` 1 for ArrowDown and -1 for ArrowUp on the header. The parent accordion moves the focus to the neighbor section.
+ *
+ * @slot - Content of the body region.
+ *
+ * @csspart item - Wrapper of the header and the body, with the bottom border.
+ * @csspart header - The header button.
+ * @csspart body - The body region (`role="region"`, labeled by the header).
+ *
+ * @cssproperty --accordion-header-background - Background of the header (inherited from the parent accordion).
+ * @cssproperty --accordion-header-color - Text color of the header.
+ * @cssproperty --accordion-header-padding - Padding of the header.
+ * @cssproperty --accordion-body-padding - Padding of the body.
+ * @cssproperty --accordion-border-color - Color of the border between sections.
+ *
+ * @example
+ * <hyperion-accordion-item label="Details" open>
+ *     <p>Body text of the section.</p>
+ * </hyperion-accordion-item>
+ */
 export class HyperionAccordionItem extends LitElement {
     static properties = {
         label: { type: String },
@@ -121,6 +153,32 @@ export class HyperionAccordionItem extends LitElement {
 }
 
 // --- hyperion-accordion (parent component) -----------------------------------
+/**
+ * Groups `<hyperion-accordion-item>` children, which must be its direct
+ * children. It keeps one section open at a time unless `allow-multiple` is
+ * present: of the items rendered `open` it keeps the first, and opening a
+ * section closes the others. The arrow keys move the focus from one header
+ * to the next.
+ *
+ * @summary An accordion of collapsible sections.
+ *
+ * @attr allow-multiple - When present, several sections may be open at once.
+ *
+ * @slot - The `<hyperion-accordion-item>` elements.
+ *
+ * @cssproperty --accordion-background - Background of the accordion.
+ * @cssproperty --accordion-border-color - Color of the outer border and of the borders between sections.
+ * @cssproperty --accordion-header-background - Background of the section headers.
+ * @cssproperty --accordion-header-color - Text color of the section headers.
+ * @cssproperty --accordion-header-padding - Padding of the section headers.
+ * @cssproperty --accordion-body-padding - Padding of the section bodies.
+ *
+ * @example
+ * <hyperion-accordion>
+ *     <hyperion-accordion-item label="Details" open><p>Details text.</p></hyperion-accordion-item>
+ *     <hyperion-accordion-item label="Shipping"><p>Shipping text.</p></hyperion-accordion-item>
+ * </hyperion-accordion>
+ */
 export class HyperionAccordion extends LitElement {
     static properties = {
         allowMultiple: { type: Boolean, attribute: 'allow-multiple', reflect: true },

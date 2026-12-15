@@ -56,6 +56,7 @@ class MyComponent extends HyperionLightElement {
 | `.` | Barrel: `tailwindPreset`, base Lit element, mixins |
 | `./tailwind/preset` | Tailwind 3.x preset (semantic colors, spacing, typography) |
 | `./tokens/*` | Raw CSS custom properties (`colors.css`, `spacing.css`, `typography.css`, `index.css`) |
+| `./tokens.json` | The same tokens in the W3C Design Tokens format, generated from the CSS (reference: `docs/tokens.md` in the main repo) |
 | `./lit` / `./lit/*` | Base Lit element + mixins |
 | `./html` | HTML sanitizer (allowlist) used for cookie and response HTML |
 | `./captcha` | Base class of the image CAPTCHA field (`CaptchaElement`), from which the theme and the checkout define their own tag |

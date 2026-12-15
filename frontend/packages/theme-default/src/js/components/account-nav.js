@@ -1,34 +1,43 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Sergiu Ro -- magentofullstackdev
 
-/**
- * hyperion-account-nav -- HTMX-enhanced customer account navigation.
- *
- * Wraps the server-rendered list of <a> links in the account sidebar.
- * Its only job is to tag each link with HTMX attributes so a click
- * swaps only the `#hyperion-account-content` subtree instead of a
- * full-page reload, then reflect the active state on the clicked
- * link without a round-trip.
- *
- * We use hx-boost semantics manually (explicit hx-get + hx-target +
- * hx-select) instead of `hx-boost="true"` so:
- *   * The target is pinned to `#hyperion-account-content` (hx-boost
- *     swaps the whole <body>, which would blow away the sidebar).
- *   * The response body can still be a full page -- HTMX extracts the
- *     content subtree via hx-select, so every server controller
- *     continues to render its normal layout chrome without any
- *     fragment/no-fragment branching.
- *
- * Light DOM only (no Shadow DOM): the links are fully visible to
- * page CSS and assistive tech, and the server can ship them in a
- * `<ul>` that stays usable before the bundle upgrades. Per Hyperion's
- * SRP memory rule: navigation behavior lives in its own dedicated
- * component, not inside `hyperion-dropdown` or a catch-all helper.
- */
-
 const TARGET_ID = 'hyperion-account-content';
 const TARGET_SELECTOR = `#${TARGET_ID}`;
 
+/**
+ * Wraps the server-rendered list of `<a>` links of the account sidebar and
+ * turns each same-origin account link into an htmx request: a click swaps
+ * only `#hyperion-account-content` (and the page heading
+ * `#hyperion-account-heading` out of band), pushes the URL, and marks the
+ * clicked link as current at once.
+ *
+ * The links get explicit `hx-get`, `hx-target`, `hx-select` and
+ * `hx-swap="outerHTML show:window:top"` instead of `hx-boost`: the target
+ * stays `#hyperion-account-content` (a boosted link swaps the whole body,
+ * sidebar included), and the response can be the full account page, from
+ * which htmx selects the content, so no controller needs a fragment mode.
+ * Sign Out, mail, external and other non-account links keep a normal
+ * navigation.
+ *
+ * Light DOM contract: the links stay plain `<a href>` elements inside the
+ * element, usable before the script runs. A link with
+ * `data-hyperion-nav-skip` is never enhanced. The current link gets
+ * `aria-current="page"` and the class `is-active`; after each swap of the
+ * content the current link is computed again from the URL (the longest
+ * matching path). The menu may be printed twice (a card on wide screens and
+ * a disclosure on phones): every copy of the entry is marked.
+ *
+ * @summary Customer account navigation that swaps only the content area.
+ *
+ * @example
+ * <hyperion-account-nav>
+ *     <ul>
+ *         <li><a href="/customer/account/">My Account</a></li>
+ *         <li><a href="/sales/order/history/">My Orders</a></li>
+ *         <li><a href="/customer/account/logout/" data-hyperion-nav-skip>Sign Out</a></li>
+ *     </ul>
+ * </hyperion-account-nav>
+ */
 class HyperionAccountNav extends HTMLElement {
     connectedCallback() {
         if (this._wired) return;

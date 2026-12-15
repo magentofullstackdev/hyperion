@@ -300,6 +300,8 @@ The short version; the full list is in [Known limitations](./docs/known-limitati
 - [Varnish and caching](./docs/varnish.md)
 - [Crawlers: robots.txt and rate limits](./docs/varnish.md#crawlers)
 - [Child themes](./docs/child-themes.md)
+- [Component reference](./docs/components.md)
+- [Design tokens](./docs/tokens.md)
 - [Checkout and payment renderers](./docs/checkout.md)
 - [Extending Hyperion](./docs/extensions.md)
 - [Delivery and in-store pickup](./docs/delivery.md)

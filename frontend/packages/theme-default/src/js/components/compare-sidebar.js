@@ -1,21 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Sergiu Ro -- magentofullstackdev
 
-/**
- * <hyperion-compare-sidebar> -- the compare products sidebar of 2 / 3
- * column pages.
- *
- * Rendered from the header-state compare fragment (lib/list-state.js,
- * `state.compareItems`: `{id, name, url}` records), hidden while the list
- * is empty. Remove is an HTMX POST to `remove-url` (the compare plugin
- * answers with the toast and the refreshed fragment); Compare links to the
- * compare page; Clear All is a plain POST to `clear-url` behind the
- * <hyperion-confirm> dialog (`data-hyperion-confirm`, entry.js).
- *
- * Attributes: compare-url, remove-url, clear-url, heading, compare-label,
- * clear-label, remove-label, confirm-label, count-labels (the count line per
- * plural category, `%1` for the number).
- */
 import { html, nothing } from 'lit';
 import { HyperionLightElement } from '@magentofullstackdev/hyperion-shared/lit';
 import { subscribe } from '../lib/list-state.js';
@@ -51,6 +36,40 @@ function countText(labels, count) {
     return typeof label === 'string' ? label.replace('%1', String(count)) : String(count);
 }
 
+/**
+ * The compare products sidebar of two and three column pages. It renders
+ * from the compare list the header state fragment carries
+ * (`lib/list-state.js`, `{ id, name, url }` records) and is hidden while the
+ * list is empty; it makes no request of its own. Remove is an htmx POST to
+ * `remove-url` (the response brings the toast and the refreshed fragment),
+ * Compare links to the compare page, Clear All is a plain POST to
+ * `clear-url` behind the `<hyperion-confirm>` dialog.
+ *
+ * Light DOM contract: the element renders its own markup; the template
+ * prints it empty. The rendered forms are processed by htmx and get the
+ * form key after each render.
+ *
+ * @summary Sidebar of the products in the compare list.
+ *
+ * @attr compare-url - URL of the compare page.
+ * @attr remove-url - POST URL that removes one product from the list.
+ * @attr clear-url - POST URL that empties the list.
+ * @attr heading - Heading of the sidebar (default "Compare Products").
+ * @attr compare-label - Text of the compare link (default "Compare").
+ * @attr clear-label - Text of the Clear All button (default "Clear All").
+ * @attr remove-label - Name of the remove buttons (default "Remove This Item").
+ * @attr confirm-label - Question asked before Clear All; without it the list is cleared without asking.
+ * @attr count-labels - JSON map of plural categories (`one`, `few`, `many`, `other`) to the count line, `%1` for the number; without it the bare number shows.
+ *
+ * @example
+ * <hyperion-compare-sidebar class="block"
+ *     compare-url="/catalog/product_compare/"
+ *     remove-url="/catalog/product_compare/remove/"
+ *     clear-url="/catalog/product_compare/clear/"
+ *     heading="Compare Products"
+ *     confirm-label="Are you sure you want to remove all items from your Compare Products list?"
+ *     count-labels='{"one":"%1 item","other":"%1 items"}' hidden></hyperion-compare-sidebar>
+ */
 export class HyperionCompareSidebar extends HyperionLightElement {
     static properties = {
         compareUrl: { type: String, attribute: 'compare-url' },

@@ -17,6 +17,13 @@ All notable changes to Hyperion are documented here. The format follows
 - `MageOS_ShoppingFeed`: `<hyperion-swatches>` takes `preselect-from-url`, which the product page sets while the module is enabled: besides the fragment form (`#<attribute id>=<option id>`), read since `0.9.0-beta.9`, a variant link in the query (`?<attribute id>=<option id>`) preselects the options, the hidden inputs and the price. The module's microdata block and its two RequireJS scripts are removed from the product page (the product is described by JSON-LD).
 - `e2e/pw-mageos4.mjs <baseUrl> <slotDir>`: the live check of those modules (passkeys through a virtual authenticator of the browser, returns as a customer and as a guest, the FAQ widget, the feed links, the stock panel, the head output of `MageOS_Seo`, an axe scan and a count of RequireJS markup on every page it opens). It ends with "skipped: not Mage-OS 4" and exit code 0 on an install without `MageOS_Seo`.
 
+**Developer tools** ([Child themes](./docs/child-themes.md#the-hyperion-cli))
+- `hyperion doctor`: a read-only check of an install and its child themes (built and deployed assets, minification, Varnish, VCL revision, queue, image companions, session settings, version drift, stale overrides, lost `data-hyperion-*` attributes). Exit code 1 on an error, 0 with warnings, `--json` for a pipeline. `default.vcl` carries a `# hyperion-vcl-version:` line for it.
+- `hyperion override <Module::template>` copies a parent template into a child theme and records the version and hash it came from; `hyperion diff` compares the copy with the installed parent.
+- `hyperion add component <name> [--shadow]`: a Lit component with its registration, its test and the import in the entry.
+- `hyperion create-extension <Vendor_Module> --type payment|shipping|block`: a module on the public extension contracts, with a Lit element, a Vite build and the contract test of `@magentofullstackdev/hyperion-checkout/testing` ([Extending Hyperion](./docs/extensions.md#starting-from-a-scaffold)).
+- A Custom Elements Manifest of every `<hyperion-*>` component, in the theme's `web/custom-elements.json` and, with the data file for VS Code, in the npm package; the [component reference](./docs/components.md), the [token reference](./docs/tokens.md) and `tokens.json` of `@magentofullstackdev/hyperion-shared` (W3C design tokens format) are generated from the sources.
+
 ### Changed
 
 - Varnish: the marketing parameters the shipped VCL strips from the cache key now follow the default list of Mage-OS 4.1. New names: `_ga`, `_ke`, `_branch_match_id`, `campid`, `ceneo_cid`, `clickId`, `customid`, `dm_i`, `ef_id`, `pcrid`, `redirect_mongo_id`, `redirect_log_mongo_id`, `s_kwcid`, `sb_referer_host`, `ScCid`, `tduid`, the families `gdf*`, `hsa_*`, `mtm_*`, `matomo_*`, `pk_*`, `piwik_*`, `snrai_*`, `trk_*`, and `mk` plus three letters (`mkwid`). `ie` and `origin` are no longer stripped. `HyperionCore\Model\Http\MarketingParameters` carries the same list ([Varnish](./docs/varnish.md)).
@@ -28,6 +35,12 @@ All notable changes to Hyperion are documented here. The format follows
 - The Vite dev server of the theme package (`pnpm --filter @magentofullstackdev/hyperion-theme dev`) listens on localhost and answers local origins only; it used to listen on every network interface and to accept any origin. Who works on a clone of an earlier release updates Vite to 6.4.6 or later (`CVE-2026-140097`, code execution through a dev server reachable from the network). The published packages and the built assets are not affected: they contain no dev server. A new child theme (`hyperion create`) asks for Vite 6.4.6.
 - Frontend toolchain: ESLint 10.16, typescript-eslint 8.75, globals 17.15, Vite 6.4.6, PostCSS 8.5.34 and rollup-plugin-license 3.7.2. The built assets are unchanged.
 - Development toolchain: a `pnpm.overrides` entry resolves the `chrome-launcher` of Lighthouse CI (`@lhci/cli`) to 1.2.3, the version Lighthouse itself already uses. `glob` 7 and 13 other packages leave the lockfile, and with them the moderate advisory that 0.9.0-beta.9 left open: `pnpm audit` reports nothing. The built assets are unchanged.
+- `hyperion create`: the theme also gets a `composer.json`, `jsconfig.json`, `.gitignore`, editor settings, an `i18n/en_US.csv`, Vitest with a `test` script, every color token with its value and a font example (commented out), and `data-hyperion-theme-css` on its stylesheet link, so the sheet reaches the mini-cart drawer. The Hyperion packages are asked for as `>=<version> <2`: the former `^0.9.0-beta.N` would have kept a theme below 0.10.
+- Node.js 22 stays the minimum of the 0.9 releases; 1.0 raises it to Node.js 24.
+
+### Fixed
+
+- Testing kit of `@magentofullstackdev/hyperion-checkout`: an event of a field inside the element (an `input` that bubbles) was judged as one of the element's own, so a correct element could fail the contract test.
 
 ### Upgrade notes
 

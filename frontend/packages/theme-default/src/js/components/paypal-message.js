@@ -1,32 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Sergiu Ro -- magentofullstackdev
 
-/**
- * hyperion-paypal-message -- PayPal Pay Later message.
- *
- * Replaces Magento_Paypal's Knockout component (`js/view/paylater` and
- * its amount providers). The message is PayPal's own `data-pp-message`
- * element: the merchant's style settings are its `data-pp-style-*`
- * attributes, the amount is `data-pp-amount`, and PayPal re-renders the
- * message whenever an attribute changes.
- *
- * Attributes:
- *   sdk-url          URL of the PayPal SDK (Magento\Paypal\Model\SdkUrl)
- *   sdk-attributes   JSON, `data-*` attributes of the SDK script tag
- *   message          JSON, the `data-pp-*` attributes of the message
- *                    (HyperionCheckout\ViewModel\PaypalPayLater)
- *   amount           initial amount; leave out to show a message
- *                    without an amount
- *   amount-source    `product`: follow the displayed product price
- *                    (`price-target`, swatch changes, options, quantity);
- *                    `cart`: follow the cart total after HTMX swaps
- *                    (`[data-hyperion-paypal-amount]`)
- *   price-target     selector of the product price element
- *   qty-selector     selector of the quantity input
- *
- * The SDK is loaded by lib/paypal-sdk.js: not before the element is near
- * the viewport and the page has finished loading.
- */
 
 import { nothing } from 'lit';
 import { HyperionLightElement } from '@magentofullstackdev/hyperion-shared/lit';
@@ -68,6 +42,35 @@ export function parsePrice(text) {
     return parseFloat(decimal ? `${integer}.${decimal[1]}` : integer);
 }
 
+/**
+ * PayPal Pay Later message, in place of Magento_Paypal's Knockout component
+ * (`js/view/paylater` and its amount providers). The message is PayPal's
+ * own `data-pp-message` element, rendered inside this one: the merchant's
+ * style settings are its `data-pp-style-*` attributes, the amount is
+ * `data-pp-amount`, and PayPal renders the message again whenever an
+ * attribute changes. The SDK is loaded by `lib/paypal-sdk.js`: not before the
+ * element is near the viewport and the page has finished loading.
+ *
+ * Light DOM contract: the element renders the `data-pp-message` element
+ * itself; the template prints it empty. With `amount-source="cart"` the
+ * amount is read from the `[data-hyperion-paypal-amount]` element of the
+ * page after each htmx swap.
+ *
+ * @summary PayPal Pay Later message that follows the price.
+ *
+ * @attr sdk-url - URL of the PayPal SDK (`Magento\Paypal\Model\SdkUrl`).
+ * @attr sdk-attributes - JSON, the `data-*` attributes of the SDK script tag.
+ * @attr message - JSON, the `data-pp-*` attributes of the message (`HyperionCheckout\ViewModel\PaypalPayLater`).
+ * @attr amount - Initial amount; leave it out to show a message without an amount.
+ * @attr amount-source - `product`: follow the displayed product price (`price-target`, swatch changes, options, quantity); `cart`: follow the cart total after htmx swaps (`[data-hyperion-paypal-amount]`).
+ * @attr price-target - Selector of the product price element (default `#hyperion-product-price`).
+ * @attr qty-selector - Selector of the quantity input (default `#product_addtocart_form [name="qty"]`).
+ *
+ * @example
+ * <hyperion-paypal-message class="block mb-4" sdk-url="https://www.paypal.com/sdk/js?client-id=...&amp;components=messages"
+ *     sdk-attributes='{"data-partner-attribution-id":"..."}' message='{"data-pp-placement":"product"}'
+ *     amount="45.00" amount-source="product"></hyperion-paypal-message>
+ */
 export class HyperionPaypalMessage extends HyperionLightElement {
     static properties = {
         sdkUrl: { type: String, attribute: 'sdk-url' },

@@ -1,41 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Sergiu Ro -- magentofullstackdev
 
-/**
- * hyperion-custom-options -- live price for the customizable options.
- *
- * The options are server-rendered (Magento_Catalog::product/view/
- * options.phtml and options/type/*.phtml) with `data-price` on every
- * priced control; this element adds the chosen ones to the base price and
- * mirrors the total into the PDP price element. Purely cosmetic: the form
- * posts the same fields with or without it.
- *
- * data-base-price    product final price before options
- * data-currency      ISO code for Intl.NumberFormat
- * data-locale        BCP 47 locale for Intl.NumberFormat
- * data-price-target  selector of the element that shows the PDP price
- *
- * required-message  the sentence of an empty required option (translated)
- *
- * A configurable product changes its base price when a variant is
- * picked: <hyperion-swatches> announces it with `hyperion-swatch-change`
- * and rewrites the price element, so the total is applied again after it.
- *
- * Required options are checked before the add to cart request leaves (the
- * form is `novalidate`, so the browser does not): the htmx request of the
- * form (`htmx:configRequest`) or, for a form htmx does not drive, its
- * submit. Each empty required control gets `aria-invalid="true"` and the
- * `required-message` sentence in a line after the control (after the group
- * for radio buttons and the controls of one fieldset), tied with
- * `aria-describedby`; the first one takes the focus and nothing is sent. A
- * control that is filled in loses the state at once. The focus is left
- * alone when another check (the swatches) already stopped the request.
- * The same validation answers `hyperion:product-form-check`, the cancelable
- * event an express button dispatches on the form before it posts it
- * (`productFormProblem()` of lib/express-context.js, which this module must
- * not import): a refusal cancels it, so the wallet does not open.
- */
-
 import { LitElement, nothing } from 'lit';
 
 const PRICED_SELECTOR = '[data-price]';
@@ -71,6 +36,53 @@ function isEmpty(control) {
     return String(control.value ?? '').trim() === '';
 }
 
+/**
+ * Live price of the customizable options of the product page. The options
+ * are server-rendered (`Magento_Catalog::product/view/options.phtml` and
+ * `options/type/*.phtml`); this element adds the chosen ones to the base
+ * price and mirrors the total into the product price element. Purely
+ * cosmetic: the form posts the same fields with or without it.
+ *
+ * A configurable product changes its base price when a variant is picked:
+ * `<hyperion-swatches>` announces it with `hyperion-swatch-change` and
+ * rewrites the price element, so the total is applied again after it.
+ *
+ * Required options are checked before the add to cart request leaves (the
+ * form is `novalidate`, so the browser does not): at the htmx request of the
+ * form (`htmx:configRequest`) or, for a form htmx does not drive, at its
+ * submit. Each empty required control gets `aria-invalid="true"` and the
+ * `required-message` sentence in a line after the control (after the group
+ * for radio buttons and the controls of one fieldset), tied with
+ * `aria-describedby`; the first one takes the focus and nothing is sent. A
+ * control that is filled in loses the state at once. The focus is left alone
+ * when another check (the swatches) already stopped the request. The same
+ * validation answers `hyperion:product-form-check`, the cancelable event an
+ * express button dispatches on the form before it posts it
+ * (`productFormProblem()` of `lib/express-context.js`): a refusal cancels
+ * it, so the wallet does not open.
+ *
+ * Light DOM contract: the element sits inside the product form; every
+ * priced control (an input, or an option of a select) carries `data-price`;
+ * required controls carry `required`.
+ *
+ * @summary Live price and required check of the product custom options.
+ *
+ * @attr data-base-price - Final price of the product before options.
+ * @attr data-currency - ISO 4217 code for `Intl.NumberFormat`.
+ * @attr data-locale - BCP 47 locale for `Intl.NumberFormat`.
+ * @attr data-price-target - Selector of the element that shows the product price.
+ * @attr required-message - Sentence shown under an empty required option (translated); the browser's validation message when absent.
+ *
+ * @example
+ * <form id="product_addtocart_form" novalidate>
+ *     <hyperion-custom-options class="block space-y-5" data-base-price="45" data-currency="USD"
+ *         data-locale="en-US" data-price-target="#hyperion-product-price"
+ *         required-message="This is a required field.">
+ *         <label for="options_1_text">Engraving</label>
+ *         <input type="text" id="options_1_text" name="options[1]" data-price="5" required>
+ *     </hyperion-custom-options>
+ * </form>
+ */
 export class HyperionCustomOptions extends LitElement {
     constructor() {
         super();

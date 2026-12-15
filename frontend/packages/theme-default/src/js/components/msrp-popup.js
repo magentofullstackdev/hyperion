@@ -1,38 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Sergiu Ro -- magentofullstackdev
 
-/**
- * hyperion-msrp-popup -- MAP ("minimum advertised price") dialog.
- *
- * Replaces core's RequireJS `addToCart` widget + Magento_Msrp::popup.phtml.
- * The theme's Magento_Msrp::product/price/msrp.phtml renders one instance
- * per "Click for price" link (and one per "What's this?" link on the PDP):
- *
- *     <hyperion-msrp-popup product-id="12" product-name="Joust Duffle Bag"
- *                          add-label="Add to Cart" close-label="Close">
- *         <button type="button" data-hyperion-msrp-open>Click for price</button>
- *         <template data-hyperion-msrp-dialog>
- *             ...MSRP, actual price, explanation (server rendered)...
- *         </template>
- *     </hyperion-msrp-popup>
- *
- * The dialog body stays inside the inert <template> until the shopper
- * asks for it, so the actual price is never on the page before the
- * click. On open, a native `<dialog>` is built in light DOM (Tailwind
- * utilities apply) with the template content, a Close button and, unless
- * `info` / `no-cart` is set, an Add to Cart button. That button submits
- * the page's own add-to-cart form for the product (the tile form on
- * listings, `#product_addtocart_form` on the PDP), so selected options
- * and the HTMX toast / mini-cart update behave exactly as a direct click.
- *
- * Attributes:
- *   product-id     product entity id, used to find the add-to-cart form
- *   product-name   dialog heading
- *   add-label      Add to Cart button text (default "Add to Cart")
- *   close-label    Close button text and aria-label (default "Close")
- *   info           boolean, information-only dialog (no Add to Cart)
- *   no-cart        boolean, product is not saleable (no Add to Cart)
- */
 
 import { LitElement, nothing } from 'lit';
 
@@ -52,6 +20,42 @@ const PRIMARY_BUTTON = 'inline-flex items-center px-4 py-2 rounded-lg text-sm fo
 
 let dialogCounter = 0;
 
+/**
+ * The minimum advertised price ("MAP") dialog, in place of core's RequireJS
+ * `addToCart` widget and `Magento_Msrp::popup.phtml`. The theme's
+ * `Magento_Msrp::product/price/msrp.phtml` prints one element per "Click for
+ * price" link (and one per "What's this?" link on the product page).
+ *
+ * The dialog body stays inside the inert `<template>` until the shopper asks
+ * for it, so the actual price is never on the page before the click. On
+ * open, a native `<dialog>` is built in light DOM (Tailwind utilities apply)
+ * with the template content, a Close button and, unless `info` or `no-cart`
+ * is set, an Add to Cart button. That button submits the page's own add to
+ * cart form of the product (the tile form on listings,
+ * `#product_addtocart_form` on the product page), so the selected options,
+ * the toast and the mini-cart update behave exactly as a direct click.
+ *
+ * Light DOM contract: a control marked `data-hyperion-msrp-open` opens the
+ * dialog; a `<template data-hyperion-msrp-dialog>` holds its body.
+ *
+ * @summary Minimum advertised price dialog with Add to Cart.
+ *
+ * @attr product-id - Product entity id, used to find the add to cart form.
+ * @attr product-name - Heading of the dialog.
+ * @attr add-label - Text of the Add to Cart button (default "Add to Cart").
+ * @attr close-label - Text and name of the Close button (default "Close").
+ * @attr info - Boolean; an information-only dialog, without Add to Cart.
+ * @attr no-cart - Boolean; the product is not saleable, no Add to Cart.
+ *
+ * @example
+ * <hyperion-msrp-popup class="block" product-id="12" product-name="Joust Duffle Bag"
+ *                      add-label="Add to Cart" close-label="Close">
+ *     <button type="button" data-hyperion-msrp-open>Click for price</button>
+ *     <template data-hyperion-msrp-dialog>
+ *         <p>Price: $34.00</p>
+ *     </template>
+ * </hyperion-msrp-popup>
+ */
 export class HyperionMsrpPopup extends LitElement {
     static properties = {
         productId: { type: String, attribute: 'product-id' },

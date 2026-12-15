@@ -5,26 +5,22 @@ import { LitElement, html, css, nothing } from 'lit';
 import { reducedMotion } from '../lib/motion-styles.js';
 import { prefersReducedMotion } from '../lib/reduced-motion.js';
 
+/** Events by which the visitor takes the slider over from autoplay. */
+const INTERACTIONS = ['pointerdown', 'keydown', 'focusin'];
+
 /**
  * Attribute converter for booleans that default to TRUE: the attribute may be
  * absent (keep the default) or carry an explicit "false".
  */
-/** Events by which the visitor takes the slider over from autoplay. */
-const INTERACTIONS = ['pointerdown', 'keydown', 'focusin'];
-
 const explicitBoolean = {
     fromAttribute: (value) => value !== null && value !== 'false' && value !== '0',
     toAttribute: (value) => (value ? 'true' : 'false'),
 };
 
 /**
- * One-slide-per-view slider.
- *
- * Own API: `autoplay`, `autoplay-interval`, `show-arrows`, `show-dots`,
- * `loop`, `fade`, `label` (the accessible name of the region),
- * `roledescription-label`, `slide-label` (`%1 of %2`), `prev-label`,
- * `next-label`, `dot-label`, `pause-label`, `play-label` (the translated
- * copy; English defaults).
+ * One-slide-per-view slider: each slotted child is a slide. The labels are
+ * the translated copy the template passes; the English defaults only keep
+ * the controls named without them. API: `goTo(index)`, `prev()`, `next()`.
  *
  * Semantics: the host is a `region` described as a carousel; each slide is a
  * group named by its position. With autoplay on, a pause / play button is
@@ -36,6 +32,49 @@ const explicitBoolean = {
  * keeps the attributes core's slick widget reads, so whatever the merchant set
  * in the admin wins: `data-autoplay`, `data-autoplay-speed`, `data-fade`,
  * `data-infinite-loop`, `data-show-arrows`, `data-show-dots`.
+ *
+ * @summary One-slide-per-view slider with arrows, dots and autoplay.
+ *
+ * @attr autoplay - When present, the slides advance on their own.
+ * @attr autoplay-interval - Milliseconds between two automatic moves (default 5000).
+ * @attr show-arrows - "false" or "0" hides the previous and next arrows (shown by default).
+ * @attr show-dots - Any value other than "false" or "0" shows one dot per slide (hidden by default).
+ * @attr loop - "false" or "0" stops at the ends instead of wrapping (wraps by default).
+ * @attr fade - When present, the slides cross-fade instead of sliding.
+ * @attr label - Accessible name of the slider region.
+ * @attr roledescription-label - `aria-roledescription` of the region (default "carousel").
+ * @attr slide-label - Name of a slide, `%1` its position and `%2` the count (default "%1 of %2").
+ * @attr prev-label - Name of the previous arrow (default "Previous slide").
+ * @attr next-label - Name of the next arrow (default "Next slide").
+ * @attr dot-label - Name of a dot, followed by the slide number (default "Go to slide").
+ * @attr pause-label - Name of the autoplay button while the rotation runs (default "Stop automatic slide show").
+ * @attr play-label - Name of the autoplay button while the rotation is stopped (default "Start automatic slide show").
+ *
+ * @fires hyperion-slide-change - Bubbles and is composed; `detail: { index }`, the new current slide (from 0). Sent whenever the current slide changes (arrows, dots, swipe, keys, autoplay, `goTo()`).
+ *
+ * @slot - The slides, one child each.
+ *
+ * @csspart viewport - Box of the track and the arrows.
+ * @csspart track - The row of slides.
+ * @csspart prev-button - The previous arrow.
+ * @csspart next-button - The next arrow.
+ * @csspart autoplay-toggle - The pause and play button.
+ * @csspart dots - Row of the dots.
+ * @csspart dot - One dot; the current one has `aria-current="true"`.
+ *
+ * @cssproperty --slide-gap - Gap between two slides (default 0px).
+ * @cssproperty --slide-transition-duration - Duration of a move (the `slow` motion token).
+ * @cssproperty --slider-button-background - Background of the arrows and the autoplay button.
+ * @cssproperty --slider-button-color - Icon color of the arrows and the autoplay button.
+ * @cssproperty --slider-button-focus-ring - Color of the focus outline of the controls.
+ * @cssproperty --slider-dot-color - Color of a dot.
+ * @cssproperty --slider-dot-active-color - Color of the current dot.
+ *
+ * @example
+ * <hyperion-slider label="Featured" prev-label="Previous slide" next-label="Next slide" show-dots="true">
+ *     <div>First slide</div>
+ *     <div>Second slide</div>
+ * </hyperion-slider>
  */
 export class HyperionSlider extends LitElement {
     static properties = {

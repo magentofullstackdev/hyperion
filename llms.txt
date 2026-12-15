@@ -23,7 +23,9 @@ npm packages: @magentofullstackdev/hyperion-shared, @magentofullstackdev/hyperio
 
 ## Build on it
 
-- [Child themes](docs/child-themes.md): the `hyperion create Vendor/Theme` CLI, tokens, Tailwind preset, components
+- [Child themes](docs/child-themes.md): the `hyperion` CLI (create, add component, override, diff, doctor, create-extension), tokens, Tailwind preset, components, the htmx contract
+- [Component reference](docs/components.md): every `<hyperion-*>` element with its attributes, events, slots and parts (generated)
+- [Design tokens](docs/tokens.md): every CSS custom property with its value and Tailwind utilities (generated)
 - [Checkout and payment renderers](docs/checkout.md): the Lit checkout, its REST client, renderers, translations
 - [Extending Hyperion](docs/extensions.md): payment renderers, express buttons, shipping extensions, checkout fields and slots, total rows, storefront containers and events, the testing kit
 - [Shipping extensions](docs/shipping-extensions.md): the kits (pickup points with a carrier's JSON endpoint, delivery date, courier note), keepAcrossMethods, map adapters, the reference implementation

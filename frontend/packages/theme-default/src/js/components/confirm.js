@@ -1,30 +1,33 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Sergiu Ro -- magentofullstackdev
 
-/**
- * hyperion-confirm -- site-styled replacement for `window.confirm()`.
- *
- * A single instance lives in the page (mounted by the theme's
- * Magento_Theme::html/confirm.phtml, or created on demand). It renders a
- * native `<dialog>` in light DOM so Tailwind utilities and the semantic
- * color tokens apply, and exposes one promise-based method:
- *
- *     const ok = await HyperionConfirm.ask('Remove this item?');
- *
- * entry.js wires it to HTMX: every element with `hx-confirm` goes through
- * this dialog instead of the browser's modal (see `htmx:confirm` handler).
- * The mini-cart uses it directly before removing an item.
- *
- * Attributes:
- *   confirm-label   text of the confirming button (default "OK"; a
- *                   question may name its own, `ask(message, { confirmLabel })`)
- *   cancel-label    text of the cancel button (default "Cancel")
- */
-
 import { LitElement, html } from 'lit';
 
 const TAG = 'hyperion-confirm';
 
+/**
+ * Site-styled replacement for `window.confirm()`. A single instance lives in
+ * the page (printed by `Magento_Theme::html/confirm.phtml`, or created on
+ * demand); it renders a native modal `<dialog>` in light DOM, so Tailwind
+ * utilities and the color tokens apply, and answers through one
+ * promise-based method:
+ *
+ *     const ok = await HyperionConfirm.ask('Remove this item?');
+ *
+ * The theme entry registers it itself and sends every `hx-confirm` through
+ * it, as well as the `data-post` confirmations; the mini-cart asks it before
+ * removing an item. A second question while one is pending answers the first
+ * with false. Escape and a click on the backdrop cancel; the focus starts on
+ * the cancel button.
+ *
+ * @summary Confirmation dialog of the theme, the answer of `hx-confirm`.
+ *
+ * @attr confirm-label - Text of the confirming button (default "OK"; a question may name its own with `ask(message, { confirmLabel })`).
+ * @attr cancel-label - Text of the cancel button (default "Cancel").
+ *
+ * @example
+ * <hyperion-confirm confirm-label="OK" cancel-label="Cancel"></hyperion-confirm>
+ */
 export class HyperionConfirm extends LitElement {
     static properties = {
         confirmLabel: { type: String, attribute: 'confirm-label' },

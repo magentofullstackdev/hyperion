@@ -1,5 +1,7 @@
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 Sergiu Ro -- magentofullstackdev
+# The revision of this file, raised with every change to it; `hyperion doctor --vcl` compares it with a deployed copy.
+# hyperion-vcl-version: 1
 vcl 4.1;
 
 # =============================================================================

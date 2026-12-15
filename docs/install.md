@@ -270,6 +270,10 @@ Anti-Abuse Shield ([Configuration](./configuration.md)).
 
 ## 6. Verify
 
+- `hyperion doctor` finds nothing to correct. It changes nothing and needs
+  Node and PHP on the same machine
+  ([Checking an install](./child-themes.md#checking-an-install)):
+  `npx -p @magentofullstackdev/hyperion-theme hyperion doctor`
 - The home page answers with `x-magento-cache-debug: MISS` on the first
   request and `HIT` on the second
   (`curl -sI -H 'X-Magento-Debug: 1' <url> | grep -i cache-debug`, sent to

@@ -1,25 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Sergiu Ro -- magentofullstackdev
 
-/**
- * <hyperion-recently-viewed> -- the Recently Viewed / Recently Compared
- * Products widgets, rendered from the localStorage history of
- * lib/product-history.js (so the widget markup is identical for every
- * visitor and cache-safe). The product of the current product page is left
- * out; the list re-renders when the history changes on the page (a
- * compare from a tile with the compared widget in the sidebar).
- *
- * Attributes (see Magento_Catalog::product/widget/history.phtml): kind
- * (viewed | compared), mode (grid | list | sidebar), limit, scope, heading,
- * show-attributes (name,image,price,learn_more), show-buttons
- * (add_to_cart,add_to_wishlist,add_to_compare), cart-url, wishlist-url,
- * compare-url, can-cart, wishlist-enabled, compare-enabled and the labels
- * cart-label, adding-label, options-label, wishlist-label, compare-label, more-label.
- * `data-history-ttl` is the lifetime of a record in seconds (the catalog's
- * recently viewed / compared lifetime; seven days when absent): older
- * records are not shown, and a record older than an hour is shown without
- * its price (lib/product-history.js).
- */
 import { html, nothing } from 'lit';
 import { HyperionLightElement } from '@magentofullstackdev/hyperion-shared/lit';
 import { COMPARED_KEY, HISTORY_EVENT, VIEWED_KEY, currentProductMeta, getHistory } from '../lib/product-history.js';
@@ -28,6 +9,47 @@ import { renderProductCard } from '../lib/product-card.js';
 
 const csv = (value) => String(value || '').split(',').map((s) => s.trim()).filter(Boolean);
 
+/**
+ * The Recently Viewed and Recently Compared Products widgets, rendered from
+ * the localStorage history of `lib/product-history.js`, so the widget markup
+ * is the same for every visitor and safe to cache. The product of the
+ * current product page is left out; the list renders again when the history
+ * changes on the page (a compare from a tile with the compared widget in the
+ * sidebar). The cards come from `lib/product-card.js`; the element is
+ * hidden while it has no product to show.
+ *
+ * Light DOM contract: the element renders its own markup; the template
+ * (`Magento_Catalog::product/widget/history.phtml`) prints it empty.
+ * API: `refresh()` reads the history again.
+ *
+ * @summary Recently viewed or compared products, from the browser history.
+ *
+ * @attr kind - `viewed` (default) or `compared`.
+ * @attr mode - `grid` (default), `list` or `sidebar`.
+ * @attr limit - Number of products shown (default 5).
+ * @attr scope - History scope of the store (store code and currency).
+ * @attr heading - Heading of the widget.
+ * @attr show-attributes - Comma separated: `name`, `image`, `price`, `learn_more` (default `name,image,price`).
+ * @attr show-buttons - Comma separated: `add_to_cart`, `add_to_wishlist`, `add_to_compare`.
+ * @attr cart-url - POST URL of the add to cart action.
+ * @attr wishlist-url - POST URL of the add to wish list action.
+ * @attr compare-url - POST URL of the add to compare action.
+ * @attr can-cart - Boolean; the shopper may add to the cart.
+ * @attr wishlist-enabled - Boolean; the wish list is enabled.
+ * @attr compare-enabled - Boolean; the compare list is enabled.
+ * @attr cart-label - Text of the Add to Cart button (default "Add to Cart").
+ * @attr adding-label - Busy text of the Add to Cart button (default "Adding to cart...").
+ * @attr options-label - Text of the link of a product that needs options (default "Select Options").
+ * @attr wishlist-label - Name of the wish list button (default "Add to Wish List").
+ * @attr compare-label - Name of the compare button (default "Add to Compare").
+ * @attr more-label - Text of the Learn More link (default "Learn More").
+ * @attr data-history-ttl - Lifetime of a record in seconds (the catalog's recently viewed or compared lifetime; seven days when absent): older records are not shown, and a record older than an hour is shown without its price.
+ *
+ * @example
+ * <hyperion-recently-viewed class="block" kind="viewed" mode="grid" limit="5" scope="default:USD"
+ *     data-history-ttl="604800" heading="Recently Viewed" show-attributes="name,image,price"
+ *     show-buttons="add_to_cart" cart-url="/checkout/cart/add/" can-cart></hyperion-recently-viewed>
+ */
 export class HyperionRecentlyViewed extends HyperionLightElement {
     static properties = {
         kind: { type: String },
