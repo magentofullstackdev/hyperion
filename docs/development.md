@@ -76,6 +76,10 @@ checkout). A single test file: `npx vitest run path/to/file.test.ts` from
 the package directory. Tests live in `__tests__/` folders next to the code;
 a new component gets a test in `src/js/components/__tests__/`.
 
+The dev servers listen on localhost only. Do not start them with `--host` and
+do not publish their port through a tunnel or a container on a shared network:
+a dev server can read files and run code with your rights.
+
 Dependency advisories: `pnpm audit --prod` (the graph a child theme installs:
 Tailwind, PostCSS, the Hyperion packages) must report nothing, and the full
 `pnpm audit` nothing critical or high; what is left in build and test tools

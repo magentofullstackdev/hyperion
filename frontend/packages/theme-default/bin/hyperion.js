@@ -158,7 +158,7 @@ ComponentRegistrar::register(
                     autoprefixer: '^10.4.19',
                     postcss: '^8.4.38',
                     tailwindcss: '^3.4.3',
-                    vite: '^6.4.5',
+                    vite: '^6.4.6',
                 },
                 overrides: DEPENDENCY_OVERRIDES,
                 pnpm: {

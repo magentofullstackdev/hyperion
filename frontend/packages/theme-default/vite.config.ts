@@ -502,10 +502,11 @@ export default defineConfig({
         },
     },
     server: {
-        host: '0.0.0.0',
+        // No `host` and no `cors`: the dev server answers on localhost only and
+        // to local origins only (Vite's defaults). It runs with the developer's
+        // own rights, so nobody else on the network and no other site may ask it.
         port: 5173,
         strictPort: true,
-        cors: true,
         origin: 'http://localhost:5173',
         hmr: {
             host: 'hyperion.local',
