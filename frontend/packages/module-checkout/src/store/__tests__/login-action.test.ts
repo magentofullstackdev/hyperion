@@ -71,6 +71,33 @@ describe('inline login', () => {
         expect(loadCaptchaState).not.toHaveBeenCalled();
     });
 
+    it('sends the Remember Me state of the form with the credentials, checked or not', async () => {
+        api.loginOnStorefront.mockResolvedValue({ errors: false, message: 'Login successful.' });
+
+        expect(await inlineLogin({ reload }, { rememberMe: true })).toBe(true);
+        expect(api.loginOnStorefront).toHaveBeenLastCalledWith(
+            { username: 'roni_cost@example.com', password: 'secret', persistent_remember_me: true },
+            'rc-token',
+            null
+        );
+
+        store.password.set('secret');
+        expect(await inlineLogin({ reload }, { rememberMe: false })).toBe(true);
+        expect(api.loginOnStorefront).toHaveBeenLastCalledWith(
+            { username: 'roni_cost@example.com', password: 'secret', persistent_remember_me: false },
+            'rc-token',
+            null
+        );
+    });
+
+    it('sends no Remember Me field when the form shows no checkbox', async () => {
+        api.loginOnStorefront.mockResolvedValue({ errors: false, message: 'Login successful.' });
+
+        await inlineLogin({ reload }, {});
+
+        expect(api.loginOnStorefront.mock.lastCall?.[0]).not.toHaveProperty('persistent_remember_me');
+    });
+
     it('hands the typed fields over to the next boot before the reload', async () => {
         api.loginOnStorefront.mockResolvedValue({ errors: false, message: 'Login successful.' });
         const order: string[] = [];

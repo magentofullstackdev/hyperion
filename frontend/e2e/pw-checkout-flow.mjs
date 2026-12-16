@@ -26,7 +26,8 @@
 //   F11  display currency different from the base currency: the charge notice
 //   F12  an item that sells out between load and order; the minimum order amount at load and after a coupon
 //   F13  no Content Security Policy violation while each gateway row is selected
-//   F14  --with-braintree: a card order through the Braintree hosted fields, guest and customer (sandbox test card)
+//
+// --with-braintree runs the card part of pw-braintree.mjs afterwards; its result counts in the exit code.
 //
 // Fixtures (e2e/fixtures/): checkout-flow-fixture.php (three coupons, the customers), payment-rule-fixture.php,
 // stock-zero-fixture.php. Settings changed for one scenario (Bank Transfer for F6, the minimum order amount for
@@ -93,8 +94,6 @@ const PAIRS = {
     minimumBelow: ['/zing-jump-rope.html'],
     minimumCoupon: ['/fusion-backpack.html', '/push-it-messenger-bag.html'],
     csp: ['/joust-duffle-bag.html', '/push-it-messenger-bag.html', '/fusion-backpack.html'],
-    cardGuest: ['/rival-field-messenger.html', '/overnight-duffle.html', '/savvy-shoulder-tote.html'],
-    cardCustomer: ['/driven-backpack.html', '/endeavor-daytrip-backpack.html', '/harmony-lumaflex-trade-strength-band-kit.html', '/sprite-foam-roller.html'],
 };
 const MICHIGAN = { firstname: 'Flow', lastname: 'Checker', country: 'US', street: '1 Flow Street', postcode: '49628', city: 'Calder', region: 'Michigan', telephone: '5552293326' };
 const DETROIT = { firstname: 'Billing', lastname: 'Checker', country: 'US', street: '9 Invoice Road', postcode: '48201', city: 'Detroit', region: 'Michigan', telephone: '5552293327' };
@@ -1239,63 +1238,8 @@ scenarios.F13 = async () => {
     } finally { await j.close(); }
 };
 
-scenarios.F14 = async () => {
-    if (!WITH_BRAINTREE) {
-        console.log('SKIP  F14: run with --with-braintree to place the Braintree card orders');
-        return;
-    }
-    const active = sql("select ifnull((select value from core_config_data where path = 'payment/braintree/active' and scope = 'default'), '0')") === '1'
-        && sql("select count(*) from setup_module where module = 'PayPal_Braintree'") === '1';
-    if (!active) {
-        console.log('SKIP  F14: the Braintree card method is not active on this store (payment/braintree/active is not 1 or PayPal_Braintree is not installed)');
-        return;
-    }
-    const field = (page, name) => page.frameLocator(`iframe[name="braintree-hosted-field-${name}"]`);
-    const payByCard = async (j, email, label) => {
-        const { page } = j;
-        await page.waitForSelector('#hc-pay-braintree', { timeout: 40000 });
-        await page.check('#hc-pay-braintree');
-        await field(page, 'number').locator('input#credit-card-number').waitFor({ timeout: 45000 });
-        check(`${label}: the hosted fields render in the selected row`, await page.locator('iframe[name^="braintree-hosted-field-"]').count() >= 3);
-        await field(page, 'number').locator('input#credit-card-number').pressSequentially('4111111111111111', { delay: 30 });
-        await field(page, 'expirationDate').locator('input#expiration').pressSequentially('1230', { delay: 30 });
-        await field(page, 'cvv').locator('input#cvv').pressSequentially('123', { delay: 30 });
-        await j.settled(1500);
-        check(`${label}: Place Order usable with the card typed`, await waitForGate(page), await visibleErrors(page));
-        const order = await placeOrder(j, email, `${label} card`);
-        check(`${label}: the order is paid with the Braintree card`, order !== null && order.method === 'braintree', JSON.stringify(order));
-    };
-    {
-        const j = await newJourney();
-        try {
-            const email = `e2e.checkout-flow.card.${RUN}@example.com`;
-            await fillCart(j.page, PAIRS.cardGuest);
-            await openCheckout(j);
-            await fillEmail(j.page, email);
-            await fillAddress(j.page, 'shipping', MICHIGAN);
-            check('guest: rates for the typed address', await waitForRates(j.page));
-            await j.settled();
-            await payByCard(j, email, 'guest');
-            noProblems(j, 'guest');
-        } finally { await j.close(); }
-    }
-    {
-        const j = await newJourney();
-        try {
-            const customer = createCustomer('card', 2);
-            await login(j.page, customer);
-            await fillCart(j.page, PAIRS.cardCustomer);
-            await openCheckout(j);
-            check('customer: rates for the default saved address', await waitForRates(j.page));
-            await j.settled();
-            await payByCard(j, customer.email, 'customer');
-            noProblems(j, 'customer');
-        } finally { await j.close(); }
-    }
-};
-
 // ---------------------------------------------------------------- run
-const order = ['F1', 'F2', 'F3', 'F4', 'F5', 'F6', 'F7', 'F8', 'F10', 'F11', 'F12', 'F13', 'F14'];
+const order = ['F1', 'F2', 'F3', 'F4', 'F5', 'F6', 'F7', 'F8', 'F10', 'F11', 'F12', 'F13'];
 // Back from the success page (F9) is checked with the guest order of F4.
 const wanted = only.length ? order.filter((id) => only.includes(id) || (id === 'F4' && only.includes('F9'))) : order;
 
@@ -1336,4 +1280,11 @@ console.log('\n' + JSON.stringify({
     gate: gateNumbers, orders: created.orders, customers: created.customers,
     failed: failed.map((f) => `${f.name}: ${f.detail}`),
 }, null, 2));
-process.exit(failed.length ? 1 : 0);
+let gatewayFailed = false;
+if (WITH_BRAINTREE) {
+    console.log('\nCard orders through the Braintree hosted fields (pw-braintree.mjs --only card):');
+    try {
+        execFileSync(process.execPath, [path.join(path.dirname(fileURLToPath(import.meta.url)), 'pw-braintree.mjs'), base, slotDir, '--only', 'card'], { stdio: 'inherit' });
+    } catch { gatewayFailed = true; }
+}
+process.exit(failed.length || gatewayFailed ? 1 : 0);

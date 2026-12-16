@@ -11,8 +11,10 @@
              the Hyperion template is restored and the button removed (its renderer child stays,
              so its tokens still list). Braintree wraps both lists in its Knockout "update payment
              method" page (`stored.cards.customer.update`, add card / PayPal / Google Pay forms):
-             that wrapper goes, the lists stay (Braintree tokens still render through its renderers;
-             adding a card from the account is not supported, see known-limitations). -->
+             that wrapper goes, the lists stay (Braintree tokens still render through its renderers).
+             Adding a Braintree card or PayPal account is offered by the list template instead
+             (HyperionCheckout VaultManagementPool, <hyperion-vault-add-braintree>). The list blocks
+             are cacheable="false" in core, so the page and its client token stay private. -->
         <move element="vault.cards.list" destination="content" before="hyperion.account.shell.close"/>
         <move element="vault.token.list" destination="content" before="hyperion.account.shell.close"/>
         <referenceBlock name="vault.cards.list">

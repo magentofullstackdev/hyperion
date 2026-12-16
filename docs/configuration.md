@@ -126,6 +126,7 @@ buying does not.
 |---|---|---|---|---|
 | General | Enable Catalog Mode | `hyperion_catalog_mode/general/enabled` | 0 | Master switch. |
 | General | Allowed Customer Groups | `hyperion_catalog_mode/general/allowed_customer_groups` | (empty) | Multiselect of every customer group including NOT LOGGED IN; comma-separated ids on the CLI (`0,1,2`). Only these groups may buy. Leave NOT LOGGED IN out to require a login before buying; with no group selected nobody can buy. |
+| General | Apply to REST and GraphQL APIs | `hyperion_catalog_mode/general/enforce_api` | 0 | Default and website scope. Also refuses cart additions and orders sent through REST and GraphQL for a group that may not buy. Integrations and admin tokens are never restricted. |
 
 For a restricted visitor the theme does not render: the Add to Cart form on
 the product page (a short notice takes its place: "Please log in to purchase
@@ -135,19 +136,30 @@ the compare page and the wishlist pages, the PayPal buttons, the reorder
 links and the form of the Recently Ordered sidebar (account pages only), and
 the mini-cart in the header. The
 storefront routes `checkout/*` (cart, cart actions, checkout, success page),
-`multishipping/*`, `paypal/express/*`, the Hyperion mini-cart and cart
-fragment endpoints and the requests that fill the cart another way (wish
-list to cart, `sales/order/reorder`, `sales/guest/reorder`) answer with a redirect to the login page (guests) or the
+`multishipping/*`, the Hyperion mini-cart and cart fragment endpoints, the
+requests that fill the cart another way (wish list and shared wish list to
+cart, `sales/order/reorder`, `sales/guest/reorder`, instant purchase) and the
+actions of the PayPal, Braintree and Payment Services modules a shopper calls
+to pay or to store a card answer with a redirect to the login page (guests) or the
 account dashboard (customers) and the same message; HTMX requests get it as
 an `HX-Redirect` header. Everything else (wishlist, compare, account,
-reviews, product alerts) keeps working.
+reviews, product alerts, deleting a stored payment method) keeps working. The
+addresses a payment service calls itself (webhooks, shipping callbacks,
+instant payment notifications, the Apple Pay domain file) and the pages a
+hosted payment form returns to are never guarded. An order a restricted group
+submits on the storefront by any other path is refused before it is saved.
 
 The decision is made per request from the customer group and is part of
 the page cache variation (`X-Magento-Vary` carries the group of logged-in
 customers), so cached pages are correct per group. Flush the page cache
-after changing these settings. The web API (`/rest/V1/carts/mine/*`,
-`/graphql`) is not guarded: catalog mode is a storefront feature, not an
-access control for integrations.
+after changing these settings.
+
+The web API (`/rest/V1/carts/mine/*`, `/rest/V1/guest-carts/*`, `/graphql`)
+is not guarded by default. With "Apply to REST and GraphQL APIs" on, adding
+to a cart and placing an order are refused there too (REST answers 401 with
+the same message, GraphQL an error of category `graphql-authorization`): a
+customer is judged by the group of the account, a call without a token as NOT
+LOGGED IN. SOAP is not covered.
 
 Other modules can add their own rule without touching a template:
 implement `Magentofullstackdev\HyperionCore\Model\Purchase\RestrictionInterface`
@@ -436,8 +448,9 @@ otherwise.
 | PayPal Express | `payment/paypal_express/active`, `payment/paypal_express/in_context`, smart button and Pay Later settings | All values come from core's `SmartButtonConfig`, `SdkUrl` and `PayLaterConfig`, so every admin setting (button style, placements, Pay Later `*_display` values, `buyer_country`) applies. `in_context = 1` renders the smart button in the checkout; `in_context = 0` uses the redirect flow (completion not verified). Requires `Magento_Paypal` (optional module). |
 | PayPal Hosted Pro | `payment/hosted_pro/active`, `payment/hosted_pro/display_ec` | With Hosted Pro active and `display_ec = 0`, core hides `paypal_express` from the checkout (`Express::canUseCheckout()`). Set `display_ec = 1` to offer PayPal Express next to Hosted Pro. Hosted Pro itself has no renderer and is not shown to shoppers. |
 | Inline sign-in at the checkout | `checkout/options/enable_guest_checkout_login` | Core answers the email availability check only when this is Yes; with the default No the checkout sends no availability request and never offers the inline sign-in. With Yes, an email that belongs to an account shows a notice with a "Sign in" control under the field, and the password form opens on a click ([Checkout](./checkout.md#inline-sign-in)). |
-| PayPal billing agreements | `payment/paypal_billing_agreement/active` | When active, Pay Later messages render without an amount (core rule). Turn it off to get amounts. The billing agreement payment method has no renderer. |
-| Braintree | `payment/braintree/active`, `payment/braintree_cc_vault/active`, `payment/braintree/verify_3dsecure`, merchant id, public / private key | Card (hosted fields), vault, 3D Secure, PayPal and Google Pay have renderers; which of them have a sandbox record is in the Braintree table of [Checkout](./checkout.md#braintree). When you set the keys from the CLI, use the structure path so they are stored encrypted, for example `bin/magento config:set payment/braintree_section/braintree/braintree_required/private_key <value>`. Setting the plain config path (`payment/braintree/private_key`) stores the value in clear text. |
+| Persistent Shopping Cart | `persistent/options/*` | "Remember Me" on the sign-in and registration pages and in the inline sign-in of the checkout; a remembered visitor is greeted in the account menu ("Welcome back, ...", "Not you?") and checks out as a guest ([Checkout](./checkout.md#persistent-shopping-cart)). On Magento 2.4.9 the remembered state needs "Clear Persistence on Sign Out" (`logout_clear`) set to No. Requires `Magento_Persistent` (optional module). |
+| PayPal billing agreements | `payment/paypal_billing_agreement/active` | When active, Pay Later messages render without an amount (core rule). Turn it off to get amounts. The billing agreement payment method has no renderer. With PayPal Express active, the account menu links "Billing Agreements" while this method is on for the store view, or while the customer already has an agreement. |
+| Braintree | `payment/braintree/active`, `payment/braintree_cc_vault/active`, `payment/braintree/verify_3dsecure`, merchant id, public / private key | Card (hosted fields), vault, 3D Secure, PayPal, Google Pay, local payment methods, Venmo and ACH Direct Debit have renderers; which of them have a sandbox record is in the Braintree table of [Checkout](./checkout.md#braintree). The switches of the express buttons are listed [there](./checkout.md#braintree-express-buttons). When you set the keys from the CLI, use the structure path so they are stored encrypted, for example `bin/magento config:set payment/braintree_section/braintree/braintree_required/private_key <value>`. Setting the plain config path (`payment/braintree/private_key`) stores the value in clear text. |
 | Order cancellation | `sales/cancellation/enabled`, reasons list | Hyperion renders its own dialog on the order view, the order history and the dashboard; the button is hidden when shipments exist. Requires `Magento_OrderCancellation` (optional module). |
 | Login as Customer | `login_as_customer/general/enabled`, `store_view_manual_choice_enabled` | The "You are connected as ..." banner rides the single header state request, so cached pages show it only for impersonated sessions. Requires `Magento_LoginAsCustomer` (optional module). |
 | Name prefix / suffix / middle name | `customer/address/prefix_show`, `prefix_options`, `middlename_show`, `suffix_show`, `suffix_options` | Applied on the registration form, the address book and the Lit checkout address form (select when options are configured, free text otherwise; `req` makes the field required). |

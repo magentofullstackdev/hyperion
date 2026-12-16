@@ -61,6 +61,7 @@ import type {
 } from '@magentofullstackdev/hyperion-shared/payments/braintree/types';
 import { getBaseCurrencyCode, getBaseGrandTotal } from './quote.js';
 import { verifyThreeDSecure } from './verify-card.js';
+import { liveLine } from '../live-line.js';
 import '../../ui/checkbox.js';
 
 type Status = 'idle' | 'loading' | 'ready' | 'unavailable' | 'error';
@@ -174,40 +175,34 @@ export class PaymentBraintreeGooglepay extends LitElement {
         const vaultEnabled = config !== null && isVaultEnabledFor(this._services.config(), config.vaultCode);
         const busy = this._paying || this._orderUnderWay;
         const placing = this._placing || this._orderUnderWay;
+        const status = this._status === 'loading'
+            ? this.context.t('Loading Google Pay...')
+            : placing ? this.context.t('Processing your order\u2026') : null;
         return html`
-            <div class="space-y-3">
-                <p class="text-sm text-muted">${this.context.t('Pay with Google Pay. Your order is placed as soon as Google confirms the payment.')}</p>
-                ${vaultEnabled
-                    ? html`<hc-checkbox
-                              name="braintree_googlepay_save"
-                              label=${this.context.t('Save this card for future purchases')}
-                              .checked=${this._saveCard}
-                              @value-change=${this._onSaveChange}
-                          ></hc-checkbox>`
-                    : nothing}
-                ${this._status === 'loading'
-                    ? html`<p class="text-sm text-muted" role="status" aria-live="polite">
-                          ${this.context.t('Loading Google Pay...')}
-                      </p>`
-                    : nothing}
-                ${placing
-                    ? html`<p class="text-sm text-muted" role="status" aria-live="polite">
-                          ${this.context.t('Processing your order\u2026')}
-                      </p>`
-                    : nothing}
-                ${this._message
-                    ? html`<p role="alert" class="text-sm text-danger">${this._message}</p>`
-                    : nothing}
-                ${this._status === 'error'
-                    ? html`<button type="button"
-                                   class="text-sm text-primary-strong hover:underline"
-                                   @click=${this._onRetry}>
-                              ${this.context.t('Try again')}
-                          </button>`
-                    : nothing}
-                <div class="max-w-sm ${busy ? 'pointer-events-none opacity-60' : ''}"
-                     data-googlepay-button
-                     aria-busy=${busy ? 'true' : 'false'}></div>
+            <div>
+                ${liveLine('status', status, 'mb-3 text-sm text-muted')}
+                ${liveLine('alert', this._message, 'mb-3 text-sm text-danger')}
+                <div class="space-y-3">
+                    <p class="text-sm text-muted">${this.context.t('Pay with Google Pay. Your order is placed as soon as Google confirms the payment.')}</p>
+                    ${vaultEnabled
+                        ? html`<hc-checkbox
+                                  name="braintree_googlepay_save"
+                                  label=${this.context.t('Save this card for future purchases')}
+                                  .checked=${this._saveCard}
+                                  @value-change=${this._onSaveChange}
+                              ></hc-checkbox>`
+                        : nothing}
+                    ${this._status === 'error'
+                        ? html`<button type="button"
+                                       class="text-sm text-primary-strong hover:underline"
+                                       @click=${this._onRetry}>
+                                  ${this.context.t('Try again')}
+                              </button>`
+                        : nothing}
+                    <div class="max-w-sm ${busy ? 'pointer-events-none opacity-60' : ''}"
+                         data-googlepay-button
+                         aria-busy=${busy ? 'true' : 'false'}></div>
+                </div>
             </div>
         `;
     }
@@ -264,14 +259,18 @@ export class PaymentBraintreeGooglepay extends LitElement {
             const container = this.querySelector<HTMLElement>('[data-googlepay-button]');
             if (!container) throw new Error('missing Google Pay button container');
             const locale = this._services.config().hyperion?.locale;
-            container.replaceChildren(paymentsClient.createButton({
+            const button = paymentsClient.createButton({
                 onClick: this._onPay,
                 buttonColor: config.buttonColor,
                 buttonType: 'buy',
                 buttonSizeMode: 'fill',
                 ...(locale ? { buttonLocale: locale.slice(0, 2) } : {}),
                 allowedPaymentMethods,
-            }));
+            });
+            // Google gives every button the same id, and the page can hold an express one too.
+            button.removeAttribute('id');
+            button.querySelector('[id="gpay-button-online-api-id"]')?.removeAttribute('id');
+            container.replaceChildren(button);
             this._status = 'ready';
         } catch (err) {
             if (stale()) return;

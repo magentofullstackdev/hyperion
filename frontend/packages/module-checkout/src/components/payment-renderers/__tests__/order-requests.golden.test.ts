@@ -163,6 +163,9 @@ interface Sdk {
     googlePay: { isReadyToPay: Mock; createButton: Mock; loadPaymentData: Mock };
     googlePayButton: HTMLButtonElement;
     expressButtons: Array<Record<string, (...args: unknown[]) => unknown>>;
+    usBankAccount: { tokenize: Mock; teardown: Mock };
+    venmo: { isBrowserSupported: Mock; tokenize: Mock; teardown: Mock };
+    localPayment: { startPayment: Mock; teardown: Mock };
 }
 
 let sdk: Sdk;
@@ -225,6 +228,19 @@ function installSdk(): Sdk {
         },
         googlePayButton,
         expressButtons,
+        usBankAccount: {
+            tokenize: vi.fn().mockResolvedValue({ nonce: 'ach-nonce-golden', details: {} }),
+            teardown: vi.fn().mockResolvedValue(undefined),
+        },
+        venmo: {
+            isBrowserSupported: vi.fn().mockReturnValue(true),
+            tokenize: vi.fn().mockResolvedValue({ nonce: 'venmo-nonce-golden', details: { username: '@golden' } }),
+            teardown: vi.fn().mockResolvedValue(undefined),
+        },
+        localPayment: {
+            startPayment: vi.fn().mockResolvedValue({ nonce: 'lpm-nonce-golden', details: {} }),
+            teardown: vi.fn().mockResolvedValue(undefined),
+        },
     };
     const install = (src: string): void => {
         if (src.includes('pay.google.com')) {
@@ -257,6 +273,9 @@ function installSdk(): Sdk {
             threeDSecure: { create: vi.fn().mockResolvedValue(created.threeDSecure) },
             paypalCheckout: { create: vi.fn().mockResolvedValue(created.paypalCheckout) },
             googlePayment: { create: vi.fn().mockResolvedValue(created.googlePayment) },
+            usBankAccount: { create: vi.fn().mockResolvedValue(created.usBankAccount) },
+            venmo: { create: vi.fn().mockResolvedValue(created.venmo) },
+            localPayment: { create: vi.fn().mockResolvedValue(created.localPayment) },
         } as never;
     };
     // A script a loader cached in an earlier test is not added again: its
@@ -573,19 +592,61 @@ describe('order requests of the shipped payment renderers', () => {
                         publicHash: 'hash-googlepay-0004',
                     },
                 },
+                braintree_ach_direct_debit_vault_4: {
+                    config: {
+                        code: 'braintree_ach_direct_debit_vault',
+                        nonceUrl: `${ORIGIN}/braintree/payment/getnonce/`,
+                        details: { last4: '0000', routingNumber: '011000015' },
+                        publicHash: 'hash-ach-0000',
+                    },
+                },
+                braintree_venmo_vault_5: {
+                    config: {
+                        code: 'braintree_venmo_vault',
+                        nonceUrl: `${ORIGIN}/braintree/payment/getnonce/`,
+                        details: { username: '@golden' },
+                        publicHash: 'hash-venmo',
+                    },
+                },
             },
         };
         const methods = [
             { code: 'braintree_cc_vault', title: 'Stored Cards' },
             { code: 'braintree_paypal_vault', title: 'Stored Accounts (PayPal)' },
             { code: 'braintree_googlepay_vault', title: 'Stored Google Pay cards' },
+            { code: 'braintree_ach_direct_debit_vault', title: 'Stored bank accounts' },
+            { code: 'braintree_venmo_vault', title: 'Stored Venmo accounts' },
             { code: 'braintree', title: 'Credit Card' },
         ];
         const vault = {
             braintree_cc_vault: { is_enabled: true },
             braintree_paypal_vault: { is_enabled: true },
             braintree_googlepay_vault: { is_enabled: true },
+            braintree_ach_direct_debit_vault: { is_enabled: true },
+            braintree_venmo_vault: { is_enabled: true },
         };
+
+        it.each([
+            ['a stored bank account (ACH)', 'braintree_ach_direct_debit_vault', 4, 'hash-ach-0000'],
+            ['a stored Venmo account', 'braintree_venmo_vault', 5, 'hash-venmo'],
+        ])('%s sends its hash and a fresh nonce, without reCAPTCHA', async (_name, code, index, hash) => {
+            setUp({ guest: false, methods, payment: vaultPayment, vault });
+            await select(`${code}_${index}`);
+            await pressPlaceOrder();
+            expect(await navigated()).toBe(SUCCESS);
+            expect(summary()).toEqual([
+                {
+                    method: 'GET',
+                    path: `${ORIGIN}/braintree/payment/getnonce/?public_hash=${hash}`,
+                    headers: { 'accept': 'application/json', 'x-requested-with': 'XMLHttpRequest' },
+                    body: undefined,
+                },
+                order(false, {
+                    method: code,
+                    additional_data: { public_hash: hash, payment_method_nonce: `vault-nonce-${hash}` },
+                }, null),
+            ]);
+        });
 
         it('a stored card is not saved on selection and sends its hash, a fresh nonce through 3D Secure and the device data, without reCAPTCHA', async () => {
             setUp({ guest: false, methods, grandTotal: '100.0000', payment: vaultPayment, vault });
@@ -695,6 +756,87 @@ describe('order requests of the shipped payment renderers', () => {
                     device_data: DEVICE_DATA,
                     is_network_tokenized: false,
                 },
+            }, null),
+        ]);
+    });
+
+    it('Braintree ACH tokenizes the bank details and sends the nonce, the device data and the vault choice', async () => {
+        setUp({ guest: false, methods: [{ code: 'braintree_ach_direct_debit', title: 'ACH Direct Debit' }, { code: 'checkmo', title: 'Check' }] });
+        store.totals.set({ ...(store.totals.get() as Totals), base_currency_code: 'USD', quote_currency_code: 'USD' });
+        store.shippingAddress.set({ ...ADDRESS, country_id: 'US', postcode: '49628', city: 'Calder' } as never);
+        await select('braintree_ach_direct_debit');
+        let ach: HTMLElement | null = null;
+        await vi.waitFor(() => {
+            ach = root.querySelector<HTMLElement>('hc-payment-braintree-ach [data-ach-form]:not(.hidden)');
+            expect(ach).not.toBeNull();
+        });
+        for (const [name, value] of [['routing', '011000015'], ['account', '1000000000'], ['firstName', 'Veronica'], ['lastName', 'Costello']]) {
+            const field = root.querySelector<HTMLInputElement>(`hc-payment-braintree-ach input[name="${name}"]`);
+            if (!field) throw new Error(`no field ${name}`);
+            field.value = value as string;
+            field.dispatchEvent(new Event('input'));
+        }
+        const box = root.querySelector<HTMLInputElement>('hc-payment-braintree-ach input[name="authorization_proof"]');
+        if (!box) throw new Error('no authorization box');
+        box.checked = true;
+        box.dispatchEvent(new Event('change'));
+        // The element reports the completed form once it rendered it.
+        await vi.waitFor(() => expect(root.querySelector('[data-hyperion-place-order] button')?.getAttribute('aria-disabled')).toBeNull());
+        await pressPlaceOrder();
+        expect(await navigated()).toBe(SUCCESS);
+        const sent = orderRequests();
+        expect(restPath(sent[sent.length - 1] as Captured)).toBe('carts/mine/payment-information');
+        expect(sent[sent.length - 1]?.headers['x-recaptcha']).toBeUndefined();
+        expect((sent[sent.length - 1]?.body as Json)['paymentMethod']).toEqual({
+            method: 'braintree_ach_direct_debit',
+            additional_data: {
+                payment_method_nonce: 'ach-nonce-golden',
+                device_data: DEVICE_DATA,
+                is_active_payment_token_enabler: false,
+            },
+        });
+        expect(sdk.usBankAccount.tokenize).toHaveBeenCalledTimes(1);
+    });
+
+    it('Venmo sends the authorized nonce and the device data', async () => {
+        setUp({ guest: true, methods: [{ code: 'braintree_venmo', title: 'Venmo' }, { code: 'checkmo', title: 'Check' }], vault: {} });
+        await select('braintree_venmo');
+        let button: HTMLButtonElement | null = null;
+        await vi.waitFor(() => {
+            button = root.querySelector<HTMLButtonElement>('[data-venmo-button] button:not([aria-disabled])');
+            expect(button).not.toBeNull();
+        });
+        (button as unknown as HTMLButtonElement).click();
+        await vi.waitFor(() => expect(root.querySelector('[data-venmo-approved]')).not.toBeNull());
+        await vi.waitFor(() => expect(root.querySelector('[data-hyperion-place-order] button')?.getAttribute('aria-disabled')).toBeNull());
+        await pressPlaceOrder();
+        expect(await navigated()).toBe(SUCCESS);
+        expect(summary()).toEqual([
+            selectionSave(true, 'braintree_venmo'),
+            order(true, {
+                method: 'braintree_venmo',
+                additional_data: { payment_method_nonce: 'venmo-nonce-golden', device_data: DEVICE_DATA },
+            }, null),
+        ]);
+    });
+
+    it('a local payment places the order from its bank button with the nonce alone', async () => {
+        setUp({ guest: true, methods: [{ code: 'braintree_local_payment', title: 'Local Payments' }, { code: 'checkmo', title: 'Check' }] });
+        await select('braintree_local_payment');
+        let button: HTMLButtonElement | null = null;
+        await vi.waitFor(() => {
+            button = root.querySelector<HTMLButtonElement>('[data-lpm-method="mybank"][aria-disabled="false"]');
+            expect(button).not.toBeNull();
+        });
+        expect(root.querySelector('[data-hyperion-place-order]')).toBeNull();
+        (button as unknown as HTMLButtonElement).click();
+        expect(sdk.localPayment.startPayment).toHaveBeenCalledTimes(1);
+        expect(await navigated()).toBe(SUCCESS);
+        expect(summary()).toEqual([
+            selectionSave(true, 'braintree_local_payment'),
+            order(true, {
+                method: 'braintree_local_payment',
+                additional_data: { payment_method_nonce: 'lpm-nonce-golden' },
             }, null),
         ]);
     });

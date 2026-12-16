@@ -213,10 +213,10 @@ describe('<hc-payment-braintree-paypal>', () => {
             const el = await mountPayPal(sdk);
             sdk.buttons.get('paypal')?.onError?.(new Error('popup closed'));
             await el.updateComplete;
-            expect(el.querySelector('[role="alert"]')).not.toBeNull();
+            expect(el.querySelector('[role="alert"]')?.textContent?.trim() ?? '').not.toBe('');
             await click();
             await el.updateComplete;
-            expect(el.querySelector('[role="alert"]')).toBeNull();
+            expect(el.querySelector('[role="alert"]')?.textContent?.trim()).toBe('');
         });
 
         it('validates every funding button', async () => {
@@ -439,7 +439,7 @@ describe('<hc-payment-braintree-paypal>', () => {
     it('shows a retry when PayPal cannot be initialized', async () => {
         sdk.paypalCheckoutCreate.mockRejectedValue(new Error('PAYPAL_NOT_ENABLED'));
         const el = mountElement();
-        await vi.waitFor(() => expect(el.querySelector('[role="alert"]')).not.toBeNull());
+        await vi.waitFor(() => expect(el.querySelector('[role="alert"]')?.textContent?.trim() ?? '').not.toBe(''));
         expect(el.textContent).toContain(t('Hyperion_Checkout::braintree_paypal_init_failed'));
         expect(el.textContent).toContain(t('Hyperion_Checkout::braintree_retry'));
     });

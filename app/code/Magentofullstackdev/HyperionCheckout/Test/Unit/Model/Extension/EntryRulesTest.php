@@ -255,15 +255,18 @@ class EntryRulesTest extends TestCase
     }
 
     /**
-     * The `builtin` lists equal the ids the checkout bundle registers. Runs
-     * where the repository sources are present next to the module.
+     * The `builtin` lists equal the ids the checkout bundle and the theme's
+     * express slot register. Runs where the repository sources are present
+     * next to the module.
      */
     public function testTheBuiltinListsMatchTheBundleRegistrations(): void
     {
-        $root = dirname(__DIR__, 8) . '/frontend/packages/module-checkout/src/components';
+        $packages = dirname(__DIR__, 8) . '/frontend/packages';
+        $root = $packages . '/module-checkout/src/components';
         $files = [
             EntryRules::POOL_PAYMENT => $root . '/payment-host/mount.ts',
             EntryRules::POOL_CHECKOUT => $root . '/extensions/builtins.ts',
+            EntryRules::POOL_EXPRESS => $packages . '/theme-default/src/js/components/express-slot.js',
         ];
         foreach ($files as $file) {
             if (!is_file($file)) {
@@ -276,8 +279,13 @@ class EntryRulesTest extends TestCase
         // phpcs:ignore Magento2.Functions.DiscouragedFunction
         $builtins = (string) file_get_contents($files[EntryRules::POOL_CHECKOUT]);
         preg_match_all("/_BUILTIN = '([a-z][a-z0-9-]*)'/", $builtins, $checkout);
+        // phpcs:ignore Magento2.Functions.DiscouragedFunction
+        $slot = (string) file_get_contents($files[EntryRules::POOL_EXPRESS]);
+        preg_match('/const BUILTINS = \{(.*?)\n\};/s', $slot, $map);
+        preg_match_all("/^\s*'([a-z][a-z0-9-]*)':/m", $map[1] ?? '', $express);
 
         self::assertEqualsCanonicalizing($payment[1], EntryRules::BUILTINS[EntryRules::POOL_PAYMENT]);
         self::assertEqualsCanonicalizing($checkout[1], EntryRules::BUILTINS[EntryRules::POOL_CHECKOUT]);
+        self::assertEqualsCanonicalizing($express[1], EntryRules::BUILTINS[EntryRules::POOL_EXPRESS]);
     }
 }

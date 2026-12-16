@@ -37,6 +37,7 @@
     "suggest": {
         "magento/module-order-cancellation": "Self-service order cancellation from the account order pages (Hyperion renders its own UI, no Magento_OrderCancellationUi scripts).",
         "magento/module-login-as-customer": "Magento 2.4+: the admin impersonation banner delivered through the Hyperion header-state request.",
+        "magento/module-persistent": "Persistent Shopping Cart: \"Welcome back\" and \"Not you?\" in the account menu for a remembered customer (reached by module name only).",
         "magento/module-rss": "The order status feed link on the account order pages (rss/order/status)."
     },
     "autoload": {

@@ -25,10 +25,16 @@
         "magento/framework": "^103.0.8",
         "magento/module-customer": "*",
         "magento/module-checkout": "*",
+        "magento/module-quote": "*",
+        "magento/module-authorization": "*",
         "magento/module-store": "*",
         "magento/module-backend": "*",
         "magento/module-config": "*",
         "magentofullstackdev/module-hyperion-core": "self.version"
+    },
+    "suggest": {
+        "magento/module-quote-graph-ql": "The per type GraphQL cart mutations (addSimpleProductsToCart and the like) follow the API setting of catalog mode (reached by class name only)",
+        "paypal/module-braintree": "The Braintree express endpoints POST /V1/paypal/oneClick and /V1/paypal/lineItems follow the API setting of catalog mode (reached by class name only)"
     },
     "autoload": {
         "files": [

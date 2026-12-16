@@ -10,6 +10,9 @@ The custom elements of the theme, read from the JSDoc of their classes. The same
 | [`<hyperion-accordion-item>`](#hyperion-accordion-item) | A collapsible section of `<hyperion-accordion>`. |
 | [`<hyperion-account-nav>`](#hyperion-account-nav) | Customer account navigation that swaps only the content area. |
 | [`<hyperion-address-card>`](#hyperion-address-card) | Customer address card that confirms a delete. |
+| [`<hyperion-braintree-googlepay-express>`](#hyperion-braintree-googlepay-express) | Braintree Google Pay express checkout button of an express slot. |
+| [`<hyperion-braintree-lpm-return>`](#hyperion-braintree-lpm-return) | Return page of a Braintree local payment: places the order. |
+| [`<hyperion-braintree-paypal-express>`](#hyperion-braintree-paypal-express) | Braintree PayPal express checkout buttons of an express slot. |
 | [`<hyperion-bundle-options>`](#hyperion-bundle-options) | Running total of the bundle product options. |
 | [`<hyperion-captcha>`](#hyperion-captcha) | Image CAPTCHA field with a Reload button. |
 | [`<hyperion-carousel>`](#hyperion-carousel) | Multi-item scroll carousel with arrows, dots and autoplay. |
@@ -43,6 +46,7 @@ The custom elements of the theme, read from the JSDoc of their classes. The same
 | [`<hyperion-tab>`](#hyperion-tab) | One panel of a tab set. |
 | [`<hyperion-tabs>`](#hyperion-tabs) | Tabs that turn into an accordion on small screens. |
 | [`<hyperion-vault-add>`](#hyperion-vault-add) | Opens the form a payment provider renders to store a new payment method in the account. |
+| [`<hyperion-vault-add-braintree>`](#hyperion-vault-add-braintree) | Stores a Braintree card or PayPal account from the customer account. |
 | [`<hyperion-wishlist-sidebar>`](#hyperion-wishlist-sidebar) | Sidebar of the newest products in the wish list. |
 
 ## `<hyperion-accordion>`
@@ -244,6 +248,237 @@ None: light DOM, see the contract in the description.
         <button type="submit">Delete</button>
     </form>
 </hyperion-address-card>
+```
+
+## `<hyperion-braintree-googlepay-express>`
+
+**Braintree Google Pay express checkout button of an express slot.**
+
+Class `HyperionBraintreeGooglepayExpress` in `frontend/packages/theme-default/src/js/components/braintree-googlepay-express.js`.
+
+Google Pay through Braintree on the product page, the cart, the mini-cart
+and at the top of the checkout: the first-party
+`braintree_googlepay_express` entry of the express button pool, created
+by `<hyperion-express-slot>`, which sets `context`, `options` and
+`placement` before connecting it.
+
+Nothing loads before the shopper engages with the page. Then the client
+token (the GraphQL mutation `createBraintreeClientToken`, shared with the
+other Braintree buttons of the page), the Braintree `client` and
+`google-payment` components and Google's `pay.js` load; `isReadyToPay`
+false leaves the button unavailable, true renders Google's own button
+(`createButton`, 45 px high). The instances belong to the element and are
+torn down on disconnect.
+
+```text
+click      guest checkout refused (`options.requireLogin`): rejected
+           with the sign-in sentence. Product page: the add to cart
+           form is checked (missing options are shown by the form),
+           then posted like its own button. Every placement then reads
+           the visitor's cart (an empty one is refused) and its totals,
+           and opens the sheet.
+sheet      the shipping address and, on the skip-review path, the
+           shipping options are asked inside the sheet
+           (`paymentDataCallbacks`, core REST `estimate-shipping-methods`
+           and `totals-information`, as PayPal_Braintree's `api.js`).
+authorize  Braintree `parseResponse()` gives the nonce; a card that is
+           not network tokenized goes through 3D Secure when
+           `options.threeDSecure` asks for it. By default the review
+           page follows (`options.reviewUrl`, a hidden form with
+           `result` and the form key: a real navigation); with
+           `options.skipReview` the shipping and payment information
+           are saved through the web API and `options.successUrl` opens.
+cancel     closing the sheet is quiet: the button works again.
+```
+
+Failures reach the page toast through `hyperion-express:error`.
+
+Light DOM: a named group holding Google's button, and a visually hidden
+`role="status"` line that exists empty from the first render and speaks
+the busy sentence. While busy the group is `aria-busy` and ignores the
+pointer; nothing changes size inside the reserved box.
+
+### Attributes
+
+| Attribute | Type | Default | Description |
+| --- | --- | --- | --- |
+| `placement` | `string` | `'cart'` | `product`, `cart` (default), `minicart` or `checkout-top`; set by the express slot. |
+
+### Events
+
+| Event | Description |
+| --- | --- |
+| `hyperion-express:error` | Bubbles and is composed; `detail: { message }`. Sent when a payment fails or a click is refused; the express slot shows the message in the page toast. |
+| `hyperion-express:ready` | Bubbles and is composed; empty detail. Sent once the button is rendered; the express slot marks the box ready. |
+| `hyperion-express:unavailable` | Bubbles and is composed; empty detail. Sent when nothing can be rendered (bad options, no client token, a script failed, Google Pay not ready in this browser); the express slot collapses the box. |
+
+### Slots
+
+None: light DOM, see the contract in the description.
+
+### Example
+
+```html
+<hyperion-express-slot placement="cart"
+    data-hyperion-express='[{"id":"braintree_googlepay_express","tag":"hyperion-braintree-googlepay-express","builtin":"hyperion-braintree-googlepay-express","options":{"environment":"TEST","currency":"USD","cardTypes":["VISA","MASTERCARD"],"restUrl":"https://example.com/rest/default/","reviewUrl":"https://example.com/braintree/googlepay/review/"}}]'>
+    <div data-hyperion-express-button="braintree_googlepay_express" style="min-height: 45px"></div>
+</hyperion-express-slot>
+```
+
+## `<hyperion-braintree-lpm-return>`
+
+**Return page of a Braintree local payment: places the order.**
+
+Class `HyperionBraintreeLpmReturn` in `frontend/packages/theme-default/src/js/components/braintree-lpm-return.js`.
+
+The page a local payment (Bancontact, iDEAL, MyBank and the other bank
+methods of Braintree) comes back to when the bank could not use the
+window the checkout opened and paid in the same tab instead. Braintree
+puts the payment in the address of this page; the element turns it into
+a nonce and places the order through the web API, like the checkout
+would have done.
+
+  1. The Braintree client and its `local-payment` component load; a page
+     address without a payment (`hasTokenizationParams()` false) is an
+     invalid return.
+  2. The nonce is read from the address (`tokenize()`).
+  3. When the store has terms the shopper must accept by hand, the form
+     with their checkboxes is shown and the order waits for it; terms
+     accepted automatically go with the order as they are.
+  4. `payment-information` of the guest cart (with the email) or of the
+     customer's cart is posted once. The answer leads to the success
+     page; an answer lost on the way (network, time limit) is resolved
+     by reading the cart: a cart that is no longer active holds the
+     order.
+
+Every outcome is written into the status or the alert line the page
+printed empty; the link back to the checkout stays. The page address is
+never logged: it carries the payment.
+
+Light DOM contract, the data attributes of the children:
+
+```text
+data-config      on the element: JSON `{ unavailable?, clientToken,
+                 merchantAccountId, restUrl, cartId, isLoggedIn, email,
+                 agreementIds, hasManualAgreements, successUrl,
+                 checkoutUrl, messages: { processing, ready, failed,
+                 invalid, unavailable } }`
+data-lpm-status  the status line (`role="status"`), empty
+data-lpm-error   the alert line (`role="alert"`), empty
+data-lpm-form    the terms form, `hidden`; required checkboxes named
+                 `agreement[<id>]` and the submit button
+data-lpm-submit  the submit button of that form
+data-lpm-back    the link back to the checkout
+```
+
+### Attributes
+
+None.
+
+### Events
+
+None.
+
+### Slots
+
+None: light DOM, see the contract in the description.
+
+### Example
+
+```html
+<hyperion-braintree-lpm-return class="block" data-config='{"clientToken":"...","restUrl":"/rest/default/V1/"}'>
+    <p data-lpm-status role="status"></p>
+    <p data-lpm-error role="alert"></p>
+    <form data-lpm-form hidden>
+        <label><input type="checkbox" name="agreement[1]" required> I accept the terms</label>
+        <button type="submit" data-lpm-submit>Place Order</button>
+    </form>
+    <a data-lpm-back href="/checkout/">Back to checkout</a>
+</hyperion-braintree-lpm-return>
+```
+
+## `<hyperion-braintree-paypal-express>`
+
+**Braintree PayPal express checkout buttons of an express slot.**
+
+Class `HyperionBraintreePaypalExpress` in `frontend/packages/theme-default/src/js/components/braintree-paypal-express.js`.
+
+PayPal through Braintree on the product page, the cart, the mini-cart and
+at the top of the checkout: the first-party `braintree_paypal_express`
+entry of the express button pool, created by `<hyperion-express-slot>`,
+which sets `context`, `options` and `placement` before connecting it.
+
+Nothing loads before the shopper engages with the page (the context's
+loading policy). Then the client token is asked with the GraphQL mutation
+`createBraintreeClientToken` (the cached HTML never carries one), the
+Braintree `client` and `paypal-checkout` components load, and the PayPal
+SDK is loaded under its own namespace (`hyperionBraintreePaypal`, never
+`window.paypal`, which Magento_Paypal's buttons may own on the same page)
+with the page's CSP nonce. One token and one SDK per page for every
+element; the Braintree and PayPal instances belong to the element and are
+torn down on disconnect. A failed token or SDK leaves the button
+unavailable and is asked again by the next element.
+
+One PayPal button per funding source of `options.fundings` (`paypal`,
+`credit`, `paylater`), each in its own 45 px box.
+
+```text
+click        guest checkout refused (`options.requireLogin`): rejected
+             with the sign-in sentence. Product page: the add to cart
+             form is checked first (missing options are shown by the
+             form and reject the click before PayPal opens), then
+             `POST V1/paypal/oneClick` `{ method, productData }` makes
+             the product the cart; a form whose choice that request
+             would lose (a chosen file, a custom option, several values
+             of one bundle option) is added through the page's own add
+             to cart request instead. Elsewhere: the visitor's cart,
+             an empty one rejects the click.
+createOrder  `POST V1/paypal/lineItems` `{ method, cartId }` (the masked
+             id), then `createPayment()` as PayPal_Braintree builds it.
+approve      `tokenizePayment()`, then by default the review page
+             (`options.reviewUrl`, a hidden form with `result` and the
+             form key: a real navigation). With `options.skipReview`
+             (never for a virtual cart) the shipping callback rides on
+             the payment, and the approval saves the shipping and
+             payment information through the web API, then opens
+             `options.successUrl`.
+cancel       quiet: a sentence in the status line, the button works
+             again, nothing else on the page changes.
+```
+
+Failures reach the page toast through `hyperion-express:error`; a generic
+PayPal error never replaces a precise sentence already shown.
+
+Light DOM: a named group with the funding boxes, and a visually hidden
+`role="status"` line that exists empty from the first render and speaks
+the busy and cancel sentences. While busy the group is `aria-busy` and
+ignores the pointer; nothing changes size inside the reserved box.
+
+### Attributes
+
+| Attribute | Type | Default | Description |
+| --- | --- | --- | --- |
+| `placement` | `string` | `'cart'` | `product`, `cart` (default), `minicart` or `checkout-top`; set by the express slot. |
+
+### Events
+
+| Event | Description |
+| --- | --- |
+| `hyperion-express:error` | Bubbles and is composed; `detail: { message }`. Sent when a payment fails or a click is refused; the express slot shows the message in the page toast. |
+| `hyperion-express:ready` | Bubbles and is composed; empty detail. Sent once the buttons are rendered; the express slot marks the box ready. |
+| `hyperion-express:unavailable` | Bubbles and is composed; empty detail. Sent when nothing can be rendered (bad options, no client token, the SDK failed, no eligible funding source); the express slot collapses the box. |
+
+### Slots
+
+None: light DOM, see the contract in the description.
+
+### Example
+
+```html
+<hyperion-express-slot placement="cart"
+    data-hyperion-express='[{"id":"braintree_paypal_express","tag":"hyperion-braintree-paypal-express","builtin":"hyperion-braintree-paypal-express","options":{"currency":"USD","restUrl":"https://example.com/rest/default/","reviewUrl":"https://example.com/braintree/paypal/review/","fundings":[{"funding":"paypal","style":{"height":45}}]}}]'>
+    <div data-hyperion-express-button="braintree_paypal_express" style="min-height: 45px"></div>
+</hyperion-express-slot>
 ```
 
 ## `<hyperion-bundle-options>`
@@ -2821,8 +3056,13 @@ hyperion-vault:error   writes `detail.message` (plain text, capped) in
 
 A module that fails to load, an element that cannot be created, or no
 `ready` within `VAULT_READY_TIMEOUT_MS` writes the `error-message` phrase
-and removes the element: the next press tries again. Once the form is
-there, a press toggles it (shown, `aria-expanded="true"`, or hidden).
+and removes the element: the next press tries again. A press on the open
+form closes it, and so does Escape inside it (the focus then goes back to
+the button): the element is removed, so whatever it loaded is torn down
+with it, and the next press starts a fresh one.
+
+First-party forms (`builtin` ids): `hyperion-vault-add-braintree`, the
+Braintree card and PayPal account form.
 
 ### Attributes
 
@@ -2851,6 +3091,75 @@ None: light DOM, see the contract in the description.
     <p data-hyperion-vault-error role="alert"></p>
     <div id="hyperion-vault-form-vendor_card" data-hyperion-vault-mount hidden></div>
 </hyperion-vault-add>
+```
+
+## `<hyperion-vault-add-braintree>`
+
+**Stores a Braintree card or PayPal account from the customer account.**
+
+Class `HyperionVaultAddBraintree` in `frontend/packages/theme-default/src/js/components/vault-add-braintree.js`.
+
+The form that stores a Braintree card or PayPal account from the
+account's "Stored Payment Methods" page, the first-party element of the
+`braintree_card` and `braintree_paypal` entries of the vault management
+pool. `<hyperion-vault-add>` creates it when the shopper opens the form,
+hands it `context` (its storefront context) and `options`
+(`HyperionCheckout\Model\Payment\Braintree\VaultAddConfig`), and removes
+it when the form closes: nothing of the gateway loads before that press,
+and every SDK instance is torn down on disconnect.
+
+`options.mode` `card`: a billing address chooser (the saved addresses,
+the default billing address selected, and a link to a new address; no
+address at all gives only a sentence and that link, and loads nothing),
+then Braintree Hosted Fields for the number, the expiry date and the
+security code, and Save. Save tokenizes once at a time with the billing
+address and the vault flag, runs 3D Secure as PayPal_Braintree does for a
+card added from the account when `threeDSecure.enabled` (a refused or
+canceled authentication stores nothing and says so), then posts the
+nonce to `vaultUrl`.
+
+`options.mode` `paypal`: the PayPal button of the vault flow, the SDK in
+its own namespace (`hyperionBraintreePaypal`, never `window.paypal`, which
+another PayPal integration of the page may own). A closed PayPal window
+is a status note, not an error.
+
+The request to `vaultUrl` (Braintree's `POST /V1/braintree/mine/payment/vault`,
+same origin) sends `{"payment":{"payment_method_code","payment_method_nonce","device_data"}}`
+(the device data only when there is one) as JSON, with
+`X-Requested-With: XMLHttpRequest` (the web API honors the session cookie
+only then) and a time limit. A stored method dispatches
+`hyperion-vault:added`; a failure shows a sentence of its own, never what
+the server or the gateway answered.
+
+Status and errors are two live lines (`role="status"`, `role="alert"`)
+that exist empty from the first render, in a box that keeps one line of
+height, so a sentence that comes or goes moves nothing below the form.
+The field boxes have fixed heights before the iframes arrive. The Save
+button stays focusable while busy (`aria-disabled`, `aria-busy`).
+
+Light DOM: the page's Tailwind classes style it.
+
+### Attributes
+
+None.
+
+### Events
+
+| Event | Description |
+| --- | --- |
+| `hyperion-vault:added` | Bubbles and is composed; no detail. The method is stored; the host reloads the page. |
+| `hyperion-vault:error` | Bubbles and is composed; no detail. Sent instead of `ready` when the options cannot be used; the host shows its generic message. |
+| `hyperion-vault:ready` | Bubbles and is composed; no detail. Sent after the first render; the host shows the form and focuses its first control. |
+
+### Slots
+
+None: light DOM, see the contract in the description.
+
+### Example
+
+```html
+<!-- Created by <hyperion-vault-add> on the open press, `context` and `options` set before it connects. -->
+<hyperion-vault-add-braintree></hyperion-vault-add-braintree>
 ```
 
 ## `<hyperion-wishlist-sidebar>`

@@ -12,11 +12,14 @@
  * (`hyperion.debug.showUnsupportedPayments`).
  */
 import { html, nothing } from 'lit';
+import { ifDefined } from 'lit/directives/if-defined.js';
 
 import type { VaultTokenInfo } from '../../../extension-api.js';
 import { peekCheckoutConfig } from '../../bootstrap-config.js';
 import type { PaymentMethodConfig } from '../../types/payment.js';
+import { translateSource } from '../../extension/context.js';
 import { t } from '../../utils/i18n.js';
+import { liveLine } from '../payment-renderers/live-line.js';
 import { matchEntry } from './entries.js';
 import { unsupportedReason, type PaymentRow, type UnsupportedRow } from './payment-rows.js';
 import { entryState, rowKeyOf, rowState } from './row-state.js';
@@ -29,11 +32,18 @@ const REASONS: Readonly<Record<string, string>> = {
     'fatal': 'Hyperion_Checkout::payment_unsupported_fatal',
 };
 
-/** The body of the selected row. Reads signals. */
+/**
+ * The body of the selected row. Reads signals. Its alert line (a renderer
+ * that failed to load) and its status line (what the element is busy
+ * with) are in the row from the first render, empty, so a screen reader
+ * hears each new text; the busy overlay itself only shows the same words.
+ */
 export function renderRowBody(row: PaymentRow, onRetry: () => void): unknown {
     const state = rowState(rowKeyOf(row.method.code, row.token));
     const failed = state.failure !== null;
     const waiting = row.entry.awaitsReady && !state.ready && !failed;
+    const busy = state.busy && !waiting;
+    const busyLabel = busy ? state.busyLabel ?? t('Hyperion_Checkout::placing_order') : null;
     return html`
         <div class="relative px-3 pb-3 ${waiting ? 'min-h-[11rem]' : ''}" aria-busy=${waiting || state.busy ? 'true' : 'false'}>
             ${waiting
@@ -41,21 +51,22 @@ export function renderRowBody(row: PaymentRow, onRetry: () => void): unknown {
                             aria-hidden="true"
                             data-payment-skeleton></div>`
                 : nothing}
-            ${failed
-                ? html`<div role="alert" class="flex items-start gap-3 rounded-md border border-danger/40 bg-danger/5 p-3" data-payment-load-error>
-                          <p class="flex-1 text-sm text-error-strong">${t('Hyperion_Checkout::payment_renderer_failed')}</p>
-                          <button type="button" class="text-sm text-error-strong underline" @click=${onRetry}>
+            <div class=${failed ? 'flex items-start gap-3 rounded-md border border-danger/40 bg-danger/5 p-3' : ''}
+                 data-payment-load-error=${ifDefined(failed ? '' : undefined)}>
+                ${liveLine('alert', failed ? t('Hyperion_Checkout::payment_renderer_failed') : null, 'flex-1 text-sm text-error-strong')}
+                ${failed
+                    ? html`<button type="button" class="text-sm text-error-strong underline" @click=${onRetry}>
                               ${t('Hyperion_Checkout::payment_retry')}
-                          </button>
-                      </div>`
-                : nothing}
+                          </button>`
+                    : nothing}
+            </div>
             <div data-payment-body class=${waiting || failed ? 'invisible' : ''}></div>
-            ${state.busy && !waiting
+            <p class="sr-only" role="status" data-payment-busy-status>${busyLabel ?? ''}</p>
+            ${busy
                 ? html`<div class="absolute inset-0 flex items-center justify-center bg-surface/70"
-                            role="status"
-                            aria-live="polite"
+                            aria-hidden="true"
                             data-payment-busy>
-                          <span class="text-sm text-muted">${state.busyLabel ?? t('Hyperion_Checkout::placing_order')}</span>
+                          <span class="text-sm text-muted">${busyLabel}</span>
                       </div>`
                 : nothing}
         </div>
@@ -131,15 +142,28 @@ function detail(token: VaultTokenInfo, key: string): string {
 
 /**
  * The title of a token row: what the element class of its entry says
- * (`describeToken()`), else a line built from the token details (a card's
- * brand, last four and expiry, a PayPal account's email), else the method
- * title.
+ * (`describeToken()`), else a line built from the token details (a Venmo
+ * account's user name, a bank account's last four digits and routing
+ * number, a card's brand, last four and expiry, a PayPal account's email),
+ * else the method title.
  */
 export function tokenTitle(row: PaymentRow): string {
     const token = row.token;
     if (token === null) return row.method.title;
     const described = entryState(row.entry.id).describeToken?.(token) ?? null;
     if (typeof described === 'string' && described.trim() !== '') return described;
+    // A Venmo account and a bank account (ACH) of Braintree keep the details the gateway stored.
+    const username = detail(token, 'username');
+    if (token.paymentMethodCode === 'braintree_venmo_vault' && username !== '') {
+        return translateSource('Venmo account {username}', { username });
+    }
+    const accountLast4 = detail(token, 'last4');
+    if (token.paymentMethodCode === 'braintree_ach_direct_debit_vault' && accountLast4 !== '') {
+        return translateSource('Bank account ending {last4} (routing number {routingNumber})', {
+            last4: accountLast4,
+            routingNumber: detail(token, 'routingNumber'),
+        });
+    }
     const last4 = detail(token, 'maskedCC');
     if (last4 === '') {
         const email = detail(token, 'payerEmail');
@@ -207,12 +231,17 @@ export function renderErrorSummary(invalid: ReadonlyArray<{ id: string; label: s
     </ul>`;
 }
 
-/** The line that replaces Place Order once the order exists, with a link to the success page. */
-export function renderOrderPlaced(successUrl: string): unknown {
-    return html`<p class="text-sm text-muted" role="status" aria-live="polite" data-order-placed>
-        ${t('Hyperion_Checkout::order_placed_redirecting')}
-        <a class="text-accent hover:underline" href=${successUrl}>${t('Hyperion_Checkout::order_placed_continue')}</a>
-    </p>`;
+/**
+ * The status line of the Place Order area: empty until the order exists,
+ * then the sentence with a link to the success page. The Place Order
+ * button renders it from the moment the host is there, so the line is in
+ * the page before its text arrives and a screen reader announces it.
+ */
+export function renderOrderPlaced(successUrl: string, placed = true): unknown {
+    return html`<p class=${placed ? 'text-sm text-muted' : 'sr-only'} role="status" data-order-placed=${ifDefined(placed ? '' : undefined)}>${placed
+        ? html`${t('Hyperion_Checkout::order_placed_redirecting')}
+        <a class="text-accent hover:underline" href=${successUrl}>${t('Hyperion_Checkout::order_placed_continue')}</a>`
+        : nothing}</p>`;
 }
 
 /** Name the offered methods no renderer can show, once per list. */

@@ -16,6 +16,8 @@ const GAP_PX = 8;
 /** First-party express buttons, chunks of the theme build. */
 const BUILTINS = {
     'hyperion-paypal-buttons': () => import('./hyperion-paypal-buttons.js'),
+    'hyperion-braintree-paypal-express': () => import('./hyperion-braintree-paypal-express.js'),
+    'hyperion-braintree-googlepay-express': () => import('./hyperion-braintree-googlepay-express.js'),
 };
 
 function parseButtons(raw) {

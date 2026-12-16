@@ -1,0 +1,41 @@
+<?xml version="1.0"?>
+<!--
+  SPDX-License-Identifier: MIT
+  Copyright (c) 2026 Sergiu Ro - magentofullstackdev
+-->
+<!--
+    Review page of the Braintree PayPal button (braintree/paypal/review, and
+    braintree/paypal/oneClick, whose handle only loads this one): where a
+    shopper lands after approving the payment in the PayPal window when the
+    order still needs a shipping method or a final confirmation.
+
+    The gateway module renders its block with Magento_Paypal::express/review.phtml,
+    so the theme's PayPal review template and <hyperion-paypal-review> serve it:
+    the shipping method posts to braintree/paypal/saveShippingMethod, Place Order
+    to braintree/paypal/placeOrder, both plain forms with the form key. The
+    rest follows the theme's paypal_express_review.xml: the Knockout and
+    RequireJS blocks go, the coupon block goes (a discount is applied in the
+    cart), the agreements and the session messages get the theme's templates.
+
+    The page shows the cart, the address and the email the wallet returned:
+    hyperion.braintree.review.private (prints nothing) keeps it out of the full
+    page cache, so the session is read as it is. A cacheable page would render
+    with the checkout session emptied and lose the cart on a reload.
+-->
+<page xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+      xsi:noNamespaceSchemaLocation="urn:magento:framework:View/Layout/etc/page_configuration.xsd">
+    <body>
+        <referenceBlock name="page.main.title" remove="true"/>
+        <referenceBlock name="paypal_express_review_checkout_head_components" remove="true"/>
+        <referenceBlock name="paypal_express_review_head_components" remove="true"/>
+        <referenceBlock name="paypal.cart.coupon" remove="true"/>
+        <referenceBlock name="paypal.cart.validationmessages" template="Magento_Theme::messages.phtml"/>
+        <referenceBlock name="paypal.express.review.details.agreements"
+                        template="Magento_Paypal::express/review/agreements.phtml"/>
+        <referenceContainer name="content">
+            <block class="Magento\Framework\View\Element\Template"
+                   name="hyperion.braintree.review.private"
+                   cacheable="false"/>
+        </referenceContainer>
+    </body>
+</page>

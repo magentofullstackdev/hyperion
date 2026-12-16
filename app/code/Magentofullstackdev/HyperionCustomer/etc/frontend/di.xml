@@ -46,6 +46,11 @@
                     <item name="target_id" xsi:type="string">hyperion-account-menu</item>
                     <item name="sort_order" xsi:type="number">10</item>
                 </item>
+                <item name="remembered_mobile" xsi:type="array">
+                    <item name="handle" xsi:type="string">hyperion_customer_remembered</item>
+                    <item name="block" xsi:type="string">hyperion.customer.remembered.mobile</item>
+                    <item name="sort_order" xsi:type="number">15</item>
+                </item>
                 <item name="wishlist" xsi:type="array">
                     <item name="handle" xsi:type="string">hyperion_customer_wishlist</item>
                     <item name="block" xsi:type="string">hyperion.customer.wishlist.fragment</item>

@@ -530,6 +530,7 @@ export function createMockExpressContext(overrides = {}) {
     /** @type {CartSummary} */
     const defaultCart = {
         cartId: snapshot.cartId,
+        maskedId: snapshot.cartId,
         isGuest: true,
         isVirtual: false,
         itemsCount: 1,

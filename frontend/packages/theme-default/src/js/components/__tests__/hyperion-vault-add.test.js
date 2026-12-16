@@ -149,22 +149,61 @@ describe('hyperion-vault-add', () => {
         expect(document.activeElement).toBe(element.querySelector('[data-save]'));
     });
 
-    test('a later press toggles the open form', async () => {
+    test('a press on the open form closes it, and the next press starts a fresh element', async () => {
         const tag = freshTag();
         const seen = defineForm(tag);
         const { button, box } = mount(entry({ tag }));
         button.click();
         await settle();
         expect(box.hidden).toBe(false);
+        const first = seen[0].element;
 
         button.click();
         expect(box.hidden).toBe(true);
         expect(button.getAttribute('aria-expanded')).toBe('false');
+        expect(first.isConnected).toBe(false);
+
         button.click();
+        await settle();
         expect(box.hidden).toBe(false);
         expect(button.getAttribute('aria-expanded')).toBe('true');
+        expect(seen).toHaveLength(2);
+        expect(seen[1].element).not.toBe(first);
+    });
+
+    test('Escape inside the open form closes it and gives the focus back to the button', async () => {
+        const tag = freshTag();
+        const seen = defineForm(tag);
+        const { button, box } = mount(entry({ tag }));
+        button.click();
         await settle();
-        expect(seen).toHaveLength(1);
+        const save = seen[0].element.querySelector('[data-save]');
+        expect(document.activeElement).toBe(save);
+        const focus = vi.spyOn(button, 'focus');
+
+        const escape = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+        save.dispatchEvent(escape);
+        expect(escape.defaultPrevented).toBe(true);
+        expect(box.hidden).toBe(true);
+        expect(button.getAttribute('aria-expanded')).toBe('false');
+        expect(seen[0].element.isConnected).toBe(false);
+        expect(focus).toHaveBeenCalledWith({ preventScroll: true });
+        expect(document.activeElement).toBe(button);
+    });
+
+    test('Escape outside the form, or one the form handled, leaves it open', async () => {
+        const tag = freshTag();
+        const seen = defineForm(tag);
+        const { button, box } = mount(entry({ tag }));
+        button.click();
+        await settle();
+
+        button.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+        expect(box.hidden).toBe(false);
+        const handled = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+        handled.preventDefault();
+        seen[0].element.querySelector('[data-save]').dispatchEvent(handled);
+        expect(box.hidden).toBe(false);
     });
 
     test('hyperion-vault:added reloads the page', async () => {

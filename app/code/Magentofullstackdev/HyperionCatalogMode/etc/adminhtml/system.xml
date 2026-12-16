@@ -26,6 +26,14 @@
                         <field id="enabled">1</field>
                     </depends>
                 </field>
+                <field id="enforce_api" translate="label comment" type="select" sortOrder="30" showInDefault="1" showInWebsite="1" showInStore="0" canRestore="1">
+                    <label>Apply to REST and GraphQL APIs</label>
+                    <source_model>Magento\Config\Model\Config\Source\Yesno</source_model>
+                    <comment>Also refuse cart additions and orders through the REST and GraphQL APIs for customer groups that may not purchase. Integrations and admin tokens are never restricted.</comment>
+                    <depends>
+                        <field id="enabled">1</field>
+                    </depends>
+                </field>
             </group>
         </section>
     </system>

@@ -24,8 +24,12 @@
  * goes from the nonce straight to the order, and a wallet card has no CVV
  * the shopper could type.
  *
- * `braintree_paypal_vault` needs no UI: a nonce from `getnonce`, as core's
- * `paypal-vault.js` does.
+ * `braintree_paypal_vault`, `braintree_venmo_vault` and
+ * `braintree_ach_direct_debit_vault` need no UI: a nonce from `getnonce`
+ * next to the token's public hash, as core's `paypal-vault.js`,
+ * `venmo-vault.js` and `ach-vault.js` do (no CVV step, no 3D Secure, no
+ * device data). The row titles of the Venmo and bank account tokens are
+ * built from the details the gateway stored (`tokenTitle()` of the host).
  *
  * Core checks no reCAPTCHA form on an order paid with a stored Braintree
  * token.
@@ -41,8 +45,10 @@ import { resolveHostedFieldStyles } from '@magentofullstackdev/hyperion-shared/p
 import { loadBraintreeModule } from '@magentofullstackdev/hyperion-shared/payments/braintree/sdk';
 import type { HostedFieldsInstance } from '@magentofullstackdev/hyperion-shared/payments/braintree/types';
 import {
+    BRAINTREE_ACH_VAULT_CODE,
     BRAINTREE_CC_VAULT_CODE,
     BRAINTREE_PAYPAL_VAULT_CODE,
+    BRAINTREE_VENMO_VAULT_CODE,
     getBraintreeCardConfig,
     getBraintreeGooglePayConfig,
     isCcVaultCvvVerifyEnabled,
@@ -52,6 +58,9 @@ import { verifyThreeDSecure } from './verify-card.js';
 import { fetchVaultNonce, type StoredToken } from './vault-nonce.js';
 
 type Status = 'idle' | 'loading' | 'ready' | 'error';
+
+/** Stored tokens whose order needs only a fresh nonce. */
+const NONCE_ONLY_CODES: readonly string[] = [BRAINTREE_PAYPAL_VAULT_CODE, BRAINTREE_VENMO_VAULT_CODE, BRAINTREE_ACH_VAULT_CODE];
 
 export class PaymentBraintreeVault extends LitElement {
     public static readonly hyperionApi = '1';
@@ -135,7 +144,7 @@ export class PaymentBraintreeVault extends LitElement {
     private async _init(): Promise<void> {
         const generation = ++this._generation;
         const stale = (): boolean => generation !== this._generation || !this.isConnected;
-        if (this.method.code === BRAINTREE_PAYPAL_VAULT_CODE) return;
+        if (NONCE_ONLY_CODES.includes(this.method.code)) return;
         const authorization = getBraintreeCardConfig(this._services.config())?.clientToken;
         if (!authorization) return;
         void getDeviceData(this.context, authorization);
@@ -245,7 +254,7 @@ export class PaymentBraintreeVault extends LitElement {
     public async getPaymentData(): Promise<PaymentData> {
         const token = this.token;
         if (!token) throw expectedFailure(this.context.t('Select one of your stored payment methods.'), 'incomplete');
-        if (this.method.code === BRAINTREE_PAYPAL_VAULT_CODE) {
+        if (NONCE_ONLY_CODES.includes(this.method.code)) {
             const { nonce } = await fetchVaultNonce(this.context, token);
             return { additional_data: { public_hash: token.publicHash, payment_method_nonce: nonce } };
         }

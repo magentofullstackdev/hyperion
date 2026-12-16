@@ -44,6 +44,7 @@ import { getStore } from '../store/index.js';
 import { t } from '../utils/i18n.js';
 
 import './checkout-email.js';
+import type { LoginRequestDetail } from './checkout-email.js';
 import './checkout-shipping.js';
 import './checkout-payment.js';
 import './order-summary.js';
@@ -168,9 +169,10 @@ export class CheckoutApp extends SignalWatcher(LitElement) {
         `;
     }
 
-    private _onLoginRequest = async (): Promise<void> => {
+    private _onLoginRequest = async (e: Event): Promise<void> => {
+        const detail = (e as CustomEvent<LoginRequestDetail | null>).detail;
         const { inlineLogin } = await import('../store/login-action.js');
-        await inlineLogin();
+        await inlineLogin(undefined, typeof detail?.rememberMe === 'boolean' ? { rememberMe: detail.rememberMe } : {});
     };
 }
 

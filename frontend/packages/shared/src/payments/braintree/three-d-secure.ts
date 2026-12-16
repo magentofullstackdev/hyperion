@@ -24,6 +24,13 @@
  * Nothing here reads a store: the caller hands in the configuration, the
  * amount, the addresses and the messages, and the script loader of its
  * context.
+ *
+ * `verifyCardAddThreeDSecure()` is the verification of a card the shopper
+ * stores from the account, outside an order, with the parameters
+ * PayPal_Braintree sends there (`customer/payment/braintree-card.js`): no
+ * amount, a "card add" challenge, the vault flag, the device data and the
+ * shopper's IP address; the merchant's threshold and countries do not
+ * apply.
  */
 import { expectedFailure } from '../failure.js';
 import { getBraintreeClient } from './client.js';
@@ -34,7 +41,9 @@ import type {
     BraintreeError,
     ScriptLoader,
     ThreeDSecureAddress,
+    ThreeDSecureCardAddOptions,
     ThreeDSecureConfig,
+    ThreeDSecureInstance,
     ThreeDSecureVerifyOptions,
 } from './types.js';
 
@@ -167,6 +176,78 @@ export async function verifyThreeDSecure(input: ThreeDSecureInput): Promise<stri
         }
         throw new Error(input.messages.failed, { cause: err });
     } finally {
+        void instance.teardown().catch(() => undefined);
+    }
+    if (response.liabilityShifted || !response.liabilityShiftPossible) return response.nonce;
+    throw expectedFailure(input.messages.failed, 'authentication-failed');
+}
+
+/** The amount of a card add verification: nothing is charged. */
+export const CARD_ADD_AMOUNT = '0.00';
+
+/** What the verification of a card stored from the account reads. */
+export interface CardAddThreeDSecureInput {
+    /** Loads the SDK scripts: the context of the caller. */
+    loader: ScriptLoader;
+    authorization: string;
+    nonce: string;
+    bin: string;
+    /** The shopper's IP address, as the gateway module reports it; empty when unknown. */
+    ipAddress: string;
+    /** Translated messages: the card could not be verified, the shopper closed the challenge. */
+    messages: { readonly failed: string; readonly canceled: string };
+    /** Aborting it tears the verification down (its challenge window included). */
+    signal?: AbortSignal;
+}
+
+/**
+ * 3D Secure for a card the shopper stores from the account. Resolves with
+ * the nonce to store. A challenge the shopper closed rejects with a routine
+ * failure of reason `canceled` and the `canceled` message, a refused
+ * authentication with reason `authentication-failed` and the `failed`
+ * message; anything else rejects with an ordinary Error with the `failed`
+ * message, for the caller to log once.
+ */
+export async function verifyCardAddThreeDSecure(input: CardAddThreeDSecureInput): Promise<string> {
+    let instance: ThreeDSecureInstance;
+    try {
+        const [client, threeDSecure] = await Promise.all([
+            getBraintreeClient(input.loader, input.authorization),
+            loadBraintreeModule(input.loader, 'three-d-secure'),
+        ]);
+        instance = await threeDSecure.create({ client, version: 2 });
+    } catch (err) {
+        throw new Error(input.messages.failed, { cause: err });
+    }
+    if (input.signal?.aborted) {
+        void instance.teardown().catch(() => undefined);
+        throw new Error(input.messages.failed);
+    }
+    const abort = (): void => {
+        void instance.teardown().catch(() => undefined);
+    };
+    input.signal?.addEventListener('abort', abort, { once: true });
+
+    const options: ThreeDSecureCardAddOptions = {
+        amount: CARD_ADD_AMOUNT,
+        nonce: input.nonce,
+        bin: input.bin,
+        collectDeviceData: true,
+        cardAddChallengeRequested: true,
+        vault: true,
+        additionalInformation: { ipAddress: input.ipAddress },
+        onLookupComplete: (_data, next) => next(),
+    };
+
+    let response;
+    try {
+        response = await instance.verifyCard(options);
+    } catch (err) {
+        const code = (err as BraintreeError | null)?.code ?? '';
+        if (CANCELED_CODES.has(code)) throw expectedFailure(input.messages.canceled, 'canceled');
+        throw new Error(input.messages.failed, { cause: err });
+    } finally {
+        input.signal?.removeEventListener('abort', abort);
         void instance.teardown().catch(() => undefined);
     }
     if (response.liabilityShifted || !response.liabilityShiftPossible) return response.nonce;

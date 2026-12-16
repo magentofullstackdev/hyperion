@@ -164,6 +164,12 @@ export interface BraintreeDouble {
     googlePay: { isReadyToPay: Mock; createButton: Mock; loadPaymentData: Mock; environment: string | null };
     /** Options of the last `createButton()` call. */
     googlePayButton: { options: GooglePayButtonOptions | null; element: HTMLButtonElement };
+    usBankAccountCreate: Mock;
+    usBankAccount: { tokenize: Mock; teardown: Mock };
+    venmoCreate: Mock;
+    venmo: { isBrowserSupported: Mock; hasTokenizationResult: Mock; tokenize: Mock; teardown: Mock };
+    localPaymentCreate: Mock;
+    localPayment: { startPayment: Mock; hasTokenizationParams: Mock; tokenize: Mock; teardown: Mock };
 }
 
 export function installBraintreeDouble(options: { eligible?: readonly string[] } = {}): BraintreeDouble {
@@ -234,6 +240,25 @@ export function installBraintreeDouble(options: { eligible?: readonly string[] }
     const dataCollectorCreate = vi.fn().mockResolvedValue({ deviceData: DEVICE_DATA });
     const threeDSecureCreate = vi.fn().mockResolvedValue(threeDSecure);
     const paypalCheckoutCreate = vi.fn().mockResolvedValue(paypalCheckout);
+    const usBankAccount = {
+        tokenize: vi.fn().mockResolvedValue({ nonce: 'ach-nonce', details: {} }),
+        teardown: vi.fn().mockResolvedValue(undefined),
+    };
+    const usBankAccountCreate = vi.fn().mockResolvedValue(usBankAccount);
+    const venmo = {
+        isBrowserSupported: vi.fn().mockReturnValue(true),
+        hasTokenizationResult: vi.fn().mockReturnValue(false),
+        tokenize: vi.fn().mockResolvedValue({ nonce: 'venmo-nonce', type: 'VenmoAccount', details: { username: '@roni-cost' } }),
+        teardown: vi.fn().mockResolvedValue(undefined),
+    };
+    const venmoCreate = vi.fn().mockResolvedValue(venmo);
+    const localPayment = {
+        startPayment: vi.fn().mockResolvedValue({ nonce: 'lpm-nonce', type: 'LocalPayment', details: {} }),
+        hasTokenizationParams: vi.fn().mockReturnValue(false),
+        tokenize: vi.fn().mockResolvedValue({ nonce: 'lpm-nonce', type: 'LocalPayment', details: {} }),
+        teardown: vi.fn().mockResolvedValue(undefined),
+    };
+    const localPaymentCreate = vi.fn().mockResolvedValue(localPayment);
 
     const loader = vi.fn(async (src: string): Promise<void> => {
         if (src.includes('pay.google.com')) {
@@ -260,6 +285,9 @@ export function installBraintreeDouble(options: { eligible?: readonly string[] }
             threeDSecure: { create: threeDSecureCreate },
             paypalCheckout: { create: paypalCheckoutCreate },
             googlePayment: { create: googlePaymentCreate },
+            usBankAccount: { create: usBankAccountCreate },
+            venmo: { create: venmoCreate },
+            localPayment: { create: localPaymentCreate },
         };
     });
     resetBraintreeClientsForTests();
@@ -280,6 +308,12 @@ export function installBraintreeDouble(options: { eligible?: readonly string[] }
         googlePayment,
         googlePay,
         googlePayButton,
+        usBankAccountCreate,
+        usBankAccount,
+        venmoCreate,
+        venmo,
+        localPaymentCreate,
+        localPayment,
     };
     currentDouble = double;
     return double;

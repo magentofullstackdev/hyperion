@@ -249,6 +249,108 @@ class CheckoutSkeletonTest extends TestCase
         self::assertSame([['title' => 'Check / Money order', 'supported' => true]], $skeleton->getPaymentRows($config));
     }
 
+    /**
+     * @return array<string, array{0: string, 1: mixed, 2: string|null, 3: bool}>
+     */
+    public static function braintreeSliceProvider(): array
+    {
+        $lpm = static fn (array $methods): array => ['clientToken' => 'token', 'allowedMethods' => $methods];
+        $ideal = ['method' => 'ideal', 'currencies' => []];
+        $p24 = ['method' => 'p24', 'currencies' => ['PLN']];
+        $invoice = ['method' => 'pay_upon_invoice', 'currencies' => ['EUR']];
+        return [
+            'ACH without its slice' => ['braintree_ach_direct_debit', null, 'USD', false],
+            'ACH in US dollars' => ['braintree_ach_direct_debit', ['isActive' => true, 'clientToken' => 't'], 'USD', true],
+            'ACH in euros' => ['braintree_ach_direct_debit', ['isActive' => true, 'clientToken' => 't'], 'EUR', false],
+            'ACH for a merchant outside the US' => [
+                'braintree_ach_direct_debit', ['isActive' => false, 'clientToken' => 't'], 'USD', false,
+            ],
+            'ACH without a client token' => ['braintree_ach_direct_debit', ['isActive' => true, 'clientToken' => ''], 'USD', false],
+            'ACH without a base currency' => ['braintree_ach_direct_debit', ['isActive' => true, 'clientToken' => 't'], null, false],
+            'local payments without their slice' => ['braintree_local_payment', null, 'EUR', false],
+            'a local payment method for any currency' => ['braintree_local_payment', $lpm([$ideal]), 'USD', true],
+            'a local payment method for the base currency' => ['braintree_local_payment', $lpm([$p24]), 'PLN', true],
+            'a local payment method for another currency' => ['braintree_local_payment', $lpm([$p24]), 'EUR', false],
+            'only Pay Upon Invoice' => ['braintree_local_payment', $lpm([$invoice]), 'EUR', false],
+            'Pay Upon Invoice next to an offered method' => [
+                'braintree_local_payment', $lpm([$invoice, $ideal]), 'EUR', true,
+            ],
+            'no allowed local payment method' => ['braintree_local_payment', $lpm([]), 'EUR', false],
+            'allowed methods that are no list' => ['braintree_local_payment', $lpm(['a' => $ideal]), 'EUR', false],
+            'local payments without a client token' => [
+                'braintree_local_payment', ['clientToken' => null, 'allowedMethods' => [$ideal]], 'EUR', false,
+            ],
+            'Venmo without its slice' => ['braintree_venmo', null, 'USD', false],
+            'Venmo for a US merchant' => ['braintree_venmo', ['isAllowed' => true, 'clientToken' => 't'], 'EUR', true],
+            'Venmo for a merchant outside the US' => ['braintree_venmo', ['isAllowed' => false, 'clientToken' => 't'], 'USD', false],
+            'Venmo without a client token' => ['braintree_venmo', ['isAllowed' => true], 'USD', false],
+            'a card method without its slice keeps its row' => ['braintree', null, 'USD', true],
+        ];
+    }
+
+    /**
+     * The rows follow the slices the browser reads (`offeredPaymentMethods()`), from the configuration only.
+     */
+    #[\PHPUnit\Framework\Attributes\DataProvider('braintreeSliceProvider')]
+    public function testABraintreeMethodHasARowOnlyWhenItsSliceOffersIt(
+        string $code,
+        mixed $slice,
+        ?string $baseCurrency,
+        bool $expected
+    ): void {
+        $skeleton = $this->skeleton([]);
+        $payment = $slice === null ? [] : [$code => $slice];
+        $config = $skeleton->readConfig((string) json_encode([
+            'totalsData' => ['grand_total' => 59.0],
+            'quoteData' => ['base_currency_code' => $baseCurrency],
+            'payment' => $payment === [] ? new \stdClass() : $payment,
+            'paymentMethods' => [
+                ['code' => 'checkmo', 'title' => 'Check / Money order'],
+                ['code' => $code, 'title' => 'Braintree'],
+            ],
+            'hyperion' => ['paymentRenderers' => $this->firstPartyRenderers()],
+        ]));
+
+        $rows = [['title' => 'Check / Money order', 'supported' => true]];
+        if ($expected) {
+            $rows[] = ['title' => 'Braintree', 'supported' => true];
+        }
+        self::assertSame($rows, $skeleton->getPaymentRows($config));
+    }
+
+    public function testTheAchAndVenmoTokensHaveOneRowEach(): void
+    {
+        $skeleton = $this->skeleton([]);
+        $config = $skeleton->readConfig((string) json_encode([
+            'totalsData' => ['grand_total' => 59.0],
+            'vault' => [
+                'braintree_ach_direct_debit_vault' => ['is_enabled' => true],
+                'braintree_venmo_vault' => ['is_enabled' => true],
+            ],
+            'payment' => ['vault' => [
+                'braintree_ach_direct_debit_vault_0' => [
+                    'config' => ['code' => 'braintree_ach_direct_debit_vault', 'publicHash' => 'a'],
+                ],
+                'braintree_venmo_vault_0' => ['config' => ['code' => 'braintree_venmo_vault', 'publicHash' => 'b']],
+            ]],
+            'paymentMethods' => [
+                ['code' => 'braintree_ach_direct_debit_vault', 'title' => 'Stored Bank Accounts'],
+                ['code' => 'braintree_venmo_vault', 'title' => 'Stored Venmo Accounts'],
+                ['code' => 'checkmo', 'title' => 'Check / Money order'],
+            ],
+            'hyperion' => ['paymentRenderers' => $this->firstPartyRenderers()],
+        ]));
+
+        self::assertSame(
+            [
+                ['title' => 'Stored Bank Accounts', 'supported' => true],
+                ['title' => 'Stored Venmo Accounts', 'supported' => true],
+                ['title' => 'Check / Money order', 'supported' => true],
+            ],
+            $skeleton->getPaymentRows($config)
+        );
+    }
+
     public function testWithoutAListThePaymentBlockShowsNoRow(): void
     {
         $skeleton = $this->skeleton([]);

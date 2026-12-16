@@ -1,13 +1,13 @@
 {
-  "_call-BB1HnD-u.js": {
-    "file": "assets/call-BB1HnD-u.js",
+  "_call-C23BcoJS.js": {
+    "file": "assets/call-C23BcoJS.js",
     "name": "call",
     "imports": [
       "src/main.ts"
     ]
   },
-  "_checkout-app-lXAXvPvb.js": {
-    "file": "assets/checkout-app-lXAXvPvb.js",
+  "_checkout-app-CPlDnKh4.js": {
+    "file": "assets/checkout-app-CPlDnKh4.js",
     "name": "checkout-app",
     "isDynamicEntry": true,
     "imports": [
@@ -18,7 +18,7 @@
       "src/extension/slot-binding.ts",
       "src/components/shipping-extension-host.ts",
       "src/components/delivery-mode.ts",
-      "_payment-host-DFkHinLZ.js",
+      "_payment-host-yYmonDuk.js",
       "src/components/loading-overlay.ts",
       "src/components/checkout-gift-message.ts",
       "src/components/checkout-agreements.ts",
@@ -29,40 +29,51 @@
       "src/store/login-action.ts"
     ]
   },
-  "_context-DZR8dEpe.js": {
-    "file": "assets/context-DZR8dEpe.js",
+  "_config-qwKwuA4Q.js": {
+    "file": "assets/config-qwKwuA4Q.js",
+    "name": "config",
+    "imports": [
+      "_call-C23BcoJS.js"
+    ]
+  },
+  "_context-tdVtP4DH.js": {
+    "file": "assets/context-tdVtP4DH.js",
     "name": "context",
     "imports": [
       "src/main.ts",
-      "_checkout-app-lXAXvPvb.js",
+      "_checkout-app-CPlDnKh4.js",
       "_load-script-DNHf_Ah2.js"
     ]
+  },
+  "_format-DwtUC9_g.js": {
+    "file": "assets/format-DwtUC9_g.js",
+    "name": "format"
   },
   "_hosted-field-box-DYR2Szrk.js": {
     "file": "assets/hosted-field-box-DYR2Szrk.js",
     "name": "hosted-field-box"
   },
-  "_line-items-DBuuwaqg.js": {
-    "file": "assets/line-items-DBuuwaqg.js",
+  "_line-items-CjvFsBmX.js": {
+    "file": "assets/line-items-CjvFsBmX.js",
     "name": "line-items",
     "imports": [
-      "_quote--dgbPFfx.js"
+      "_format-DwtUC9_g.js"
     ]
   },
   "_load-script-DNHf_Ah2.js": {
     "file": "assets/load-script-DNHf_Ah2.js",
     "name": "load-script"
   },
-  "_payment-host-DFkHinLZ.js": {
-    "file": "assets/payment-host-DFkHinLZ.js",
+  "_payment-host-yYmonDuk.js": {
+    "file": "assets/payment-host-yYmonDuk.js",
     "name": "mount",
     "isDynamicEntry": true,
     "imports": [
       "src/main.ts",
-      "_call-BB1HnD-u.js",
-      "_context-DZR8dEpe.js",
-      "_slot-render-CFeoZkEE.js",
-      "_checkout-app-lXAXvPvb.js"
+      "_call-C23BcoJS.js",
+      "_context-tdVtP4DH.js",
+      "_slot-render-CsNmQ6Fy.js",
+      "_checkout-app-CPlDnKh4.js"
     ],
     "dynamicImports": [
       "src/components/payment-renderers/payment-form.ts",
@@ -72,68 +83,73 @@
       "src/components/payment-renderers/braintree/payment-braintree-paypal.ts",
       "src/components/payment-renderers/braintree/payment-braintree-googlepay.ts",
       "src/components/payment-renderers/braintree/payment-braintree-vault.ts",
+      "src/components/payment-renderers/braintree/payment-braintree-ach.ts",
+      "src/components/payment-renderers/braintree/payment-braintree-venmo.ts",
+      "src/components/payment-renderers/braintree/payment-braintree-lpm.ts",
       "src/components/payment-renderers/paypal/payment-paypal-express.ts"
     ]
   },
-  "_point-map-Ga9tstYp.js": {
-    "file": "assets/point-map-Ga9tstYp.js",
+  "_point-map-3QsLnopc.js": {
+    "file": "assets/point-map-3QsLnopc.js",
     "name": "point-map",
     "imports": [
       "src/main.ts",
-      "_checkout-app-lXAXvPvb.js",
-      "_context-DZR8dEpe.js"
+      "_checkout-app-CPlDnKh4.js",
+      "_context-tdVtP4DH.js"
     ]
   },
-  "_quote--dgbPFfx.js": {
-    "file": "assets/quote--dgbPFfx.js",
+  "_quote-B1d0yc_c.js": {
+    "file": "assets/quote-B1d0yc_c.js",
     "name": "quote",
     "imports": [
-      "_call-BB1HnD-u.js"
+      "_format-DwtUC9_g.js"
     ]
   },
-  "_request-filters-BjALHNtn.js": {
-    "file": "assets/request-filters-BjALHNtn.js",
+  "_request-filters-q05d77sr.js": {
+    "file": "assets/request-filters-q05d77sr.js",
     "name": "request-filters",
     "imports": [
       "src/main.ts",
-      "_context-DZR8dEpe.js"
+      "_context-tdVtP4DH.js"
     ]
   },
-  "_slot-render-CFeoZkEE.js": {
-    "file": "assets/slot-render-CFeoZkEE.js",
+  "_slot-render-CsNmQ6Fy.js": {
+    "file": "assets/slot-render-CsNmQ6Fy.js",
     "name": "slot-render",
     "imports": [
-      "_context-DZR8dEpe.js"
+      "_context-tdVtP4DH.js"
     ]
   },
-  "_slots-gI6QNZv4.js": {
-    "file": "assets/slots-gI6QNZv4.js",
+  "_slots-BBfMr4Xf.js": {
+    "file": "assets/slots-BBfMr4Xf.js",
     "name": "slots",
     "imports": [
       "src/main.ts"
     ]
   },
-  "_verify-card-DBc6vQgJ.js": {
-    "file": "assets/verify-card-DBc6vQgJ.js",
+  "_verify-card-BWx7ICPV.js": {
+    "file": "assets/verify-card-BWx7ICPV.js",
     "name": "verify-card",
     "imports": [
-      "_call-BB1HnD-u.js",
-      "_quote--dgbPFfx.js",
-      "_payment-host-DFkHinLZ.js"
+      "_call-C23BcoJS.js",
+      "_config-qwKwuA4Q.js",
+      "_format-DwtUC9_g.js",
+      "_payment-host-yYmonDuk.js",
+      "_quote-B1d0yc_c.js"
     ]
   },
   "src/components/address-fields.ts": {
-    "file": "assets/address-fields-BmV9TTZO.js",
+    "file": "assets/address-fields-B4XBgPlf.js",
     "name": "address-fields",
     "src": "src/components/address-fields.ts",
     "isDynamicEntry": true,
     "imports": [
       "src/main.ts",
-      "_checkout-app-lXAXvPvb.js"
+      "_checkout-app-CPlDnKh4.js"
     ]
   },
   "src/components/captcha-field.ts": {
-    "file": "assets/captcha-field-EOvBoN0G.js",
+    "file": "assets/captcha-field-P6LRpzQs.js",
     "name": "captcha-field",
     "src": "src/components/captcha-field.ts",
     "isDynamicEntry": true,
@@ -142,33 +158,33 @@
     ]
   },
   "src/components/checkout-agreements.ts": {
-    "file": "assets/checkout-agreements-DBkunfmE.js",
+    "file": "assets/checkout-agreements-CFg0KaWI.js",
     "name": "checkout-agreements",
     "src": "src/components/checkout-agreements.ts",
     "isDynamicEntry": true,
     "imports": [
-      "_checkout-app-lXAXvPvb.js",
+      "_checkout-app-CPlDnKh4.js",
       "src/main.ts"
     ]
   },
   "src/components/checkout-gift-message.ts": {
-    "file": "assets/checkout-gift-message-D4cmgkog.js",
+    "file": "assets/checkout-gift-message-COc86M3W.js",
     "name": "checkout-gift-message",
     "src": "src/components/checkout-gift-message.ts",
     "isDynamicEntry": true,
     "imports": [
-      "_checkout-app-lXAXvPvb.js",
+      "_checkout-app-CPlDnKh4.js",
       "src/main.ts"
     ]
   },
   "src/components/delivery-mode.ts": {
-    "file": "assets/delivery-mode-BaC6GK4-.js",
+    "file": "assets/delivery-mode-BX2qaszU.js",
     "name": "delivery-mode",
     "src": "src/components/delivery-mode.ts",
     "isDynamicEntry": true,
     "imports": [
       "src/main.ts",
-      "_checkout-app-lXAXvPvb.js"
+      "_checkout-app-CPlDnKh4.js"
     ]
   },
   "src/components/extensions/newsletter-optin.ts": {
@@ -184,210 +200,269 @@
     "isDynamicEntry": true
   },
   "src/components/hyperion-recaptcha.ts": {
-    "file": "assets/hyperion-recaptcha-DwLMk38E.js",
+    "file": "assets/hyperion-recaptcha-D_ZP1bkI.js",
     "name": "hyperion-recaptcha",
     "src": "src/components/hyperion-recaptcha.ts",
     "isDynamicEntry": true,
     "imports": [
       "src/main.ts",
-      "_checkout-app-lXAXvPvb.js",
+      "_checkout-app-CPlDnKh4.js",
       "_load-script-DNHf_Ah2.js"
     ]
   },
   "src/components/kits/delivery-date.ts": {
-    "file": "assets/delivery-date-D-zSTYX-.js",
+    "file": "assets/delivery-date-Bd80a2R2.js",
     "name": "delivery-date",
     "src": "src/components/kits/delivery-date.ts",
     "isDynamicEntry": true,
     "imports": [
       "src/main.ts",
-      "_checkout-app-lXAXvPvb.js"
+      "_checkout-app-CPlDnKh4.js"
     ]
   },
   "src/components/kits/delivery-note.ts": {
-    "file": "assets/delivery-note-iBefz3g5.js",
+    "file": "assets/delivery-note-Pfs35JcG.js",
     "name": "delivery-note",
     "src": "src/components/kits/delivery-note.ts",
     "isDynamicEntry": true,
     "imports": [
       "src/main.ts",
-      "_checkout-app-lXAXvPvb.js"
+      "_checkout-app-CPlDnKh4.js"
     ]
   },
   "src/components/kits/pickup-points.ts": {
-    "file": "assets/pickup-points-BR-ce59W.js",
+    "file": "assets/pickup-points-DwOr5-uy.js",
     "name": "pickup-points",
     "src": "src/components/kits/pickup-points.ts",
     "isDynamicEntry": true,
     "imports": [
       "src/main.ts",
-      "_checkout-app-lXAXvPvb.js",
-      "_point-map-Ga9tstYp.js",
-      "_context-DZR8dEpe.js",
+      "_checkout-app-CPlDnKh4.js",
+      "_point-map-3QsLnopc.js",
+      "_context-tdVtP4DH.js",
       "_load-script-DNHf_Ah2.js"
     ]
   },
   "src/components/kits/store-pickup.ts": {
-    "file": "assets/store-pickup-CZouJxjv.js",
+    "file": "assets/store-pickup-em8brpC1.js",
     "name": "store-pickup",
     "src": "src/components/kits/store-pickup.ts",
     "isDynamicEntry": true,
     "imports": [
       "src/main.ts",
-      "_checkout-app-lXAXvPvb.js",
-      "_point-map-Ga9tstYp.js",
-      "_context-DZR8dEpe.js",
+      "_checkout-app-CPlDnKh4.js",
+      "_point-map-3QsLnopc.js",
+      "_context-tdVtP4DH.js",
       "_load-script-DNHf_Ah2.js"
     ]
   },
   "src/components/loading-overlay.ts": {
-    "file": "assets/loading-overlay-DANvDndo.js",
+    "file": "assets/loading-overlay-D4m8tt7l.js",
     "name": "loading-overlay",
     "src": "src/components/loading-overlay.ts",
     "isDynamicEntry": true,
     "imports": [
       "src/main.ts",
-      "_checkout-app-lXAXvPvb.js"
+      "_checkout-app-CPlDnKh4.js"
+    ]
+  },
+  "src/components/payment-renderers/braintree/payment-braintree-ach.ts": {
+    "file": "assets/payment-braintree-ach-B3_BipEx.js",
+    "name": "payment-braintree-ach",
+    "src": "src/components/payment-renderers/braintree/payment-braintree-ach.ts",
+    "isDynamicEntry": true,
+    "imports": [
+      "src/main.ts",
+      "_checkout-app-CPlDnKh4.js",
+      "_payment-host-yYmonDuk.js",
+      "_config-qwKwuA4Q.js",
+      "_call-C23BcoJS.js",
+      "_format-DwtUC9_g.js",
+      "_context-tdVtP4DH.js",
+      "_load-script-DNHf_Ah2.js",
+      "_slot-render-CsNmQ6Fy.js"
     ]
   },
   "src/components/payment-renderers/braintree/payment-braintree-card.ts": {
-    "file": "assets/payment-braintree-card-DX-DiIuk.js",
+    "file": "assets/payment-braintree-card-5RXx94jp.js",
     "name": "payment-braintree-card",
     "src": "src/components/payment-renderers/braintree/payment-braintree-card.ts",
     "isDynamicEntry": true,
     "imports": [
       "src/main.ts",
-      "_checkout-app-lXAXvPvb.js",
-      "_payment-host-DFkHinLZ.js",
-      "_quote--dgbPFfx.js",
-      "_call-BB1HnD-u.js",
+      "_checkout-app-CPlDnKh4.js",
+      "_payment-host-yYmonDuk.js",
+      "_config-qwKwuA4Q.js",
+      "_call-C23BcoJS.js",
       "_hosted-field-box-DYR2Szrk.js",
-      "_verify-card-DBc6vQgJ.js",
-      "_context-DZR8dEpe.js",
+      "_verify-card-BWx7ICPV.js",
+      "_context-tdVtP4DH.js",
       "_load-script-DNHf_Ah2.js",
-      "_slot-render-CFeoZkEE.js"
+      "_slot-render-CsNmQ6Fy.js",
+      "_format-DwtUC9_g.js",
+      "_quote-B1d0yc_c.js"
     ]
   },
   "src/components/payment-renderers/braintree/payment-braintree-googlepay.ts": {
-    "file": "assets/payment-braintree-googlepay-a6eYdD-h.js",
+    "file": "assets/payment-braintree-googlepay-dDeFOjJq.js",
     "name": "payment-braintree-googlepay",
     "src": "src/components/payment-renderers/braintree/payment-braintree-googlepay.ts",
     "isDynamicEntry": true,
     "imports": [
       "src/main.ts",
-      "_checkout-app-lXAXvPvb.js",
-      "_payment-host-DFkHinLZ.js",
-      "_quote--dgbPFfx.js",
-      "_call-BB1HnD-u.js",
-      "_line-items-DBuuwaqg.js",
-      "_verify-card-DBc6vQgJ.js",
-      "_context-DZR8dEpe.js",
+      "_checkout-app-CPlDnKh4.js",
+      "_payment-host-yYmonDuk.js",
+      "_config-qwKwuA4Q.js",
+      "_call-C23BcoJS.js",
+      "_line-items-CjvFsBmX.js",
+      "_quote-B1d0yc_c.js",
+      "_verify-card-BWx7ICPV.js",
+      "_context-tdVtP4DH.js",
       "_load-script-DNHf_Ah2.js",
-      "_slot-render-CFeoZkEE.js"
+      "_slot-render-CsNmQ6Fy.js",
+      "_format-DwtUC9_g.js"
+    ]
+  },
+  "src/components/payment-renderers/braintree/payment-braintree-lpm.ts": {
+    "file": "assets/payment-braintree-lpm-DYpn_72g.js",
+    "name": "payment-braintree-lpm",
+    "src": "src/components/payment-renderers/braintree/payment-braintree-lpm.ts",
+    "isDynamicEntry": true,
+    "imports": [
+      "src/main.ts",
+      "_checkout-app-CPlDnKh4.js",
+      "_payment-host-yYmonDuk.js",
+      "_config-qwKwuA4Q.js",
+      "_call-C23BcoJS.js",
+      "_format-DwtUC9_g.js",
+      "_quote-B1d0yc_c.js",
+      "_context-tdVtP4DH.js",
+      "_load-script-DNHf_Ah2.js",
+      "_slot-render-CsNmQ6Fy.js"
     ]
   },
   "src/components/payment-renderers/braintree/payment-braintree-paypal.ts": {
-    "file": "assets/payment-braintree-paypal--yAvOwpf.js",
+    "file": "assets/payment-braintree-paypal-Bae7x3eR.js",
     "name": "payment-braintree-paypal",
     "src": "src/components/payment-renderers/braintree/payment-braintree-paypal.ts",
     "isDynamicEntry": true,
     "imports": [
       "src/main.ts",
-      "_checkout-app-lXAXvPvb.js",
-      "_payment-host-DFkHinLZ.js",
-      "_quote--dgbPFfx.js",
-      "_call-BB1HnD-u.js",
-      "_line-items-DBuuwaqg.js",
-      "_context-DZR8dEpe.js",
+      "_checkout-app-CPlDnKh4.js",
+      "_payment-host-yYmonDuk.js",
+      "_config-qwKwuA4Q.js",
+      "_call-C23BcoJS.js",
+      "_format-DwtUC9_g.js",
+      "_line-items-CjvFsBmX.js",
+      "_quote-B1d0yc_c.js",
+      "_context-tdVtP4DH.js",
       "_load-script-DNHf_Ah2.js",
-      "_slot-render-CFeoZkEE.js"
+      "_slot-render-CsNmQ6Fy.js"
     ]
   },
   "src/components/payment-renderers/braintree/payment-braintree-vault.ts": {
-    "file": "assets/payment-braintree-vault-CUFr6B0I.js",
+    "file": "assets/payment-braintree-vault-BvZ8h3De.js",
     "name": "payment-braintree-vault",
     "src": "src/components/payment-renderers/braintree/payment-braintree-vault.ts",
     "isDynamicEntry": true,
     "imports": [
       "src/main.ts",
-      "_checkout-app-lXAXvPvb.js",
-      "_payment-host-DFkHinLZ.js",
-      "_quote--dgbPFfx.js",
-      "_call-BB1HnD-u.js",
+      "_checkout-app-CPlDnKh4.js",
+      "_payment-host-yYmonDuk.js",
+      "_config-qwKwuA4Q.js",
+      "_call-C23BcoJS.js",
       "_hosted-field-box-DYR2Szrk.js",
-      "_verify-card-DBc6vQgJ.js",
-      "_context-DZR8dEpe.js",
+      "_verify-card-BWx7ICPV.js",
+      "_context-tdVtP4DH.js",
       "_load-script-DNHf_Ah2.js",
-      "_slot-render-CFeoZkEE.js"
+      "_slot-render-CsNmQ6Fy.js",
+      "_format-DwtUC9_g.js",
+      "_quote-B1d0yc_c.js"
+    ]
+  },
+  "src/components/payment-renderers/braintree/payment-braintree-venmo.ts": {
+    "file": "assets/payment-braintree-venmo-CycLBuRQ.js",
+    "name": "payment-braintree-venmo",
+    "src": "src/components/payment-renderers/braintree/payment-braintree-venmo.ts",
+    "isDynamicEntry": true,
+    "imports": [
+      "src/main.ts",
+      "_checkout-app-CPlDnKh4.js",
+      "_payment-host-yYmonDuk.js",
+      "_config-qwKwuA4Q.js",
+      "_call-C23BcoJS.js",
+      "_context-tdVtP4DH.js",
+      "_load-script-DNHf_Ah2.js",
+      "_slot-render-CsNmQ6Fy.js"
     ]
   },
   "src/components/payment-renderers/payment-form.ts": {
-    "file": "assets/payment-form-1dwvQvjf.js",
+    "file": "assets/payment-form-BkFYdw-V.js",
     "name": "payment-form",
     "src": "src/components/payment-renderers/payment-form.ts",
     "isDynamicEntry": true,
     "imports": [
       "src/main.ts",
-      "_checkout-app-lXAXvPvb.js"
+      "_checkout-app-CPlDnKh4.js"
     ]
   },
   "src/components/payment-renderers/payment-redirect-first.ts": {
-    "file": "assets/payment-redirect-first-BaCg9Ihe.js",
+    "file": "assets/payment-redirect-first-DBBkb7Z0.js",
     "name": "payment-redirect-first",
     "src": "src/components/payment-renderers/payment-redirect-first.ts",
     "isDynamicEntry": true,
     "imports": [
       "src/main.ts",
       "src/components/payment-renderers/payment-redirect.ts",
-      "_payment-host-DFkHinLZ.js",
-      "_call-BB1HnD-u.js",
-      "_context-DZR8dEpe.js",
-      "_checkout-app-lXAXvPvb.js",
+      "_payment-host-yYmonDuk.js",
+      "_call-C23BcoJS.js",
+      "_context-tdVtP4DH.js",
+      "_checkout-app-CPlDnKh4.js",
       "_load-script-DNHf_Ah2.js",
-      "_slot-render-CFeoZkEE.js"
+      "_slot-render-CsNmQ6Fy.js"
     ]
   },
   "src/components/payment-renderers/payment-redirect.ts": {
-    "file": "assets/payment-redirect-BqFBBfVs.js",
+    "file": "assets/payment-redirect-BHS31C3G.js",
     "name": "payment-redirect",
     "src": "src/components/payment-renderers/payment-redirect.ts",
     "isDynamicEntry": true,
     "imports": [
       "src/main.ts",
-      "_payment-host-DFkHinLZ.js",
-      "_call-BB1HnD-u.js",
-      "_context-DZR8dEpe.js",
-      "_checkout-app-lXAXvPvb.js",
+      "_payment-host-yYmonDuk.js",
+      "_call-C23BcoJS.js",
+      "_context-tdVtP4DH.js",
+      "_checkout-app-CPlDnKh4.js",
       "_load-script-DNHf_Ah2.js",
-      "_slot-render-CFeoZkEE.js"
+      "_slot-render-CsNmQ6Fy.js"
     ]
   },
   "src/components/payment-renderers/paypal/payment-paypal-express.ts": {
-    "file": "assets/payment-paypal-express-BDC_sC7z.js",
+    "file": "assets/payment-paypal-express-Vpzw6EAf.js",
     "name": "payment-paypal-express",
     "src": "src/components/payment-renderers/paypal/payment-paypal-express.ts",
     "isDynamicEntry": true,
     "imports": [
       "src/main.ts",
-      "_checkout-app-lXAXvPvb.js",
-      "_call-BB1HnD-u.js",
-      "_payment-host-DFkHinLZ.js",
-      "_context-DZR8dEpe.js",
+      "_checkout-app-CPlDnKh4.js",
+      "_call-C23BcoJS.js",
+      "_payment-host-yYmonDuk.js",
+      "_context-tdVtP4DH.js",
       "_load-script-DNHf_Ah2.js",
-      "_slot-render-CFeoZkEE.js"
+      "_slot-render-CsNmQ6Fy.js"
     ]
   },
   "src/components/shipping-extension-host.ts": {
-    "file": "assets/shipping-extension-host-CGLCCSiP.js",
+    "file": "assets/shipping-extension-host-C7788HGe.js",
     "name": "shipping-extension-host",
     "src": "src/components/shipping-extension-host.ts",
     "isDynamicEntry": true,
     "imports": [
       "src/main.ts",
-      "_checkout-app-lXAXvPvb.js",
-      "_call-BB1HnD-u.js",
-      "_context-DZR8dEpe.js",
-      "_request-filters-BjALHNtn.js",
+      "_checkout-app-CPlDnKh4.js",
+      "_call-C23BcoJS.js",
+      "_context-tdVtP4DH.js",
+      "_request-filters-q05d77sr.js",
       "_load-script-DNHf_Ah2.js"
     ],
     "dynamicImports": [
@@ -398,17 +473,17 @@
     ]
   },
   "src/extension/runtime.ts": {
-    "file": "assets/runtime-CaeGGpOE.js",
+    "file": "assets/runtime-DsVxbG3X.js",
     "name": "runtime",
     "src": "src/extension/runtime.ts",
     "isDynamicEntry": true,
     "imports": [
       "src/main.ts",
-      "_call-BB1HnD-u.js",
-      "_context-DZR8dEpe.js",
-      "_request-filters-BjALHNtn.js",
-      "_slots-gI6QNZv4.js",
-      "_checkout-app-lXAXvPvb.js",
+      "_call-C23BcoJS.js",
+      "_context-tdVtP4DH.js",
+      "_request-filters-q05d77sr.js",
+      "_slots-BBfMr4Xf.js",
+      "_checkout-app-CPlDnKh4.js",
       "_load-script-DNHf_Ah2.js"
     ],
     "dynamicImports": [
@@ -417,40 +492,40 @@
     ]
   },
   "src/extension/slot-binding.ts": {
-    "file": "assets/slot-binding-DSquhDB_.js",
+    "file": "assets/slot-binding-C6NZ8QB-.js",
     "name": "slot-binding",
     "src": "src/extension/slot-binding.ts",
     "isDynamicEntry": true,
     "imports": [
-      "_slots-gI6QNZv4.js",
-      "_slot-render-CFeoZkEE.js",
+      "_slots-BBfMr4Xf.js",
+      "_slot-render-CsNmQ6Fy.js",
       "src/main.ts",
-      "_context-DZR8dEpe.js",
-      "_checkout-app-lXAXvPvb.js",
+      "_context-tdVtP4DH.js",
+      "_checkout-app-CPlDnKh4.js",
       "_load-script-DNHf_Ah2.js"
     ]
   },
   "src/i18n/it_IT.json": {
-    "file": "assets/it_IT-CoTS-9zu.js",
+    "file": "assets/it_IT-BMTlnfLX.js",
     "name": "it_IT",
     "src": "src/i18n/it_IT.json",
     "isDynamicEntry": true
   },
   "src/main.ts": {
-    "file": "assets/checkout-CshfKLa-.js",
+    "file": "assets/checkout-BzzkXEKR.js",
     "name": "checkout",
     "src": "src/main.ts",
     "isEntry": true,
     "dynamicImports": [
       "src/i18n/it_IT.json",
-      "_checkout-app-lXAXvPvb.js"
+      "_checkout-app-CPlDnKh4.js"
     ],
     "css": [
-      "assets/checkout-BQHAshEG.css"
+      "assets/checkout-BAmPEroD.css"
     ]
   },
   "src/store/login-action.ts": {
-    "file": "assets/login-action-stO6XPU6.js",
+    "file": "assets/login-action-BAWwvAhU.js",
     "name": "login-action",
     "src": "src/store/login-action.ts",
     "isDynamicEntry": true,

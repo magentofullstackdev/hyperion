@@ -16,9 +16,20 @@
  * does not carry them (a module older than the bundle): every list with an
  * empty one, the version with the bundle's own, the debug switch off when
  * absent.
+ *
+ * `persistenceConfig` (Remember Me of the login, `Magento_Persistent`) is
+ * always present afterwards with two booleans: a store without the module
+ * gets both off, so the checkbox stays hidden and the login request keeps its
+ * fields.
  */
 import type { Address, Region } from '../types/address.js';
-import type { AgreementEntry, CheckoutConfig, HyperionConfig, QuoteAddressConfig } from '../types/config.js';
+import type {
+    AgreementEntry,
+    CheckoutConfig,
+    HyperionConfig,
+    PersistenceConfig,
+    QuoteAddressConfig,
+} from '../types/config.js';
 import { EXTENSION_API } from '../extension/version.js';
 
 /** `value` as a trimmed string, null when absent or blank. */
@@ -89,14 +100,34 @@ export function normaliseExtensionConfig(hyperion: HyperionConfig): void {
     target.debug ??= { showUnsupportedPayments: false };
 }
 
+/** A config flag as a boolean: `true`, `1` and `"1"` / `"true"` are on, anything else is off. */
+function flag(value: unknown): boolean {
+    if (typeof value === 'string') {
+        const s = value.trim().toLowerCase();
+        return s === '1' || s === 'true';
+    }
+    return value === true || value === 1;
+}
+
+/** Remember Me of the login as two booleans; both off when the key is absent or malformed. */
+export function normalisePersistenceConfig(raw: unknown): PersistenceConfig {
+    const source = raw !== null && typeof raw === 'object' ? (raw as Record<string, unknown>) : {};
+    return {
+        isRememberMeCheckboxVisible: flag(source['isRememberMeCheckboxVisible']),
+        isRememberMeCheckboxChecked: flag(source['isRememberMeCheckboxChecked']),
+    };
+}
+
 export function normaliseCheckoutConfig(config: CheckoutConfig): CheckoutConfig {
     if (config.hyperion && typeof config.hyperion === 'object') normaliseExtensionConfig(config.hyperion);
+    const persistenceConfig = normalisePersistenceConfig(config.persistenceConfig);
     const agreements = config.checkoutAgreements;
     if (!agreements || !Array.isArray(agreements.agreements)) {
-        return config;
+        return { ...config, persistenceConfig };
     }
     return {
         ...config,
+        persistenceConfig,
         checkoutAgreements: {
             ...agreements,
             isEnabled: Boolean(agreements.isEnabled),

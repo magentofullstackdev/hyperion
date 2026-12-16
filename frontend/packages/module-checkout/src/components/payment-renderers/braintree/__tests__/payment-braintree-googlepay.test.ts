@@ -146,7 +146,7 @@ describe('<hc-payment-braintree-googlepay>', () => {
         });
         expect(sdk.googlePayButton.options).toMatchObject({ buttonColor: 'white', buttonType: 'buy', buttonSizeMode: 'fill' });
         expect(el.querySelector('[data-googlepay-button]')?.firstElementChild).toBe(sdk.googlePayButton.element);
-        expect(el.querySelector('[role="alert"]')).toBeNull();
+        expect(el.querySelector('[role="alert"]')?.textContent?.trim()).toBe('');
     });
 
     it('explains when Google cannot pay in this browser instead of rendering a button', async () => {
@@ -157,6 +157,14 @@ describe('<hc-payment-braintree-googlepay>', () => {
         ));
 
         expect(sdk.googlePay.createButton).not.toHaveBeenCalled();
+    });
+
+    it('keeps the fixed id of the Google button out of the page, which can hold a second one', async () => {
+        sdk.googlePayButton.element.id = 'gpay-button-online-api-id';
+        const el = await mountReady(sdk);
+
+        expect(el.contains(sdk.googlePayButton.element)).toBe(true);
+        expect(sdk.googlePayButton.element.hasAttribute('id')).toBe(false);
     });
 
     it('names the missing piece and keeps the sheet closed while the checkout is incomplete', async () => {
@@ -253,7 +261,7 @@ describe('<hc-payment-braintree-googlepay>', () => {
         await el.updateComplete;
 
         expect(placeOrder).not.toHaveBeenCalled();
-        expect(el.querySelector('[role="alert"]')).toBeNull();
+        expect(el.querySelector('[role="alert"]')?.textContent?.trim()).toBe('');
 
         sdk.googlePay.loadPaymentData.mockRejectedValueOnce({ statusCode: 'DEVELOPER_ERROR' });
         sdk.googlePayButton.element.click();

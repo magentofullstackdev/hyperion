@@ -24,7 +24,7 @@ use Psr\Log\LoggerInterface;
  * buttons of cached pages (`ExpressContext.getCart()`), which carry no
  * session data of their own.
  *
- * Answer (`CartSummary`): `cartId`, `isGuest`,
+ * Answer (`CartSummary`): `cartId`, `maskedId`, `isGuest`,
  * `isVirtual`, `itemsCount`, and the totals twice, `display` in the quote
  * currency and `base` in the base currency (what a gateway charges), each
  * `{ currency, grandTotal, subtotal, shipping, tax, discount }` as numbers in
@@ -36,8 +36,12 @@ use Psr\Log\LoggerInterface;
  * the quote: a cart restored from a persistent cookie carries a customer id
  * while its visitor is not signed in. Such a visitor is a guest here, like
  * in the checkout, and gets the masked id (created when the quote has none
- * yet); the quote id itself is only given to the signed-in customer. The
- * answer holds no email, name or address in any state.
+ * yet); the quote id itself is only given to the signed-in customer.
+ * `maskedId` is the masked id in every state (created when missing), for
+ * the endpoints that only take one, such as the Braintree PayPal line items
+ * and shipping callback, whatever the visitor's state; a guest's `cartId`
+ * and `maskedId` are the same. The answer holds no email, name or address
+ * in any state.
  */
 class Summary implements HttpGetActionInterface
 {
@@ -101,10 +105,12 @@ class Summary implements HttpGetActionInterface
             return null;
         }
         $isGuest = !$this->customerSession->isLoggedIn();
+        $maskedId = $this->maskedId($quoteId);
         $address = $quote->isVirtual() ? $quote->getBillingAddress() : $quote->getShippingAddress();
 
         return [
-            'cartId' => $isGuest ? $this->maskedId($quoteId) : (string) $quoteId,
+            'cartId' => $isGuest ? $maskedId : (string) $quoteId,
+            'maskedId' => $maskedId,
             'isGuest' => $isGuest,
             'isVirtual' => $this->cartData->isVirtual(),
             'itemsCount' => $this->cartData->getItemCount(),
@@ -121,8 +127,8 @@ class Summary implements HttpGetActionInterface
     }
 
     /**
-     * The masked id of a quote, created when the quote has none (a customer's cart restored
-     * for a visitor who is not signed in): the guest cart endpoints only know masked ids.
+     * The masked id of a quote, created when the quote has none (a customer's cart): the
+     * guest cart endpoints and the gateway's express endpoints only know masked ids.
      *
      * @param int $quoteId
      * @return string

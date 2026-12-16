@@ -375,3 +375,8 @@ products,products
 "This allows merchants to ""see what you see"" and take actions on your behalf in order to provide better assistance.","This allows merchants to ""see what you see"" and take actions on your behalf in order to provide better assistance."
 "Decline","Decline"
 "View Order","View Order"
+"Complete Payment","Complete Payment"
+"Return to checkout","Return to checkout"
+"The payment cannot be completed without JavaScript. Please return to checkout and choose another payment method.","The payment cannot be completed without JavaScript. Please return to checkout and choose another payment method."
+"Google Pay","Google Pay"
+"Apple Pay","Apple Pay"

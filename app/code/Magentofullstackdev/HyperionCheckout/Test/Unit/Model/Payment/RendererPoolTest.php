@@ -373,8 +373,9 @@ class RendererPoolTest extends RendererPoolTestCase
     {
         $config = $this->pool(self::FIRST_PARTY)->getRendererConfig(null, [
             'checkmo', 'banktransfer', 'cashondelivery', 'free', 'purchaseorder', 'braintree',
-            'braintree_paypal', 'braintree_googlepay', 'braintree_cc_vault', 'braintree_paypal_vault',
-            'braintree_googlepay_vault', 'paypal_express', 'payflow_express',
+            'braintree_paypal', 'braintree_googlepay', 'braintree_ach_direct_debit', 'braintree_local_payment',
+            'braintree_venmo', 'braintree_cc_vault', 'braintree_paypal_vault', 'braintree_googlepay_vault',
+            'braintree_ach_direct_debit_vault', 'braintree_venmo_vault', 'paypal_express', 'payflow_express',
         ]);
 
         self::assertJsonStringEqualsJsonString(
@@ -444,6 +445,38 @@ class RendererPoolTest extends RendererPoolTestCase
         $errors = $this->loggedAt('error');
         self::assertCount(1, $errors);
         self::assertStringContainsString('fields.reference.hint', $errors[0]);
+    }
+
+    public function testTheFirstPartyItemsOfTheTestsAreTheItemsOfTheModuleDiXml(): void
+    {
+        $xml = simplexml_load_file(dirname(__DIR__, 4) . '/etc/frontend/di.xml');
+        self::assertNotFalse($xml);
+        $argument = $xml->xpath(
+            '/config/type[@name="' . RendererPool::class . '"]/arguments/argument[@name="renderers"]'
+        ) ?: [];
+        self::assertCount(1, $argument);
+
+        self::assertSame(self::FIRST_PARTY, $this->diArray($argument[0]));
+    }
+
+    /**
+     * The items of a DI array argument as the object manager hands them over:
+     * numbers as their text, booleans as booleans.
+     *
+     * @return array<string, mixed>
+     */
+    private function diArray(\SimpleXMLElement $node): array
+    {
+        $items = [];
+        foreach ($node->item as $item) {
+            $type = (string) $item->attributes('xsi', true)->type;
+            $items[(string) $item['name']] = match ($type) {
+                'array' => $this->diArray($item),
+                'boolean' => (string) $item === 'true',
+                default => (string) $item,
+            };
+        }
+        return $items;
     }
 
     /**

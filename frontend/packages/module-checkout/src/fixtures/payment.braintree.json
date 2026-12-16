@@ -180,6 +180,99 @@
             "priceIncludesTax": false,
             "icons": [],
             "multiCouponLimit": 0
+        },
+        "braintree_ach_direct_debit": {
+            "isActive": true,
+            "clientToken": "eyJ2ZXJzaW9uIjoyLCJmaXh0dXJlIjoiaHlwZXJpb24ifQ==",
+            "storeName": "Main Website Store",
+            "vaultCode": "braintree_ach_direct_debit_vault"
+        },
+        "braintree_venmo": {
+            "isAllowed": true,
+            "clientToken": "eyJ2ZXJzaW9uIjoyLCJmaXh0dXJlIjoiaHlwZXJpb24ifQ==",
+            "paymentMarkSrc": "http://localhost:3000/static/venmo_logo_blue.png",
+            "vaultCode": "braintree_venmo_vault"
+        },
+        "braintree_local_payment": {
+            "allowedMethods": [
+                {
+                    "method": "bancontact",
+                    "label": "Bancontact",
+                    "countries": [
+                        "BE"
+                    ],
+                    "currencies": [
+                        "EUR"
+                    ],
+                    "threshold": [],
+                    "checkShipping": false
+                },
+                {
+                    "method": "ideal",
+                    "label": "iDEAL",
+                    "countries": [
+                        "NL"
+                    ],
+                    "currencies": [
+                        "EUR"
+                    ],
+                    "threshold": [],
+                    "checkShipping": false
+                },
+                {
+                    "method": "mybank",
+                    "label": "MyBank",
+                    "countries": [
+                        "IT"
+                    ],
+                    "currencies": [
+                        "EUR"
+                    ],
+                    "threshold": {
+                        "min": 1
+                    },
+                    "checkShipping": false
+                },
+                {
+                    "method": "p24",
+                    "label": "Przelewy24",
+                    "countries": [
+                        "PL"
+                    ],
+                    "currencies": [
+                        "EUR",
+                        "PLN"
+                    ],
+                    "threshold": [],
+                    "checkShipping": false
+                },
+                {
+                    "method": "pay_upon_invoice",
+                    "label": "Pay upon Invoice",
+                    "countries": [
+                        "DE"
+                    ],
+                    "currencies": [
+                        "EUR"
+                    ],
+                    "threshold": {
+                        "min": 5,
+                        "max": 2500
+                    },
+                    "checkShipping": true
+                }
+            ],
+            "clientToken": "eyJ2ZXJzaW9uIjoyLCJmaXh0dXJlIjoiaHlwZXJpb24ifQ==",
+            "merchantAccountId": "hyperion_eur",
+            "paymentIcons": {
+                "bancontact": "http://localhost:3000/static/bancontact.svg",
+                "ideal": "http://localhost:3000/static/ideal.svg",
+                "mybank": "http://localhost:3000/static/mybank.svg",
+                "p24": "http://localhost:3000/static/p24.svg"
+            },
+            "title": "Local Payments",
+            "fallbackUrl": "http://localhost:3000/braintree/lpm/fallback/",
+            "fallbackButtonText": "Complete Payment"
         }
     },
     "vault": {
@@ -187,6 +280,12 @@
             "is_enabled": true
         },
         "braintree_paypal_vault": {
+            "is_enabled": true
+        },
+        "braintree_ach_direct_debit_vault": {
+            "is_enabled": true
+        },
+        "braintree_venmo_vault": {
             "is_enabled": true
         }
     },

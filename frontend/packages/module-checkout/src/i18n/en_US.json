@@ -49,6 +49,7 @@
     "Hyperion_Checkout::agreements_required": "Accept these terms to place your order.",
     "Hyperion_Checkout::agreements_close": "Close",
     "Hyperion_Checkout::login_generic_error": "Sign-in failed. Check your email and password.",
+    "Hyperion_Checkout::login_remember_me": "Remember Me",
     "Hyperion_Checkout::recaptcha_required": "Please confirm you are not a robot.",
     "Hyperion_Checkout::recaptcha_failed": "The security check could not be completed. Please try again.",
     "Hyperion_Checkout::recaptcha_badge": "This site is protected by reCAPTCHA and the Google {privacy} and {terms} apply.",

@@ -3,7 +3,7 @@
 
 import { describe, expect, it } from 'vitest';
 
-import { describeFailure, expectedFailure, isExpectedFailure } from '../failure.js';
+import { describeFailure, expectedFailure, isClosedWindow, isExpectedFailure } from '../failure.js';
 
 describe('payment failures', () => {
     it('builds a routine failure that says so with plain data', () => {
@@ -15,6 +15,13 @@ describe('payment failures', () => {
         expect(isExpectedFailure(new Error('x'))).toBe(false);
         expect(isExpectedFailure({ expected: 'yes' })).toBe(false);
         expect(isExpectedFailure(null)).toBe(false);
+    });
+
+    it('knows the PayPal error of a window closed before it loaded', () => {
+        expect(isClosedWindow(new Error('Window is closed, can not determine type\n    at https://www.paypal.com/sdk/js'))).toBe(true);
+        expect(isClosedWindow('Window closed')).toBe(true);
+        expect(isClosedWindow(new Error('popup closed unexpectedly'))).toBe(false);
+        expect(isClosedWindow(null)).toBe(false);
     });
 
     it('describes a failure by name, code and message, with the cause reduced to its name and code', () => {

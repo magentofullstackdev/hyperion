@@ -49,6 +49,7 @@
     "Hyperion_Checkout::agreements_required": "Accetta questi termini per effettuare l'ordine.",
     "Hyperion_Checkout::agreements_close": "Chiudi",
     "Hyperion_Checkout::login_generic_error": "Accesso non riuscito. Controlla email e password.",
+    "Hyperion_Checkout::login_remember_me": "Ricordami",
     "Hyperion_Checkout::recaptcha_required": "Conferma di non essere un robot.",
     "Hyperion_Checkout::recaptcha_failed": "Non è stato possibile completare il controllo di sicurezza. Riprova.",
     "Hyperion_Checkout::recaptcha_badge": "Questo sito è protetto da reCAPTCHA e si applicano l'{privacy} e i {terms} di Google.",

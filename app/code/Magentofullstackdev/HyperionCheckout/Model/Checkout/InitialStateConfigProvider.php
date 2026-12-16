@@ -5,6 +5,7 @@ declare(strict_types=1);
 
 namespace Magentofullstackdev\HyperionCheckout\Model\Checkout;
 
+use Magentofullstackdev\HyperionCheckout\Model\ConfigProvider;
 use Magentofullstackdev\HyperionCheckout\Model\Cart\RememberedCart;
 use Magentofullstackdev\HyperionCheckout\Model\Config\Source\RateFields;
 use Magento\Checkout\Model\ConfigProviderInterface;
@@ -54,9 +55,25 @@ use Psr\Log\LoggerInterface;
  *
  * `paymentMethods` are evaluated by core against the session quote, the
  * way `payment-information` evaluates them on its next call.
+ *
+ * `quoteAddresses` (a logged in customer only) are the addresses the customer
+ * wrote. A visitor the persistent cookie remembers may have typed an address
+ * into the customer's cart before the customer signed in; the quote records
+ * no author, but it records the email each address was saved with. An address
+ * counts as the customer's when it comes from the address book or carries the
+ * email of the customer's cart; with any other address the key is null and
+ * the checkout starts from the customer's own address book. A customer loses
+ * nothing: the addresses typed in a signed-in checkout are saved with the
+ * account's email. A visitor who left the email empty cannot be told apart.
+ *
+ * Nothing is emitted on a store view where `hyperion_checkout/general/enabled`
+ * is off: core's checkout renders there and does not read the key.
  */
 class InitialStateConfigProvider implements ConfigProviderInterface
 {
+    /** Rate of `Magento_InventoryInStorePickup`, by name so the module stays optional. */
+    private const IN_STORE_PICKUP_METHOD = 'instore_pickup';
+
     public function __construct(
         private readonly CheckoutSession $checkoutSession,
         private readonly CustomerSession $customerSession,
@@ -80,6 +97,9 @@ class InitialStateConfigProvider implements ConfigProviderInterface
      */
     public function getConfig(): array
     {
+        if (!$this->scopeConfig->isSetFlag(ConfigProvider::CONFIG_ENABLED, ScopeInterface::SCOPE_STORE)) {
+            return [];
+        }
         try {
             $initial = $this->build($this->checkoutSession->getQuote(), $this->customerSession->isLoggedIn());
         } catch (\Throwable $e) {
@@ -130,7 +150,9 @@ class InitialStateConfigProvider implements ConfigProviderInterface
                 'carrier_code' => (string)$applied->getData('carrier'),
                 'method_code' => (string)$applied->getData('method'),
             ],
-            'quoteAddresses' => $loggedIn ? $this->quoteAddresses($shipping, $billing) : null,
+            'quoteAddresses' => $loggedIn && $this->areCustomerAddresses($quote, $shipping, $billing)
+                ? $this->quoteAddresses($shipping, $billing)
+                : null,
             'fingerprint' => $this->fingerprint($quote, $shipping),
         ];
     }
@@ -186,6 +208,36 @@ class InitialStateConfigProvider implements ConfigProviderInterface
             $methods[] = ['code' => (string)$method->getCode(), 'title' => (string)$method->getTitle()];
         }
         return $methods;
+    }
+
+    /**
+     * Whether the signed-in customer wrote the addresses of the quote.
+     *
+     * The shipping address of an order collected in store is the store's and
+     * carries the store's email: the billing address alone decides there.
+     */
+    private function areCustomerAddresses(Quote $quote, Address $shipping, ?Address $billing): bool
+    {
+        $own = $this->normalizedEmail($quote->getData('customer_email'));
+        $collected = (string)$shipping->getShippingMethod() === self::IN_STORE_PICKUP_METHOD;
+        foreach ([$collected ? null : $shipping, $billing] as $address) {
+            if ($address === null
+                || $this->addressExporter->export($address) === null
+                || (int)$address->getData('customer_address_id') > 0
+            ) {
+                continue;
+            }
+            $email = $this->normalizedEmail($address->getData('email'));
+            if ($email !== '' && $email !== $own) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private function normalizedEmail(mixed $email): string
+    {
+        return strtolower(trim((string)$email));
     }
 
     /**

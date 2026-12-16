@@ -469,14 +469,15 @@ scenarios.vault = async () => {
 
 scenarios['vault-add'] = async () => {
     const PAGE = '/vault/cards/listaction/';
-    const HOST = 'hyperion-vault-add';
+    // The entry of the sample module only: a gateway module can add its own forms to the page.
+    const HOST = 'hyperion-vault-add[data-hyperion-vault*="sample-psp-vault"]';
     const isModule = (r) => r.url.includes('/js/hyperion/vault.js');
     const facts = (page) => page.evaluate((host) => {
         const el = document.querySelector(host);
         const button = el?.querySelector('[data-hyperion-vault-open]');
         const form = el?.querySelector('[data-hyperion-vault-mount]');
         return {
-            actions: document.querySelectorAll('[data-hyperion-vault-actions]').length,
+            actions: document.querySelectorAll(host).length,
             label: button?.textContent.trim() ?? null,
             expanded: button?.getAttribute('aria-expanded') ?? null,
             controls: form !== null && form !== undefined && button?.getAttribute('aria-controls') === form.id,

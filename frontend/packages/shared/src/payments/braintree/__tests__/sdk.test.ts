@@ -30,7 +30,7 @@ describe('Braintree SDK loader', () => {
 
     it('builds every script URL from the single pinned version', () => {
         expect(braintreeScriptUrl('client')).toBe(CLIENT_URL);
-        for (const name of ['hosted-fields', 'data-collector', 'three-d-secure', 'paypal-checkout', 'google-payment'] as const) {
+        for (const name of ['hosted-fields', 'data-collector', 'three-d-secure', 'paypal-checkout', 'google-payment', 'us-bank-account', 'venmo', 'local-payment'] as const) {
             expect(braintreeScriptUrl(name)).toBe(
                 `https://js.braintreegateway.com/web/${BRAINTREE_SDK_VERSION}/js/${name}.min.js`
             );
@@ -45,6 +45,20 @@ describe('Braintree SDK loader', () => {
 
         expect(loadScript).toHaveBeenCalledWith(CLIENT_URL);
         expect(client.create).toBe(create);
+    });
+
+    it('answers the ACH, Venmo and local payment modules from the globals their scripts register', async () => {
+        const modules = { usBankAccount: { create: vi.fn() }, venmo: { create: vi.fn() }, localPayment: { create: vi.fn() } };
+        const loadScript = vi.fn(async (_url: string) => { window.braintree = modules as never; });
+
+        expect(await loadBraintreeModule({ loadScript }, 'us-bank-account')).toBe(modules.usBankAccount);
+        expect(await loadBraintreeModule({ loadScript }, 'venmo')).toBe(modules.venmo);
+        expect(await loadBraintreeModule({ loadScript }, 'local-payment')).toBe(modules.localPayment);
+        expect(loadScript.mock.calls.map((call) => call[0])).toEqual([
+            'https://js.braintreegateway.com/web/3.123.1/js/us-bank-account.min.js',
+            'https://js.braintreegateway.com/web/3.123.1/js/venmo.min.js',
+            'https://js.braintreegateway.com/web/3.123.1/js/local-payment.min.js',
+        ]);
     });
 
     it('rejects when the script fails, and a later call asks the loader again', async () => {

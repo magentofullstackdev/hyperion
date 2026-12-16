@@ -5,3 +5,5 @@
 "Please log in to purchase items.","Log ind for at købe varer."
 "Visitors outside the allowed customer groups browse the catalog with prices but cannot buy: Add to Cart buttons, PayPal buttons, reorder and the mini-cart are not rendered, and the cart and checkout routes redirect to the login page. Flush the page cache after changing these settings.","Besøgende uden for de tilladte kundegrupper ser kataloget med priser, men kan ikke købe: Læg i kurv-knapper, PayPal-knapper, Genbestil og minikurven vises ikke, og kurv- og kasseruterne omdirigerer til loginsiden. Ryd sidecachen efter ændring af disse indstillinger."
 "Your account is not allowed to purchase items.","Din konto må ikke købe varer."
+"Apply to REST and GraphQL APIs","Anvend på REST- og GraphQL-API'er"
+"Also refuse cart additions and orders through the REST and GraphQL APIs for customer groups that may not purchase. Integrations and admin tokens are never restricted.","Afvis også tilføjelser til kurven og ordrer via REST- og GraphQL-API'erne for kundegrupper, der ikke må købe. Integrationer og administratortokens begrænses aldrig."

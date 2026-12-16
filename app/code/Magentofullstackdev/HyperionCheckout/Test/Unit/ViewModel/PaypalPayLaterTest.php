@@ -17,6 +17,7 @@ use Magento\Payment\Helper\Data as PaymentHelper;
 use Magento\Quote\Model\QuoteIdToMaskedQuoteIdInterface;
 use Magento\Store\Model\Store;
 use Magento\Store\Model\StoreManagerInterface;
+use Magentofullstackdev\HyperionCheckout\Model\Cart\RememberedCart;
 use Magentofullstackdev\HyperionCheckout\ViewModel\PaypalExpress;
 use Magentofullstackdev\HyperionCheckout\ViewModel\PaypalPayLater;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -131,7 +132,8 @@ class PaypalPayLaterTest extends TestCase
             $this->createStub(UrlInterface::class),
             new Json(),
             $logger ?? $this->createStub(LoggerInterface::class),
-            $storeManager
+            $storeManager,
+            $this->createStub(RememberedCart::class)
         );
     }
 

@@ -47,8 +47,10 @@
         "magento/module-wishlist": "Move to Wishlist on the cart page (reached by module name only)",
         "magento/module-weee": "Fixed product tax lines in the cart and the checkout (reached by module name only)",
         "magento/module-newsletter": "Newsletter opt-in in the checkout (reached by module name only)",
+        "magento/module-multishipping": "Shipping to multiple addresses: its pages lead to the cart on a Hyperion store view (reached by module name only).",
+        "magento/module-checkout-agreements": "Terms and conditions on the Braintree local payment return page (reached by module name only)",
         "magento/module-persistent": "Persistent Shopping Cart: the remembered customer's data is kept out of the checkout page (reached by module name only)",
-        "paypal/module-braintree": "Braintree card, PayPal and Google Pay in the checkout; client tokens are cached and the PayPal icon is read from its view file",
+        "paypal/module-braintree": "Braintree card, PayPal, Google Pay, ACH, Venmo and local payment methods in the checkout, their return page, the PayPal and Google Pay express buttons (product page, cart, mini-cart, top of the checkout; their client token comes from the GraphQL module of the package), and adding a card or PayPal account from the account; client tokens are cached and the PayPal icon is read from its view file",
         "paypal/module-braintree-core": "The Braintree gateway module the client token cache and the PayPal icon plugins attach to (reached by class name only)"
     },
     "autoload": {

@@ -103,6 +103,13 @@ export function isEmailAvailable(
 export interface StorefrontLoginRequest {
     username: string;
     password: string;
+    /**
+     * Remember Me of the persistent cart, read by core's
+     * `Magento\Persistent\Observer\SetRememberMeStatusForAjaxLoginObserver`
+     * from the JSON body. Sent only while the checkbox shows: a store without
+     * the feature keeps the request it had.
+     */
+    persistent_remember_me?: boolean;
 }
 
 export interface StorefrontLoginResponse {

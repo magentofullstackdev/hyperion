@@ -515,10 +515,13 @@ hyperion-tabs:defined > [data-hyperion-tabs-skeleton] {
 /* The SDK renders `.paypal-buttons` as an inline-block: on the text baseline
    it adds a 6px descender gap under the iframe. A column flex container
    makes it a block, so the placement measures exactly the rows the view
-   model reserved (HyperionCheckout\ViewModel\PaypalExpress::getReservedHeight). */
+   model reserved (HyperionCheckout\ViewModel\PaypalExpress::getReservedHeight).
+   In the mini-cart, a shadow root, the SDK adds a wrapper of its own around
+   it: the line height is inherited there too and leaves no gap. */
 hyperion-paypal-buttons [data-hyperion-paypal-container] {
     display: flex;
     flex-direction: column;
+    line-height: 0;
 }
 
 /* The SDK positions its button iframe at z-index 100 and the funding menu at

@@ -14,9 +14,12 @@ use Magento\Framework\ObjectManagerInterface;
 use Magento\Framework\Serialize\Serializer\Json;
 use Magento\Framework\UrlInterface;
 use Magento\Payment\Helper\Data as PaymentHelper;
+use Magento\Quote\Model\Quote;
 use Magento\Quote\Model\QuoteIdToMaskedQuoteIdInterface;
 use Magento\Store\Model\StoreManagerInterface;
+use Magentofullstackdev\HyperionCheckout\Model\Cart\RememberedCart;
 use Magentofullstackdev\HyperionCheckout\ViewModel\PaypalExpress;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
 
@@ -84,6 +87,77 @@ class PaypalExpressTest extends TestCase
         self::assertSame('{"sdkUrl":"https:\/\/www.paypal.com\/sdk\/js"}', $express->serialize(['sdkUrl' => 'https://www.paypal.com/sdk/js']));
     }
 
+    /**
+     * @param int|null $customerId
+     * @param bool $remembered
+     * @param string $quoteId
+     * @param string $expectedCustomer
+     */
+    #[DataProvider('cartOwners')]
+    public function testTheButtonsCarryTheCustomerOfASignedInCartOnly(
+        ?int $customerId,
+        bool $remembered,
+        string $quoteId,
+        string $expectedCustomer
+    ): void {
+        $smartButton = new class {
+            /**
+             * @param string $page
+             * @return array<string, mixed>
+             */
+            public function getConfig(string $page): array
+            {
+                return ['sdkUrl' => 'https://www.paypal.com/sdk/js', 'page' => $page];
+            }
+        };
+        $objectManager = $this->createStub(ObjectManagerInterface::class);
+        $objectManager->method('get')->willReturn($smartButton);
+        $moduleManager = $this->createStub(ModuleManager::class);
+        $moduleManager->method('isEnabled')->willReturn(true);
+        $quote = $this->createStub(Quote::class);
+        $quote->method('getId')->willReturn(144);
+        $quote->method('__call')->willReturnCallback(
+            static fn (string $method): mixed => $method === 'getCustomerId' ? $customerId : null
+        );
+        $checkoutSession = $this->createStub(CheckoutSession::class);
+        $checkoutSession->method('getQuote')->willReturn($quote);
+        $masked = $this->createStub(QuoteIdToMaskedQuoteIdInterface::class);
+        $masked->method('execute')->willReturn('maskedId');
+        $rememberedCart = $this->createStub(RememberedCart::class);
+        $rememberedCart->method('isRemembered')->willReturn($remembered);
+
+        $config = (new PaypalExpress(
+            $moduleManager,
+            $objectManager,
+            $checkoutSession,
+            $this->createStub(CheckoutHelper::class),
+            $this->createStub(PaymentHelper::class),
+            $this->createStub(ProductTypeConfig::class),
+            $this->createStub(HttpContext::class),
+            $masked,
+            $this->createStub(UrlInterface::class),
+            new Json(),
+            $this->createStub(LoggerInterface::class),
+            $this->createStub(StoreManagerInterface::class),
+            $rememberedCart
+        ))->getConfig(PaypalExpress::CONTEXT_CART);
+
+        self::assertSame($quoteId, $config['quoteId'] ?? null);
+        self::assertSame($expectedCustomer, $config['customerId'] ?? null);
+    }
+
+    /**
+     * @return array<string, array{int|null, bool, string, string}>
+     */
+    public static function cartOwners(): array
+    {
+        return [
+            'a guest' => [null, false, 'maskedId', ''],
+            'a signed-in customer' => [7, false, '144', '7'],
+            'a visitor the persistent cookie remembers' => [7, true, 'maskedId', ''],
+        ];
+    }
+
     private function express(): PaypalExpress
     {
         return new PaypalExpress(
@@ -98,7 +172,8 @@ class PaypalExpressTest extends TestCase
             $this->createStub(UrlInterface::class),
             new Json(),
             $this->createStub(LoggerInterface::class),
-            $this->createStub(StoreManagerInterface::class)
+            $this->createStub(StoreManagerInterface::class),
+            $this->createStub(RememberedCart::class)
         );
     }
 }

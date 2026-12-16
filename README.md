@@ -215,10 +215,13 @@ reports):
 | Check / money order, bank transfer, cash on delivery, purchase order (number required, stored on the order), free | verified; instructions and the purchase order number by the automated checks of 2026-11-11 on Magento 2.4.9 |
 | PayPal Express Checkout, in-context (smart button) | verified with real sandbox payments (on a platform now in "Previously tested") |
 | PayPal Express Checkout, redirect flow (`in_context = 0`) | reaches PayPal, payment completion not verified |
-| Braintree card (hosted fields), 3D Secure | verified against a Braintree sandbox on Magento 2.4.9 (card orders as a guest and as a customer, 3D Secure challenge completed, 2026-11-18) |
-| Braintree stored cards (vault) | verified against a Braintree sandbox on Magento 2.4.9 (card stored at an order, then orders with CVV re-verification on and off, 2026-11-18) |
+| Braintree card (hosted fields), 3D Secure | verified against a Braintree sandbox on Magento 2.4.9 (orders with and without 3D Secure, a challenge answered, refused and canceled, a declined card, 2026-12-16) |
+| Braintree stored cards (vault) | verified against a Braintree sandbox on Magento 2.4.9 (card stored at an order and on the account page with 3D Secure, then orders with it, 2026-12-16) |
 | Braintree PayPal | verified against the Braintree and PayPal sandboxes on Magento 2.4.9 (guest, customer, a display currency other than the base one, a virtual cart, 2026-11-18); saving the PayPal account (vault) not completed: the PayPal sandbox answered its own error page |
 | Braintree Google Pay (with 3D Secure and stored cards) | the button renders against the Braintree sandbox and opens Google's window (2026-11-18); a payment was not made (it needs a Google account in a real browser) |
+| Braintree local payment methods | Bancontact and EPS verified against a Braintree sandbox on Magento 2.4.9 (paid, canceled, failed, window closed, return page, 2026-12-16); the other methods implemented, not verified |
+| Braintree express buttons (PayPal, Google Pay) on the product page, in the cart, in the mini-cart and above the checkout | see [Checkout](./docs/checkout.md#braintree-express-buttons) for what was verified on 2026-12-16; a Google Pay payment was not made |
+| Braintree Venmo, ACH Direct Debit | implemented, not verified (Venmo opens up to its sign-in; ACH needs a sandbox account Braintree enabled for it) |
 | Everything else | not shown to shoppers until a module registers a renderer ([Extending Hyperion](./docs/extensions.md#payment-renderers)) |
 
 **Customer**: registration (optional address fields), login, password reset,
@@ -283,11 +286,10 @@ The short version; the full list is in [Known limitations](./docs/known-limitati
 - Multishipping is not available. In-store pickup (an optional module,
   [Delivery](./docs/delivery.md)) is offered in the Lit checkout only, not in
   express flows that start outside it.
-- Saving a PayPal account through Braintree, a Google Pay payment and a card
-  stored through Google Pay have renderers but no completed sandbox payment.
+- Saving a PayPal account through Braintree, a Google Pay payment, a card
+  stored through Google Pay, Venmo and ACH Direct Debit are implemented but
+  have no completed sandbox payment. Apple Pay is not available.
 - Third-party extensions with Knockout / RequireJS frontends need an adapter.
-- A few rarely used core pages (billing agreements, the multishipping
-  pages) render core markup without styling.
 - Adobe Commerce / B2B were not tested.
 
 ## Documentation

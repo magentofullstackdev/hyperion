@@ -84,6 +84,17 @@ export interface AgreementEntry {
     name?: string;
 }
 
+/**
+ * `persistenceConfig` of `Magento\Persistent\Model\CheckoutConfigProvider`
+ * (Persistent Shopping Cart): whether the "Remember Me" checkbox of the login
+ * shows and its default state. `normaliseCheckoutConfig()` turns both into
+ * booleans and fills the key with `false` when the module is absent.
+ */
+export interface PersistenceConfig {
+    isRememberMeCheckboxVisible: boolean;
+    isRememberMeCheckboxChecked: boolean;
+}
+
 export interface AgreementsConfig {
     isEnabled: boolean;
     agreements?: readonly AgreementEntry[];
@@ -408,6 +419,8 @@ export interface CheckoutConfig {
 
     activeCarriers: readonly string[];
     checkoutAgreements: AgreementsConfig;
+    /** Remember Me of the inline login; always present after normalization. */
+    persistenceConfig?: PersistenceConfig;
     /** The shipping method on the quote (core's DefaultConfigProvider), null when none. */
     selectedShippingMethod?: SelectedShippingMethodConfig | null;
 

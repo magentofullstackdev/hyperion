@@ -56,6 +56,7 @@ import type {
     HostedFieldsInstance,
 } from '@magentofullstackdev/hyperion-shared/payments/braintree/types';
 import { HOSTED_FIELD_BOX } from './hosted-field-box.js';
+import { liveLine } from '../live-line.js';
 import { verifyThreeDSecure } from './verify-card.js';
 import '../../ui/checkbox.js';
 
@@ -179,15 +180,21 @@ export class PaymentBraintreeCard extends LitElement {
     public override render(): unknown {
         const config = this._config();
         const vaultEnabled = config !== null && isVaultEnabledFor(this._services.config(), config.ccVaultCode);
+        const failed = this._status === 'error';
         return html`
-            <div class="space-y-3">
-                ${this._status === 'error' ? this._renderInitError() : nothing}
-                ${this._status === 'loading'
-                    ? html`<p class="text-sm text-muted" role="status" aria-live="polite">
-                          ${this.context.t('Loading the secure card form...')}
-                      </p>`
-                    : nothing}
-                <div class="space-y-3 ${this._status === 'error' ? 'hidden' : ''}">
+            <div>
+                ${liveLine('status', this._status === 'loading' ? this.context.t('Loading the secure card form...') : null, 'mb-3 text-sm text-muted')}
+                <div class=${failed ? 'mb-3 rounded-md border border-danger/40 bg-danger/5 p-3 flex items-start gap-3' : ''}>
+                    ${liveLine('alert', failed ? this.context.t('The secure payment form could not be loaded. Try again or choose another payment method.') : null, 'flex-1 text-sm text-error-strong')}
+                    ${failed
+                        ? html`<button type="button"
+                                       class="text-xs text-error-strong hover:underline"
+                                       @click=${this._onRetry}>
+                                  ${this.context.t('Try again')}
+                              </button>`
+                        : nothing}
+                </div>
+                <div class="space-y-3 ${failed ? 'hidden' : ''}">
                     ${this._renderField('number')}
                     <div class="grid grid-cols-2 gap-3">
                         ${this._renderField('expirationDate')}
@@ -202,20 +209,6 @@ export class PaymentBraintreeCard extends LitElement {
                               ></hc-checkbox>`
                         : nothing}
                 </div>
-            </div>
-        `;
-    }
-
-    private _renderInitError(): unknown {
-        return html`
-            <div role="alert"
-                 class="rounded-md border border-danger/40 bg-danger/5 p-3 flex items-start gap-3">
-                <p class="flex-1 text-sm text-error-strong">${this.context.t('The secure payment form could not be loaded. Try again or choose another payment method.')}</p>
-                <button type="button"
-                        class="text-xs text-error-strong hover:underline"
-                        @click=${this._onRetry}>
-                    ${this.context.t('Try again')}
-                </button>
             </div>
         `;
     }

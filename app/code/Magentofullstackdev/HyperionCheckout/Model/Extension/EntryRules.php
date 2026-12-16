@@ -64,18 +64,21 @@ class EntryRules
      * The first-party chunks the checkout bundle and the theme register, per
      * pool: `registerBuiltinModule()` in
      * `frontend/packages/module-checkout/src/components/payment-host/mount.ts`
-     * and `src/components/extensions/builtins.ts`; the express button of the
-     * theme. A `builtin` outside its pool's list is refused.
+     * and `src/components/extensions/builtins.ts`; the express button and the
+     * Braintree vault form of the theme. A `builtin` outside its pool's list
+     * is refused.
      */
     public const BUILTINS = [
         self::POOL_PAYMENT => [
-            'offline', 'braintree-card', 'braintree-paypal', 'braintree-googlepay', 'braintree-vault',
-            'paypal-express',
+            'offline', 'braintree-card', 'braintree-paypal', 'braintree-googlepay', 'braintree-ach',
+            'braintree-lpm', 'braintree-venmo', 'braintree-vault', 'paypal-express',
         ],
         self::POOL_CHECKOUT => ['order-comment', 'newsletter-optin'],
-        self::POOL_EXPRESS => ['hyperion-paypal-buttons'],
+        self::POOL_EXPRESS => [
+            'hyperion-paypal-buttons', 'hyperion-braintree-paypal-express', 'hyperion-braintree-googlepay-express',
+        ],
         self::POOL_SHIPPING => [],
-        self::POOL_VAULT => [],
+        self::POOL_VAULT => ['hyperion-vault-add-braintree'],
     ];
 
     /** Tag prefixes the checkout and the theme own; honored `internal` entries are exempt. */

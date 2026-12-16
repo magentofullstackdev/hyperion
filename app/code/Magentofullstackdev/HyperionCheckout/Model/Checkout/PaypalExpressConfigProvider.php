@@ -6,7 +6,7 @@ declare(strict_types=1);
 namespace Magentofullstackdev\HyperionCheckout\Model\Checkout;
 
 use Magento\Checkout\Model\ConfigProviderInterface;
-use Magento\Customer\Helper\Session\CurrentCustomer;
+use Magento\Customer\Model\Session as CustomerSession;
 use Magento\Framework\Locale\ResolverInterface;
 use Magento\Framework\Module\Manager as ModuleManager;
 use Magento\Framework\ObjectManagerInterface;
@@ -61,7 +61,7 @@ class PaypalExpressConfigProvider implements ConfigProviderInterface
      * @param ObjectManagerInterface $objectManager
      * @param UrlInterface $urlBuilder
      * @param ResolverInterface $localeResolver
-     * @param CurrentCustomer $currentCustomer
+     * @param CustomerSession $customerSession
      * @param LoggerInterface $logger
      */
     public function __construct(
@@ -69,7 +69,7 @@ class PaypalExpressConfigProvider implements ConfigProviderInterface
         private readonly ObjectManagerInterface $objectManager,
         private readonly UrlInterface $urlBuilder,
         private readonly ResolverInterface $localeResolver,
-        private readonly CurrentCustomer $currentCustomer,
+        private readonly CustomerSession $customerSession,
         private readonly LoggerInterface $logger
     ) {
     }
@@ -158,7 +158,8 @@ class PaypalExpressConfigProvider implements ConfigProviderInterface
      */
     private function shouldAskForBillingAgreement(mixed $config, string $code): bool
     {
-        $customerId = (int)$this->currentCustomer->getCustomerId();
+        // A customer who is only remembered has an id in the session, and signs nothing.
+        $customerId = $this->customerSession->isLoggedIn() ? (int)$this->customerSession->getCustomerId() : 0;
         if ($customerId === 0) {
             return false;
         }

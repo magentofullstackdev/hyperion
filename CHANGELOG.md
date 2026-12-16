@@ -26,10 +26,27 @@ All notable changes to Hyperion are documented here. The format follows
 
 **Payment extensions** ([Payment extensions outside the checkout](./docs/payment-renderers.md))
 - A payment module can add its own way to store a payment method on the Stored Payment Methods page of the account: an item of `Model\Payment\VaultManagementPool`, either a link to a route of the module or a custom element that `<hyperion-vault-add>` loads when the customer presses its button. `Api\VaultManagementProviderInterface` decides availability and options. Without an entry the page is unchanged.
+- Braintree, checkout: local payment methods (`braintree_local_payment`, with a themed return page for a bank that opens in the same tab), Venmo (`braintree_venmo`) and ACH Direct Debit (`braintree_ach_direct_debit`), with their stored accounts. [Which of them have a sandbox record](./docs/checkout.md#braintree) is in the documentation; Venmo and ACH are implemented, not verified.
+- Braintree, Stored Payment Methods: "Add a card" (hosted fields, 3D Secure under the store's rules, billing address from the address book) and "Add a PayPal account". The gateway's scripts load when the form is opened. A card stored through Google Pay or Apple Pay names its wallet.
+- Braintree express buttons: PayPal (Pay Later, Credit) and Google Pay on the product page, in the cart, in the mini-cart and above the checkout, as the module's own settings say, with the module's review pages drawn by the theme ([Checkout](./docs/checkout.md#braintree-express-buttons)). Nothing of the gateway loads before the shopper uses the page, the cached HTML carries no token, and the space of every button is reserved.
+- `hyperion/cart/summary` (`context.getCart()` of an express button) also answers `maskedId`, the masked cart id, for guests and customers.
+- `e2e/pw-braintree.mjs`, `e2e/pw-express-buttons.mjs` and `e2e/pw-csp-payments.mjs`: the live checks of the Braintree payments, of the express buttons with their review pages, and of every payment page under an enforced Content Security Policy. They end with SKIP and exit code 0 on an install without the module.
 - Express buttons: each placement shows at most a set number of buttons, the first available ones in sort order (Hyperion Theme > Checkout > Express Buttons, `hyperion_checkout/express/max_buttons_product` 2, `max_buttons_cart` 3, `max_buttons_minicart` 2, `max_buttons_checkout_top` 3; 0 shows none).
 - A field of a `form` payment renderer takes an optional `hint`, announced with the field and kept in its error message. A field with a `pattern` and no hint is logged once as a notice.
 - Testing kit of `@magentofullstackdev/hyperion-checkout`: `createMockExtensionApi()` for a module's `register(api)`, the contract suites `runSlotElementContract()` and `runExpressButtonContract()`, and a harness page that calls `register(api)` before it mounts, so an element defined only there can be tried.
 - `@magentofullstackdev/hyperion-shared`: `./payments/*` (the Braintree SDK helpers without a framework, a loader for PayPal SDK parameters given by the server with one namespace per configuration, the payment failure helpers) and `./extension/api-version`.
+
+**Persistent cart** ([Checkout](./docs/checkout.md#persistent-shopping-cart))
+- "Remember Me" is drawn in the theme's style on the sign-in and registration pages (core's "What's this?" text opens in place) and is offered by the inline sign-in of the checkout, as `persistent/options/*` say.
+- The account menu, and the navigation drawer on a phone, greet a visitor the persistent cookie remembers ("Welcome back, ...", the first name only) and offers "Not you?", which ends the remembered session. Both arrive with the header state request, never in a cached page.
+- `e2e/pw-persistent.mjs <baseUrl> <slotDir>`: the live check of the remembered visitor, guest, customer and cookie.
+
+**Catalog mode** ([Configuration](./docs/configuration.md#catalog-mode-hyperion_catalog_mode))
+- Apply to REST and GraphQL APIs (`hyperion_catalog_mode/general/enforce_api`, default No): cart additions and orders of a group that may not buy are refused there too. Integrations and admin tokens are never restricted.
+- An order a restricted group submits on the storefront is refused before it is saved, whatever route it took.
+
+**Account pages**
+- PayPal billing agreements: the list and the page of an agreement have Hyperion templates, with working forms (they used to miss the form key). The account menu links them only while the method is on or the customer has an agreement.
 
 ### Changed
 
@@ -62,10 +79,24 @@ All notable changes to Hyperion are documented here. The format follows
 - Testing kit: a reported shipping value is handed back to the element, and the payment contract asks `validate()` before `getPaymentData()`, as the checkout does.
 - Testing kit of `@magentofullstackdev/hyperion-checkout`: an event of a field inside the element (an `input` that bubbles) was judged as one of the element's own, so a correct element could fail the contract test.
 
+- Checkout, screen readers: what a payment row says while it waits, is approved or canceled is announced from a status line that exists before the text arrives; some of these lines were added to the page together with their text and stayed silent.
+- PayPal Express review page: the form key of its two forms was empty, so a change of the shipping method or Place Order without JavaScript was refused.
+- Mini-cart: the buttons moved up by 6 px when PayPal Express drew its own.
+- Stored Payment Methods: a form that was closed and opened again kept the element of the first opening.
+- Persistent cart, a visitor who is remembered but not signed in: paying with PayPal Express assigned the payment to the customer and sent the customer's address to PayPal, and the buttons carried the customer id. The visitor now pays as a guest, and the order is the buyer's: it was placed as an order of the remembered customer, who got the confirmation email and the buyer's address in the account.
+- Persistent cart: the guest gift message endpoints of the web API answered the id of the customer who wrote the message.
+- Persistent cart: an address a remembered visitor typed in the checkout was shown to the customer at the next sign-in.
+- Persistent cart: in an install that also runs another theme, the cart page of that theme lost part of core's checkout configuration. The checkout configuration of another theme no longer carries the key `hyperion.initial` while the Hyperion checkout is off.
+- Catalog mode, Apply to REST and GraphQL APIs: the express requests of Braintree (`V1/paypal/oneClick`, `V1/paypal/lineItems`) are refused too.
+- Catalog mode: the route guard compares addresses without regard to case (`/wishlist/Index/cart` passed it) and covers the shopper actions of PayPal, Braintree, Payment Services and instant purchase. It no longer answers the shipping callback PayPal's servers call, which it took for a guest.
+- The `/multishipping/checkout/*` pages, which the theme does not draw, lead to the cart with a notice on a Hyperion store view.
+
 ### Upgrade notes
 
 1. **Varnish.** The marketing parameter list of the VCL changed: install the VCL of this release ([Varnish](./docs/varnish.md)); a store that keeps its own copy of the VCL takes the two alternations from the shipped file. Until then the new tracking parameters keep their own cache objects, as before. `ie` and `origin` now reach the backend and vary the cache object: a URL that carried them is cached once more per value.
-2. **Mage-OS 4 modules.** The pages of `MageOS_RMA`, `MageOS_PasskeyAuth`, `MageOS_Faq` and the stock visualizer change from unstyled core markup to the theme's templates. A child theme that styled or replaced those templates keeps its own files (they win over the parent's).
+2. **Persistent cart, child themes.** A child theme with its own `Magento_Theme/templates/html/header.phtml` adds the empty element `<div id="hyperion-remembered-mobile" class="empty:hidden"></div>` to its navigation drawer, or a remembered visitor finds "Not you?" only in the account menu of the wide header.
+3. **Braintree.** A store that has local payment methods, Venmo or ACH Direct Debit active in the Braintree settings shows them in the checkout from this release on, and the express buttons wherever the module's settings place them: they were hidden until now. Check `payment/braintree_local_payment/active`, `payment/braintree_venmo/active`, `payment/braintree_ach_direct_debit/active`, `payment/braintree_paypal/display_on_shopping_cart` and the `display_on_*` switches of `payment/braintree_googlepay` before the update, and place a test order with each method you keep. Switch `PayPal_BraintreeGraphQl` on if it was disabled: the express buttons need it. With PayPal Express of Magento active as well, the limit of two buttons on the product page and in the mini-cart can leave Google Pay out.
+4. **Mage-OS 4 modules.** The pages of `MageOS_RMA`, `MageOS_PasskeyAuth`, `MageOS_Faq` and the stock visualizer change from unstyled core markup to the theme's templates. A child theme that styled or replaced those templates keeps its own files (they win over the parent's).
 
 ## [0.9.0-beta.9] - 2026-12-09
 

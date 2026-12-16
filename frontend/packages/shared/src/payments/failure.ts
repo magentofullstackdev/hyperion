@@ -52,6 +52,16 @@ export function isExpectedFailure(error: unknown): boolean {
     return typeof error === 'object' && error !== null && (error as { expected?: unknown }).expected === true;
 }
 
+/**
+ * True for what the PayPal SDK reports when the shopper closes its window before
+ * the sign-in page has loaded ("Window is closed, can not determine type"): the SDK
+ * calls `onError` then, and `onCancel` only for a window closed later.
+ */
+export function isClosedWindow(error: unknown): boolean {
+    const message = typeof error === 'object' && error !== null ? (error as { message?: unknown }).message : error;
+    return typeof message === 'string' && /\bwindow (?:is )?closed\b/i.test(message);
+}
+
 function text(value: unknown): string {
     if (typeof value !== 'string') return '';
     const clean = value.replace(DIGIT_RUN, '[digits]').trim();

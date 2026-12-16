@@ -375,3 +375,8 @@
 "This allows merchants to ""see what you see"" and take actions on your behalf in order to provide better assistance.","Permite magazinului să ""vadă ce vezi tu"" și să acționeze în numele tău pentru a-ți oferi o asistență mai bună."
 "Decline","Refuză"
 "View Order","Vezi comanda"
+"Complete Payment","Finalizează plata"
+"Return to checkout","Înapoi la finalizarea comenzii"
+"The payment cannot be completed without JavaScript. Please return to checkout and choose another payment method.","Plata nu poate fi finalizată fără JavaScript. Întoarce-te la finalizarea comenzii și alege altă metodă de plată."
+"Google Pay","Google Pay"
+"Apple Pay","Apple Pay"

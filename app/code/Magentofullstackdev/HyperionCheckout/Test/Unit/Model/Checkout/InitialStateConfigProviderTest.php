@@ -131,6 +131,7 @@ class InitialStateConfigProviderTest extends TestCase
             'has_items' => true,
             'virtual' => false,
             'customer_id' => null,
+            'customer_email' => null,
             'items_count' => 1,
             'items_qty' => 3,
             'subtotal' => 99.0,
@@ -142,6 +143,7 @@ class InitialStateConfigProviderTest extends TestCase
         $quote->method('getItemsQty')->willReturn($data['items_qty']);
         $quote->method('getData')->willReturnMap([
             ['customer_id', null, $data['customer_id']],
+            ['customer_email', null, $data['customer_email']],
             ['quote_currency_code', null, 'EUR'],
             ['subtotal', null, $data['subtotal']],
         ]);
@@ -274,7 +276,8 @@ class InitialStateConfigProviderTest extends TestCase
         bool $loggedIn = false,
         ?PaymentMethodManagementInterface $payments = null,
         ?LoggerInterface $logger = null,
-        ?string $rateFields = 'country_id,region,postcode'
+        ?string $rateFields = 'country_id,region,postcode',
+        bool $hyperionCheckout = true
     ): InitialStateConfigProvider {
         $checkoutSession = $this->createStub(CheckoutSession::class);
         $checkoutSession->method('getQuote')->willReturn($quote);
@@ -324,6 +327,7 @@ class InitialStateConfigProviderTest extends TestCase
 
         $scopeConfig = $this->createStub(ScopeConfigInterface::class);
         $scopeConfig->method('getValue')->willReturn($rateFields);
+        $scopeConfig->method('isSetFlag')->willReturn($hyperionCheckout);
 
         return new InitialStateConfigProvider(
             $checkoutSession,
@@ -565,6 +569,64 @@ class InitialStateConfigProviderTest extends TestCase
         self::assertSame(['6146 Honey Bluff Parkway'], $addresses['shipping']['street']);
         self::assertNull($addresses['billing']);
         self::assertTrue($addresses['billingSameAsShipping']);
+    }
+
+    public function testACheckoutHyperionDoesNotRenderGetsNoInitialKey(): void
+    {
+        $provider = $this->provider(
+            $this->quote(),
+            [$this->address(self::ADDRESS, [self::FLAT_RATE])],
+            hyperionCheckout: false
+        );
+
+        self::assertSame([], $provider->getConfig());
+    }
+
+    /**
+     * @param array<string, mixed> $shippingData
+     * @param array<string, mixed> $billingData
+     * @param bool $own
+     */
+    #[DataProvider('addressAuthors')]
+    public function testTheSignedInCustomerGetsTheAddressesTheCustomerWroteOnly(
+        array $shippingData,
+        array $billingData,
+        bool $own
+    ): void {
+        $rates = [self::FLAT_RATE, ['code' => 'instore_pickup', 'carrier' => 'instore', 'method' => 'pickup'] + self::FLAT_RATE];
+        $provider = $this->provider(
+            $this->quote(['customer_id' => 7, 'customer_email' => 'jane@example.com']),
+            [
+                $this->address($shippingData + self::ADDRESS, $rates),
+                $this->address(['address_type' => 'billing'] + $billingData + self::ADDRESS),
+            ],
+            true
+        );
+        $initial = $this->initial($provider->getConfig());
+
+        self::assertNotNull($initial, 'the stored rates and methods stay');
+        self::assertSame($own, $initial['quoteAddresses'] !== null);
+    }
+
+    /**
+     * @return array<string, array{array<string, mixed>, array<string, mixed>, bool}>
+     */
+    public static function addressAuthors(): array
+    {
+        $own = ['email' => 'Jane@Example.com '];
+        $visitor = ['email' => 'visitor@example.com'];
+        $book = ['customer_address_id' => 12];
+        $store = ['email' => 'store@example.com', 'shipping_method' => 'instore_pickup'];
+
+        return [
+            'typed while signed in' => [$own, $own, true],
+            'from the address book' => [$book + $visitor, $book + $visitor, true],
+            'typed by a remembered visitor' => [$visitor, $visitor, false],
+            'a visitor typed the billing address only' => [$book, $visitor, false],
+            'no email on the rows' => [['email' => null], ['email' => null], true],
+            'collected in store, own billing address' => [$store, $own, true],
+            'collected in store, billing address of a visitor' => [$store, $visitor, false],
+        ];
     }
 
     public function testACustomerWithATypedAddressAndAnotherBillingAddress(): void

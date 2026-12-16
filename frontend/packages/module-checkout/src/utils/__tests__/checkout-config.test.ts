@@ -2,7 +2,7 @@
 // Copyright (c) 2026 Sergiu Ro -- magentofullstackdev
 
 import { describe, it, expect } from 'vitest';
-import { normaliseCheckoutConfig, normaliseQuoteAddress } from '../checkout-config.js';
+import { normaliseCheckoutConfig, normalisePersistenceConfig, normaliseQuoteAddress } from '../checkout-config.js';
 import type { CheckoutConfig } from '../../types/config.js';
 
 function configWith(checkoutAgreements: unknown): CheckoutConfig {
@@ -36,11 +36,37 @@ describe('normaliseCheckoutConfig', () => {
         expect(config.storeCode).toBe('default');
     });
 
-    it('passes a config without agreements through unchanged', () => {
+    it('passes the agreements of a config without an agreement list through unchanged', () => {
         const disabled = configWith({ isEnabled: false });
-        expect(normaliseCheckoutConfig(disabled)).toBe(disabled);
+        expect(normaliseCheckoutConfig(disabled).checkoutAgreements).toBe(disabled.checkoutAgreements);
         const missing = configWith(undefined);
-        expect(normaliseCheckoutConfig(missing)).toBe(missing);
+        expect(normaliseCheckoutConfig(missing).checkoutAgreements).toBeUndefined();
+    });
+});
+
+describe('Remember Me of the login (persistenceConfig)', () => {
+    it('turns the flags of the persistent cart into booleans', () => {
+        const config = normaliseCheckoutConfig({
+            ...configWith(undefined),
+            persistenceConfig: { isRememberMeCheckboxVisible: '1', isRememberMeCheckboxChecked: 0 },
+        } as unknown as CheckoutConfig);
+        expect(config.persistenceConfig).toEqual({ isRememberMeCheckboxVisible: true, isRememberMeCheckboxChecked: false });
+    });
+
+    it('keeps the booleans core emits', () => {
+        expect(normalisePersistenceConfig({ isRememberMeCheckboxVisible: true, isRememberMeCheckboxChecked: true }))
+            .toEqual({ isRememberMeCheckboxVisible: true, isRememberMeCheckboxChecked: true });
+        expect(normalisePersistenceConfig({ isRememberMeCheckboxVisible: false, isRememberMeCheckboxChecked: '' }))
+            .toEqual({ isRememberMeCheckboxVisible: false, isRememberMeCheckboxChecked: false });
+        expect(normalisePersistenceConfig({ isRememberMeCheckboxVisible: 'true', isRememberMeCheckboxChecked: '0' }))
+            .toEqual({ isRememberMeCheckboxVisible: true, isRememberMeCheckboxChecked: false });
+    });
+
+    it('hides the checkbox when the store has no persistent cart (key absent or malformed)', () => {
+        const off = { isRememberMeCheckboxVisible: false, isRememberMeCheckboxChecked: false };
+        expect(normaliseCheckoutConfig(configWith(undefined)).persistenceConfig).toEqual(off);
+        expect(normalisePersistenceConfig(null)).toEqual(off);
+        expect(normalisePersistenceConfig('yes')).toEqual(off);
     });
 });
 

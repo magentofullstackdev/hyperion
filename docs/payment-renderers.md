@@ -13,8 +13,10 @@ The stored payment methods page of the customer account
 lists the saved cards with a delete button. A payment module that lets the
 shopper save a card outside an order adds an entry of
 `Model\Payment\VaultManagementPool` (`@api`), declared in the module's
-`etc/frontend/di.xml` under the argument `providers`. Hyperion ships no
-entry of its own: without one the page is exactly the stock list.
+`etc/frontend/di.xml` under the argument `providers`. Hyperion ships two
+entries of its own, "Add a card" and "Add a PayPal account" of Braintree
+([Checkout](./checkout.md#braintree)), shown while the module and its vaults
+are active; without any entry the page is exactly the stock list.
 
 The entry either links to a page of the module (`route`) or mounts a
 custom element on the page itself (`tag` with `module`):
@@ -132,6 +134,10 @@ Events (bubbling, composed), dispatched by the element:
 
 A module that fails to load, or an element that cannot be used, shows
 `error-message` in the same line.
+
+Closing the form (its button again, or Escape) removes the element, and the
+next press creates a new one: an element keeps nothing between two openings
+and releases its fields and SDK instances in `disconnectedCallback()`.
 
 A minimal element:
 

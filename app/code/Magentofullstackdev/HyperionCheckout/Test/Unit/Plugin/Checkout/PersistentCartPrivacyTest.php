@@ -7,10 +7,14 @@ namespace Magentofullstackdev\HyperionCheckout\Test\Unit\Plugin\Checkout;
 
 use Magento\Checkout\Model\CompositeConfigProvider;
 use Magento\Customer\Model\Session as CustomerSession;
+use Magento\Framework\App\Config\ScopeConfigInterface;
+use Magento\Framework\App\Request\Http as HttpRequest;
 use Magento\Framework\Module\Manager as ModuleManager;
 use Magento\Framework\ObjectManagerInterface;
 use Magento\Persistent\Helper\Session as PersistentSessionHelper;
 use Magentofullstackdev\HyperionCheckout\Plugin\Checkout\PersistentCartPrivacy;
+use Magentofullstackdev\HyperionCore\Model\Design\ThemeScope;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
 
@@ -55,7 +59,10 @@ class PersistentCartPrivacyTest extends TestCase
         bool $loggedIn,
         bool $moduleEnabled,
         ?bool $persistent,
-        ?ObjectManagerInterface $objectManager = null
+        ?ObjectManagerInterface $objectManager = null,
+        bool $hyperionTheme = true,
+        string $action = 'checkout_cart_index',
+        bool $hyperionCheckout = true
     ): PersistentCartPrivacy {
         $moduleManager = $this->createStub(ModuleManager::class);
         $moduleManager->method('isEnabled')->willReturn($moduleEnabled);
@@ -71,8 +78,69 @@ class PersistentCartPrivacyTest extends TestCase
             $moduleManager,
             $objectManager,
             $customerSession,
-            $this->createStub(LoggerInterface::class)
+            $this->createStub(LoggerInterface::class),
+            $this->themeScope($hyperionTheme),
+            $this->request($action),
+            $this->scopeConfig($hyperionCheckout)
         );
+    }
+
+    private function themeScope(bool $hyperionTheme = true): ThemeScope
+    {
+        $scope = $this->createStub(ThemeScope::class);
+        $scope->method('isHyperionActive')->willReturn($hyperionTheme);
+
+        return $scope;
+    }
+
+    private function request(string $action = 'checkout_cart_index'): HttpRequest
+    {
+        $request = $this->createStub(HttpRequest::class);
+        $request->method('getFullActionName')->willReturn($action);
+
+        return $request;
+    }
+
+    private function scopeConfig(bool $hyperionCheckout = true): ScopeConfigInterface
+    {
+        $config = $this->createStub(ScopeConfigInterface::class);
+        $config->method('isSetFlag')->willReturn($hyperionCheckout);
+
+        return $config;
+    }
+
+    /**
+     * @param string $action
+     * @param bool $hyperionCheckout
+     * @param bool $stripped
+     */
+    #[DataProvider('pagesOfAnotherTheme')]
+    public function testAnotherThemeKeepsCoresConfigurationExceptOnAHyperionCheckout(
+        string $action,
+        bool $hyperionCheckout,
+        bool $stripped
+    ): void {
+        $result = $this->plugin(false, true, true, null, false, $action, $hyperionCheckout)
+            ->afterGetConfig($this->subject(), self::coreConfig());
+
+        if ($stripped) {
+            self::assertStringNotContainsString('roni_cost', (string) json_encode($result));
+            return;
+        }
+        self::assertSame(self::coreConfig(), $result);
+    }
+
+    /**
+     * @return array<string, array{string, bool, bool}>
+     */
+    public static function pagesOfAnotherTheme(): array
+    {
+        return [
+            'cart page' => ['checkout_cart_index', true, false],
+            'checkout page of core' => ['checkout_index_index', false, false],
+            'checkout page Hyperion renders' => ['checkout_index_index', true, true],
+            'the same page, typed in another case' => ['checkout_Index_Index', true, true],
+        ];
     }
 
     private function subject(): CompositeConfigProvider
@@ -137,7 +205,15 @@ class PersistentCartPrivacyTest extends TestCase
         $logger = $this->createMock(LoggerInterface::class);
         $logger->expects(self::once())->method('error');
 
-        $plugin = new PersistentCartPrivacy($moduleManager, $objectManager, $customerSession, $logger);
+        $plugin = new PersistentCartPrivacy(
+            $moduleManager,
+            $objectManager,
+            $customerSession,
+            $logger,
+            $this->themeScope(),
+            $this->request(),
+            $this->scopeConfig()
+        );
         $result = $plugin->afterGetConfig($this->subject(), self::coreConfig());
 
         foreach (PersistentCartPrivacy::REMOVED_KEYS as $key) {
@@ -160,7 +236,10 @@ class PersistentCartPrivacyTest extends TestCase
             $moduleManager,
             $objectManager,
             $customerSession,
-            $this->createStub(LoggerInterface::class)
+            $this->createStub(LoggerInterface::class),
+            $this->themeScope(),
+            $this->request(),
+            $this->scopeConfig()
         );
 
         self::assertSame(self::coreConfig(), $plugin->afterGetConfig($this->subject(), self::coreConfig()));

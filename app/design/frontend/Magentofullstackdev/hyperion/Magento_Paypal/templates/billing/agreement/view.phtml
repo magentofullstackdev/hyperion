@@ -1,0 +1,146 @@
+<?php
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 Sergiu Ro -- magentofullstackdev
+declare(strict_types=1);
+/**
+ * One PayPal billing agreement (paypal/billing_agreement/view) inside the
+ * account shell: its details, the orders paid with it and Cancel.
+ *
+ * Cancel is a plain POST form with the form key to
+ * `paypal/billing_agreement/cancel` behind the site dialog
+ * (`data-hyperion-confirm`, entry.js) instead of core's RequireJS widget; the
+ * controller answers with a redirect back to this page and its message. The
+ * related orders use the grid of the order history (ARIA table roles, a
+ * header row from xl, the column label printed with each value below it).
+ *
+ * @var \Magento\Paypal\Block\Billing\Agreement\View $block
+ * @var \Magento\Framework\Escaper $escaper
+ * @var \Magentofullstackdev\HyperionCore\Model\ViewModelRegistry $viewModels
+ */
+$icons = $viewModels->require(\Magentofullstackdev\HyperionCore\ViewModel\Icon::class);
+$relatedOrders = $block->getRelatedOrders();
+$referenceId = (string) $block->getReferenceId();
+$updatedAt = $block->getAgreementUpdatedAt();
+$paymentMethodTitle = (string) $block->getPaymentMethodTitle();
+$labelClass = 'xl:hidden text-xs uppercase tracking-wider text-muted font-semibold';
+?>
+<div class="space-y-6" data-hyperion-billing-agreement-view>
+    <section class="bg-surface border border-subtle rounded-xl p-6 space-y-4"
+             aria-labelledby="hyperion-billing-agreement-heading">
+        <div class="flex flex-wrap items-center justify-between gap-4">
+            <h2 id="hyperion-billing-agreement-heading" class="min-w-0 break-all text-lg font-semibold text-secondary">
+                <?= $escaper->escapeHtml(__('Billing Agreement # ')) ?><?= $escaper->escapeHtml($referenceId) ?>
+            </h2>
+            <?php if ($block->getCanCancel()): ?>
+                <form action="<?= $escaper->escapeUrl($block->getCancelUrl()) ?>"
+                      method="post"
+                      class="inline"
+                      data-hyperion-confirm="<?= $escaper->escapeHtmlAttr(__('Are you sure you want to do this?')) ?>"
+                      data-hyperion-billing-agreement-cancel>
+                    <?= $block->getBlockHtml('formkey') ?>
+                    <button type="submit"
+                            class="inline-flex min-h-11 md:min-h-0 items-center text-sm font-medium text-error hover:underline underline-offset-2">
+                        <?= $escaper->escapeHtml(__('Cancel')) ?>
+                    </button>
+                </form>
+            <?php endif; ?>
+        </div>
+
+        <h3 class="text-sm font-semibold text-secondary"><?= $escaper->escapeHtml(__('Agreement Information')) ?></h3>
+        <dl class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+                <dt class="text-xs uppercase tracking-wider text-muted font-semibold"><?= $escaper->escapeHtml(__('Reference ID')) ?></dt>
+                <dd class="mt-1 break-all text-sm text-secondary"><?= $escaper->escapeHtml($referenceId) ?></dd>
+            </div>
+            <div>
+                <dt class="text-xs uppercase tracking-wider text-muted font-semibold"><?= $escaper->escapeHtml(__('Status')) ?></dt>
+                <dd class="mt-1 text-sm text-secondary"><?= $escaper->escapeHtml((string) $block->getAgreementStatus()) ?></dd>
+            </div>
+            <div>
+                <dt class="text-xs uppercase tracking-wider text-muted font-semibold"><?= $escaper->escapeHtml(__('Created At')) ?></dt>
+                <dd class="mt-1 text-sm text-secondary"><?= $escaper->escapeHtml((string) $block->getAgreementCreatedAt()) ?></dd>
+            </div>
+            <?php if ($updatedAt): ?>
+                <div>
+                    <dt class="text-xs uppercase tracking-wider text-muted font-semibold"><?= $escaper->escapeHtml(__('Updated At')) ?></dt>
+                    <dd class="mt-1 text-sm text-secondary"><?= $escaper->escapeHtml((string) $updatedAt) ?></dd>
+                </div>
+            <?php endif; ?>
+            <div>
+                <dt class="text-xs uppercase tracking-wider text-muted font-semibold"><?= $escaper->escapeHtml(__('Payment Method')) ?></dt>
+                <dd class="mt-1 text-sm text-secondary"><?= $escaper->escapeHtml($paymentMethodTitle !== '' ? $paymentMethodTitle : __('N/A')) ?></dd>
+            </div>
+        </dl>
+    </section>
+
+    <?php if (count($relatedOrders) > 0): ?>
+        <section class="space-y-4" aria-labelledby="hyperion-billing-agreement-orders-heading">
+            <h2 id="hyperion-billing-agreement-orders-heading" class="text-lg font-semibold text-secondary">
+                <?= $escaper->escapeHtml(__('Related Orders')) ?>
+            </h2>
+            <div class="bg-surface border border-subtle rounded-xl overflow-hidden"
+                 role="table" aria-labelledby="hyperion-billing-agreement-orders-heading">
+                <div role="row" class="hidden xl:grid xl:grid-cols-[minmax(7rem,1fr)_7rem_minmax(6rem,1.5fr)_7rem_minmax(7rem,1fr)_8rem]
+                            gap-4 px-5 py-3 border-b border-subtle
+                            text-xs font-bold uppercase tracking-wider text-secondary bg-surface-raised">
+                    <div role="columnheader"><?= $escaper->escapeHtml(__('Order #')) ?></div>
+                    <div role="columnheader"><?= $escaper->escapeHtml(__('Date')) ?></div>
+                    <div role="columnheader"><?= $escaper->escapeHtml(__('Ship To')) ?></div>
+                    <div role="columnheader"><?= $escaper->escapeHtml(__('Order Total')) ?></div>
+                    <div role="columnheader"><?= $escaper->escapeHtml(__('Order Status')) ?></div>
+                    <div role="columnheader" class="text-end"><span class="sr-only"><?= $escaper->escapeHtml(__('Actions')) ?></span></div>
+                </div>
+
+                <?php foreach ($relatedOrders as $order): ?>
+                    <?php
+                    $incrementId = (string) $order->getIncrementId();
+                    $orderUrl = $block->getUrl('sales/order/view', ['order_id' => $order->getId()]);
+                    ?>
+                    <div role="row"
+                         class="xl:grid xl:grid-cols-[minmax(7rem,1fr)_7rem_minmax(6rem,1.5fr)_7rem_minmax(7rem,1fr)_8rem]
+                                xl:gap-4 xl:items-center
+                                px-5 py-4 border-b border-subtle last:border-b-0
+                                flex flex-col gap-2">
+                        <div role="cell" class="flex justify-between gap-3 xl:block">
+                            <span class="<?= /* @noEscape */ $labelClass ?>"><?= $escaper->escapeHtml(__('Order #')) ?></span>
+                            <span class="text-sm text-secondary font-medium"><?= $escaper->escapeHtml($incrementId) ?></span>
+                        </div>
+                        <div role="cell" class="flex justify-between gap-3 xl:block">
+                            <span class="<?= /* @noEscape */ $labelClass ?>"><?= $escaper->escapeHtml(__('Date')) ?></span>
+                            <span class="text-sm text-secondary"><?= $escaper->escapeHtml($block->getOrderItemValue($order, 'created_at')) ?></span>
+                        </div>
+                        <div role="cell" class="flex justify-between gap-3 xl:block">
+                            <span class="<?= /* @noEscape */ $labelClass ?>"><?= $escaper->escapeHtml(__('Ship To')) ?></span>
+                            <span class="min-w-0 text-sm text-secondary truncate xl:block"><?= $escaper->escapeHtml($block->getOrderItemValue($order, 'shipping_address')) ?></span>
+                        </div>
+                        <div role="cell" class="flex justify-between gap-3 xl:block">
+                            <span class="<?= /* @noEscape */ $labelClass ?>"><?= $escaper->escapeHtml(__('Order Total')) ?></span>
+                            <span class="text-sm text-secondary font-semibold"><?= /* @noEscape */ $order->formatPrice($order->getGrandTotal()) ?></span>
+                        </div>
+                        <div role="cell" class="flex justify-between gap-3 xl:block">
+                            <span class="<?= /* @noEscape */ $labelClass ?>"><?= $escaper->escapeHtml(__('Order Status')) ?></span>
+                            <span class="text-sm text-secondary"><?= $escaper->escapeHtml($block->getOrderItemValue($order, 'status_label')) ?></span>
+                        </div>
+                        <div role="cell" class="flex justify-end items-center gap-3">
+                            <a href="<?= $escaper->escapeUrl($orderUrl) ?>"
+                               class="inline-flex shrink-0 p-1.5 text-muted hover:text-primary transition-colors
+                                      focus:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded"
+                               aria-label="<?= $escaper->escapeHtmlAttr(__('View order %1', $incrementId)) ?>">
+                                <?= /* @noEscape */ $icons->render('eye', 'w-5 h-5') ?>
+                                <span data-hyperion-tooltip="end" aria-hidden="true"><?= $escaper->escapeHtml(__('View Order')) ?></span>
+                            </a>
+                        </div>
+                    </div>
+                <?php endforeach; ?>
+            </div>
+            <?= $block->getChildHtml('pager') ?>
+        </section>
+    <?php endif; ?>
+
+    <div class="flex items-center justify-end pt-4 border-t border-subtle">
+        <a href="<?= $escaper->escapeUrl($block->getBackUrl()) ?>"
+           class="text-sm font-medium text-primary hover:text-primary-hover underline-offset-2 hover:underline">
+            <?= $escaper->escapeHtml(__('Back to Billing Agreements')) ?>
+        </a>
+    </div>
+</div>

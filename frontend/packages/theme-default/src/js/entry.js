@@ -119,6 +119,8 @@ const ON_PRESENCE = {
     // The account's stored payment methods: a provider's form, loaded on a press.
     'hyperion-vault-add': () => import('./components/hyperion-vault-add.js'),
     'hyperion-paypal-review': () => import('./components/hyperion-paypal-review.js'),
+    // The page a Braintree local payment returns to when it paid in the same tab.
+    'hyperion-braintree-lpm-return': () => import('./components/hyperion-braintree-lpm-return.js'),
     'hyperion-wishlist-sidebar': () => import('./components/hyperion-wishlist-sidebar.js'),
     'hyperion-compare-sidebar': () => import('./components/hyperion-compare-sidebar.js'),
     'hyperion-recently-viewed': () => import('./components/hyperion-recently-viewed.js'),

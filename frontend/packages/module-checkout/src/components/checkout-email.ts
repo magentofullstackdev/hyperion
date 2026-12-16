@@ -27,6 +27,12 @@
  * check replaces the running one, and an answer for a value that is no
  * longer in the field is dropped.
  *
+ * When the store runs the persistent cart with its Remember Me option
+ * (`persistenceConfig`), the password form shows a "Remember Me" checkbox
+ * under the password field, checked by default as configured; the
+ * `login-request` event then carries its state (`detail.rememberMe`), and
+ * nothing when the checkbox is not shown.
+ *
  * When the user is already logged-in at page load, the checkout-app
  * renders the customer's email read-only instead of this component,
  * so this code path only runs for guests.
@@ -47,6 +53,7 @@ import './section-status.js';
 import './anti-abuse-field.js';
 import './ui/text-input.js';
 import './ui/button.js';
+import './ui/checkbox.js';
 
 /** How long the field stays untouched before the availability of its value is asked. */
 const AVAILABILITY_TYPING_DELAY_MS = 800;
@@ -67,6 +74,20 @@ function forgotPasswordUrl(): string | null {
     return raw === '' ? null : resolveSameOriginUrl(raw);
 }
 
+/** The Remember Me checkbox of the login: shown, and its default state. */
+function rememberMeConfig(): { visible: boolean; checked: boolean } {
+    const persistence = peekCheckoutConfig()?.persistenceConfig;
+    return {
+        visible: persistence?.isRememberMeCheckboxVisible === true,
+        checked: persistence?.isRememberMeCheckboxChecked === true,
+    };
+}
+
+/** `detail` of the `login-request` event: the Remember Me state, absent when the form does not show it. */
+export interface LoginRequestDetail {
+    rememberMe?: boolean;
+}
+
 const LOGIN_FORM_ID = 'hc-login-form';
 
 /** The form id of Magento's CAPTCHA on the login. */
@@ -80,6 +101,9 @@ export class CheckoutEmail extends SignalWatcher(LitElement) {
 
     /** A login was requested and has not reported a failure yet. */
     @state() private accessor _loginBusy = false;
+
+    /** The shopper's choice for Remember Me; null until changed (the configured default applies). */
+    @state() private accessor _rememberMe: boolean | null = null;
 
     /** The running availability request; a new check or a changed value aborts it. */
     private _request: AbortController | null = null;
@@ -189,7 +213,8 @@ export class CheckoutEmail extends SignalWatcher(LitElement) {
 
     /**
      * The inline login. Children, in order: the notice, the password field,
-     * the `[data-hyperion-login-captcha]` position (where a challenge of the
+     * the Remember Me checkbox when the store shows one, the
+     * `[data-hyperion-login-captcha]` position (where a challenge of the
      * login form belongs: after the password, before the buttons), the
      * buttons with the "Forgot your password?" link.
      */
@@ -220,6 +245,7 @@ export class CheckoutEmail extends SignalWatcher(LitElement) {
                     .error=${loginError ?? ''}
                     @value-change=${this._onPasswordInput}
                 ></hc-text-input>
+                ${this._renderRememberMe()}
                 <div data-hyperion-login-captcha><hc-login-captcha></hc-login-captcha></div>
                 <div class="mt-3 flex flex-wrap items-center gap-2">
                     <hc-button variant="primary"
@@ -238,6 +264,25 @@ export class CheckoutEmail extends SignalWatcher(LitElement) {
                 </div>
             </form>
         `;
+    }
+
+    private _renderRememberMe(): unknown {
+        const remember = rememberMeConfig();
+        if (!remember.visible) return nothing;
+        return html`
+            <div class="mt-3" data-hyperion-login-remember>
+                <hc-checkbox name="persistent_remember_me"
+                             id-prefix="hc-login"
+                             label=${t('Hyperion_Checkout::login_remember_me')}
+                             .checked=${this._rememberMe ?? remember.checked}
+                             @value-change=${this._onRememberMeChange}></hc-checkbox>
+            </div>
+        `;
+    }
+
+    private _onRememberMeChange(e: CustomEvent<{ checked: boolean }>): void {
+        e.stopPropagation();
+        this._rememberMe = e.detail.checked;
     }
 
     private _onLoginToggle(): void {
@@ -346,7 +391,12 @@ export class CheckoutEmail extends SignalWatcher(LitElement) {
         // Emptied first, so the failure of this attempt is a change even when its text repeats.
         getStore().loginError.set(null);
         setCaptchaError(CAPTCHA_FORM, null);
-        this.dispatchEvent(new CustomEvent('login-request', {
+        const remember = rememberMeConfig();
+        const detail: LoginRequestDetail = remember.visible
+            ? { rememberMe: this._rememberMe ?? remember.checked }
+            : {};
+        this.dispatchEvent(new CustomEvent<LoginRequestDetail>('login-request', {
+            detail,
             bubbles: true,
             composed: true,
         }));

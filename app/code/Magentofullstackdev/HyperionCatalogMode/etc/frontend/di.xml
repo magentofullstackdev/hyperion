@@ -26,8 +26,16 @@
     <!--
         Route guard. Runs on ActionInterface::execute so it covers core
         controllers (AbstractAction::dispatch calls execute) and the Hyperion
-        HTMX endpoints alike. Prefixes are matched against the full action
-        name (route_controller_action).
+        HTMX endpoints alike. Entries are matched against the full action name
+        (route_controller_action), case-insensitively: an entry is the whole
+        name or a prefix of whole segments.
+
+        A payment route whose controller also holds an action a gateway calls
+        server to server (a webhook, a shipping callback, a silent post) is
+        listed action by action, never by its prefix: such a request carries
+        no shopper session, the guard would judge it as a guest and refuse it
+        whenever guests may not buy. Orders that reach the quote submission
+        through a route nobody listed are refused by Observer\QuoteSubmitGuard.
     -->
     <type name="Magentofullstackdev\HyperionCatalogMode\Plugin\Framework\App\Action\CheckoutGuardPlugin">
         <arguments>
@@ -35,14 +43,69 @@
             <argument name="guardedRoutes" xsi:type="array">
                 <item name="checkout" xsi:type="string">checkout</item>
                 <item name="multishipping" xsi:type="string">multishipping</item>
-                <item name="paypal_express" xsi:type="string">paypal_express</item>
                 <item name="hyperion_minicart" xsi:type="string">hyperion_minicart</item>
                 <item name="hyperion_cart" xsi:type="string">hyperion_cart</item>
                 <!-- Native routes that add items to the quote without passing through checkout_cart_add. -->
                 <item name="wishlist_index_cart" xsi:type="string">wishlist_index_cart</item>
                 <item name="wishlist_index_allcart" xsi:type="string">wishlist_index_allcart</item>
+                <item name="wishlist_shared_cart" xsi:type="string">wishlist_shared_cart</item>
+                <item name="wishlist_shared_allcart" xsi:type="string">wishlist_shared_allcart</item>
                 <item name="sales_order_reorder" xsi:type="string">sales_order_reorder</item>
                 <item name="sales_guest_reorder" xsi:type="string">sales_guest_reorder</item>
+                <item name="instantpurchase" xsi:type="string">instantpurchase</item>
+                <!-- PayPal Express and Payflow Express: not shippingoptionscallback, called by PayPal's servers. -->
+                <item name="paypal_express_start" xsi:type="string">paypal_express_start</item>
+                <item name="paypal_express_return" xsi:type="string">paypal_express_return</item>
+                <item name="paypal_express_review" xsi:type="string">paypal_express_review</item>
+                <item name="paypal_express_placeorder" xsi:type="string">paypal_express_placeorder</item>
+                <item name="paypal_express_saveshippingmethod" xsi:type="string">paypal_express_saveshippingmethod</item>
+                <item name="paypal_express_updateshippingmethods" xsi:type="string">paypal_express_updateshippingmethods</item>
+                <item name="paypal_express_edit" xsi:type="string">paypal_express_edit</item>
+                <item name="paypal_express_cancel" xsi:type="string">paypal_express_cancel</item>
+                <item name="paypal_express_gettoken" xsi:type="string">paypal_express_gettoken</item>
+                <item name="paypal_express_gettokendata" xsi:type="string">paypal_express_gettokendata</item>
+                <item name="paypal_express_onauthorization" xsi:type="string">paypal_express_onauthorization</item>
+                <item name="paypal_payflowexpress_start" xsi:type="string">paypal_payflowexpress_start</item>
+                <item name="paypal_payflowexpress_return" xsi:type="string">paypal_payflowexpress_return</item>
+                <item name="paypal_payflowexpress_review" xsi:type="string">paypal_payflowexpress_review</item>
+                <item name="paypal_payflowexpress_placeorder" xsi:type="string">paypal_payflowexpress_placeorder</item>
+                <item name="paypal_payflowexpress_saveshippingmethod" xsi:type="string">paypal_payflowexpress_saveshippingmethod</item>
+                <item name="paypal_payflowexpress_updateshippingmethods" xsi:type="string">paypal_payflowexpress_updateshippingmethods</item>
+                <item name="paypal_payflowexpress_edit" xsi:type="string">paypal_payflowexpress_edit</item>
+                <item name="paypal_payflowexpress_cancel" xsi:type="string">paypal_payflowexpress_cancel</item>
+                <item name="paypal_bml_start" xsi:type="string">paypal_bml_start</item>
+                <item name="paypal_payflowbml_start" xsi:type="string">paypal_payflowbml_start</item>
+                <item name="paypal_transparent_requestsecuretoken" xsi:type="string">paypal_transparent_requestsecuretoken</item>
+                <!--
+                    Payflow Link, Payflow Advanced, Hosted Pro: the form only. silentpost is PayPal's; the
+                    return and cancel pages are loaded from PayPal's hosted form after the order exists,
+                    and may arrive without the session cookie.
+                -->
+                <item name="paypal_payflow_form" xsi:type="string">paypal_payflow_form</item>
+                <item name="paypal_payflowadvanced_form" xsi:type="string">paypal_payflowadvanced_form</item>
+                <item name="paypal_hostedpro_redirect" xsi:type="string">paypal_hostedpro_redirect</item>
+                <!-- Braintree: these controllers hold no webhook or callback (braintree_webhook, braintree_shipping stay open). -->
+                <item name="braintree_paypal" xsi:type="string">braintree_paypal</item>
+                <item name="braintree_googlepay" xsi:type="string">braintree_googlepay</item>
+                <item name="braintree_lpm" xsi:type="string">braintree_lpm</item>
+                <item name="braintree_payment" xsi:type="string">braintree_payment</item>
+                <!--
+                    Payment Services: not smartbuttons_shippingcallback (PayPal's servers), not the Apple Pay
+                    domain association, not vault_deletecard (a customer who may not buy still removes a card).
+                -->
+                <item name="paymentservicespaypal_order" xsi:type="string">paymentservicespaypal_order</item>
+                <item name="paymentservicespaypal_smartbuttons_addtocart" xsi:type="string">paymentservicespaypal_smartbuttons_addtocart</item>
+                <item name="paymentservicespaypal_smartbuttons_createpaypalorder" xsi:type="string">paymentservicespaypal_smartbuttons_createpaypalorder</item>
+                <item name="paymentservicespaypal_smartbuttons_updatequote" xsi:type="string">paymentservicespaypal_smartbuttons_updatequote</item>
+                <item name="paymentservicespaypal_smartbuttons_review" xsi:type="string">paymentservicespaypal_smartbuttons_review</item>
+                <item name="paymentservicespaypal_smartbuttons_placeorder" xsi:type="string">paymentservicespaypal_smartbuttons_placeorder</item>
+                <item name="paymentservicespaypal_smartbuttons_saveshippingmethod" xsi:type="string">paymentservicespaypal_smartbuttons_saveshippingmethod</item>
+                <item name="paymentservicespaypal_smartbuttons_couponpost" xsi:type="string">paymentservicespaypal_smartbuttons_couponpost</item>
+                <item name="paymentservicespaypal_smartbuttons_updatepaypalorder" xsi:type="string">paymentservicespaypal_smartbuttons_updatepaypalorder</item>
+                <item name="paymentservicespaypal_smartbuttons_setquoteasinactive" xsi:type="string">paymentservicespaypal_smartbuttons_setquoteasinactive</item>
+                <item name="paymentservicespaypal_smartbuttons_cancel" xsi:type="string">paymentservicespaypal_smartbuttons_cancel</item>
+                <item name="paymentservicespaypal_smartbuttons_success" xsi:type="string">paymentservicespaypal_smartbuttons_success</item>
+                <item name="paymentservicespaypal_vault_addcard" xsi:type="string">paymentservicespaypal_vault_addcard</item>
             </argument>
         </arguments>
     </type>

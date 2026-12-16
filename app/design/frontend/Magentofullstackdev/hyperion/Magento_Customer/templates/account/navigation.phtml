@@ -30,6 +30,11 @@ $currentPath = rtrim($block->getUrl(ltrim((string) $block->getRequest()->getPath
 
 $navigationLinks = [];
 $signOutLink = null;
+// Magento_Paypal adds "Billing Agreements" while PayPal Express is on; the legacy
+// method keeps it only while `paypal_billing_agreement` is active or the customer
+// has an agreement (asked once, and only when the link is there).
+/** @var \Magentofullstackdev\HyperionCheckout\ViewModel\PaypalBillingAgreements|null $billingAgreements */
+$billingAgreements = $viewModels->optional(\Magentofullstackdev\HyperionCheckout\ViewModel\PaypalBillingAgreements::class);
 
 foreach ($links as $link) {
     if (!$link) {
@@ -37,6 +42,9 @@ foreach ($links as $link) {
     }
     $href = (string) $link->getHref();
     if ($href === '') {
+        continue;
+    }
+    if ($billingAgreements?->isBillingAgreementsLink($link) && !$billingAgreements->isLinkVisible()) {
         continue;
     }
     // Magento's Authorization plugin surfaces the Sign Out link via the same

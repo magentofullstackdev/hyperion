@@ -17,6 +17,9 @@ export const BUILTIN_TAGS: Readonly<Record<string, string>> = Object.freeze({
     'braintree-paypal': 'hc-payment-braintree-paypal',
     'braintree-googlepay': 'hc-payment-braintree-googlepay',
     'braintree-vault': 'hc-payment-braintree-vault',
+    'braintree-ach': 'hc-payment-braintree-ach',
+    'braintree-venmo': 'hc-payment-braintree-venmo',
+    'braintree-lpm': 'hc-payment-braintree-lpm',
     'paypal-express': 'hc-payment-paypal-express',
 });
 

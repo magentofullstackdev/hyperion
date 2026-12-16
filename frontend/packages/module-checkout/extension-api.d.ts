@@ -577,6 +577,8 @@ export type ExpressPlacement = 'product' | 'cart' | 'minicart' | 'checkout-top';
 
 export interface CartSummary {
     readonly cartId: string;                           // masked for guests
+    /** The masked id of the cart for guests and customers alike (gateway endpoints that take a cart id expect it). */
+    readonly maskedId: string;
     readonly isGuest: boolean;
     readonly isVirtual: boolean;
     readonly itemsCount: number;

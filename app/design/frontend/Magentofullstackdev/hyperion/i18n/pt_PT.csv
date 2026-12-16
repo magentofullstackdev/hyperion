@@ -375,3 +375,8 @@
 "This allows merchants to ""see what you see"" and take actions on your behalf in order to provide better assistance.","Permite à loja ""ver o que vê"" e agir em seu nome para lhe prestar uma melhor assistência."
 "Decline","Recusar"
 "View Order","Ver encomenda"
+"Complete Payment","Concluir o pagamento"
+"Return to checkout","Voltar à finalização da compra"
+"The payment cannot be completed without JavaScript. Please return to checkout and choose another payment method.","O pagamento não pode ser concluído sem JavaScript. Volte à finalização da compra e escolha outro método de pagamento."
+"Google Pay","Google Pay"
+"Apple Pay","Apple Pay"

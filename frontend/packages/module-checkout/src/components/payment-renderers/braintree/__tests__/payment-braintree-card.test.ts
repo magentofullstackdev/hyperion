@@ -334,7 +334,7 @@ describe('<payment-braintree-card>', () => {
 
         it('rejects when the verification itself fails', async () => {
             await mountCard(sdk);
-            sdk.threeDSecure.verifyCard.mockRejectedValue(Object.assign(new Error('cancelled'), {
+            sdk.threeDSecure.verifyCard.mockRejectedValue(Object.assign(new Error('canceled'), {
                 code: 'THREEDS_VERIFY_CARD_CANCELED_BY_MERCHANT',
             }));
             await expect(beforePlaceOrder()).rejects.toThrow(t('Hyperion_Checkout::braintree_3ds_failed'));
@@ -387,7 +387,7 @@ describe('<payment-braintree-card>', () => {
     it('shows a retry when the SDK cannot be loaded and blocks the order', async () => {
         sdk.loader.mockRejectedValue(new Error('network'));
         const el = mountElement();
-        await vi.waitFor(() => expect(el.querySelector('[role="alert"]')).not.toBeNull());
+        await vi.waitFor(() => expect(el.querySelector('[role="alert"]')?.textContent?.trim() ?? '').not.toBe(''));
         // Shown with its own error instead of the placeholder.
         expect(mounted?.events.map((event) => event.type)).toEqual(['ready']);
 
@@ -395,10 +395,10 @@ describe('<payment-braintree-card>', () => {
         await expect(beforePlaceOrder()).rejects.toThrow(t('Hyperion_Checkout::braintree_not_ready'));
 
         const recovered = installBraintreeDouble();
-        el.querySelector<HTMLButtonElement>('[role="alert"] button')?.click();
+        el.querySelector<HTMLButtonElement>('[role="alert"] + button')?.click();
         await vi.waitFor(() => expect(recovered.hostedFieldsCreate).toHaveBeenCalledTimes(1));
         await el.updateComplete;
-        expect(el.querySelector('[role="alert"]')).toBeNull();
+        expect(el.querySelector('[role="alert"]')?.textContent?.trim()).toBe('');
     });
 });
 

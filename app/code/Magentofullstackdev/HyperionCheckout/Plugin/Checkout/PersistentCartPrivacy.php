@@ -7,8 +7,15 @@ namespace Magentofullstackdev\HyperionCheckout\Plugin\Checkout;
 
 use Magento\Checkout\Model\CompositeConfigProvider;
 use Magento\Customer\Model\Session as CustomerSession;
+use Magento\Framework\App\Config\ScopeConfigInterface;
+use Magento\Framework\App\Request\Http as HttpRequest;
+use Magento\Framework\App\RequestInterface;
 use Magento\Framework\Module\Manager as ModuleManager;
 use Magento\Framework\ObjectManagerInterface;
+use Magento\Store\Model\ScopeInterface;
+use Magentofullstackdev\HyperionCheckout\Model\ConfigProvider;
+use Magentofullstackdev\HyperionCheckout\Observer\AddCheckoutHandle;
+use Magentofullstackdev\HyperionCore\Model\Design\ThemeScope;
 use Psr\Log\LoggerInterface;
 
 /**
@@ -29,6 +36,13 @@ use Psr\Log\LoggerInterface;
  * reads (`QUOTE_DATA_ALLOWED`): the cart id (masked by core's persistent
  * plugin in this state), the virtual flag, the two currency codes and the
  * base to quote rate. The checkout then starts like a guest checkout.
+ *
+ * Only where Hyperion reads the configuration: on a store view that runs the
+ * Hyperion theme (or a theme that inherits from it), and on the checkout page
+ * of any other theme while the Hyperion checkout renders it
+ * (`hyperion_checkout/general/enabled`). Every other page of another theme
+ * gets core's configuration unchanged: core's own scripts read the keys
+ * removed here.
  *
  * `Magento_Persistent` is optional: its session helper is resolved by
  * name, only when the module is enabled, so this class compiles and runs
@@ -68,7 +82,10 @@ class PersistentCartPrivacy
         private readonly ModuleManager $moduleManager,
         private readonly ObjectManagerInterface $objectManager,
         private readonly CustomerSession $customerSession,
-        private readonly LoggerInterface $logger
+        private readonly LoggerInterface $logger,
+        private readonly ThemeScope $themeScope,
+        private readonly RequestInterface $request,
+        private readonly ScopeConfigInterface $scopeConfig
     ) {
     }
 
@@ -88,6 +105,7 @@ class PersistentCartPrivacy
         if ($this->customerSession->isLoggedIn()
             || !$this->moduleManager->isEnabled(self::MODULE)
             || !class_exists(self::SESSION_HELPER)
+            || !$this->isReadByHyperion()
         ) {
             return $result;
         }
@@ -112,6 +130,22 @@ class PersistentCartPrivacy
             );
         }
         return $result;
+    }
+
+    /**
+     * Whether a Hyperion page reads the configuration of this request.
+     *
+     * @return bool
+     */
+    private function isReadByHyperion(): bool
+    {
+        if ($this->themeScope->isHyperionActive()) {
+            return true;
+        }
+
+        return $this->request instanceof HttpRequest
+            && strtolower($this->request->getFullActionName()) === AddCheckoutHandle::FULL_ACTION_NAME
+            && $this->scopeConfig->isSetFlag(ConfigProvider::CONFIG_ENABLED, ScopeInterface::SCOPE_STORE);
     }
 
     /**

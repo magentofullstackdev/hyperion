@@ -312,6 +312,8 @@ placeholder:text-muted">
 <?php /* Mobile topmenu -- accordion tree; every branch opens with its "Shop all" link. An edge
         fragment like the desktop menu: an ESI include behind Varnish, the tree itself elsewhere. */ ?>
 <?= /* @noEscape -- rendered block */ $block->getChildHtml('hyperion.topmenu.mobile') ?>
+<?php /* Filled by the header state request for a visitor the persistent cart cookie remembers. */ ?>
+<div id="hyperion-remembered-mobile" class="empty:hidden"></div>
 <?php /* Quick links for mobile: the bottom border of the last menu row separates them */ ?>
 <div class="flex flex-col gap-1">
 <a href="<?= $escaper->escapeUrl($block->getUrl('customer/account')) ?>"

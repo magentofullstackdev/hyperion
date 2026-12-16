@@ -9,12 +9,14 @@ use Magento\Customer\Model\Context as CustomerContext;
 use Magento\Customer\Model\Session as CustomerSession;
 use Magento\Framework\App\Http\Context as HttpContext;
 use Magentofullstackdev\HyperionCatalogMode\Model\Config;
+use Magentofullstackdev\HyperionCatalogMode\Model\GroupPolicy;
 use Magentofullstackdev\HyperionCatalogMode\Model\Restriction;
 use PHPUnit\Framework\MockObject\Stub;
 use PHPUnit\Framework\TestCase;
 
 /**
  * @covers \Magentofullstackdev\HyperionCatalogMode\Model\Restriction
+ * @covers \Magentofullstackdev\HyperionCatalogMode\Model\GroupPolicy
  */
 class RestrictionTest extends TestCase
 {
@@ -40,7 +42,11 @@ class RestrictionTest extends TestCase
      */
     private function restriction(?Config $config = null, ?CustomerSession $session = null): Restriction
     {
-        return new Restriction($config ?? $this->config, $this->httpContext, $session ?? $this->session);
+        return new Restriction(
+            new GroupPolicy($config ?? $this->config),
+            $this->httpContext,
+            $session ?? $this->session
+        );
     }
 
     public function testDisabledModeNeverRestricts(): void

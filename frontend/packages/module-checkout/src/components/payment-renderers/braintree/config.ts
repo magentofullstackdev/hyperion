@@ -11,6 +11,9 @@
  *   - `payment.braintree_googlepay` Model/GooglePay/Ui/ConfigProvider.php
  *   - `payment.three_d_secure`     Model/Ui/ThreeDeeSecure/ConfigProvider.php
  *   - `payment.braintree_cc_vault` Model/Ui/Vault/ConfigProvider.php
+ *   - `payment.braintree_ach_direct_debit` Model/Ach/Ui/ConfigProvider.php
+ *   - `payment.braintree_venmo`    Model/Venmo/Ui/ConfigProvider.php
+ *   - `payment.braintree_local_payment` Model/Lpm/Ui/ConfigProvider.php
  *   - `vault.<code>.is_enabled`    Magento_Vault Model/Ui/VaultConfigProvider.php
  */
 import type { ThreeDSecureConfig } from '@magentofullstackdev/hyperion-shared/payments/braintree/types';
@@ -22,6 +25,11 @@ export const BRAINTREE_PAYPAL_CODE = 'braintree_paypal';
 export const BRAINTREE_PAYPAL_VAULT_CODE = 'braintree_paypal_vault';
 export const BRAINTREE_GOOGLEPAY_CODE = 'braintree_googlepay';
 export const BRAINTREE_GOOGLEPAY_VAULT_CODE = 'braintree_googlepay_vault';
+export const BRAINTREE_ACH_CODE = 'braintree_ach_direct_debit';
+export const BRAINTREE_ACH_VAULT_CODE = 'braintree_ach_direct_debit_vault';
+export const BRAINTREE_VENMO_CODE = 'braintree_venmo';
+export const BRAINTREE_VENMO_VAULT_CODE = 'braintree_venmo_vault';
+export const BRAINTREE_LPM_CODE = 'braintree_local_payment';
 const THREE_D_SECURE_CODE = 'three_d_secure';
 
 export interface BraintreeCardConfig {
@@ -68,6 +76,45 @@ export interface BraintreeGooglePayConfig {
     buttonColor: 'black' | 'white';
     vaultCode: string;
     priceIncludesTax: boolean;
+}
+
+export interface BraintreeAchConfig {
+    isActive: boolean;
+    clientToken: string;
+    /** The store name the mandate names (the base URL when the store has no name). */
+    storeName: string;
+    vaultCode: string;
+}
+
+export interface BraintreeVenmoConfig {
+    /** The merchant country allows Venmo. */
+    isAllowed: boolean;
+    clientToken: string;
+    vaultCode: string;
+}
+
+/** One local payment method the merchant enabled, with the rules of `Model/Lpm/Config.php`. */
+export interface LocalPaymentMethodConfig {
+    method: string;
+    label: string;
+    /** Billing countries it serves; empty = every country. */
+    countries: readonly string[];
+    /** Base currencies it accepts; empty = every currency. */
+    currencies: readonly string[];
+    /** Base grand total bounds. */
+    threshold: { readonly min?: number; readonly max?: number };
+    /** The shipping country must be one of `countries` too. */
+    checkShipping: boolean;
+}
+
+export interface BraintreeLpmConfig {
+    clientToken: string;
+    merchantAccountId: string;
+    allowedMethods: readonly LocalPaymentMethodConfig[];
+    /** Icon URL by method. */
+    paymentIcons: Readonly<Record<string, string>>;
+    fallbackUrl: string;
+    fallbackButtonText: string;
 }
 
 export interface PayPalFundingConfig {
@@ -185,6 +232,76 @@ export function getBraintreeGooglePayConfig(config: BraintreeSource): BraintreeG
         buttonColor: String(slice['btnColor']) === '1' ? 'black' : 'white',
         vaultCode: str(slice['vaultCode']) || BRAINTREE_GOOGLEPAY_VAULT_CODE,
         priceIncludesTax: flag(slice['priceIncludesTax']),
+    };
+}
+
+export function getBraintreeAchConfig(config: BraintreeSource): BraintreeAchConfig | null {
+    const slice = paymentSlice(config, BRAINTREE_ACH_CODE);
+    if (!slice) return null;
+    return {
+        isActive: flag(slice['isActive']),
+        clientToken: str(slice['clientToken']),
+        storeName: str(slice['storeName']),
+        vaultCode: str(slice['vaultCode']) || BRAINTREE_ACH_VAULT_CODE,
+    };
+}
+
+export function getBraintreeVenmoConfig(config: BraintreeSource): BraintreeVenmoConfig | null {
+    const slice = paymentSlice(config, BRAINTREE_VENMO_CODE);
+    if (!slice) return null;
+    return {
+        isAllowed: flag(slice['isAllowed']),
+        clientToken: str(slice['clientToken']),
+        vaultCode: str(slice['vaultCode']) || BRAINTREE_VENMO_VAULT_CODE,
+    };
+}
+
+function amountOrUndefined(value: unknown): number | undefined {
+    const amount = typeof value === 'number' ? value : typeof value === 'string' && value !== '' ? Number(value) : NaN;
+    return Number.isFinite(amount) ? amount : undefined;
+}
+
+function localPaymentMethod(value: unknown): LocalPaymentMethodConfig | null {
+    if (!value || typeof value !== 'object') return null;
+    const raw = value as Record<string, unknown>;
+    const method = str(raw['method']);
+    if (method === '') return null;
+    // PHP emits an empty threshold as a list (`[]`), a filled one as an object.
+    const rawThreshold = raw['threshold'] && typeof raw['threshold'] === 'object' && !Array.isArray(raw['threshold'])
+        ? raw['threshold'] as Record<string, unknown>
+        : {};
+    const min = amountOrUndefined(rawThreshold['min']);
+    const max = amountOrUndefined(rawThreshold['max']);
+    return {
+        method,
+        label: str(raw['label']) || method,
+        countries: stringList(raw['countries']),
+        currencies: stringList(raw['currencies']),
+        threshold: { ...(min !== undefined ? { min } : {}), ...(max !== undefined ? { max } : {}) },
+        checkShipping: flag(raw['checkShipping']),
+    };
+}
+
+export function getBraintreeLpmConfig(config: BraintreeSource): BraintreeLpmConfig | null {
+    const slice = paymentSlice(config, BRAINTREE_LPM_CODE);
+    if (!slice) return null;
+    const listed = Array.isArray(slice['allowedMethods'])
+        ? slice['allowedMethods']
+        : slice['allowedMethods'] && typeof slice['allowedMethods'] === 'object' ? Object.values(slice['allowedMethods']) : [];
+    const icons: Record<string, string> = {};
+    const rawIcons = slice['paymentIcons'];
+    if (rawIcons && typeof rawIcons === 'object') {
+        for (const [method, url] of Object.entries(rawIcons)) {
+            if (typeof url === 'string' && url !== '') icons[method] = url;
+        }
+    }
+    return {
+        clientToken: str(slice['clientToken']),
+        merchantAccountId: str(slice['merchantAccountId']),
+        allowedMethods: listed.map(localPaymentMethod).filter((entry): entry is LocalPaymentMethodConfig => entry !== null),
+        paymentIcons: icons,
+        fallbackUrl: str(slice['fallbackUrl']),
+        fallbackButtonText: str(slice['fallbackButtonText']),
     };
 }
 

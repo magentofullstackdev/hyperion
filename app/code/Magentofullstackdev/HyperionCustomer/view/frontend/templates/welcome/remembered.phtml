@@ -1,0 +1,38 @@
+<?php
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 Sergiu Ro -- magentofullstackdev
+declare(strict_types=1);
+/**
+ * "Welcome back" and "Not you?" for a customer the persistent cart cookie remembers on this
+ * device while nobody is signed in. Nothing for any other visitor.
+ *
+ * Rendered twice in the header state response, never in a cached page: inside the account menu of
+ * the header, and with `oob` into #hyperion-remembered-mobile, the empty placeholder of the
+ * navigation drawer, because the account menu is not shown on small screens.
+ *
+ * @var \Magento\Framework\View\Element\Template $block
+ * @var \Magento\Framework\Escaper $escaper
+ * @var \Magentofullstackdev\HyperionCore\Model\ViewModelRegistry $viewModels
+ */
+$session = $viewModels->require(\Magentofullstackdev\HyperionCustomer\ViewModel\PersistentSession::class);
+if (!$session->isPersistent()) {
+    return;
+}
+$name = $session->getCustomerName();
+$isOob = (bool) $block->getData('oob');
+?>
+<?php if ($isOob): ?><div id="hyperion-remembered-mobile" hx-swap-oob="innerHTML"><?php endif; ?>
+<div class="flex flex-wrap items-center justify-between gap-x-3 <?= $isOob ? 'px-3' : 'px-4' ?> py-2 border-b border-subtle"
+     data-hyperion-remembered>
+    <p class="text-sm font-semibold text-secondary break-words min-w-0">
+        <?= $escaper->escapeHtml($name !== '' ? __('Welcome back, %1', $name) : __('Welcome back')) ?>
+    </p>
+    <a href="<?= $escaper->escapeUrl($session->getNotYouUrl()) ?>"
+       class="inline-flex items-center min-h-[44px] md:min-h-[24px] rounded-sm text-sm text-primary underline
+              hover:text-primary-hover
+              focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+       data-hyperion-not-you>
+        <?= $escaper->escapeHtml(__('Not you?')) ?>
+    </a>
+</div>
+<?php if ($isOob): ?></div><?php endif; ?>

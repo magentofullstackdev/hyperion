@@ -43,6 +43,16 @@
         </arguments>
     </type>
     <!--
+        Multiple address checkout (Magento_Multishipping, optional): on a Hyperion theme without its
+        own multishipping templates, the multishipping routes redirect to the cart with a notice.
+        After the catalog mode guard (sortOrder 20), so a visitor who may not buy gets that answer.
+    -->
+    <type name="Magento\Framework\App\ActionInterface">
+        <plugin name="hyperion_checkout_multishipping_guard"
+                type="Magentofullstackdev\HyperionCheckout\Plugin\Multishipping\RouteGuardPlugin"
+                sortOrder="30"/>
+    </type>
+    <!--
         Cart summary rows: one renderer per total code, as a class name built the first time a quote
         carries that total; a total without one (or with an unusable one, logged) prints as a plain row.
         Declared in this scope only: a module adds its item in its own etc/frontend/di.xml.
@@ -114,8 +124,34 @@
                     <item name="owns_place_order" xsi:type="boolean">true</item>
                     <item name="sort_order" xsi:type="number">50</item>
                 </item>
+                <item name="braintree_ach" xsi:type="array">
+                    <item name="method" xsi:type="string">braintree_ach_direct_debit</item>
+                    <item name="type" xsi:type="string">element</item>
+                    <item name="builtin" xsi:type="string">braintree-ach</item>
+                    <item name="internal" xsi:type="boolean">true</item>
+                    <item name="eager" xsi:type="boolean">true</item>
+                    <item name="awaits_ready" xsi:type="boolean">true</item>
+                    <item name="sort_order" xsi:type="number">52</item>
+                </item>
+                <item name="braintree_lpm" xsi:type="array">
+                    <item name="method" xsi:type="string">braintree_local_payment</item>
+                    <item name="type" xsi:type="string">element</item>
+                    <item name="builtin" xsi:type="string">braintree-lpm</item>
+                    <item name="internal" xsi:type="boolean">true</item>
+                    <item name="eager" xsi:type="boolean">true</item>
+                    <item name="owns_place_order" xsi:type="boolean">true</item>
+                    <item name="sort_order" xsi:type="number">54</item>
+                </item>
+                <item name="braintree_venmo" xsi:type="array">
+                    <item name="method" xsi:type="string">braintree_venmo</item>
+                    <item name="type" xsi:type="string">element</item>
+                    <item name="builtin" xsi:type="string">braintree-venmo</item>
+                    <item name="internal" xsi:type="boolean">true</item>
+                    <item name="eager" xsi:type="boolean">true</item>
+                    <item name="sort_order" xsi:type="number">56</item>
+                </item>
                 <item name="braintree_vault" xsi:type="array">
-                    <item name="pattern" xsi:type="string">^braintree_(cc|googlepay|paypal)_vault$</item>
+                    <item name="pattern" xsi:type="string">^braintree_(cc|googlepay|paypal|ach_direct_debit|venmo)_vault$</item>
                     <item name="type" xsi:type="string">element</item>
                     <item name="builtin" xsi:type="string">braintree-vault</item>
                     <item name="internal" xsi:type="boolean">true</item>
@@ -157,19 +193,148 @@
                         <item name="Submitting order information..." xsi:type="string" translate="true">Submitting order information...</item>
                     </item>
                 </item>
+                <!--
+                    Braintree (PayPal_Braintree, optional): its PayPal and Google Pay buttons. The
+                    providers read the configuration only and leave the entry out without the module.
+                -->
+                <item name="braintree_paypal_express" xsi:type="array">
+                    <item name="placements" xsi:type="array">
+                        <item name="product" xsi:type="string">product</item>
+                        <item name="cart" xsi:type="string">cart</item>
+                        <item name="minicart" xsi:type="string">minicart</item>
+                        <item name="checkout-top" xsi:type="string">checkout-top</item>
+                    </item>
+                    <item name="internal" xsi:type="boolean">true</item>
+                    <item name="builtin" xsi:type="string">hyperion-braintree-paypal-express</item>
+                    <item name="tag" xsi:type="string">hyperion-braintree-paypal-express</item>
+                    <item name="reserved_height" xsi:type="number">45</item>
+                    <item name="sort_order" xsi:type="number">110</item>
+                    <item name="provider" xsi:type="string">Magentofullstackdev\HyperionCheckout\Model\Payment\Braintree\PaypalExpressButton</item>
+                    <item name="phrases" xsi:type="array">
+                        <item name="To check out, please sign in with your email address." xsi:type="string" translate="true">To check out, please sign in with your email address.</item>
+                        <item name="You need to choose options for your item." xsi:type="string" translate="true">You need to choose options for your item.</item>
+                        <item name="Express Checkout has been canceled." xsi:type="string" translate="true">Express Checkout has been canceled.</item>
+                        <item name="Submitting order information..." xsi:type="string" translate="true">Submitting order information...</item>
+                        <item name="PayPal" xsi:type="string" translate="true">PayPal</item>
+                        <item name="You have no items in your shopping cart." xsi:type="string" translate="true">You have no items in your shopping cart.</item>
+                        <item name="Something went wrong with your PayPal payment. Please try again later." xsi:type="string" translate="true">Something went wrong with your PayPal payment. Please try again later.</item>
+                    </item>
+                </item>
+                <item name="braintree_googlepay_express" xsi:type="array">
+                    <item name="placements" xsi:type="array">
+                        <item name="product" xsi:type="string">product</item>
+                        <item name="cart" xsi:type="string">cart</item>
+                        <item name="minicart" xsi:type="string">minicart</item>
+                        <item name="checkout-top" xsi:type="string">checkout-top</item>
+                    </item>
+                    <item name="internal" xsi:type="boolean">true</item>
+                    <item name="builtin" xsi:type="string">hyperion-braintree-googlepay-express</item>
+                    <item name="tag" xsi:type="string">hyperion-braintree-googlepay-express</item>
+                    <item name="reserved_height" xsi:type="number">45</item>
+                    <item name="sort_order" xsi:type="number">120</item>
+                    <item name="provider" xsi:type="string">Magentofullstackdev\HyperionCheckout\Model\Payment\Braintree\GooglePayExpressButton</item>
+                    <item name="phrases" xsi:type="array">
+                        <item name="To check out, please sign in with your email address." xsi:type="string" translate="true">To check out, please sign in with your email address.</item>
+                        <item name="You need to choose options for your item." xsi:type="string" translate="true">You need to choose options for your item.</item>
+                        <item name="Submitting order information..." xsi:type="string" translate="true">Submitting order information...</item>
+                        <item name="Google Pay" xsi:type="string" translate="true">Google Pay</item>
+                        <item name="You have no items in your shopping cart." xsi:type="string" translate="true">You have no items in your shopping cart.</item>
+                        <item name="The Google Pay payment could not be completed. Please try again." xsi:type="string" translate="true">The Google Pay payment could not be completed. Please try again.</item>
+                        <item name="Your card could not be verified. Please try again with another form of payment." xsi:type="string" translate="true">Your card could not be verified. Please try again with another form of payment.</item>
+                        <item name="Each address line must be shorter than 50 characters for card verification. Please update the address and try again." xsi:type="string" translate="true">Each address line must be shorter than 50 characters for card verification. Please update the address and try again.</item>
+                        <item name="There are no shipping methods available for the selected address." xsi:type="string" translate="true">There are no shipping methods available for the selected address.</item>
+                        <item name="Total" xsi:type="string" translate="true">Total</item>
+                        <item name="Discount" xsi:type="string" translate="true">Discount</item>
+                        <item name="Shipping" xsi:type="string" translate="true">Shipping</item>
+                        <item name="Tax" xsi:type="string" translate="true">Tax</item>
+                    </item>
+                </item>
             </argument>
         </arguments>
     </type>
     <!--
         Ways to add a stored payment method from the Stored Payment Methods page of the account
-        (Magento_Vault::cards_list.phtml). No first-party entry: a module adds its item in its own
-        etc/frontend/di.xml.
+        (Magento_Vault::cards_list.phtml). A module adds its item in its own etc/frontend/di.xml.
+        First-party: a Braintree card or PayPal account (PayPal_Braintree is optional, its
+        providers are reached by class name and leave the entry out without the module).
     -->
     <type name="Magentofullstackdev\HyperionCheckout\Model\Payment\VaultManagementPool">
         <arguments>
-            <argument name="providers" xsi:type="array"/>
+            <argument name="providers" xsi:type="array">
+                <item name="braintree_card" xsi:type="array">
+                    <item name="method" xsi:type="string">braintree</item>
+                    <item name="label" xsi:type="string" translate="true">Add a card</item>
+                    <item name="tag" xsi:type="string">hyperion-vault-add-braintree</item>
+                    <item name="builtin" xsi:type="string">hyperion-vault-add-braintree</item>
+                    <item name="internal" xsi:type="boolean">true</item>
+                    <item name="sort_order" xsi:type="number">10</item>
+                    <item name="provider" xsi:type="string">Magentofullstackdev\HyperionCheckout\Model\Payment\Braintree\VaultAddConfig</item>
+                    <item name="options" xsi:type="array">
+                        <item name="mode" xsi:type="string">card</item>
+                    </item>
+                    <item name="phrases" xsi:type="array">
+                        <item name="Add a card" xsi:type="string" translate="true">Add a card</item>
+                        <item name="Billing Address" xsi:type="string" translate="true">Billing Address</item>
+                        <item name="Add New Address" xsi:type="string" translate="true">Add New Address</item>
+                        <item name="Add a billing address to your address book before you save a card." xsi:type="string" translate="true">Add a billing address to your address book before you save a card.</item>
+                        <item name="Card number" xsi:type="string" translate="true">Card number</item>
+                        <item name="Expiry date" xsi:type="string" translate="true">Expiry date</item>
+                        <item name="MM/YY" xsi:type="string" translate="true">MM/YY</item>
+                        <item name="Security code (CVV)" xsi:type="string" translate="true">Security code (CVV)</item>
+                        <item name="Save" xsi:type="string" translate="true">Save</item>
+                        <item name="Loading the secure card form..." xsi:type="string" translate="true">Loading the secure card form...</item>
+                        <item name="The secure payment form could not be loaded. Try again or choose another payment method." xsi:type="string" translate="true">The secure payment form could not be loaded. Try again or choose another payment method.</item>
+                        <item name="The payment form is still loading. Please wait a moment and try again." xsi:type="string" translate="true">The payment form is still loading. Please wait a moment and try again.</item>
+                        <item name="{type} cards are not accepted. Please use another card." xsi:type="string" translate="true">{type} cards are not accepted. Please use another card.</item>
+                        <item name="Enter a valid card number." xsi:type="string" translate="true">Enter a valid card number.</item>
+                        <item name="Enter a valid expiry date." xsi:type="string" translate="true">Enter a valid expiry date.</item>
+                        <item name="Enter a valid security code." xsi:type="string" translate="true">Enter a valid security code.</item>
+                        <item name="Enter your card details to continue." xsi:type="string" translate="true">Enter your card details to continue.</item>
+                        <item name="Some card details are not valid. Check the highlighted fields." xsi:type="string" translate="true">Some card details are not valid. Check the highlighted fields.</item>
+                        <item name="Your card could not be processed. Check the details or use another card." xsi:type="string" translate="true">Your card could not be processed. Check the details or use another card.</item>
+                        <item name="This card is already stored in your account. Pick it from your stored cards or use another one." xsi:type="string" translate="true">This card is already stored in your account. Pick it from your stored cards or use another one.</item>
+                        <item name="The security code could not be verified. Check it and try again." xsi:type="string" translate="true">The security code could not be verified. Check it and try again.</item>
+                        <item name="The payment service could not be reached. Check your connection and try again." xsi:type="string" translate="true">The payment service could not be reached. Check your connection and try again.</item>
+                        <item name="Saving your card..." xsi:type="string" translate="true">Saving your card...</item>
+                        <item name="Your card could not be verified, so it was not saved. Please try another card." xsi:type="string" translate="true">Your card could not be verified, so it was not saved. Please try another card.</item>
+                        <item name="The card verification was canceled, so the card was not saved." xsi:type="string" translate="true">The card verification was canceled, so the card was not saved.</item>
+                        <item name="Try again" xsi:type="string" translate="true">Try again</item>
+                        <item name="Something went wrong with your request. Please try again later." xsi:type="string" translate="true">Something went wrong with your request. Please try again later.</item>
+                        <item name="Your session has expired. Please sign in again." xsi:type="string" translate="true">Your session has expired. Please sign in again.</item>
+                    </item>
+                </item>
+                <item name="braintree_paypal" xsi:type="array">
+                    <item name="method" xsi:type="string">braintree_paypal</item>
+                    <item name="label" xsi:type="string" translate="true">Add a PayPal account</item>
+                    <item name="tag" xsi:type="string">hyperion-vault-add-braintree</item>
+                    <item name="builtin" xsi:type="string">hyperion-vault-add-braintree</item>
+                    <item name="internal" xsi:type="boolean">true</item>
+                    <item name="sort_order" xsi:type="number">20</item>
+                    <item name="provider" xsi:type="string">Magentofullstackdev\HyperionCheckout\Model\Payment\Braintree\VaultAddPaypalConfig</item>
+                    <item name="options" xsi:type="array">
+                        <item name="mode" xsi:type="string">paypal</item>
+                    </item>
+                    <item name="phrases" xsi:type="array">
+                        <item name="Add a PayPal account" xsi:type="string" translate="true">Add a PayPal account</item>
+                        <item name="Loading PayPal..." xsi:type="string" translate="true">Loading PayPal...</item>
+                        <item name="PayPal could not be loaded. Try again or choose another payment method." xsi:type="string" translate="true">PayPal could not be loaded. Try again or choose another payment method.</item>
+                        <item name="Saving your PayPal account..." xsi:type="string" translate="true">Saving your PayPal account...</item>
+                        <item name="The PayPal window was closed. Your PayPal account was not saved." xsi:type="string" translate="true">The PayPal window was closed. Your PayPal account was not saved.</item>
+                        <item name="Your PayPal account could not be saved. Please try again." xsi:type="string" translate="true">Your PayPal account could not be saved. Please try again.</item>
+                        <item name="Try again" xsi:type="string" translate="true">Try again</item>
+                        <item name="Something went wrong with your request. Please try again later." xsi:type="string" translate="true">Something went wrong with your request. Please try again later.</item>
+                        <item name="Your session has expired. Please sign in again." xsi:type="string" translate="true">Your session has expired. Please sign in again.</item>
+                    </item>
+                </item>
+            </argument>
         </arguments>
     </type>
+    <virtualType name="Magentofullstackdev\HyperionCheckout\Model\Payment\Braintree\VaultAddPaypalConfig"
+                 type="Magentofullstackdev\HyperionCheckout\Model\Payment\Braintree\VaultAddConfig">
+        <arguments>
+            <argument name="mode" xsi:type="const">Magentofullstackdev\HyperionCheckout\Model\Payment\Braintree\VaultAddConfig::MODE_PAYPAL</argument>
+        </arguments>
+    </virtualType>
     <!-- First-party consumers of the generic checkout API, off by default (their options providers skip them). -->
     <type name="Magentofullstackdev\HyperionCheckout\Model\Checkout\ExtensionPool">
         <arguments>
@@ -212,6 +377,19 @@
         </arguments>
     </type>
     <!--
+        PayPal Express (optional module, targets by class name only): a visitor the persistent cookie
+        remembers, who is not signed in, pays as a guest, without the customer's identity or address.
+    -->
+    <type name="Magento\Paypal\Controller\Express\GetTokenData">
+        <arguments>
+            <argument name="userContext" xsi:type="object">Magentofullstackdev\HyperionCheckout\Model\Paypal\SignedInUserContext</argument>
+        </arguments>
+    </type>
+    <type name="Magento\Paypal\Model\Express\Checkout">
+        <plugin name="hyperion_checkout_paypal_remembered_cart_privacy"
+                type="Magentofullstackdev\HyperionCheckout\Plugin\Paypal\RememberedCartPrivacy"/>
+    </type>
+    <!--
         Braintree (optional module, targets by class name only): client tokens
         reused within the request and, without a customer, across requests;
         the PayPal icon measured from its view file instead of over HTTP.
@@ -223,5 +401,57 @@
     <type name="PayPal\Braintree\Gateway\Config\PayPal\Config">
         <plugin name="hyperion_braintree_paypal_icon"
                 type="Magentofullstackdev\HyperionCheckout\Plugin\Braintree\PayPalIconPlugin"/>
+    </type>
+    <!--
+        Braintree PayPal and Google Pay review pages on a cart Persistent Shopping Cart
+        restored for a visitor who is not signed in: the wallet's answer replaces the
+        customer's fields instead of sitting next to them, the pages refuse a quote
+        this session's wallet did not fill, and the order is the buyer's, as a guest.
+    -->
+    <type name="PayPal\Braintree\Model\Paypal\Helper\OrderPlace">
+        <plugin name="hyperion_braintree_wallet_order_owner"
+                type="Magentofullstackdev\HyperionCheckout\Plugin\Braintree\WalletOrderOwner"/>
+    </type>
+    <type name="PayPal\Braintree\Model\Paypal\Helper\QuoteUpdater">
+        <plugin name="hyperion_braintree_wallet_quote_privacy"
+                type="Magentofullstackdev\HyperionCheckout\Plugin\Braintree\WalletQuotePrivacy"/>
+    </type>
+    <type name="PayPal\Braintree\Model\GooglePay\Helper\QuoteUpdater">
+        <plugin name="hyperion_braintree_wallet_quote_privacy"
+                type="Magentofullstackdev\HyperionCheckout\Plugin\Braintree\WalletQuotePrivacy"/>
+    </type>
+    <type name="Magentofullstackdev\HyperionCheckout\Plugin\Braintree\WalletQuotePrivacy">
+        <arguments>
+            <argument name="checkoutStorage" xsi:type="object">Magento\Checkout\Model\Session\Storage</argument>
+        </arguments>
+    </type>
+    <type name="Magentofullstackdev\HyperionCheckout\Plugin\Braintree\WalletReviewGuard">
+        <arguments>
+            <argument name="checkoutStorage" xsi:type="object">Magento\Checkout\Model\Session\Storage</argument>
+        </arguments>
+    </type>
+    <type name="PayPal\Braintree\Controller\Paypal\Review">
+        <plugin name="hyperion_braintree_wallet_review_guard"
+                type="Magentofullstackdev\HyperionCheckout\Plugin\Braintree\WalletReviewGuard"/>
+    </type>
+    <type name="PayPal\Braintree\Controller\Paypal\SaveShippingMethod">
+        <plugin name="hyperion_braintree_wallet_review_guard"
+                type="Magentofullstackdev\HyperionCheckout\Plugin\Braintree\WalletReviewGuard"/>
+    </type>
+    <type name="PayPal\Braintree\Controller\Paypal\PlaceOrder">
+        <plugin name="hyperion_braintree_wallet_review_guard"
+                type="Magentofullstackdev\HyperionCheckout\Plugin\Braintree\WalletReviewGuard"/>
+    </type>
+    <type name="PayPal\Braintree\Controller\GooglePay\Review">
+        <plugin name="hyperion_braintree_wallet_review_guard"
+                type="Magentofullstackdev\HyperionCheckout\Plugin\Braintree\WalletReviewGuard"/>
+    </type>
+    <type name="PayPal\Braintree\Controller\GooglePay\SaveShippingMethod">
+        <plugin name="hyperion_braintree_wallet_review_guard"
+                type="Magentofullstackdev\HyperionCheckout\Plugin\Braintree\WalletReviewGuard"/>
+    </type>
+    <type name="PayPal\Braintree\Controller\GooglePay\PlaceOrder">
+        <plugin name="hyperion_braintree_wallet_review_guard"
+                type="Magentofullstackdev\HyperionCheckout\Plugin\Braintree\WalletReviewGuard"/>
     </type>
 </config>

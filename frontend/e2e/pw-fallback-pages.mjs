@@ -19,6 +19,12 @@
 // any other visitor to the cart) and a stored PayPal account of the Braintree
 // gateway on the Stored Payment Methods page (a fixture row,
 // e2e/fixtures/vault-token-fixture.php; skipped when that module is absent).
+// PayPal billing agreements (skipped without Magento_Paypal): with the method
+// `paypal_billing_agreement` off and no agreement the account link is absent,
+// with it on the link shows and the list is styled, then an agreement row of
+// the run's customer (inserted by SQL, deleted again) gives the styled view
+// page with Cancel behind the site dialog; `payment/paypal_billing_agreement/active`
+// and `payment/paypal_express/active` are set for each state and restored.
 // The customer of the run is created by e2e/fixtures/customer-fixture.php and
 // deleted at the end. Order documents: with `tax/sales_display/price` on
 // "both" the item rows of the order view, the invoice page and the print pages
@@ -184,6 +190,141 @@ const invoiceCommentShown = (page, text) => page.evaluate((needle) => {
     const shell = document.querySelector('[data-hyperion-order-view]') ?? document.querySelector('#maincontent');
     return !!shell && shell.innerText.includes(needle);
 }, text);
+// PayPal billing agreements (Magento_Paypal): the account navigation keeps core's link only while the method
+// `paypal_billing_agreement` is active or the customer has an agreement, and the list and view pages are the
+// theme's. Core adds the link while PayPal Express is active, so the run sets both switches for each state and puts
+// them back as found; the agreement is a fixture row of the run's customer, deleted again.
+const BILLING_AGREEMENT_PATHS = ['payment/paypal_billing_agreement/active', 'payment/paypal_express/active'];
+async function checkBillingAgreements(page) {
+    let paypal = '';
+    try { paypal = magento('module:status Magento_Paypal'); } catch { /* answered below */ }
+    if (!/Module is enabled/i.test(paypal)) {
+        console.log('SKIP  billing agreements: Magento_Paypal is not enabled');
+        return;
+    }
+    const scoped = sql(`select count(*) from core_config_data where scope <> 'default' and path in ('${BILLING_AGREEMENT_PATHS.join("', '")}')`);
+    if (scoped !== '0') {
+        console.log(`SKIP  billing agreements: a website or store view value of ${BILLING_AGREEMENT_PATHS.join(' / ')} would override the run`);
+        return;
+    }
+    const navLinks = () => page.evaluate(() => document.querySelectorAll('hyperion-account-nav a[href*="/paypal/billing_agreement"]').length);
+    const setMethod = (active) => {
+        runConfig.set('payment/paypal_express/active', 1);
+        runConfig.set('payment/paypal_billing_agreement/active', active ? 1 : 0);
+        flushCaches();
+    };
+
+    // Method off, no agreement: no link.
+    setMethod(false);
+    await page.goto(base + '/customer/account/', { waitUntil: 'networkidle' });
+    check('billing agreements: no account link while the method is off and the customer has no agreement', await navLinks() === 0, String(await navLinks()));
+
+    // Method on: the link, and the styled list with its empty state.
+    setMethod(true);
+    await page.goto(base + '/customer/account/', { waitUntil: 'networkidle' });
+    check('billing agreements: the account link shows while the method is active', await navLinks() > 0, String(await navLinks()));
+    const listResponse = await page.goto(base + '/paypal/billing_agreement/', { waitUntil: 'networkidle' });
+    const emptyFacts = await pageFacts(page);
+    const empty = await page.evaluate(() => {
+        const form = document.querySelector('form[data-hyperion-billing-agreement-create]');
+        const select = form?.querySelector('select[name="payment_method"]');
+        return {
+            roots: document.querySelectorAll('[data-hyperion-billing-agreements]').length,
+            empty: document.querySelectorAll('[data-hyperion-billing-agreements-empty]').length,
+            rows: document.querySelectorAll('[data-hyperion-billing-agreement]').length,
+            form: !!form,
+            method: form?.method ?? '',
+            action: form ? new URL(form.action).pathname : '',
+            formKey: form?.querySelector('input[name="form_key"]')?.value ?? '',
+            labeled: !!select && !!document.querySelector(`label[for="${select.id}"]`),
+            submit: form?.querySelectorAll('button[type="submit"]').length ?? 0,
+        };
+    });
+    check(
+        'billing agreements list: styled inside the account shell, empty state, one h1, zero data-mage-init',
+        listResponse?.status() === 200 && empty.roots === 1 && empty.empty === 1 && empty.rows === 0 && emptyFacts.h1 === 1 && emptyFacts.deadInit === 0 && emptyFacts.luma === 0,
+        JSON.stringify({ status: listResponse?.status(), ...empty, h1: emptyFacts.h1, deadInit: emptyFacts.deadInit, luma: emptyFacts.luma })
+    );
+    if (empty.form) {
+        check(
+            'billing agreements list: the create form posts to startWizard with the form key, a labeled method list and a submit',
+            empty.method === 'post' && /\/paypal\/billing_agreement\/startWizard\/?$/i.test(empty.action) && empty.formKey !== '' && empty.labeled && empty.submit === 1,
+            JSON.stringify(empty)
+        );
+    } else {
+        console.log('NOTE  billing agreements list: no method offers the wizard on this install (PayPal API credentials), the create form is not printed');
+    }
+
+    // An agreement of the run's customer: the row, the view page and Cancel behind the site dialog.
+    const reference = `HYPE2E-BA-${Date.now().toString(36)}`.slice(0, 32);
+    undoLater('billing agreement fixture removed', () => sql(`delete from paypal_billing_agreement where reference_id = '${reference}'`));
+    sql(`insert into paypal_billing_agreement (customer_id, method_code, reference_id, status, store_id, agreement_label) select entity_id, 'paypal_billing_agreement', '${reference}', 'active', 1, 'PayPal Billing Agreement' from customer_entity where email = '${CUSTOMER.email}'`);
+    const agreementId = sql(`select agreement_id from paypal_billing_agreement where reference_id = '${reference}'`);
+    check('billing agreements: fixture row created for the customer of the run', /^\d+$/.test(agreementId), agreementId);
+    await page.goto(base + '/paypal/billing_agreement/', { waitUntil: 'networkidle' });
+    const listed = await page.evaluate((ref) => {
+        const rows = [...document.querySelectorAll('[data-hyperion-billing-agreement]')];
+        const row = rows.find((r) => r.textContent.includes(ref));
+        return {
+            rows: rows.length,
+            table: document.querySelectorAll('[data-hyperion-billing-agreements] [role="table"]').length,
+            cells: row?.querySelectorAll('[role="cell"]').length ?? 0,
+            view: row?.querySelector('a[data-hyperion-billing-agreement-view]')?.getAttribute('href') ?? '',
+            viewName: (row?.querySelector('a[data-hyperion-billing-agreement-view]')?.textContent ?? '').replace(/\s+/g, ' ').trim(),
+            deadInit: document.querySelectorAll('script[type="text/x-magento-init"], [data-mage-init]').length,
+        };
+    }, reference);
+    check(
+        'billing agreements list: the agreement is one row of the table, its View link names the reference',
+        listed.rows === 1 && listed.table === 1 && listed.cells === 6 && listed.view.includes(`/agreement/${agreementId}`) && listed.viewName.includes(reference) && listed.deadInit === 0,
+        JSON.stringify(listed)
+    );
+    const viewResponse = await page.goto(base + `/paypal/billing_agreement/view/agreement/${agreementId}/`, { waitUntil: 'networkidle' });
+    const viewFacts = await pageFacts(page);
+    const view = await page.evaluate(() => {
+        const form = document.querySelector('form[data-hyperion-billing-agreement-cancel]');
+        return {
+            roots: document.querySelectorAll('[data-hyperion-billing-agreement-view]').length,
+            text: (document.querySelector('[data-hyperion-billing-agreement-view]')?.textContent ?? '').replace(/\s+/g, ' ').trim(),
+            method: form?.method ?? '',
+            action: form ? new URL(form.action).pathname : '',
+            confirm: form?.getAttribute('data-hyperion-confirm') ?? '',
+            formKey: form?.querySelector('input[name="form_key"]')?.value ?? '',
+        };
+    });
+    check(
+        'billing agreement view: styled inside the account shell with the reference, one h1, zero data-mage-init',
+        viewResponse?.status() === 200 && view.roots === 1 && view.text.includes(reference) && viewFacts.h1 === 1 && viewFacts.deadInit === 0 && viewFacts.luma === 0,
+        JSON.stringify({ status: viewResponse?.status(), roots: view.roots, h1: viewFacts.h1, deadInit: viewFacts.deadInit, luma: viewFacts.luma })
+    );
+    check(
+        'billing agreement view: Cancel is a plain POST form with the form key behind the site dialog',
+        view.method === 'post' && /\/paypal\/billing_agreement\/cancel\//i.test(view.action) && view.confirm !== '' && view.formKey !== '',
+        JSON.stringify(view)
+    );
+    if (view.method === 'post') {
+        const posts = [];
+        const onRequest = (r) => { if (r.method() === 'POST' && r.url().includes('/billing_agreement/cancel')) posts.push(r.url()); };
+        page.on('request', onRequest);
+        await page.click('form[data-hyperion-billing-agreement-cancel] button[type="submit"]');
+        await page.waitForSelector('hyperion-confirm dialog[open]', { timeout: 10000 }).catch(() => {});
+        const asked = await page.evaluate(() => !!document.querySelector('hyperion-confirm dialog[open]'));
+        await page.click('hyperion-confirm [data-hyperion-confirm-cancel]').catch(() => {});
+        await page.waitForTimeout(500);
+        page.off('request', onRequest);
+        const status = sql(`select status from paypal_billing_agreement where reference_id = '${reference}'`);
+        check('billing agreement view: Cancel asks through the site dialog, and a dismissed dialog posts nothing', asked && posts.length === 0 && status === 'active', JSON.stringify({ asked, posts: posts.length, status }));
+    }
+
+    // Method off again, the agreement stays: the link shows for this customer.
+    setMethod(false);
+    await page.goto(base + '/customer/account/', { waitUntil: 'networkidle' });
+    check('billing agreements: the account link shows for a customer with an agreement while the method is off', await navLinks() > 0, String(await navLinks()));
+
+    for (const configPath of BILLING_AGREEMENT_PATHS) runConfig.restore(configPath);
+    flushCaches();
+}
+
 let orderId;
 let docs;
 
@@ -470,6 +611,8 @@ try {
             const afterDelete = sql(`select count(*) from vault_payment_token where public_hash = '${token.public_hash}' and is_active = 1 and is_visible = 1`);
             check('stored payment methods: the confirmed Delete removes the account from the list', afterDelete === '0' && await page.locator('tr[data-hyperion-vault-token]').count() === 0 && page.url().includes('/vault/cards/listaction'), `rows ${afterDelete}, url ${page.url().replace(base, '')}`);
         }
+
+        await checkBillingAgreements(page);
 
         for (const [name, url, marker] of [
             ['order', `/sales/order/print/order_id/${docs.order_id}/`, '[data-hyperion-order-view]'],

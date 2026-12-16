@@ -13,10 +13,12 @@ Payment sign-off perimeter: only the methods with a record in the "Payment
 methods" and "Braintree" tables of `docs/checkout.md` were verified live:
 the offline methods, PayPal Express in a sandbox (on a platform that is now
 in the "Previously tested" table of `docs/compatibility.md`), and the
-Braintree card with 3D Secure, the stored card and Braintree PayPal
+Braintree card with 3D Secure, the stored card, Braintree PayPal and the
+local payment methods Bancontact and EPS
 against a Braintree sandbox on Magento 2.4.9. Saving a PayPal account
-through Braintree, a Google Pay payment and a card stored through Google
-Pay have no completed sandbox payment. There is no
+through Braintree, a Google Pay payment, a card stored through Google Pay,
+Venmo, ACH Direct Debit and the other local payment methods are
+implemented and have no completed sandbox payment. There is no
 general sign-off on 3D Secure for other gateways, wallets, Payment Services
 or the remaining PayPal variants; a gateway not named there has not been
 tested with this checkout.
@@ -25,15 +27,16 @@ tested with this checkout.
 
 - **Multishipping checkout.** Core enables it by default
   (`multishipping/options/checkout_multiple`), but the entry link lives in a
-  cart container the theme removes, so no shopper reaches it; the nine
-  `/multishipping/checkout/*` pages render core markup with dead scripts if
-  opened directly. A server-rendered HTMX rebuild is planned.
+  cart container the theme removes. On a store view that runs the Hyperion
+  theme a `/multishipping/checkout/*` address opened directly leads to the
+  cart with a notice; another theme of the same install keeps core's pages.
+  A server-rendered HTMX rebuild is planned.
 
 ## Should-have features missing for 1.0
 
-1. Persistent cart ("Remember Me"): the "Remember Me" row renders core
-   markup. A visitor the persistent cookie remembers, who is not signed in,
-   checks out as a guest on the remembered cart. For a cart that belongs to
+1. Persistent cart ("Remember Me"): a visitor the persistent cookie
+   remembers, who is not signed in, checks out as a guest on the remembered
+   cart. For a cart that belongs to
    a customer, none of the customer's email, name, date of birth or
    addresses reach that visitor through the checkout page, the shipping
    estimator of the cart page, core's GraphQL endpoint, or the guest cart
@@ -49,33 +52,36 @@ tested with this checkout.
    page. What stays readable
    with the cart id is core's guest cart contract: the items, quantities,
    prices, totals, shipping rates and payment methods of the cart, its gift
-   messages with their sender and recipient names and the id of the customer
-   who wrote them (`GET /V1/guest-carts/:cartId/gift-message` and
-   `/gift-message/:itemId`, the SOAP services of `Magento_GiftMessage`) and,
-   while a Payment Services payment is under way, that payment's card
+   messages with their sender and recipient names (not the id of the customer
+   who wrote them) and, while a Payment Services payment is under way, that payment's card
    summary (`GET /V1/guest-carts/:cartId/payment-order/:id`, which also
    needs the PayPal order id of the payment). The remembered visitor sees
    the cart as the customer left it: its items, its gift messages, and
    totals whose shipping and tax were computed for the customer's
-   destination until the visitor enters one. Core's `customer/section/load`
-   still answers the remembered customer's name to that browser (core's "Not
-   you?" data, which Hyperion does not print), and the PayPal Express
-   buttons of the cart page and the mini-cart carry the cart's customer id,
-   as core's buttons do. There is no "Not you?" link:
-   `persistent/index/unsetCookie` forgets the cart.
-2. Braintree: express buttons on product / cart / mini-cart
-   (including the Google Pay ones), Apple Pay, Venmo, ACH and local payment
-   methods in the checkout, the "add a card / PayPal / Google Pay" forms of
-   the saved payment methods page. Saving a PayPal account through
-   Braintree has a renderer and no completed sandbox record yet
-   ([Checkout](./checkout.md#braintree)).
+   destination until the visitor enters one. Prices are those of the
+   customer's group until the order is placed, which is a guest's: a store
+   with group prices can charge more than the last page showed, as core's own
+   guest checkout on such a cart does. The account menu greets that
+   visitor by the customer's first name; core's `customer/section/load`
+   still answers the full name to that browser. One case cannot be told
+   apart: when the visitor types an address and leaves the email empty, the
+   cart does not record who typed it, and the customer who signs in next
+   finds that address in the checkout form.
+2. Braintree: Apple Pay (checkout, express buttons, account), the Pay Later
+   messages of the Braintree module, "Add Google Pay" on the saved payment
+   methods page. The Braintree PayPal button of the product page replaces
+   the cart, as on the module's own storefront. ACH Direct Debit shows its
+   mandate in English in every store view. What is implemented without a
+   sandbox record is marked in the table of
+   [Checkout](./checkout.md#braintree).
 3. Payment Services (Adobe): no renderer, no express buttons, no Pay Later
    message, stored cards list / delete only.
 4. Remaining PayPal methods: Hosted Pro, Payflow Pro / Link / Advanced,
-   billing agreement method; the billing agreements account page is core
-   markup and its create form is rejected. The image CAPTCHA form of
-   Payflow Pro (`co-payment-form`) is not rendered either: Payflow Pro has
-   no renderer.
+   billing agreement method (the account pages list, show and cancel the
+   agreements of a customer; the form that starts a new one hands over to
+   core's PayPal wizard and has no completed sandbox record). The image
+   CAPTCHA form of Payflow Pro (`co-payment-form`) is not rendered either:
+   Payflow Pro has no renderer.
 5. Google Analytics: GA4 and Google Ads run through `google/gtag/*` or a
    Google Tag Manager container ([Analytics and consent](./analytics.md));
    the legacy Universal Analytics module (`Magento_GoogleAnalytics`) is not
@@ -119,11 +125,8 @@ functions without JavaScript.
 
 | Page | Reached from | Works |
 |---|---|---|
-| `/paypal/billing_agreement/` and `/view/` | account navigation | list only |
-| `/multishipping/checkout/*` (9 pages) | direct URL only | no |
-| "Remember Me" row on login and register | only with persistence enabled | yes |
 | Hosted Pro / Payflow iframe pages | unreachable (methods not offered) | n/a |
-| Braintree "add a card / PayPal / Google Pay" forms on Stored Payment Methods | Braintree installed | removed (Knockout); the stored tokens still list. A module can add its own way to store a payment method ([Vault management entries](./payment-renderers.md#vault-management-entries)) |
+| Braintree "add Google Pay / Apple Pay" forms on Stored Payment Methods | Braintree installed | removed (Knockout); the stored tokens still list, and a card or a PayPal account is added with Hyperion's own forms ([Checkout](./checkout.md#braintree)). A module can add its own way to store a payment method ([Vault management entries](./payment-renderers.md#vault-management-entries)) |
 
 Pages checked and found fully styled: home, category, product, quick and
 advanced search, login, register, forgot password, contact, guest order
@@ -502,7 +505,7 @@ What [Analytics and consent](./analytics.md) does not cover:
   message of the toast, and the focus stays on the button. Required text,
   select and radio options and grouped quantities are checked in the page.
 
-- Catalog mode is a storefront policy (templates hide the purchase affordances, the route guard answers the storefront controllers). The web API (`/rest/V1/carts/mine/*`, `/rest/V1/guest-carts/*`, `/graphql`) still accepts cart and order calls from a restricted customer group: it does not disable any REST or GraphQL ACL and is not an access control for integrations.
+- Catalog mode leaves the web API open by default: `/rest/V1/carts/mine/*`, `/rest/V1/guest-carts/*` and `/graphql` accept cart and order calls from a restricted customer group until "Apply to REST and GraphQL APIs" (`hyperion_catalog_mode/general/enforce_api`) is on. SOAP is not covered by that setting.
 
 - The rate limiter counts per client address without a lock, so a few requests can pass under heavy concurrency: it bounds a flood, it is not an exact quota. Behind a proxy it needs `hyperion/security/trusted_proxies`; the unconfigured fallback is a best effort (see [Install](./install.md)).
 - A mega menu group is one tree: a store view can override titles, badges, targets and status, not the structure (see [Configuration](./configuration.md)).

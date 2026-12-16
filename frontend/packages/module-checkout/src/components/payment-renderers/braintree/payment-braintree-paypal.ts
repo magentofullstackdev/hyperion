@@ -47,7 +47,7 @@ import type {
 } from '../../../../extension-api.js';
 import { firstPartyOf, type FirstPartyQuote, type FirstPartyServices } from '../first-party.js';
 import { getBraintreeClient, getDeviceData } from '@magentofullstackdev/hyperion-shared/payments/braintree/client';
-import { describeFailure, expectedFailure } from '@magentofullstackdev/hyperion-shared/payments/failure';
+import { describeFailure, expectedFailure, isClosedWindow } from '@magentofullstackdev/hyperion-shared/payments/failure';
 import {
     BRAINTREE_PAYPAL_CODE,
     getBraintreePayPalConfig,
@@ -67,6 +67,7 @@ import type {
     PayPalShippingAddressOverride,
 } from '@magentofullstackdev/hyperion-shared/payments/braintree/types';
 import { getBaseCurrencyCode, getBaseGrandTotal } from './quote.js';
+import { focusIfLost, liveLine } from '../live-line.js';
 import '../../ui/checkbox.js';
 
 type Status = 'idle' | 'loading' | 'ready' | 'error';
@@ -249,56 +250,57 @@ export class PaymentBraintreePaypal extends SignalWatcher(LitElement) {
         const current = this._approval;
         const approved = this._isApprovalCurrent();
         const vaultEnabled = config !== null && isVaultEnabledFor(this._services.config(), config.vaultCode);
+        let status: string | null = null;
+        if (!approved && current) {
+            status = current.amount === getBaseGrandTotal(this._services.quote())
+                ? this.context.t('Your shipping address changed. Please authorize the payment with PayPal again.')
+                : this.context.t('Your order total changed. Please authorize the payment with PayPal again.');
+        } else if (!approved && this._status === 'loading') {
+            status = this.context.t('Loading PayPal...');
+        }
         return html`
-            <div class="space-y-3">
-                ${approved && current ? this._renderApproved(current) : nothing}
-                ${!approved && current
-                    ? html`<p class="text-sm text-muted" role="status">
-                          ${current.amount === getBaseGrandTotal(this._services.quote())
-                              ? this.context.t('Your shipping address changed. Please authorize the payment with PayPal again.')
-                              : this.context.t('Your order total changed. Please authorize the payment with PayPal again.')}
-                      </p>`
-                    : nothing}
-                ${this._message
-                    ? html`<p role="alert" class="text-sm text-danger">${this._message}</p>`
-                    : nothing}
-                ${this._status === 'error'
-                    ? html`<button type="button"
-                                   class="text-sm text-primary-strong hover:underline"
-                                   @click=${this._onRetry}>
-                              ${this.context.t('Try again')}
-                          </button>`
-                    : nothing}
-                <div class="space-y-3 ${approved ? 'hidden' : ''}">
-                    <p class="text-sm text-muted">${this.context.t('Authorize the payment with PayPal, then place your order.')}</p>
-                    ${vaultEnabled
-                        ? html`<hc-checkbox
-                                  name="braintree_paypal_save"
-                                  label=${this.context.t('Save this PayPal account for future purchases')}
-                                  .checked=${this._saveForLater}
-                                  @value-change=${this._onSaveChange}
-                              ></hc-checkbox>`
+            <div>
+                ${liveLine('status', status, 'mb-3 text-sm text-muted')}
+                ${liveLine('alert', this._message, 'mb-3 text-sm text-danger')}
+                <div class="space-y-3">
+                    ${approved && current ? this._renderApproved(current) : nothing}
+                    ${this._status === 'error'
+                        ? html`<button type="button"
+                                       class="text-sm text-primary-strong hover:underline"
+                                       @click=${this._onRetry}>
+                                  ${this.context.t('Try again')}
+                              </button>`
                         : nothing}
-                    ${this._status === 'loading'
-                        ? html`<p class="text-sm text-muted" role="status" aria-live="polite">
-                              ${this.context.t('Loading PayPal...')}
-                          </p>`
-                        : nothing}
-                    <div class="max-w-sm space-y-2">
-                        <div data-paypal-button="paypal"></div>
-                        <div data-paypal-button="credit"></div>
-                        <div data-paypal-button="paylater"></div>
+                    <div class="space-y-3 ${approved ? 'hidden' : ''}">
+                        <p class="text-sm text-muted">${this.context.t('Authorize the payment with PayPal, then place your order.')}</p>
+                        ${vaultEnabled
+                            ? html`<hc-checkbox
+                                      name="braintree_paypal_save"
+                                      label=${this.context.t('Save this PayPal account for future purchases')}
+                                      .checked=${this._saveForLater}
+                                      @value-change=${this._onSaveChange}
+                                  ></hc-checkbox>`
+                            : nothing}
+                        <div class="max-w-sm space-y-2">
+                            <div data-paypal-button="paypal"></div>
+                            <div data-paypal-button="credit"></div>
+                            <div data-paypal-button="paylater"></div>
+                        </div>
                     </div>
                 </div>
             </div>
         `;
     }
 
+    /**
+     * The authorized account, with the way to change it. The line takes the
+     * focus when the buttons give way to it while the focus was in them (or
+     * lost with the closed window), so a screen reader reads the result.
+     */
     private _renderApproved(current: PayPalApproval): unknown {
         return html`
-            <div class="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-md border border-subtle bg-surface-raised p-3"
-                 role="status">
-                <p class="flex-1 text-sm text-brand" data-paypal-approved>
+            <div class="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-md border border-subtle bg-surface-raised p-3">
+                <p class="flex-1 text-sm text-brand" tabindex="-1" data-paypal-approved>
                     ${current.email
                         ? this.context.t('PayPal payment authorized by {email}. Place your order to complete it.', { email: current.email })
                         : this.context.t('PayPal payment authorized. Place your order to complete it.')}
@@ -433,8 +435,11 @@ export class PaymentBraintreePaypal extends SignalWatcher(LitElement) {
                     fingerprint: pending.fingerprint,
                     savedForLater: pending.savedForLater,
                 };
+                void this.updateComplete.then(() => focusIfLost(this, '[data-paypal-approved]'));
             },
             onError: (err) => {
+                // Closed before PayPal loaded: nothing happened, the button is there to press again.
+                if (isClosedWindow(err)) return;
                 console.error(`[hyperion-checkout] PayPal button error: ${describeFailure(err)}`);
                 this._message = this.context.t('The PayPal payment could not be authorized. Please try again.');
             },

@@ -23,8 +23,13 @@ use Magentofullstackdev\HyperionCore\Model\Purchase\RestrictionInterface;
  */
 class Restriction implements RestrictionInterface
 {
+    /**
+     * @param GroupPolicy $groupPolicy
+     * @param HttpContext $httpContext
+     * @param CustomerSession $customerSession
+     */
     public function __construct(
-        private readonly Config $config,
+        private readonly GroupPolicy $groupPolicy,
         private readonly HttpContext $httpContext,
         private readonly CustomerSession $customerSession
     ) {
@@ -35,11 +40,7 @@ class Restriction implements RestrictionInterface
      */
     public function isRestricted(): bool
     {
-        if (!$this->config->isEnabled()) {
-            return false;
-        }
-
-        return !in_array($this->getCurrentGroupId(), $this->config->getAllowedGroupIds(), true);
+        return $this->groupPolicy->isRestricted($this->getCurrentGroupId());
     }
 
     /**
@@ -47,9 +48,7 @@ class Restriction implements RestrictionInterface
      */
     public function getMessage(): Phrase
     {
-        return $this->isLoggedIn()
-            ? __('Your account is not allowed to purchase items.')
-            : __('Please log in to purchase items.');
+        return $this->groupPolicy->getMessage($this->isLoggedIn());
     }
 
     /**

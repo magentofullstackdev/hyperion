@@ -1,0 +1,20 @@
+<?xml version="1.0"?>
+<!--
+  SPDX-License-Identifier: MIT
+  Copyright (c) 2026 Sergiu Ro - magentofullstackdev
+-->
+<!--
+    Fragment-only layout handle: "Welcome back" and "Not you?" of a remembered visitor for the
+    navigation drawer. Rendered by /hyperion/header/state (HeaderStatePool, etc/frontend/di.xml);
+    the template writes its own out-of-band target, #hyperion-remembered-mobile, and nothing for
+    any other visitor. cacheable="false" is mandatory: the fragment carries session data.
+-->
+<page xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+      xsi:noNamespaceSchemaLocation="urn:magento:framework:View/Layout/etc/page_configuration.xsd">
+    <body>
+        <block class="Magento\Framework\View\Element\Template"
+               name="hyperion.customer.remembered.mobile"
+               template="Magentofullstackdev_HyperionCustomer::welcome/remembered.phtml"
+               cacheable="false"/>
+    </body>
+</page>

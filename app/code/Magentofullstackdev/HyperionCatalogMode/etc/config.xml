@@ -10,6 +10,7 @@
             <general>
                 <enabled>0</enabled>
                 <allowed_customer_groups></allowed_customer_groups>
+                <enforce_api>0</enforce_api>
             </general>
         </hyperion_catalog_mode>
     </default>

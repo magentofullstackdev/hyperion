@@ -7,12 +7,21 @@ declare(strict_types=1);
  * behind the site dialog (`data-hyperion-confirm`, entry.js) instead of
  * core's RequireJS modal widget.
  *
+ * A card stored through a wallet (Braintree Google Pay or Apple Pay) shows
+ * the name of the wallet next to the card icon, so the shopper can tell it
+ * from a card entered by hand.
+ *
  * @var \Magento\Vault\Block\AbstractCardRenderer $block
  * @var \Magento\Framework\Escaper $escaper
  */
 use Magento\Vault\Api\Data\PaymentTokenInterface;
 
 $last4 = (string) $block->getNumberLast4Digits();
+$walletLabel = match ((string) $block->getToken()?->getPaymentMethodCode()) {
+    'braintree_googlepay' => __('Google Pay'),
+    'braintree_applepay' => __('Apple Pay'),
+    default => null,
+};
 ?>
 <tr data-hyperion-vault-card>
     <td class="col card-number">
@@ -26,6 +35,9 @@ $last4 = (string) $block->getNumberLast4Digits();
                  height="<?= (int) $block->getIconHeight() ?>"
                  alt=""
                  class="inline-block h-6 w-auto">
+        <?php endif; ?>
+        <?php if ($walletLabel !== null): ?>
+            <span class="ms-2 text-sm text-secondary" data-hyperion-vault-wallet><?= $escaper->escapeHtml($walletLabel) ?></span>
         <?php endif; ?>
     </td>
     <td class="col actions text-end">

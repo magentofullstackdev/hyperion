@@ -1,0 +1,142 @@
+<?php
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 Sergiu Ro -- magentofullstackdev
+declare(strict_types=1);
+/**
+ * Billing Agreements (paypal/billing_agreement): the customer's PayPal billing
+ * agreements and the form that starts a new one, inside the account shell.
+ *
+ * The list is the grid of the order history: ARIA table roles on the boxes, a
+ * header row from xl, and below it every value prints its column label, so a
+ * phone reads each value with its column. The create form posts to
+ * `paypal/billing_agreement/startWizard` with the form key (core's own form has
+ * none, and the request validator refuses a POST without it); the controller
+ * redirects to PayPal. No script: the page carries no `data-mage-init`.
+ *
+ * @var \Magento\Paypal\Block\Billing\Agreements $block
+ * @var \Magento\Framework\Escaper $escaper
+ */
+$agreements = $block->getBillingAgreements();
+$paymentMethods = $block->getWizardPaymentMethodOptions();
+$hasAgreements = count($agreements) > 0;
+$labelClass = 'xl:hidden text-xs uppercase tracking-wider text-muted font-semibold';
+?>
+<div class="space-y-6" data-hyperion-billing-agreements>
+    <section class="space-y-4" aria-labelledby="hyperion-billing-agreements-heading">
+        <h2 id="hyperion-billing-agreements-heading" class="text-xl font-semibold text-secondary">
+            <?= $escaper->escapeHtml(__('Billing Agreements')) ?>
+        </h2>
+
+        <?php if ($hasAgreements): ?>
+            <div class="bg-surface border border-subtle rounded-xl overflow-hidden"
+                 role="table" aria-labelledby="hyperion-billing-agreements-heading">
+                <div role="row" class="hidden xl:grid xl:grid-cols-[minmax(7rem,1fr)_7rem_minmax(6rem,1.5fr)_7rem_minmax(7rem,1fr)_8rem]
+                            gap-4 px-5 py-3 border-b border-subtle
+                            text-xs font-bold uppercase tracking-wider text-secondary bg-surface-raised">
+                    <div role="columnheader"><?= $escaper->escapeHtml(__('Reference ID')) ?></div>
+                    <div role="columnheader"><?= $escaper->escapeHtml(__('Status')) ?></div>
+                    <div role="columnheader"><?= $escaper->escapeHtml(__('Created At')) ?></div>
+                    <div role="columnheader"><?= $escaper->escapeHtml(__('Updated At')) ?></div>
+                    <div role="columnheader"><?= $escaper->escapeHtml(__('Payment Method')) ?></div>
+                    <div role="columnheader" class="text-end"><span class="sr-only"><?= $escaper->escapeHtml(__('Actions')) ?></span></div>
+                </div>
+
+                <?php foreach ($agreements as $agreement): ?>
+                    <?php
+                    $referenceId = (string) $agreement->getReferenceId();
+                    $viewUrl = $block->getUrl('paypal/billing_agreement/view', ['agreement' => $agreement->getAgreementId()]);
+                    ?>
+                    <div role="row" data-hyperion-billing-agreement
+                         class="xl:grid xl:grid-cols-[minmax(7rem,1fr)_7rem_minmax(6rem,1.5fr)_7rem_minmax(7rem,1fr)_8rem]
+                                xl:gap-4 xl:items-center
+                                px-5 py-4 border-b border-subtle last:border-b-0
+                                flex flex-col gap-2">
+                        <div role="cell" class="flex justify-between gap-3 xl:block">
+                            <span class="<?= /* @noEscape */ $labelClass ?>"><?= $escaper->escapeHtml(__('Reference ID')) ?></span>
+                            <span class="min-w-0 break-all text-sm text-secondary font-medium"><?= $escaper->escapeHtml($referenceId) ?></span>
+                        </div>
+                        <div role="cell" class="flex justify-between gap-3 xl:block">
+                            <span class="<?= /* @noEscape */ $labelClass ?>"><?= $escaper->escapeHtml(__('Status')) ?></span>
+                            <span class="text-sm text-secondary"><?= $escaper->escapeHtml($block->getItemValue($agreement, 'status')) ?></span>
+                        </div>
+                        <div role="cell" class="flex justify-between gap-3 xl:block">
+                            <span class="<?= /* @noEscape */ $labelClass ?>"><?= $escaper->escapeHtml(__('Created At')) ?></span>
+                            <span class="text-sm text-secondary"><?= $escaper->escapeHtml($block->getItemValue($agreement, 'created_at')) ?></span>
+                        </div>
+                        <div role="cell" class="flex justify-between gap-3 xl:block">
+                            <span class="<?= /* @noEscape */ $labelClass ?>"><?= $escaper->escapeHtml(__('Updated At')) ?></span>
+                            <span class="text-sm text-secondary"><?= $escaper->escapeHtml($block->getItemValue($agreement, 'updated_at')) ?></span>
+                        </div>
+                        <div role="cell" class="flex justify-between gap-3 xl:block">
+                            <span class="<?= /* @noEscape */ $labelClass ?>"><?= $escaper->escapeHtml(__('Payment Method')) ?></span>
+                            <span class="min-w-0 text-sm text-secondary"><?= $escaper->escapeHtml($block->getItemValue($agreement, 'payment_method_label')) ?></span>
+                        </div>
+                        <div role="cell" class="flex justify-end items-center gap-3">
+                            <a href="<?= $escaper->escapeUrl($viewUrl) ?>"
+                               class="text-sm font-medium text-primary hover:text-primary-hover underline-offset-2 hover:underline"
+                               data-hyperion-billing-agreement-view><?= $escaper->escapeHtml(__('View')) ?> <span class="sr-only"><?= $escaper->escapeHtml($referenceId) ?></span></a>
+                        </div>
+                    </div>
+                <?php endforeach; ?>
+            </div>
+            <?= $block->getChildHtml('pager') ?>
+        <?php else: ?>
+            <p class="bg-surface border border-subtle rounded-xl p-5 text-sm text-muted" data-hyperion-billing-agreements-empty>
+                <?= $escaper->escapeHtml(__('There are no billing agreements yet.')) ?>
+            </p>
+        <?php endif; ?>
+    </section>
+
+    <?php if ($paymentMethods): ?>
+        <section class="bg-surface border border-subtle rounded-xl p-6 space-y-4"
+                 aria-labelledby="hyperion-billing-agreement-new-heading">
+            <h2 id="hyperion-billing-agreement-new-heading" class="text-lg font-semibold text-secondary">
+                <?= $escaper->escapeHtml(__('New Billing Agreement')) ?>
+            </h2>
+            <form action="<?= $escaper->escapeUrl($block->getCreateUrl()) ?>"
+                  method="post"
+                  class="space-y-4"
+                  data-hyperion-billing-agreement-create>
+                <?= $block->getBlockHtml('formkey') ?>
+                <div class="max-w-md">
+                    <label for="hyperion-billing-agreement-method" class="block text-sm font-medium text-secondary mb-1">
+                        <?= $escaper->escapeHtml(__('Payment Method')) ?>
+                    </label>
+                    <select id="hyperion-billing-agreement-method"
+                            name="payment_method"
+                            required
+                            aria-describedby="hyperion-billing-agreement-note"
+                            class="w-full px-4 py-2.5 border border-field rounded-lg bg-surface focus:ring-2 focus:ring-primary focus:border-primary outline-none">
+                        <option value=""><?= $escaper->escapeHtml(__('-- Please Select --')) ?></option>
+                        <?php foreach ($paymentMethods as $code => $title): ?>
+                            <option value="<?= $escaper->escapeHtmlAttr((string) $code) ?>"><?= $escaper->escapeHtml((string) $title) ?></option>
+                        <?php endforeach; ?>
+                    </select>
+                    <p id="hyperion-billing-agreement-note" class="mt-1 text-sm text-muted">
+                        <?= $escaper->escapeHtml(__('You will be redirected to the payment system website.')) ?>
+                    </p>
+                </div>
+                <div class="flex flex-wrap items-center gap-4 pt-4 border-t border-subtle">
+                    <button type="submit"
+                            class="inline-flex min-h-11 md:min-h-0 items-center justify-center gap-2 px-4 py-2.5 rounded-lg
+                                   bg-primary text-on-primary text-sm font-semibold shadow-sm
+                                   hover:bg-primary-hover hover:shadow-md transition-all
+                                   focus:outline-none focus:ring-2 focus:ring-primary">
+                        <?= $escaper->escapeHtml(__('Create...')) ?>
+                    </button>
+                    <a href="<?= $escaper->escapeUrl($block->getBackUrl()) ?>"
+                       class="text-sm font-medium text-primary hover:text-primary-hover underline-offset-2 hover:underline">
+                        <?= $escaper->escapeHtml(__('Back')) ?>
+                    </a>
+                </div>
+            </form>
+        </section>
+    <?php else: ?>
+        <div class="flex items-center justify-end pt-4 border-t border-subtle">
+            <a href="<?= $escaper->escapeUrl($block->getBackUrl()) ?>"
+               class="text-sm font-medium text-primary hover:text-primary-hover underline-offset-2 hover:underline">
+                <?= $escaper->escapeHtml(__('Back')) ?>
+            </a>
+        </div>
+    <?php endif; ?>
+</div>

@@ -74,16 +74,21 @@
 // nine page types keep CLS 0 while the notice and its two buttons appear, in a
 // fresh session each, desktop and phone, throttled; and the notice going after
 // Decline and after Allow Cookies records no layout shift at all.
+// The Braintree express buttons (`braintree`, with the install directory and
+// the PayPal_Braintree module in sandbox mode, SKIP otherwise; every setting
+// put back as found): on a product page, in the cart, in the mini cart and
+// above the checkout the buttons of the gateway fill the space the server
+// reserved and nothing moves.
 // node e2e/pw-cls.mjs <baseUrl> [<slotDir>] [--only=<parts>] [--viewport=desktop|phone] [--dump=<file>] [--customer=<email>:<password>] [--coupon=<code>:<product path>]
 //   <slotDir>   the Magento install directory (Docker Compose project): the
 //               prepend part, the tiles part with the rating row shown, the
 //               checkout-order-fields, the checkout-kits, the checkout-pickup
-//               and the consent parts need it
+//               the consent and the braintree parts need it
 //               (they switch settings for the run); skipped without it
 //   --only      comma separated: pages, skeletons, motion, coupon, interactions,
 //               tiles, quick-add, transition, drawers, overflow, prepend,
 //               checkout-flow, checkout-parity, checkout-customer,
-//               checkout-order-fields, checkout-kits, checkout-pickup, tooltips, consent (default: all
+//               checkout-order-fields, checkout-kits, checkout-pickup, tooltips, consent, braintree (default: all
 //               of them)
 //   --coupon    a valid coupon code and the product its rule applies to
 //               (default: the Luma sample data coupon H20 on the Affirm Water
@@ -99,6 +104,7 @@ import { execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { BRAINTREE_SETTINGS, braintreeMissing, expressButtonsReady, openMiniCart } from './lib/braintree-buttons.mjs';
 import { makeUrl, resolveUrlSuffix } from './lib/url-suffix.mjs';
 import { makeRunConfig } from './lib/run-config.mjs';
 import {
@@ -119,7 +125,7 @@ if (!/^https?:\/\//.test(base)) {
 }
 // Options are written --name=value.
 const option = (name) => (process.argv.find((a) => a.startsWith(name + '=')) ?? '').slice(name.length + 1);
-const PARTS = ['pages', 'skeletons', 'motion', 'coupon', 'interactions', 'tiles', 'quick-add', 'transition', 'drawers', 'overflow', 'prepend', 'checkout-flow', 'checkout-parity', 'checkout-customer', 'checkout-order-fields', 'checkout-kits', 'checkout-pickup', 'tooltips', 'consent'];
+const PARTS = ['pages', 'skeletons', 'motion', 'coupon', 'interactions', 'tiles', 'quick-add', 'transition', 'drawers', 'overflow', 'prepend', 'checkout-flow', 'checkout-parity', 'checkout-customer', 'checkout-order-fields', 'checkout-kits', 'checkout-pickup', 'tooltips', 'consent', 'braintree'];
 // The install, for the parts that switch a setting.
 const slotArg = process.argv.slice(3).find((a) => !a.startsWith('--'));
 const slotDir = slotArg ? path.resolve(slotArg) : '';
@@ -2313,6 +2319,44 @@ try {
                 } finally {
                     await ctx.close();
                 }
+            }
+        }
+    }
+
+    // The Braintree express buttons: the place the server reserves is the place the gateway fills.
+    if (want('braintree')) {
+        const missing = runConfig ? braintreeMissing(sql) : 'needs the install directory';
+        if (missing) skip('braintree', missing);
+        else {
+            try {
+                for (const [configPath, value] of Object.entries(BRAINTREE_SETTINGS)) runConfig.set(configPath, value);
+                flushCaches();
+                for (const mobile of VIEWPORTS) {
+                    const ctx = await context(mobile);
+                    const page = await ctx.newPage();
+                    await observeShifts(page);
+                    await addToCart(page);
+                    for (const [placement, url] of [['product', CART_PRODUCT], ['cart', '/checkout/cart/'], ['minicart', '/'], ['checkout-top', '/checkout/']]) {
+                        const name = `braintree buttons (${viewportName(mobile)}), ${placement}`;
+                        await page.goto(base + url, { waitUntil: 'load' });
+                        if (placement === 'minicart') {
+                            await openMiniCart(page);
+                            await sleep(1500);
+                            await takeShifts(page);
+                        }
+                        const count = await expressButtonsReady(page, placement, { touch: mobile });
+                        await sleep(1500);
+                        const taken = await takeShifts(page);
+                        const all = [...taken.counted, ...taken.input];
+                        check(`${name}: every button is ready and nothing moves`, count > 0 && all.length === 0, `${count} buttons${all.length ? '; ' + shiftSummary(all) : ''}`);
+                    }
+                    await ctx.close();
+                }
+            } catch (e) {
+                check('braintree: completed', false, e.message);
+            } finally {
+                for (const configPath of Object.keys(BRAINTREE_SETTINGS)) runConfig.restore(configPath);
+                flushCaches();
             }
         }
     }

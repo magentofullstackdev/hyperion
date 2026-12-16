@@ -432,13 +432,20 @@ Graph tags and its JSON-LD documents.
   attempt of 2026-11-18 ended on the PayPal sandbox's own error page after
   the consent step. Braintree Google Pay: the button and the sheet request
   were verified against the Braintree sandbox, the payment itself was not
-  made (it needs a Google account in a real browser).
+  made (it needs a Google account in a real browser); the same holds for its
+  express button.
+- Venmo (the window opens up to Venmo's sign-in, no payment), ACH Direct
+  Debit (Braintree enables it for a sandbox account on request only) and the
+  Braintree local payment methods other than Bancontact and EPS.
+- The Braintree webhook that completes a local payment whose shopper never
+  came back, and "Skip order review" of the express buttons (both need a
+  store the providers can reach).
 - PayPal Express redirect flow (`in_context = 0`) through to the placed
   order, and `payflow_express` against a live account (unit tested only).
 - Real PayPal Express payments on the supported platforms: the sandbox
   payments were made on a platform of "Previously tested". Braintree sandbox
-  payments (card, 3D Secure, stored card, PayPal) were made on Magento 2.4.9
-  only.
+  payments (card, 3D Secure, stored card, PayPal, Bancontact, EPS) were made
+  on Magento 2.4.9 only.
 - Downloadable link download limits and shareable links.
 - Persistent cart ("Remember Me"): not exercised. Fixed product tax is
   covered by the cart features check (`pw-cart-features.mjs --with-fpt`) and

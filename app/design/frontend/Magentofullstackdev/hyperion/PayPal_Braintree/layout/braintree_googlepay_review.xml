@@ -1,0 +1,41 @@
+<?xml version="1.0"?>
+<!--
+  SPDX-License-Identifier: MIT
+  Copyright (c) 2026 Sergiu Ro - magentofullstackdev
+-->
+<!--
+    Review page of the Braintree Google Pay button (braintree/googlepay/review):
+    where a shopper lands after paying in the Google Pay sheet when the order
+    still needs a shipping method or a final confirmation.
+
+    The gateway module's own template is a RequireJS widget; the block takes
+    the theme's PayPal review template instead (the block is a PayPal review
+    block with the Google Pay routes), so <hyperion-paypal-review> serves it:
+    the shipping method posts to braintree/googlepay/saveShippingMethod, Place
+    Order to braintree/googlepay/placeOrder, both plain forms with the form key.
+    The block's payment edit URL is a route the module does not have:
+    payment_editable=false leaves the link out. The rest follows the theme's
+    braintree_paypal_review.xml, cacheable="false" block included.
+-->
+<page xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+      xsi:noNamespaceSchemaLocation="urn:magento:framework:View/Layout/etc/page_configuration.xsd">
+    <body>
+        <referenceBlock name="page.main.title" remove="true"/>
+        <referenceBlock name="paypal_express_review_checkout_head_components" remove="true"/>
+        <referenceBlock name="paypal_express_review_head_components" remove="true"/>
+        <referenceBlock name="paypal.cart.coupon" remove="true"/>
+        <referenceBlock name="paypal.cart.validationmessages" template="Magento_Theme::messages.phtml"/>
+        <referenceBlock name="paypal.express.review.details.agreements"
+                        template="Magento_Paypal::express/review/agreements.phtml"/>
+        <referenceBlock name="braintree.googlepay.review" template="Magento_Paypal::express/review.phtml">
+            <arguments>
+                <argument name="payment_editable" xsi:type="boolean">false</argument>
+            </arguments>
+        </referenceBlock>
+        <referenceContainer name="content">
+            <block class="Magento\Framework\View\Element\Template"
+                   name="hyperion.braintree.review.private"
+                   cacheable="false"/>
+        </referenceContainer>
+    </body>
+</page>

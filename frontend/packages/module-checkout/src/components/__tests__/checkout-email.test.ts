@@ -16,7 +16,7 @@ import { resetCaptchaStateForTests, setCaptchaError } from '../../store/captcha-
 import type { CheckoutConfig } from '../../types/config.js';
 import { setActiveCatalogForTests } from '../../utils/i18n.js';
 import '../checkout-email.js';
-import type { CheckoutEmail } from '../checkout-email.js';
+import type { CheckoutEmail, LoginRequestDetail } from '../checkout-email.js';
 
 const TYPING_PAUSE_MS = 800;
 
@@ -543,5 +543,82 @@ describe('<checkout-email> form', () => {
         await mount();
         expect(el.querySelector('input[name="email"]')?.getAttribute('placeholder')).toBe('you@example.com');
         expect(el.querySelector('input[name="email"]')?.getAttribute('spellcheck')).toBe('false');
+    });
+
+    describe('Remember Me', () => {
+        function withRemember(visible: boolean, checked: boolean): void {
+            const base = guestFixture as unknown as CheckoutConfig;
+            setCheckoutConfig({
+                ...base,
+                persistenceConfig: { isRememberMeCheckboxVisible: visible, isRememberMeCheckboxChecked: checked },
+            });
+        }
+
+        function rememberInput(form: HTMLFormElement): HTMLInputElement | null {
+            return form.querySelector<HTMLInputElement>('input[type="checkbox"][name="persistent_remember_me"]');
+        }
+
+        /** Submits the form, reads the event, then lets the login fail so the form is idle again. */
+        async function submitAndRead(form: HTMLFormElement): Promise<LoginRequestDetail | null> {
+            let detail: LoginRequestDetail | null = null;
+            el.addEventListener('login-request', (e) => { detail = (e as CustomEvent<LoginRequestDetail>).detail; }, { once: true });
+            store.password.set('secret');
+            await settle();
+            form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+            await settle();
+            store.loginError.set('Sign-in failed.');
+            await settle();
+            return detail;
+        }
+
+        it('shows a labeled checkbox under the password field, before the captcha position, when the store has the feature', async () => {
+            withRemember(true, false);
+            const form = await openLogin();
+            const box = rememberInput(form);
+            expect(box).not.toBeNull();
+            const label = form.querySelector(`label[for="${box!.id}"]`);
+            expect(label?.textContent?.trim()).toBe('Remember Me');
+            const password = form.querySelector('input[name="password"]')!;
+            const captcha = form.querySelector('[data-hyperion-login-captcha]')!;
+            expect(password.compareDocumentPosition(box!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+            expect(box!.compareDocumentPosition(captcha) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+            const ids = Array.from(el.querySelectorAll('[id]')).map((node) => node.id);
+            expect(new Set(ids).size).toBe(ids.length);
+        });
+
+        it('renders no checkbox and sends no state when the store does not show it', async () => {
+            withRemember(false, true);
+            const form = await openLogin();
+            expect(rememberInput(form)).toBeNull();
+            expect(el.querySelector('[data-hyperion-login-remember]')).toBeNull();
+            const detail = await submitAndRead(form);
+            expect(detail).not.toBeNull();
+            expect(detail).not.toHaveProperty('rememberMe');
+        });
+
+        it('starts from the configured default', async () => {
+            withRemember(true, true);
+            let form = await openLogin();
+            expect(rememberInput(form)?.checked).toBe(true);
+
+            document.body.innerHTML = '';
+            store.emailExists.set(false);
+            store.email.set('');
+            withRemember(true, false);
+            form = await openLogin();
+            expect(rememberInput(form)?.checked).toBe(false);
+        });
+
+        it('sends the state of the checkbox with the login request', async () => {
+            withRemember(true, true);
+            const form = await openLogin();
+            expect(await submitAndRead(form)).toEqual({ rememberMe: true });
+
+            const box = rememberInput(form)!;
+            box.click();
+            await settle();
+            expect(box.checked).toBe(false);
+            expect(await submitAndRead(form)).toEqual({ rememberMe: false });
+        });
     });
 });

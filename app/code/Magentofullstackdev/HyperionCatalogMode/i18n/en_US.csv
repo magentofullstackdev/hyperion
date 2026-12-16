@@ -5,3 +5,5 @@
 "Please log in to purchase items.","Please log in to purchase items."
 "Visitors outside the allowed customer groups browse the catalog with prices but cannot buy: Add to Cart buttons, PayPal buttons, reorder and the mini-cart are not rendered, and the cart and checkout routes redirect to the login page. Flush the page cache after changing these settings.","Visitors outside the allowed customer groups browse the catalog with prices but cannot buy: Add to Cart buttons, PayPal buttons, reorder and the mini-cart are not rendered, and the cart and checkout routes redirect to the login page. Flush the page cache after changing these settings."
 "Your account is not allowed to purchase items.","Your account is not allowed to purchase items."
+"Apply to REST and GraphQL APIs","Apply to REST and GraphQL APIs"
+"Also refuse cart additions and orders through the REST and GraphQL APIs for customer groups that may not purchase. Integrations and admin tokens are never restricted.","Also refuse cart additions and orders through the REST and GraphQL APIs for customer groups that may not purchase. Integrations and admin tokens are never restricted."

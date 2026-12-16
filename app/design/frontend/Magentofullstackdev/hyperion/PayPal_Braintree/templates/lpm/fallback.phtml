@@ -1,0 +1,84 @@
+<?php
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 Sergiu Ro -- magentofullstackdev
+declare(strict_types=1);
+/**
+ * Return page of a Braintree local payment method (braintree/lpm/fallback).
+ *
+ * `<hyperion-braintree-lpm-return>` enhances this markup (light DOM) from
+ * `data-config` (`HyperionCheckout\ViewModel\BraintreeLpmReturn::getConfigJson()`):
+ * it finishes the payment, writes the sentences of `messages` into the
+ * status line (`role="status"`) and the error line (`role="alert"`), both
+ * present and empty from the first render, and places the order. With
+ * manual agreements it shows the form, one unticked required checkbox per
+ * agreement, and places the order on the shopper's Place Order; without,
+ * it places the order by itself. The link back to the checkout works
+ * without JavaScript; the form stays hidden then.
+ *
+ * When the payment cannot be completed here the configuration carries
+ * `unavailable` only and the error line holds the sentence from the start.
+ *
+ * @var \Magento\Framework\View\Element\Template $block
+ * @var \Magento\Framework\Escaper $escaper
+ * @var \Magentofullstackdev\HyperionCore\Model\ViewModelRegistry $viewModels
+ */
+/** @var \Magentofullstackdev\HyperionCheckout\ViewModel\BraintreeLpmReturn $lpmReturn */
+$lpmReturn = $viewModels->require(\Magentofullstackdev\HyperionCheckout\ViewModel\BraintreeLpmReturn::class);
+$available = $lpmReturn->isAvailable();
+$manualAgreements = $lpmReturn->getManualAgreements();
+$messages = $lpmReturn->getMessages();
+$checkoutUrl = $lpmReturn->getCheckoutUrl();
+?>
+<hyperion-braintree-lpm-return class="block max-w-xl space-y-4"
+    data-config="<?= $escaper->escapeHtmlAttr($lpmReturn->getConfigJson()) ?>">
+    <p data-lpm-status role="status" class="text-sm text-secondary"></p>
+    <p data-lpm-error role="alert" class="text-sm text-error-strong"><?php if (!$available): ?><?= $escaper->escapeHtml($messages['unavailable']) ?><?php endif; ?></p>
+    <form data-lpm-form hidden class="space-y-4">
+        <?php if ($manualAgreements !== []): ?>
+            <fieldset class="space-y-3">
+                <legend class="text-base font-semibold text-secondary"><?= $escaper->escapeHtml(__('Terms and Conditions')) ?></legend>
+                <ul role="list" class="space-y-3 text-sm text-secondary">
+                    <?php foreach ($manualAgreements as $agreement): ?>
+                        <li>
+                            <label class="flex items-start gap-2">
+                                <input type="checkbox"
+                                       name="agreement[<?= $escaper->escapeHtmlAttr($agreement['id']) ?>]"
+                                       value="1"
+                                       required
+                                       data-lpm-agreement="<?= $escaper->escapeHtmlAttr($agreement['id']) ?>"
+                                       class="mt-0.5 h-4 w-4 rounded border-field text-primary focus:ring-primary">
+                                <span><?= $escaper->escapeHtml($agreement['checkboxText']) ?></span>
+                            </label>
+                            <details class="mt-1 text-xs text-muted">
+                                <summary class="cursor-pointer text-primary hover:underline">
+                                    <?= $escaper->escapeHtml($agreement['name']) ?>
+                                </summary>
+                                <div class="mt-2 max-h-48 overflow-y-auto rounded-lg border border-subtle p-3">
+                                    <?php if ($agreement['isHtml']): ?>
+                                        <?= /* @noEscape */ $agreement['content'] ?>
+                                    <?php else: ?>
+                                        <?= /* @noEscape */ nl2br($escaper->escapeHtml($agreement['content'])) ?>
+                                    <?php endif; ?>
+                                </div>
+                            </details>
+                        </li>
+                    <?php endforeach; ?>
+                </ul>
+            </fieldset>
+        <?php endif; ?>
+        <button type="submit"
+                data-lpm-submit
+                class="inline-flex min-h-11 md:min-h-0 items-center justify-center gap-2 px-4 py-2.5 rounded-lg
+                       bg-primary text-on-primary text-sm font-semibold shadow-sm
+                       hover:bg-primary-hover hover:shadow-md transition-all
+                       focus:outline-none focus:ring-2 focus:ring-primary"><?= $escaper->escapeHtml(__('Place Order')) ?></button>
+    </form>
+    <a data-lpm-back
+       href="<?= $escaper->escapeUrl($checkoutUrl) ?>"
+       class="inline-flex min-h-11 md:min-h-0 items-center text-sm font-medium text-primary-strong underline underline-offset-2 hover:no-underline">
+        <?= $escaper->escapeHtml(__('Return to checkout')) ?>
+    </a>
+    <noscript>
+        <p class="text-sm text-secondary"><?= $escaper->escapeHtml(__('The payment cannot be completed without JavaScript. Please return to checkout and choose another payment method.')) ?></p>
+    </noscript>
+</hyperion-braintree-lpm-return>

@@ -92,9 +92,16 @@ export class PlaceOrderButton extends SignalWatcher(LitElement) {
     public override render(): unknown {
         const store = getStore();
         const host = paymentHostNow();
-        if (store.orderOutcome.get() === 'placed' && host !== null) {
-            return host.renderOrderPlaced(decideRedirectTarget(getCheckoutConfig().defaultSuccessPageUrl ?? ''));
-        }
+        // The status line of a placed order is in the page, empty, as soon
+        // as the host is there, and only its text changes.
+        const placed = store.orderOutcome.get() === 'placed' && host !== null;
+        const placedLine = host?.renderOrderPlaced(decideRedirectTarget(getCheckoutConfig().defaultSuccessPageUrl ?? ''), placed) ?? nothing;
+        return html`${placed ? nothing : this._renderButton()}${placedLine}`;
+    }
+
+    private _renderButton(): unknown {
+        const store = getStore();
+        const host = paymentHostNow();
         if (selectedOwnsPlaceOrder(store.selectedPaymentMethod.get())) return nothing;
         const can = this._selectors.canPlaceOrder.get();
         const placing = store.isPlacingOrder.get() || store.orderOutcome.get() === 'placing';

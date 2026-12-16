@@ -148,6 +148,28 @@ class VaultManagementPoolTest extends TestCase
         self::assertSame(['brand' => 'Dynamic', 'size' => 'large', 'key' => 'pk'], $entries[0]['options']);
     }
 
+    public function testTheBraintreeEntriesOfTheModuleAreFirstPartyFormsOfTheBuiltInElement(): void
+    {
+        $providers = $this->moduleProviders();
+        $this->providers[(string) $providers['braintree_card']['provider']] = $this->provider(true, ['clientToken' => 'c']);
+        $this->providers[(string) $providers['braintree_paypal']['provider']] = $this->provider(true, ['clientToken' => 'p']);
+
+        $entries = $this->pool($providers, $this->recorder())->getEntries(['braintree', 'braintree_paypal']);
+
+        self::assertSame([], $this->lines, 'the items are valid');
+        self::assertSame(['braintree_card', 'braintree_paypal'], array_column($entries, 'id'));
+        foreach ($entries as $entry) {
+            self::assertSame('hyperion-vault-add-braintree', $entry['tag']);
+            self::assertSame('hyperion-vault-add-braintree', $entry['builtin']);
+            self::assertNull($entry['moduleUrl']);
+        }
+        self::assertSame('Aggiungi una carta', $entries[0]['label']);
+        self::assertSame(['mode' => 'card', 'clientToken' => 'c'], $entries[0]['options']);
+        self::assertSame('Add a PayPal account', $entries[1]['label']);
+        self::assertSame(['mode' => 'paypal', 'clientToken' => 'p'], $entries[1]['options']);
+        self::assertNotSame($providers['braintree_card']['provider'], $providers['braintree_paypal']['provider']);
+    }
+
     public function testEntriesAreSortedBySortOrderThenName(): void
     {
         $pool = $this->pool([
@@ -290,6 +312,34 @@ class VaultManagementPoolTest extends TestCase
         ], $override);
 
         return array_filter($item, static fn ($value): bool => $value !== null);
+    }
+
+    /**
+     * The `providers` items of the module's `etc/frontend/di.xml`, as the object manager hands them over.
+     *
+     * @return array<string, array<string, mixed>>
+     */
+    private function moduleProviders(): array
+    {
+        $xml = simplexml_load_file(dirname(__DIR__, 4) . '/etc/frontend/di.xml');
+        self::assertNotFalse($xml);
+        $argument = $xml->xpath(
+            '/config/type[@name="' . VaultManagementPool::class . '"]/arguments/argument[@name="providers"]'
+        ) ?: [];
+        self::assertCount(1, $argument);
+        $read = static function (\SimpleXMLElement $node) use (&$read): array {
+            $items = [];
+            foreach ($node->item as $item) {
+                $type = (string) $item->attributes('xsi', true)->type;
+                $items[(string) $item['name']] = match ($type) {
+                    'array' => $read($item),
+                    'boolean' => (string) $item === 'true',
+                    default => (string) $item,
+                };
+            }
+            return $items;
+        };
+        return $read($argument[0]);
     }
 
     /**

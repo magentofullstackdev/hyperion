@@ -21,6 +21,7 @@ use Magento\Quote\Model\Quote;
 use Magento\Quote\Model\QuoteIdToMaskedQuoteIdInterface;
 use Magento\Store\Model\Store;
 use Magento\Store\Model\StoreManagerInterface;
+use Magentofullstackdev\HyperionCheckout\Model\Cart\RememberedCart;
 use Psr\Log\LoggerInterface;
 
 /**
@@ -101,7 +102,8 @@ class PaypalExpress implements ArgumentInterface
         private readonly UrlInterface $urlBuilder,
         private readonly Json $json,
         private readonly LoggerInterface $logger,
-        private readonly StoreManagerInterface $storeManager
+        private readonly StoreManagerInterface $storeManager,
+        private readonly RememberedCart $rememberedCart
     ) {
     }
 
@@ -177,7 +179,8 @@ class PaypalExpress implements ArgumentInterface
             if ($context !== self::CONTEXT_PRODUCT) {
                 $quote = $this->checkoutSession->getQuote();
                 $quoteId = $this->getPublicQuoteId($quote);
-                $customerId = (string) ($quote->getCustomerId() ?: '');
+                // Only remembered, not signed in: the visitor pays as a guest.
+                $customerId = $this->rememberedCart->isRemembered($quote) ? '' : (string) ($quote->getCustomerId() ?: '');
             }
             $guestAllowed = (bool) ($core['isGuestCheckoutAllowed'] ?? true);
             if ($guestAllowed && $context !== self::CONTEXT_PRODUCT) {
@@ -402,7 +405,7 @@ class PaypalExpress implements ArgumentInterface
         if ($quoteId === 0) {
             return '';
         }
-        if ($quote->getCustomerId()) {
+        if ($quote->getCustomerId() && !$this->rememberedCart->isRemembered($quote)) {
             return (string) $quoteId;
         }
 

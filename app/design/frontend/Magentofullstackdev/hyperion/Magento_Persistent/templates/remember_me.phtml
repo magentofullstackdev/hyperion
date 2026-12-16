@@ -1,0 +1,41 @@
+<?php
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 Sergiu Ro -- magentofullstackdev
+declare(strict_types=1);
+/**
+ * "Remember Me" row of the sign in and create account forms (Persistent
+ * Shopping Cart), printed through their `form_additional_info` child. The block
+ * renders nothing unless the persistent cart and its Remember Me option are on.
+ *
+ * Same field as core (`persistent_remember_me`, read by core's observers on the
+ * sign in and create account posts), checked from the block. The explanation
+ * that core shows in a hover tooltip is a native disclosure: keyboard operable,
+ * no script.
+ *
+ * @var \Magento\Persistent\Block\Form\Remember $block
+ * @var \Magento\Framework\Escaper $escaper
+ */
+$fieldId = 'remember_me' . $block->getRandomString(10);
+?>
+<div class="space-y-1" data-hyperion-remember-me>
+    <div class="flex items-start gap-2">
+        <input type="checkbox"
+               name="persistent_remember_me"
+               id="<?= $escaper->escapeHtmlAttr($fieldId) ?>"
+               <?= $block->isRememberMeChecked() ? 'checked' : '' ?>
+               class="mt-0.5 w-4 h-4 text-primary border-field rounded focus:ring-2 focus:ring-primary"/>
+        <label for="<?= $escaper->escapeHtmlAttr($fieldId) ?>" class="text-sm text-secondary">
+            <?= $escaper->escapeHtml(__('Remember Me')) ?>
+        </label>
+    </div>
+    <details class="ms-6 text-sm">
+        <summary class="inline-flex min-h-6 items-center cursor-pointer list-none text-primary hover:text-primary-hover
+                        hover:underline underline-offset-2 [&::-webkit-details-marker]:hidden
+                        focus:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded">
+            <?= $escaper->escapeHtml(__('What\'s this?')) ?>
+        </summary>
+        <p class="mt-1 text-muted">
+            <?= $escaper->escapeHtml(__('Check &quot;Remember Me&quot; to access your shopping cart on this computer even if you are not signed in.')) ?>
+        </p>
+    </details>
+</div>

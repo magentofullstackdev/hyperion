@@ -5,7 +5,7 @@ declare(strict_types=1);
 
 namespace Magentofullstackdev\HyperionCheckout\Test\Unit\Model\Checkout;
 
-use Magento\Customer\Helper\Session\CurrentCustomer;
+use Magento\Customer\Model\Session as CustomerSession;
 use Magento\Framework\Locale\ResolverInterface;
 use Magento\Framework\Module\Manager as ModuleManager;
 use Magento\Framework\ObjectManagerInterface;
@@ -27,6 +27,9 @@ use Psr\Log\LoggerInterface;
  */
 class PaypalExpressConfigProviderTest extends TestCase
 {
+    /** Whether the customer of the session is signed in (a persistent cookie alone only leaves the id there). */
+    private bool $signedIn = true;
+
     protected function setUp(): void
     {
         if (!class_exists('Magento\Paypal\Model\SmartButtonConfig')) {
@@ -101,6 +104,13 @@ class PaypalExpressConfigProviderTest extends TestCase
                 ['paypal_express' => 'paypal_ec_create_ba', 'payflow_express' => 'paypal_ec_create_ba'],
             ],
         ];
+    }
+
+    public function testACustomerWhoIsOnlyRememberedIsNotAsked(): void
+    {
+        $this->signedIn = false;
+
+        self::assertSame([], $this->section(['paypal_express'], 7, true)['billingAgreementCode']);
     }
 
     public function testTheHelperIsAskedForTheMethodAndTheCustomer(): void
@@ -260,15 +270,16 @@ class PaypalExpressConfigProviderTest extends TestCase
         $localeResolver = $this->createStub(ResolverInterface::class);
         $localeResolver->method('getLocale')->willReturn('en_US');
 
-        $currentCustomer = $this->createStub(CurrentCustomer::class);
-        $currentCustomer->method('getCustomerId')->willReturn($customerId === 0 ? null : $customerId);
+        $customerSession = $this->createStub(CustomerSession::class);
+        $customerSession->method('isLoggedIn')->willReturn($customerId !== 0 && $this->signedIn);
+        $customerSession->method('getCustomerId')->willReturn($customerId === 0 ? null : $customerId);
 
         return new PaypalExpressConfigProvider(
             $moduleManager,
             $objectManager,
             $urlBuilder,
             $localeResolver,
-            $currentCustomer,
+            $customerSession,
             $this->createStub(LoggerInterface::class)
         );
     }

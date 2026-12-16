@@ -3,7 +3,7 @@
 
 import { HyperionLightElement } from '@magentofullstackdev/hyperion-shared/lit';
 import { createStorefrontContext, plainMessage } from '../lib/express-context.js';
-import { loadExtensionElement } from '../lib/extension-loader.js';
+import { loadExtensionElement, registerBuiltinModule } from '../lib/extension-loader.js';
 import { focusFirst } from '../lib/focus-trap.js';
 
 const OPEN_SELECTOR = '[data-hyperion-vault-open]';
@@ -66,8 +66,13 @@ function parseEntry(raw) {
  *
  * A module that fails to load, an element that cannot be created, or no
  * `ready` within `VAULT_READY_TIMEOUT_MS` writes the `error-message` phrase
- * and removes the element: the next press tries again. Once the form is
- * there, a press toggles it (shown, `aria-expanded="true"`, or hidden).
+ * and removes the element: the next press tries again. A press on the open
+ * form closes it, and so does Escape inside it (the focus then goes back to
+ * the button): the element is removed, so whatever it loaded is torn down
+ * with it, and the next press starts a fresh one.
+ *
+ * First-party forms (`builtin` ids): `hyperion-vault-add-braintree`, the
+ * Braintree card and PayPal account form.
  *
  * @summary Opens the form a payment provider renders to store a new payment method in the account.
  *
@@ -95,6 +100,7 @@ export class HyperionVaultAdd extends HyperionLightElement {
         this._timer = 0;
         this._cleanups = [];
         this._onClick = this._onClick.bind(this);
+        this._onKeydown = this._onKeydown.bind(this);
     }
 
     /** The server markup is the content: Lit renders nothing here. */
@@ -104,12 +110,16 @@ export class HyperionVaultAdd extends HyperionLightElement {
 
     connectedCallback() {
         super.connectedCallback();
+        // Registered on connect rather than at import, so the module stays free of side effects.
+        registerBuiltinModule('hyperion-vault-add-braintree', () => import('./hyperion-vault-add-braintree.js'));
         this.addEventListener('click', this._onClick);
+        this.addEventListener('keydown', this._onKeydown);
     }
 
     disconnectedCallback() {
         super.disconnectedCallback();
         this.removeEventListener('click', this._onClick);
+        this.removeEventListener('keydown', this._onKeydown);
         this._discard();
     }
 
@@ -127,19 +137,20 @@ export class HyperionVaultAdd extends HyperionLightElement {
         event.preventDefault();
         if (this._state === 'loading') return;
         if (this._state === 'open') {
-            this._toggle();
+            this._discard();
             return;
         }
         void this._load();
     }
 
-    _toggle() {
+    /** Escape inside the open form closes it and gives the focus back to the button. */
+    _onKeydown(event) {
+        if (event.key !== 'Escape' || event.defaultPrevented || this._state !== 'open') return;
         const mount = this._mount;
-        if (!mount) return;
-        const show = mount.hidden;
-        mount.hidden = !show;
-        this._button?.setAttribute('aria-expanded', show ? 'true' : 'false');
-        if (show) focusFirst(mount, { avoidTextEntry: true });
+        if (!mount || !(event.target instanceof Node) || !mount.contains(event.target)) return;
+        event.preventDefault();
+        this._discard();
+        this._button?.focus({ preventScroll: true });
     }
 
     _setBusy(busy) {

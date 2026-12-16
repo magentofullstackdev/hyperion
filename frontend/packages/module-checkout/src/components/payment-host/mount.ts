@@ -99,6 +99,9 @@ registerBuiltinModule('braintree-card', () => import('../payment-renderers/brain
 registerBuiltinModule('braintree-paypal', () => import('../payment-renderers/braintree/payment-braintree-paypal.js'));
 registerBuiltinModule('braintree-googlepay', () => import('../payment-renderers/braintree/payment-braintree-googlepay.js'));
 registerBuiltinModule('braintree-vault', () => import('../payment-renderers/braintree/payment-braintree-vault.js'));
+registerBuiltinModule('braintree-ach', () => import('../payment-renderers/braintree/payment-braintree-ach.js'));
+registerBuiltinModule('braintree-venmo', () => import('../payment-renderers/braintree/payment-braintree-venmo.js'));
+registerBuiltinModule('braintree-lpm', () => import('../payment-renderers/braintree/payment-braintree-lpm.js'));
 registerBuiltinModule('paypal-express', () => import('../payment-renderers/paypal/payment-paypal-express.js'));
 
 /** Whether the entry is served by the bundle itself. */

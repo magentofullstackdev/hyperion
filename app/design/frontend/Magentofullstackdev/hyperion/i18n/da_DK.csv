@@ -375,3 +375,8 @@
 "This allows merchants to ""see what you see"" and take actions on your behalf in order to provide better assistance.","Det giver butikken mulighed for at ""se det, du ser"" og handle på dine vegne for at give dig bedre hjælp."
 "Decline","Afvis"
 "View Order","Vis ordre"
+"Complete Payment","Gennemfør betaling"
+"Return to checkout","Tilbage til kassen"
+"The payment cannot be completed without JavaScript. Please return to checkout and choose another payment method.","Betalingen kan ikke gennemføres uden JavaScript. Gå tilbage til kassen, og vælg en anden betalingsmetode."
+"Google Pay","Google Pay"
+"Apple Pay","Apple Pay"

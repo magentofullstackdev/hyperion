@@ -375,3 +375,8 @@
 "This allows merchants to ""see what you see"" and take actions on your behalf in order to provide better assistance.","Hiermee kan de winkel ""zien wat u ziet"" en namens u handelen om u beter te helpen."
 "Decline","Weigeren"
 "View Order","Bestelling bekijken"
+"Complete Payment","Betaling voltooien"
+"Return to checkout","Terug naar de kassa"
+"The payment cannot be completed without JavaScript. Please return to checkout and choose another payment method.","De betaling kan niet worden voltooid zonder JavaScript. Ga terug naar de kassa en kies een andere betaalmethode."
+"Google Pay","Google Pay"
+"Apple Pay","Apple Pay"

@@ -24,6 +24,10 @@
                 <argument name="customer_data_view_model"
                           xsi:type="object">Magentofullstackdev\HyperionCustomer\ViewModel\CustomerData</argument>
             </arguments>
+            <block class="Magento\Framework\View\Element\Template"
+                   name="hyperion.customer.remembered"
+                   template="Magentofullstackdev_HyperionCustomer::welcome/remembered.phtml"
+                   cacheable="false"/>
         </block>
     </body>
 </page>

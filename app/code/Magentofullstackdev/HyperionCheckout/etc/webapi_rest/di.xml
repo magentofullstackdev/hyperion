@@ -19,4 +19,13 @@
         <plugin name="hyperion_checkout_guest_billing_address_privacy"
                 type="Magentofullstackdev\HyperionCheckout\Plugin\Quote\GuestBillingAddressPrivacy"/>
     </type>
+    <!-- Magento_GiftMessage (optional module, targets by name only): the guest reads never answer a customer id. -->
+    <type name="Magento\GiftMessage\Api\GuestCartRepositoryInterface">
+        <plugin name="hyperion_checkout_guest_gift_message_privacy"
+                type="Magentofullstackdev\HyperionCheckout\Plugin\GiftMessage\GuestMessagePrivacy"/>
+    </type>
+    <type name="Magento\GiftMessage\Api\GuestItemRepositoryInterface">
+        <plugin name="hyperion_checkout_guest_item_gift_message_privacy"
+                type="Magentofullstackdev\HyperionCheckout\Plugin\GiftMessage\GuestMessagePrivacy"/>
+    </type>
 </config>

@@ -299,6 +299,10 @@
         "Magento_OrderCancellationUi::order/recent.phtml": [
             "data-hyperion-tooltip"
         ],
+        "Magento_Paypal::billing/agreement/view.phtml": [
+            "data-hyperion-confirm",
+            "data-hyperion-tooltip"
+        ],
         "Magento_Paypal::hyperion/buttons.phtml": [
             "data-hyperion-paypal-amount"
         ],

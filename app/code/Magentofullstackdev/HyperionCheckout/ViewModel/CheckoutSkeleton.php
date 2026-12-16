@@ -107,6 +107,18 @@ class CheckoutSkeleton implements ArgumentInterface
     /** Braintree methods that cannot take a payment without a client token. */
     private const CLIENT_TOKEN_METHODS = ['braintree', 'braintree_paypal', 'braintree_googlepay'];
 
+    /** Braintree ACH Direct Debit: US merchants, charged in US dollars. */
+    private const BRAINTREE_ACH = 'braintree_ach_direct_debit';
+
+    /** Braintree local payment methods (iDEAL, Bancontact, BLIK, ...). */
+    private const BRAINTREE_LPM = 'braintree_local_payment';
+
+    /** Braintree Venmo: US merchants. */
+    private const BRAINTREE_VENMO = 'braintree_venmo';
+
+    /** The local payment method the checkout does not offer. */
+    private const LPM_PAY_UPON_INVOICE = 'pay_upon_invoice';
+
     /**
      * Payment method codes the first-party renderer entries serve
      * (`etc/frontend/di.xml`, `Model\Payment\RendererPool`). Used only when
@@ -125,6 +137,11 @@ class CheckoutSkeleton implements ArgumentInterface
         'braintree_paypal_vault',
         'braintree_googlepay',
         'braintree_googlepay_vault',
+        'braintree_ach_direct_debit',
+        'braintree_ach_direct_debit_vault',
+        'braintree_local_payment',
+        'braintree_venmo',
+        'braintree_venmo_vault',
         'paypal_express',
         'payflow_express',
     ];
@@ -2022,21 +2039,76 @@ class CheckoutSkeleton implements ArgumentInterface
      * marks it as not presentable, and not a Braintree method that is
      * inactive or has no client token.
      *
+     * ACH Direct Debit, the local payment methods and Venmo are listed only
+     * with their slice, decided once from the configuration (never from the
+     * address, so the list does not move while an address is typed):
+     * ACH with `isActive`, a client token and a base currency of US dollars;
+     * the local payment methods with a client token and one allowed method
+     * other than Pay Upon Invoice whose `currencies` are empty or hold the
+     * base currency; Venmo with `isAllowed` and a client token.
+     *
      * @param array<string, mixed> $config
      */
     private function isPresentable(array $config, string $code): bool
     {
         $slice = $config['payment'][$code] ?? null;
         if (!is_array($slice)) {
-            return true;
+            return !in_array($code, [self::BRAINTREE_ACH, self::BRAINTREE_LPM, self::BRAINTREE_VENMO], true);
         }
         if (($slice['isVisible'] ?? null) === false) {
             return false;
         }
-        if (!in_array($code, self::CLIENT_TOKEN_METHODS, true)) {
-            return true;
+        $baseCurrency = $config['quoteData']['base_currency_code'] ?? null;
+        return match ($code) {
+            self::BRAINTREE_ACH => $this->isJsTruthy($slice['isActive'] ?? null)
+                && $this->hasClientToken($slice)
+                && $baseCurrency === 'USD',
+            self::BRAINTREE_LPM => $this->hasClientToken($slice)
+                && $this->offersLocalPayment($slice['allowedMethods'] ?? null, $baseCurrency),
+            self::BRAINTREE_VENMO => $this->isJsTruthy($slice['isAllowed'] ?? null) && $this->hasClientToken($slice),
+            default => !in_array($code, self::CLIENT_TOKEN_METHODS, true)
+                || (!empty($slice['isActive']) && $this->hasClientToken($slice)),
+        };
+    }
+
+    /**
+     * Whether a payment slice carries a client token (a non-empty string).
+     *
+     * @param array<mixed> $slice
+     * @return bool
+     */
+    private function hasClientToken(array $slice): bool
+    {
+        return is_string($slice['clientToken'] ?? null) && $slice['clientToken'] !== '';
+    }
+
+    /**
+     * Whether the `allowedMethods` list of the local payment slice holds a
+     * method the checkout offers in the base currency: one other than Pay
+     * Upon Invoice whose `currencies` list is empty (or missing) or holds the
+     * base currency.
+     *
+     * @param mixed $allowedMethods
+     * @param mixed $baseCurrency
+     * @return bool
+     */
+    private function offersLocalPayment(mixed $allowedMethods, mixed $baseCurrency): bool
+    {
+        if (!is_array($allowedMethods) || !array_is_list($allowedMethods)) {
+            return false;
         }
-        return !empty($slice['isActive']) && is_string($slice['clientToken'] ?? null) && $slice['clientToken'] !== '';
+        foreach ($allowedMethods as $method) {
+            if (!is_array($method) || ($method['method'] ?? null) === self::LPM_PAY_UPON_INVOICE) {
+                continue;
+            }
+            $currencies = $method['currencies'] ?? null;
+            if (!is_array($currencies) || $currencies === []
+                || (is_string($baseCurrency) && in_array($baseCurrency, $currencies, true))
+            ) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**

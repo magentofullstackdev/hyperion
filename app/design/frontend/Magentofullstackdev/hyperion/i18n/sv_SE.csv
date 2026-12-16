@@ -375,3 +375,8 @@
 "This allows merchants to ""see what you see"" and take actions on your behalf in order to provide better assistance.","Detta låter butiken ""se det du ser"" och agera för din räkning för att ge dig bättre hjälp."
 "Decline","Avböj"
 "View Order","Visa order"
+"Complete Payment","Slutför betalningen"
+"Return to checkout","Tillbaka till kassan"
+"The payment cannot be completed without JavaScript. Please return to checkout and choose another payment method.","Betalningen kan inte slutföras utan JavaScript. Gå tillbaka till kassan och välj ett annat betalningssätt."
+"Google Pay","Google Pay"
+"Apple Pay","Apple Pay"

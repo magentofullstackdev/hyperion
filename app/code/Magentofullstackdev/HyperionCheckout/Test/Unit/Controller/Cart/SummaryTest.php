@@ -75,6 +75,7 @@ class SummaryTest extends TestCase
 
         self::assertEquals([
             'cartId' => 'MASKED',
+            'maskedId' => 'MASKED',
             'isGuest' => true,
             'isVirtual' => false,
             'itemsCount' => 3,
@@ -97,16 +98,37 @@ class SummaryTest extends TestCase
         ], json_decode($this->body(), true));
     }
 
-    public function testASignedInCustomerGetsTheQuoteId(): void
+    public function testASignedInCustomerGetsTheQuoteIdAndItsMaskedId(): void
     {
         $masked = $this->createMock(QuoteIdToMaskedQuoteIdInterface::class);
-        $masked->expects(self::never())->method('execute');
+        $masked->expects(self::once())->method('execute')->with(42)->willReturn('MASK42');
 
         $this->controller($this->quote(42, 7), $masked, null, null, null, true)->execute();
 
         $body = json_decode($this->body(), true);
         self::assertSame('42', $body['cartId']);
+        self::assertSame('MASK42', $body['maskedId']);
         self::assertFalse($body['isGuest']);
+    }
+
+    public function testASignedInCustomerWhoseCartHasNoMaskGetsANewOne(): void
+    {
+        $masked = $this->createMock(QuoteIdToMaskedQuoteIdInterface::class);
+        $masked->expects(self::once())->method('execute')->with(42)->willReturn('');
+        $mask = $this->getMockBuilder(QuoteIdMask::class)->disableOriginalConstructor()
+            ->onlyMethods(['getData', 'setData'])->getMock();
+        $mask->expects(self::once())->method('setData')->with('quote_id', 42)->willReturnSelf();
+        $mask->method('getData')->willReturn('NEWMASK');
+        $factory = $this->createMock(QuoteIdMaskFactory::class);
+        $factory->expects(self::once())->method('create')->willReturn($mask);
+        $resource = $this->createMock(QuoteIdMaskResource::class);
+        $resource->expects(self::once())->method('save')->with($mask);
+
+        $this->controller($this->quote(42, 7), $masked, null, null, null, true, $factory, $resource)->execute();
+
+        $body = json_decode($this->body(), true);
+        self::assertSame('42', $body['cartId']);
+        self::assertSame('NEWMASK', $body['maskedId']);
     }
 
     public function testARememberedCustomerWhoIsNotSignedInIsAGuestWithAMaskedId(): void
@@ -126,9 +148,10 @@ class SummaryTest extends TestCase
 
         $body = json_decode($this->body(), true);
         self::assertSame('NEWMASK', $body['cartId']);
+        self::assertSame('NEWMASK', $body['maskedId']);
         self::assertTrue($body['isGuest']);
         self::assertSame(
-            ['cartId', 'isGuest', 'isVirtual', 'itemsCount', 'display', 'base'],
+            ['cartId', 'maskedId', 'isGuest', 'isVirtual', 'itemsCount', 'display', 'base'],
             array_keys($body),
             'no email, name or address of the remembered customer'
         );

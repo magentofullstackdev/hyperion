@@ -53,6 +53,7 @@ import type {
 } from '../../../../extension-api.js';
 import type { PaypalExpressConfig } from '../../../types/config.js';
 import { firstPartyOf, type FirstPartyServices } from '../first-party.js';
+import { liveLine } from '../live-line.js';
 import { PaypalExpressError, authorizePaypalPayment, requestPaypalToken } from './api.js';
 import { getBillingAgreementCode, getPaypalExpressConfig, getStartUrl, isInContext } from './config.js';
 import { loadPaypalSdk } from './sdk.js';
@@ -304,46 +305,40 @@ export class PaymentPaypalExpress extends LitElement {
         if (!config) return nothing;
         const code = this.method.code;
         const inContext = isInContext(config, code);
+        const status = this._status === 'loading'
+            ? this.context.t('Loading PayPal...')
+            : this._canceled ? this.context.t('The PayPal payment was canceled. You can try again or choose another payment method.') : null;
         return html`
-            <div class="space-y-3">
-                ${this._renderMark(config)}
-                ${inContext
-                    ? html`<p class="text-sm text-muted">${this.context.t('Pay with the PayPal button to complete your order.')}</p>`
-                    : html`<p class="text-sm text-muted" data-paypal-express-redirect>
-                          ${this.context.t('You will be redirected to PayPal to complete your payment.')}
-                      </p>`}
-                ${getBillingAgreementCode(config, code) !== null
-                    ? html`<hc-checkbox
-                              name="paypal_express_billing_agreement"
-                              label=${this.context.t('Sign a billing agreement to streamline further purchases with PayPal.')}
-                              .checked=${this._billingAgreement}
-                              @value-change=${this._onBillingAgreementChange}
-                          ></hc-checkbox>`
-                    : nothing}
-                ${this._canceled
-                    ? html`<p class="text-sm text-muted" role="status">
-                          ${this.context.t('The PayPal payment was canceled. You can try again or choose another payment method.')}
-                      </p>`
-                    : nothing}
-                ${this._status === 'loading'
-                    ? html`<p class="text-sm text-muted" role="status" aria-live="polite">
-                          ${this.context.t('Loading PayPal...')}
-                      </p>`
-                    : nothing}
-                ${this._status === 'error'
-                    ? html`<p role="alert" class="text-sm text-danger">
-                              ${this.context.t('PayPal could not be loaded. Try again or choose another payment method.')}
-                          </p>
-                          <button type="button"
-                                  class="text-sm text-primary-strong hover:underline"
-                                  @click=${this._onRetry}>
-                              ${this.context.t('Try again')}
-                          </button>`
-                    : nothing}
-                ${this._usesSdk(config) ? this._messageElement(config) : nothing}
-                ${inContext
-                    ? html`<div class="max-w-sm" data-paypal-express-button></div>`
-                    : nothing}
+            <div>
+                ${liveLine('status', status, 'mb-3 text-sm text-muted')}
+                ${liveLine('alert', this._status === 'error' ? this.context.t('PayPal could not be loaded. Try again or choose another payment method.') : null, 'mb-3 text-sm text-danger')}
+                <div class="space-y-3">
+                    ${this._renderMark(config)}
+                    ${inContext
+                        ? html`<p class="text-sm text-muted">${this.context.t('Pay with the PayPal button to complete your order.')}</p>`
+                        : html`<p class="text-sm text-muted" data-paypal-express-redirect>
+                              ${this.context.t('You will be redirected to PayPal to complete your payment.')}
+                          </p>`}
+                    ${getBillingAgreementCode(config, code) !== null
+                        ? html`<hc-checkbox
+                                  name="paypal_express_billing_agreement"
+                                  label=${this.context.t('Sign a billing agreement to streamline further purchases with PayPal.')}
+                                  .checked=${this._billingAgreement}
+                                  @value-change=${this._onBillingAgreementChange}
+                              ></hc-checkbox>`
+                        : nothing}
+                    ${this._status === 'error'
+                        ? html`<button type="button"
+                                       class="text-sm text-primary-strong hover:underline"
+                                       @click=${this._onRetry}>
+                                  ${this.context.t('Try again')}
+                              </button>`
+                        : nothing}
+                    ${this._usesSdk(config) ? this._messageElement(config) : nothing}
+                    ${inContext
+                        ? html`<div class="max-w-sm" data-paypal-express-button></div>`
+                        : nothing}
+                </div>
             </div>
         `;
     }

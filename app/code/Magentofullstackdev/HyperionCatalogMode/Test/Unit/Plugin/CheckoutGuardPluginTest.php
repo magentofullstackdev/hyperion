@@ -9,10 +9,16 @@ use Magento\Customer\Model\Session as CustomerSession;
 use Magento\Customer\Model\Url as CustomerUrl;
 use Magento\Framework\App\ActionInterface;
 use Magento\Framework\App\Request\Http as HttpRequest;
+use Magento\Framework\App\Response\Http as HttpResponse;
+use Magento\Framework\App\ResponseInterface;
 use Magento\Framework\Controller\Result\Raw;
 use Magento\Framework\Controller\Result\RawFactory;
+use Magento\Framework\Controller\Result\Redirect;
+use Magento\Framework\Controller\Result\RedirectFactory;
+use Magento\Framework\Controller\ResultInterface;
 use Magento\Framework\Message\ManagerInterface as MessageManager;
 use Magento\Framework\UrlInterface;
+use Magento\Framework\View\Result\Page;
 use Magentofullstackdev\HyperionCatalogMode\Plugin\Framework\App\Action\CheckoutGuardPlugin;
 use Magentofullstackdev\HyperionCore\Model\Purchase\Availability;
 use PHPUnit\Framework\MockObject\MockObject;
@@ -36,6 +42,10 @@ class CheckoutGuardPluginTest extends TestCase
     private CustomerSession $session;
     /** @var RawFactory&Stub */
     private RawFactory $rawFactory;
+    /** @var RedirectFactory&Stub */
+    private RedirectFactory $redirectFactory;
+    /** @var HttpResponse&Stub */
+    private HttpResponse $response;
     /** @var ActionInterface&Stub */
     private ActionInterface $action;
     private CheckoutGuardPlugin $plugin;
@@ -46,6 +56,8 @@ class CheckoutGuardPluginTest extends TestCase
         $this->request = $this->createStub(HttpRequest::class);
         $this->session = $this->createStub(CustomerSession::class);
         $this->rawFactory = $this->createStub(RawFactory::class);
+        $this->redirectFactory = $this->createStub(RedirectFactory::class);
+        $this->response = $this->createStub(HttpResponse::class);
         $this->action = $this->createStub(ActionInterface::class);
         $this->plugin = $this->buildPlugin($this->createStub(MessageManager::class));
     }
@@ -69,6 +81,8 @@ class CheckoutGuardPluginTest extends TestCase
             $urlBuilder,
             $messageManager,
             $this->rawFactory,
+            $this->redirectFactory,
+            $this->response,
             $this->createStub(LoggerInterface::class),
             self::shippedRoutes()
         );
@@ -114,7 +128,140 @@ class CheckoutGuardPluginTest extends TestCase
             'product page' => ['catalog_product_view', false],
             'header state' => ['hyperion_header_state', false],
             'prefix must match a whole segment' => ['checkoutx_index_index', false],
+            'segments typed in another case' => ['wishlist_Index_cart', true],
+            'whole route typed in another case' => ['Checkout_Cart_Index', true],
         ];
+    }
+
+    /**
+     * Every action a shopper's browser takes to add to the cart or to pay through a gateway.
+     *
+     * @return array<string, array{string}>
+     */
+    public static function shopperActionProvider(): array
+    {
+        $actions = [
+            'instantpurchase_button_placeorder',
+            'sales_guest_reorder',
+            'wishlist_shared_cart',
+            'wishlist_shared_allcart',
+            'paypal_bml_start',
+            'paypal_payflowbml_start',
+            'paypal_transparent_requestsecuretoken',
+            'paypal_payflow_form',
+            'paypal_payflowadvanced_form',
+            'paypal_hostedpro_redirect',
+            'braintree_paypal_review',
+            'braintree_paypal_placeorder',
+            'braintree_paypal_saveshippingmethod',
+            'braintree_paypal_oneclick',
+            'braintree_paypal_cart',
+            'braintree_googlepay_review',
+            'braintree_googlepay_placeorder',
+            'braintree_googlepay_saveshippingmethod',
+            'braintree_lpm_fallback',
+            'braintree_payment_getnonce',
+            'braintree_payment_updatepaymentmethod',
+            'paymentservicespaypal_order_create',
+            'paymentservicespaypal_order_getcurrentorder',
+            'paymentservicespaypal_vault_addcard',
+        ];
+        $express = ['start', 'return', 'review', 'placeorder', 'saveshippingmethod', 'updateshippingmethods', 'edit', 'cancel'];
+        foreach ($express as $action) {
+            $actions[] = 'paypal_express_' . $action;
+            $actions[] = 'paypal_payflowexpress_' . $action;
+        }
+        foreach (['gettoken', 'gettokendata', 'onauthorization'] as $action) {
+            $actions[] = 'paypal_express_' . $action;
+        }
+        $smartButtons = [
+            'addtocart', 'createpaypalorder', 'updatequote', 'review', 'placeorder', 'saveshippingmethod',
+            'couponpost', 'updatepaypalorder', 'setquoteasinactive', 'cancel', 'success',
+        ];
+        foreach ($smartButtons as $action) {
+            $actions[] = 'paymentservicespaypal_smartbuttons_' . $action;
+        }
+        // As the router dispatches a URL typed with capitals.
+        $actions[] = 'braintree_googlepay_placeOrder';
+        $actions[] = 'paymentservicespaypal_smartbuttons_placeOrder';
+        $actions[] = 'paypal_Express_Start';
+
+        $cases = [];
+        foreach ($actions as $action) {
+            $cases[$action] = [$action];
+        }
+
+        return $cases;
+    }
+
+    /**
+     * Requests a gateway sends server to server, or that reach the store without the shopper's
+     * session, and the stored card removal a customer who may not buy still needs.
+     *
+     * @return array<string, array{string}>
+     */
+    public static function unguardedActionProvider(): array
+    {
+        $actions = [
+            'paypal_express_shippingoptionscallback',
+            'paypal_payflowexpress_shippingoptionscallback',
+            'paypal_ipn_index',
+            'paypal_payflow_silentpost',
+            'paypal_payflow_returnurl',
+            'paypal_payflow_cancelpayment',
+            'paypal_payflowadvanced_silentpost',
+            'paypal_payflowadvanced_returnurl',
+            'paypal_payflowadvanced_cancelpayment',
+            'paypal_hostedpro_return',
+            'paypal_hostedpro_cancel',
+            'paypal_transparent_response',
+            'paypal_transparent_redirect',
+            'braintree_webhook_accountupdater',
+            'braintree_webhook_fraudprotection',
+            'braintree_webhook_lpm',
+            'braintree_shipping_callback',
+            'paymentservicespaypal_smartbuttons_shippingcallback',
+            'paymentservicespaypal_index_domainassociation',
+            'paymentservicespaypal_vault_deletecard',
+            'Braintree_Webhook_Lpm',
+            'paypal_express_shippingOptionsCallback',
+        ];
+        $cases = [];
+        foreach ($actions as $action) {
+            $cases[$action] = [$action];
+        }
+
+        return $cases;
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('shopperActionProvider')]
+    public function testShopperPaymentActionsAreGuarded(string $fullAction): void
+    {
+        self::assertTrue($this->isGuardedByTheShippedList($fullAction));
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('unguardedActionProvider')]
+    public function testServerToServerAndSessionlessActionsAreNeverGuarded(string $fullAction): void
+    {
+        self::assertFalse($this->isGuardedByTheShippedList($fullAction));
+    }
+
+    /**
+     * Runs the plugin with the shipped list for a restricted visitor and tells whether it answered.
+     */
+    private function isGuardedByTheShippedList(string $fullAction): bool
+    {
+        $this->request->method('getFullActionName')->willReturn($fullAction);
+        $this->request->method('getHeader')->willReturn(false);
+        $this->availability->method('canPurchase')->willReturn(false);
+        $this->availability->method('getMessage')->willReturn('Please log in to purchase items.');
+        $raw = $this->createStub(Raw::class);
+        $raw->method('setContents')->willReturnSelf();
+        $raw->method('setHttpResponseCode')->willReturnSelf();
+        $raw->method('setHeader')->willReturnSelf();
+        $this->rawFactory->method('create')->willReturn($raw);
+
+        return $this->plugin->aroundExecute($this->action, static fn () => 'proceeded') === $raw;
     }
 
     #[\PHPUnit\Framework\Attributes\DataProvider('routeProvider')]
@@ -204,6 +351,92 @@ class CheckoutGuardPluginTest extends TestCase
         $raw->expects(self::once())->method('setContents')->with('')->willReturnSelf();
 
         return $raw;
+    }
+
+    /**
+     * An action's declared return type decides the answer: another one is a TypeError.
+     *
+     * @param ActionInterface $action
+     * @param string $expected
+     */
+    #[\PHPUnit\Framework\Attributes\DataProvider('declaredReturnTypes')]
+    public function testTheAnswerHonorsTheReturnTypeOfTheAction(ActionInterface $action, string $expected): void
+    {
+        $this->request->method('getFullActionName')->willReturn('checkout_cart_add');
+        $this->request->method('getHeader')->willReturn(false);
+        $this->availability->method('canPurchase')->willReturn(false);
+        $this->availability->method('getMessage')->willReturn('Please log in to purchase items.');
+        $raw = $this->createStub(Raw::class);
+        $raw->method('setContents')->willReturnSelf();
+        $raw->method('setHttpResponseCode')->willReturnSelf();
+        $raw->method('setHeader')->willReturnSelf();
+        $this->rawFactory->method('create')->willReturn($raw);
+        $redirect = $this->createMock(Redirect::class);
+        $redirect->expects($expected === Redirect::class ? self::once() : self::never())
+            ->method('setUrl')->with(self::LOGIN_URL)->willReturnSelf();
+        $this->redirectFactory->method('create')->willReturn($redirect);
+        $response = $this->createMock(HttpResponse::class);
+        $response->expects($expected === HttpResponse::class ? self::once() : self::never())
+            ->method('setHeader')->with('Location', self::LOGIN_URL, true)->willReturnSelf();
+        $this->response = $response;
+
+        $answer = $this->buildPlugin($this->createStub(MessageManager::class))
+            ->aroundExecute($action, static fn () => 'never');
+
+        self::assertInstanceOf($expected, $answer);
+    }
+
+    /**
+     * @return array<string, array{ActionInterface, class-string}>
+     */
+    public static function declaredReturnTypes(): array
+    {
+        // phpcs:disable Magento2.Annotation.MethodArguments, Magento2.Annotation.MethodAnnotationStructure
+        return [
+            'nothing declared' => [new class implements ActionInterface {
+                /** @inheritDoc */
+                public function execute()
+                {
+                    throw new \LogicException();
+                }
+            }, Raw::class],
+            'Raw' => [new class implements ActionInterface {
+                /** @inheritDoc */
+                public function execute(): Raw
+                {
+                    throw new \LogicException();
+                }
+            }, Raw::class],
+            'any result' => [new class implements ActionInterface {
+                /** @inheritDoc */
+                public function execute(): ?ResultInterface
+                {
+                    return null;
+                }
+            }, Raw::class],
+            'a page or a redirect' => [new class implements ActionInterface {
+                /** @inheritDoc */
+                public function execute(): Page|Redirect
+                {
+                    throw new \LogicException();
+                }
+            }, Redirect::class],
+            'a response' => [new class implements ActionInterface {
+                /** @inheritDoc */
+                public function execute(): ResponseInterface
+                {
+                    throw new \LogicException();
+                }
+            }, HttpResponse::class],
+            'void, the response carries the redirect' => [new class implements ActionInterface {
+                /** @inheritDoc */
+                // @phpstan-ignore-next-line core has such an action, against the interface's documented type
+                public function execute(): void
+                {
+                }
+            }, HttpResponse::class],
+        ];
+        // phpcs:enable
     }
 
     public function testAFailingCheckLetsTheRequestThrough(): void

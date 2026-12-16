@@ -452,19 +452,20 @@ note says the checkout needs it and links back to the cart.
 | `purchaseorder` | a renderer of the generic `form` type with a required PO number field; the number travels as `paymentMethod.po_number` | verified by `pw-orders-widgets-ga4.mjs` on 2026-11-11 (Magento 2.4.9): Place Order stays closed without the number, a guest order is placed and the order carries the typed number |
 | `paypal_express`, in-context (`payment/paypal_express/in_context = 1`) | the built-in `paypal-express` renderer: smart button, Pay Later message, owns Place Order | verified with real sandbox payments (guest, customer, from the cart, mini-cart and product page) on a platform now in "Previously tested" ([Compatibility](./compatibility.md#previously-tested)) |
 | `paypal_express` redirect flow (`in_context = 0`), `payflow_express` | same renderer, redirect flow | reaches PayPal with the token; completion of the payment not verified; `payflow_express` unit tested only |
-| `braintree`, `braintree_cc_vault`, `braintree_paypal`, `braintree_paypal_vault`, `braintree_googlepay`, `braintree_googlepay_vault` | the Braintree renderers | see [Braintree](#braintree) below |
+| `braintree`, `braintree_paypal`, `braintree_googlepay`, `braintree_local_payment`, `braintree_venmo`, `braintree_ach_direct_debit` and the stored accounts of Braintree | the Braintree renderers | see [Braintree](#braintree) below |
 | any other code | none, unless a module registers one ([Extending Hyperion](./extensions.md#payment-renderers)) | not shown to shoppers ([Methods without a renderer](./extensions.md#methods-without-a-renderer)) |
 
 Hyperion's own renderers are exactly the rows above, declared as entries
 of `Model\Payment\RendererPool` in `HyperionCheckout/etc/frontend/di.xml`:
 the offline methods, the purchase order, PayPal Express (`paypal_express`,
-`payflow_express`), Braintree card, Braintree PayPal, Braintree Google Pay
-and the three Braintree vault codes (`braintree_cc_vault`,
-`braintree_paypal_vault`, `braintree_googlepay_vault`). Nothing else has a
+`payflow_express`), Braintree card, PayPal, Google Pay, local payment
+methods, Venmo and ACH Direct Debit, and the Braintree vault codes
+(`braintree_cc_vault`, `braintree_paypal_vault`, `braintree_googlepay_vault`,
+`braintree_venmo_vault`, `braintree_ach_direct_debit_vault`). Nothing else has a
 renderer out of the box: Hosted Pro, Payflow Pro / Link / Advanced, PayPal
-billing agreements, Payment Services (Adobe), Apple Pay, Venmo, ACH and
-local payment methods are hidden from shoppers when a store enables them,
-until a module registers a renderer for them; the checkout in developer
+billing agreements, Payment Services (Adobe) and Apple Pay are hidden from
+shoppers when a store enables them, until a module registers a renderer for
+them; the checkout in developer
 mode, `bin/magento hyperion:checkout:payments` and an admin message show
 what is hidden. Google Pay is supported through
 Braintree only. With Hosted Pro active, `payment/hosted_pro/display_ec`
@@ -496,8 +497,10 @@ checkbox to a logged-in customer when the store asks for it
 The renderers follow the storefront scripts of the `PayPal_Braintree` module
 4.8 and load the Braintree web SDK 3.123.1, the version that module pins.
 "Last sandbox record" is the last payment made against a Braintree sandbox
-with this checkout on a supported platform; a row without one has unit
-tests only for this release.
+with this checkout on a supported platform; "implemented, not verified"
+means unit tests only. `e2e/pw-braintree.mjs` and `e2e/pw-express-buttons.mjs`
+repeat the automated part of these records against a store's own sandbox
+([Development](./development.md)).
 
 Two plugins of `HyperionCheckout` (frontend area, inert without the
 Braintree module) keep the Braintree module from slowing the checkout page
@@ -512,19 +515,87 @@ request to the store's public URL.
 
 | Method code | Renderer | Last sandbox record |
 |---|---|---|
-| `braintree` | the built-in `braintree-card` renderer: hosted fields, device data, 3D Secure (frictionless and challenge), the `braintree` reCAPTCHA form when the store protects it | 2026-11-18, Magento 2.4.9, SDK 3.123.1: card order placed as a guest and as a customer with 3D Secure off; with 3D Secure on, the challenge completed and the order placed (guest, and customer with "save card"). A frictionless 3D Secure authentication was not seen in that run (both test cards were challenged), a declined card was not tried. |
-| `braintree_cc_vault` | the built-in `braintree-vault` renderer: the stored cards, the hosted CVV field when "CVV re-verification" is on, a nonce per order, 3D Secure under the rules of a new card | 2026-11-18, Magento 2.4.9: a card stored at a 3D Secure order, then an order with it and CVV re-verification on, and one with it off (3D Secure challenge instead); 2026-11-19: an order with a stored card, CVV re-verification on, 3D Secure off |
+| `braintree` | the built-in `braintree-card` renderer: hosted fields, device data, 3D Secure (frictionless and challenge), the `braintree` reCAPTCHA form when the store protects it | 2026-12-16, Magento 2.4.9, SDK 3.123.1: card order with 3D Secure off; a declined card keeps the cart and a second try places one order; with 3D Secure on, frictionless and challenge orders, a refused and a canceled authentication place none (guest); "save card" at an order (customer) |
+| `braintree_cc_vault` | the built-in `braintree-vault` renderer: the stored cards, the hosted CVV field when "CVV re-verification" is on, a nonce per order, 3D Secure under the rules of a new card | 2026-12-16, Magento 2.4.9: orders with a card stored at an earlier order; 2026-11-18: CVV re-verification on and off |
 | `braintree_paypal` | the built-in `braintree-paypal` renderer: PayPal button, approval kept until Place Order, dropped when the total or the shipping address changes; line items in the base currency when the method is configured to send them | 2026-11-18, Magento 2.4.9: approved in PayPal's window and order placed as a guest and as a customer; with a display currency other than the base one the amount and the lines were sent in the base currency and the lines summed to the charged amount; a virtual cart (no shipping address sent); after an approval, a change of the shipping address withdrew it and locked Place Order; 2026-11-19: a guest order again on the final build |
 | `braintree_paypal_vault` | the default vault flow (a nonce for the stored account) | not completed on 2026-11-18: saving the account (billing agreement with the purchase) ended on the PayPal sandbox's own error page after the consent step, with a physical and with a virtual cart; no order with a stored account |
 | `braintree_googlepay` | the built-in `braintree-googlepay` renderer: Google Pay button (Braintree `google-payment` + Google's `pay.js`, loaded on selection), owns Place Order, 3D Secure for cards that are not network tokenized, vault choice | 2026-11-18, Magento 2.4.9: the row loads its scripts after selection without a Content Security Policy violation, the button renders and a click opens Google's window, the request is in the base currency also with another display currency; a Google Pay payment was not made (it needs a Google account in a real browser) |
-| `braintree_googlepay_vault` | the card vault adapter without the CVV step (a card stored through Google Pay has no CVV to type; the module's own script asks for none) | not verified in the sandbox for this release |
+| `braintree_googlepay_vault` | the card vault adapter without the CVV step (a card stored through Google Pay has no CVV to type; the module's own script asks for none) | implemented, not verified |
+| `braintree_local_payment` | the built-in `braintree-lpm` renderer: one button per local payment method the country and the currency of the cart allow, the bank's window, the order placed once the payment is confirmed | 2026-12-16, Magento 2.4.9, EUR: Bancontact and EPS orders; a canceled payment, a failed one and a closed window place none and leave the method usable; the return page placed its order. iDEAL: the test account refuses it. BLIK, MyBank, Przelewy24, SEPA and the others: implemented, not verified |
+| `braintree_venmo` | the built-in `braintree-venmo` renderer: the Venmo button (US, USD), approval kept until Place Order | 2026-12-16, Magento 2.4.9: the window opens up to Venmo's own sign-in, closing it is a note and not an error. The payment: implemented, not verified (it needs a Venmo account) |
+| `braintree_ach_direct_debit` | the built-in `braintree-ach` renderer: bank account form with the mandate text (US, USD) | implemented, not verified: Braintree enables ACH for a sandbox account on request only |
+| `braintree_venmo_vault`, `braintree_ach_direct_debit_vault` | the default vault flow (a nonce for the stored account) | implemented, not verified |
 
-Stored PayPal, Venmo and ACH Direct Debit accounts of Braintree are listed
-on the customer's Stored Payment Methods page with their delete action
-(theme templates under `PayPal_Braintree/templates/`). Checked on
-2026-11-18 with a stored card of the sandbox and with test rows for the
-three account types: the rows render and the delete with its confirmation
-works.
+**Local payment methods.** The shopper picks a method, the bank opens in a
+window and the order is placed when Braintree confirms the payment. On a
+phone the bank may come back to the store in a new page instead:
+`/braintree/lpm/fallback`, which Hyperion draws, finishes the same order for
+the cart of that browser. When the store has agreements to accept by hand
+the page shows them unticked with a "Complete Payment" button; otherwise it
+continues on its own. Without a payment in the address it leads to the
+checkout. A shopper who pays and never comes back is completed by the
+webhook of the Braintree module, which Hyperion does not touch.
+
+**Venmo and ACH Direct Debit** need a merchant country of United States and
+USD as the base currency. The mandate text of ACH is the English legal text
+of the Braintree module in every store view.
+
+**Account page.** With a vault active, Stored Payment Methods offers "Add a
+card" and, for PayPal, "Add a PayPal account"
+([Vault management entries](./payment-renderers.md#vault-management-entries)).
+A new card is verified with 3D Secure when the store uses it, with a billing
+address chosen from the address book. The list names the wallet of a card
+stored through Google Pay or Apple Pay. Checked on 2026-12-16 (Magento
+2.4.9): a card added with 3D Secure off and on, a canceled verification
+stores nothing, delete with its confirmation; the PayPal form shows its
+button, saving an account was not completed. Stored PayPal, Venmo and ACH
+Direct Debit accounts are listed with their delete action.
+
+#### Braintree express buttons
+
+PayPal (with Pay Later and Credit where the module offers them) and Google
+Pay are entries of `Model\Payment\ExpressButtonPool` on the product page, in
+the cart, in the mini-cart and above the checkout. The settings of the
+Braintree module decide where they show:
+
+| Button | Switches |
+|---|---|
+| PayPal, Pay Later, Credit | `payment/braintree_paypal/display_on_shopping_cart` (needed for every placement: the module's review page answers "not found" without it) and `payment/braintree_paypal/button_location_<productpage, cart or checkout>_type_<paypal, paylater or credit>_show` |
+| Google Pay | `payment/braintree_googlepay/display_on_pdp`, `display_on_cart` (cart and mini-cart), `display_on_shipping` (above the checkout) |
+
+Both need `PayPal_BraintreeGraphQl`, which is part of the Braintree package:
+the button asks for its client token through GraphQL once the shopper uses
+the page, so a cached page carries none. The request is sent without
+cookies; it never opens a session. How many buttons a placement shows is
+limited ([limits](./payment-renderers.md#how-many-express-buttons-a-placement-shows)):
+with PayPal Express of Magento, Braintree PayPal and Google Pay all active,
+raise the limit of the product page and of the mini-cart or the last one is
+left out.
+
+- On the product page the Braintree module makes the product the cart: what
+  the cart held before is replaced as soon as PayPal opens, as on the
+  module's own storefront. A product with custom options or a bundle with
+  several choices goes through the ordinary Add to Cart, because the
+  module's request would lose them.
+- The order is confirmed on the module's review page, drawn by the theme:
+  address of the wallet, shipping method, agreements, totals, Place Order.
+  It works without JavaScript.
+- "Skip order review" (`skip_order_review_step`) is honored only on a store
+  the providers can reach (public host, HTTPS) and without checkout
+  agreements, which only the review page can ask for.
+
+Sandbox record (2026-12-16, Magento 2.4.9, PayPal_Braintree 4.8.0, EU
+sandbox):
+
+| Flow | Result |
+|---|---|
+| PayPal, approved by a sandbox buyer in PayPal's window, from the cart (customer), a product page (guest) and above the checkout (guest) | review page, one order each |
+| PayPal from the mini-cart | the button renders; the approval was not run |
+| PayPal window closed by the shopper | a status line, the button works again, the checkout below places its order |
+| Google Pay, review page with the gateway's test nonce, as guest and customer, and without JavaScript | one order each |
+| Google Pay, payment in Google's own sheet | not verified: it needs a Google account with a card |
+| "Skip order review" | not verified: it needs a public address |
+| A remembered, not signed-in visitor who pays with Google Pay | a guest order of the buyer |
 
 ## Writing a payment renderer
 
@@ -668,6 +739,25 @@ and the visitor starts with an empty cart. For such a visitor:
   store view. A guest's own cart is answered as core builds it. A headless
   client reads a customer's cart with that customer's token
   (`/V1/carts/mine`).
+- A guest read of a gift message (`GET /V1/guest-carts/:cartId/gift-message`,
+  `/gift-message/:itemId` and the SOAP services of the same contracts)
+  answers the message without the id of the customer who wrote it
+  (`Plugin\GiftMessage\GuestMessagePrivacy`).
+- PayPal Express (the buttons of the cart page and the mini-cart, and the
+  payment step) treats the visitor as a guest: the buttons carry the masked
+  cart id and no customer id, the payment is not assigned to the customer,
+  and no address of the customer is sent to PayPal
+  (`Plugin\Paypal\RememberedCartPrivacy`,
+  `Model\Paypal\SignedInUserContext`). An address the visitor typed in the
+  checkout is sent as for any guest.
+- The order of a review page (PayPal Express, and the Braintree PayPal and
+  Google Pay buttons) is the buyer's: a guest order with the name, email and
+  address the wallet gave, not an order of the remembered customer
+  (`Model\Cart\RememberedOrder`). The Braintree review pages show nothing a
+  customer left in an earlier payment, only what the visitor's own wallet
+  brought. A declined payment leaves the cart to the customer. Where the
+  store takes no guest orders, the order is refused with the request to sign
+  in.
 - Core's GraphQL endpoint (`/graphql`) treats the visitor as a guest: in the
   `graphql` area the session identifies a customer only while that customer
   is signed in (`Plugin\Customer\SessionUserContextPrivacy`), so `customer`,
@@ -697,6 +787,28 @@ and the visitor starts with an empty cart. For such a visitor:
 - A typed address the customer's checkout kept in the tab is never put into
   this visitor's checkout
   ([Drafts](#drafts-typed-data-kept-in-the-browser), "Sign-in").
+- In the other direction, a customer who signs in on a cart where such a
+  visitor typed an address does not get that address in the checkout: only an
+  address from the address book, or one saved with the email of the account,
+  is put back (`Model\Checkout\InitialStateConfigProvider`).
+- The account menu, and the navigation drawer on small screens
+  (`#hyperion-remembered-mobile`), greet the visitor by the first name
+  ("Welcome back, ..."), with a "Not you?" link to core's action
+  `persistent/index/unsetCookie`, which ends the remembered session: the
+  visitor continues as a guest with an empty cart, and the customer finds the
+  cart again at the next sign-in. The greeting is part of the header state
+  request, never of a cached page.
+
+"Remember Me" is offered on the sign-in and registration pages and in the
+inline sign-in of the checkout, as `persistent/options/remember_enabled` and
+`remember_default` say.
+
+The checkout configuration is trimmed only where Hyperion reads it: on a
+store view that runs the Hyperion theme, and on the checkout page of another
+theme while `hyperion_checkout/general/enabled` is on there. The cart page of
+a store view on another theme gets core's configuration unchanged. The guest
+cart reads of the web API have no theme: they are redacted on every store
+view.
 
 What stays readable with the cart id is listed in
 [Known limitations](./known-limitations.md#should-have-features-missing-for-10).

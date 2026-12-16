@@ -75,12 +75,18 @@
 // outline) and a visible focus outline that differs from a resting outline in
 // width or offset; after Decline and after Allow Cookies (separate sessions) the next
 // load of the home page shows no notice and passes axe.
+// The Braintree payments (`braintree`, needs <slotDir> and the PayPal_Braintree
+// module in sandbox mode, SKIP otherwise; every setting put back as found): at
+// both viewports the express buttons of a product page, the cart and the
+// checkout, every Braintree row of the checkout opened, and the forms that add
+// a card and a PayPal account to the stored payment methods. The frames of the
+// gateway are listed as not scanned.
 // node e2e/pw-a11y.mjs <baseUrl> [<slotDir>] [--only=<parts>] [--store=<code>] [--baseline=<file>] [--coupon=<code>:<product path>] [--skip-order] [--dump=<file>] [--shots=<dir>]
-//   <slotDir>   the Magento install directory (Docker Compose project): the consent part needs it, and is one
-//               SKIP line without it
+//   <slotDir>   the Magento install directory (Docker Compose project): the consent and braintree parts need it, and
+//               are one SKIP line each without it
 //   --only      comma separated: pages, states, no-reviews, customer-lists, cart,
 //               checkout, customer, store-views, forced-colors, reduced-motion,
-//               targets, tooltips, consent (default: all of them)
+//               targets, tooltips, consent, braintree (default: all of them)
 //   --store     the store view code for the listing without reviews (default:
 //               the first store view of the switcher whose listing has no review)
 //   --baseline  a JSON file of known violations (rule, page, node target; see
@@ -101,6 +107,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 // not in /etc/hosts.
 import { createRequire } from 'node:module';
 import path from 'node:path';
+import { BRAINTREE_SETTINGS, braintreeMissing, expressButtonsReady, openAccountForm } from './lib/braintree-buttons.mjs';
 import { makeUrl, resolveUrlSuffix } from './lib/url-suffix.mjs';
 import {
     COOKIE_NOTICE, COOKIE_NOTICE_PAGES, ON_INTENT_ELEMENTS, ORDER_TOOLTIPS, describeNotice, describeTooltip, installShell, noticeWait,
@@ -143,7 +150,7 @@ const option = (name) => {
     const at = process.argv.indexOf(name);
     return at > 2 && process.argv[at + 1] && !process.argv[at + 1].startsWith('--') ? process.argv[at + 1] : '';
 };
-const PARTS = ['pages', 'states', 'no-reviews', 'customer-lists', 'cart', 'checkout', 'customer', 'store-views', 'forced-colors', 'reduced-motion', 'targets', 'tooltips', 'consent'];
+const PARTS = ['pages', 'states', 'no-reviews', 'customer-lists', 'cart', 'checkout', 'customer', 'store-views', 'forced-colors', 'reduced-motion', 'targets', 'tooltips', 'consent', 'braintree'];
 const only = option('--only') ? option('--only').split(',').map((p) => p.trim()).filter(Boolean) : PARTS;
 if (only.some((p) => !PARTS.includes(p))) {
     console.error('--only takes: ' + PARTS.join(', '));
@@ -151,7 +158,7 @@ if (only.some((p) => !PARTS.includes(p))) {
 }
 const want = (part) => only.includes(part);
 // The install's shell and the settings of the run, only for a part that switches a setting.
-const shell = slotDir && want('consent') ? installShell(slotDir) : null;
+const shell = slotDir && (want('consent') || want('braintree')) ? installShell(slotDir) : null;
 const runConfig = shell ? makeRunConfig(shell.sql, shell.flushCaches) : null;
 const dumpFile = option('--dump');
 const shotsDir = option('--shots') ? path.resolve(option('--shots')) : '';
@@ -206,6 +213,8 @@ const PAGES = [
     ['kitchen sink', '/pb-kitchen-sink', 200, true],
 ];
 // Rules the checkout must pass whatever the tags: the two address forms share field names, and the theme owns the main landmark.
+// Ids the payment SDKs write into the page more than once (Google's pay.js, PayPal's buttons): nothing the store prints.
+const SDK_IDS = /^<(?:meta|div)\b[^>]*\sid="(?:origin-trial|smart-menu|installments-modal)"/;
 const CHECKOUT_STRICT = new Set(['duplicate-id', 'duplicate-id-aria', 'duplicate-id-active', 'landmark-no-duplicate-main', 'landmark-one-main']);
 const PHONE = { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true };
 const DESKTOP = { viewport: { width: 1366, height: 900 } };
@@ -258,8 +267,9 @@ const openPage = async (viewport, { who = 'guest', store = '', extra = {} } = {}
     ), Object.keys(ON_INTENT_ELEMENTS));
     const tag = [viewport, who === 'customer' ? 'customer' : '', store, extra.forcedColors === 'active' ? 'forced colors' : ''].filter(Boolean).join(', ');
     // `state` names what is open or shown (`loaded` for the page as it arrives); `disabled` names axe rules
-    // that cannot judge the page in this mode; `strict` names rules that fail whatever their tags.
-    const scan = async (name, pagePath, status, { state = 'loaded', strict = new Set(), expected = 200, disabled = [] } = {}) => {
+    // that cannot judge the page in this mode; `strict` names rules that fail whatever their tags;
+    // `foreign` matches the markup of elements a third party script writes, listed under `duplicate-id` and not failed.
+    const scan = async (name, pagePath, status, { state = 'loaded', strict = new Set(), foreign = null, expected = 200, disabled = [] } = {}) => {
         await sleep(500);
         // A page under an enforced content security policy refuses the script tag: the source is evaluated there.
         if (!(await page.evaluate(() => !!window.axe))) await page.addScriptTag({ path: axePath }).catch(() => page.evaluate(readFileSync(axePath, 'utf8')));
@@ -287,13 +297,15 @@ const openPage = async (viewport, { who = 'guest', store = '', extra = {} } = {}
                 continue;
             }
             const fresh = [];
-            for (const n of v.nodes) {
+            const own = foreign && v.id === 'duplicate-id' ? v.nodes.filter((n) => !foreign.test(n.html)) : v.nodes;
+            if (own.length < v.nodes.length) console.log(`NOTE  ${name} [${tag}] ${key.page}: ${v.nodes.length - own.length} duplicate ids written by a payment SDK`);
+            for (const n of own) {
                 const entry = baseline.match(key, v.id, targetString(n.target));
                 if (entry) known.push(`${name} [${tag}] ${key.page}: ${v.id} ${targetString(n.target)}${entry.note ? '  (' + entry.note + ')' : ''}`);
                 else fresh.push(n);
             }
             if (fresh.length) failing.push({ ...v, nodes: fresh });
-            if (fresh.length < v.nodes.length) console.log(`  KNOWN      ${name} [${tag}] ${key.page}: ${v.id} [${v.impact}] ${v.nodes.length - fresh.length} node${v.nodes.length - fresh.length === 1 ? '' : 's'} in the baseline`);
+            if (fresh.length < own.length) console.log(`  KNOWN      ${name} [${tag}] ${key.page}: ${v.id} [${v.impact}] ${own.length - fresh.length} node${own.length - fresh.length === 1 ? '' : 's'} in the baseline`);
         }
         dump.push({
             name, ...key, url: page.url(), status,
@@ -1271,6 +1283,67 @@ try {
     }
 
     // ---- the cookie notice with its two buttons (the cookie restriction mode switched on for the part)
+    // The Braintree payments: the express buttons, the open rows of the checkout, the account forms. The frames of the
+    // gateway are listed, never scanned.
+    if (want('braintree')) {
+        const missing = runConfig ? braintreeMissing(shell.sql) : 'needs the install directory';
+        if (missing) skip('braintree', missing);
+        else {
+            try {
+                for (const [configPath, value] of Object.entries(BRAINTREE_SETTINGS)) runConfig.set(configPath, value);
+                shell.flushCaches();
+                for (const viewport of ['desktop', 'phone']) {
+                    const p = await openPage(viewport);
+                    try {
+                        await p.addToCart(CHECKOUT_PRODUCT);
+                        for (const [placement, pagePath] of [['product', CHECKOUT_PRODUCT], ['cart', '/checkout/cart/'], ['checkout-top', '/checkout/']]) {
+                            await scanState(p, `Braintree buttons, ${placement}`, pagePath, 'Braintree express buttons', async (page) => {
+                                const count = await expressButtonsReady(page, placement, { touch: viewport === 'phone' });
+                                return { ok: count > 0, detail: `${count} buttons` };
+                            });
+                        }
+                        // Austria: the card, PayPal, Google Pay and the local payment methods are offered together.
+                        await p.visit('/checkout/');
+                        await checkoutReady(p);
+                        await p.page.fill('#hc-contact-email', 'a11y.braintree@example.com');
+                        for (const [field, value] of Object.entries({ firstname: 'Ada', lastname: 'Access', street_0: 'Mariahilfer Strasse 1', postcode: '1060', city: 'Wien', telephone: '015550101' })) {
+                            if (field === 'firstname') await p.page.selectOption('#hc-shipping-country_id', 'AT');
+                            await p.page.fill(`#hc-shipping-${field}`, value);
+                        }
+                        await p.page.locator('#hc-shipping-telephone').blur();
+                        await p.page.waitForSelector('[id^="hc-pay-braintree"]', { timeout: 60000 });
+                        await sleep(2000);
+                        const rows = await p.page.evaluate(() => [...document.querySelectorAll('input[id^="hc-pay-braintree"]')].filter((i) => !i.disabled).map((i) => i.id));
+                        check(`Braintree rows of the checkout [${viewport}]: offered`, rows.length > 0, rows.join(', '));
+                        for (const id of rows) {
+                            await p.page.check(`#${id}`);
+                            await sleep(5000);
+                            await p.scan(`checkout, ${id.replace('hc-pay-', '')} open`, '/checkout/', 200, { state: `${id.replace('hc-pay-', '')} open`, strict: CHECKOUT_STRICT, foreign: SDK_IDS });
+                        }
+                    } catch (e) {
+                        check(`Braintree payments [${viewport}]: completed`, false, brief(e));
+                    } finally {
+                        await p.close();
+                    }
+                    const account = await openPage(viewport, { who: 'customer' });
+                    try {
+                        if (!check(`Braintree forms of the account [${viewport}]: signed in`, await account.signIn())) continue;
+                        for (const mode of ['card', 'paypal']) {
+                            await scanState(account, `stored payment methods, add ${mode}`, '/vault/cards/listaction/', `add ${mode} open`, (page) => openAccountForm(page, mode));
+                        }
+                    } finally {
+                        await account.close();
+                    }
+                }
+            } catch (e) {
+                check('braintree: completed', false, brief(e));
+            } finally {
+                for (const configPath of Object.keys(BRAINTREE_SETTINGS)) runConfig.restore(configPath);
+                shell.flushCaches();
+            }
+        }
+    }
+
     if (want('consent')) {
         if (!runConfig) skip('consent', 'needs the install directory');
         else {

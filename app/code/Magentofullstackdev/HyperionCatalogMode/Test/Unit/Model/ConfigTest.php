@@ -39,4 +39,14 @@ class ConfigTest extends TestCase
 
         self::assertSame($expected, (new Config($scopeConfig))->getAllowedGroupIds());
     }
+
+    public function testApiEnforcementReadsItsOwnFlag(): void
+    {
+        $scopeConfig = $this->createMock(ScopeConfigInterface::class);
+        $scopeConfig->expects(self::once())->method('isSetFlag')
+            ->with(Config::XML_PATH_ENFORCE_API, 'store')
+            ->willReturn(true);
+
+        self::assertTrue((new Config($scopeConfig))->isApiEnforced());
+    }
 }

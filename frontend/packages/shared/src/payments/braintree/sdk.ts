@@ -25,9 +25,12 @@ import type {
     GooglePayGlobal,
     GooglePaymentModule,
     HostedFieldsModule,
+    LocalPaymentModule,
     PayPalCheckoutModule,
     ScriptLoader,
     ThreeDSecureModule,
+    UsBankAccountModule,
+    VenmoModule,
 } from './types.js';
 
 export type { ScriptLoader } from './types.js';
@@ -43,6 +46,9 @@ export interface BraintreeModules {
     'three-d-secure': ThreeDSecureModule;
     'paypal-checkout': PayPalCheckoutModule;
     'google-payment': GooglePaymentModule;
+    'us-bank-account': UsBankAccountModule;
+    'venmo': VenmoModule;
+    'local-payment': LocalPaymentModule;
 }
 
 export type BraintreeModuleName = keyof BraintreeModules;
@@ -55,6 +61,9 @@ const GLOBAL_KEYS: Readonly<Record<BraintreeModuleName, keyof BraintreeGlobal>> 
     'three-d-secure': 'threeDSecure',
     'paypal-checkout': 'paypalCheckout',
     'google-payment': 'googlePayment',
+    'us-bank-account': 'usBankAccount',
+    'venmo': 'venmo',
+    'local-payment': 'localPayment',
 };
 
 export const GOOGLE_PAY_LIBRARY_URL = 'https://pay.google.com/gp/p/js/pay.js';

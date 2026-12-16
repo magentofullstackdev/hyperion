@@ -94,6 +94,10 @@ export type HostedFieldName = 'number' | 'expirationDate' | 'cvv';
 export interface HostedFieldOptions {
     container: HTMLElement;
     placeholder?: string;
+    /** Title of the field's iframe. */
+    iframeTitle?: string;
+    /** Accessible name of the input inside the iframe. */
+    internalLabel?: string;
 }
 
 export interface HostedFieldState {
@@ -174,6 +178,18 @@ export interface ThreeDSecureVerifyOptions {
     onLookupComplete: (data: unknown, next: () => void) => void;
 }
 
+/** `verifyCard()` options of a card stored outside an order (PayPal_Braintree `customer/payment/braintree-card.js`). */
+export interface ThreeDSecureCardAddOptions {
+    amount: string;
+    nonce: string;
+    bin: string;
+    collectDeviceData: boolean;
+    cardAddChallengeRequested: true;
+    vault: true;
+    additionalInformation: { ipAddress: string };
+    onLookupComplete: (data: unknown, next: () => void) => void;
+}
+
 export interface ThreeDSecureVerifyPayload {
     nonce: string;
     liabilityShifted: boolean;
@@ -181,7 +197,7 @@ export interface ThreeDSecureVerifyPayload {
 }
 
 export interface ThreeDSecureInstance {
-    verifyCard(options: ThreeDSecureVerifyOptions): Promise<ThreeDSecureVerifyPayload>;
+    verifyCard(options: ThreeDSecureVerifyOptions | ThreeDSecureCardAddOptions): Promise<ThreeDSecureVerifyPayload>;
     teardown(): Promise<void>;
 }
 
@@ -209,7 +225,8 @@ export interface PayPalLineItem {
 }
 
 export interface PayPalCreatePaymentOptions {
-    flow: 'checkout';
+    /** `vault` stores the account without a payment (a billing agreement). */
+    flow: 'checkout' | 'vault';
     amount: string;
     currency: string;
     locale?: string;
@@ -244,6 +261,8 @@ export interface PayPalSdkOptions {
 
 export interface PayPalCheckoutInstance {
     loadPayPalSDK(options: PayPalSdkOptions): Promise<unknown>;
+    /** The PayPal client id of the merchant's linked account, for loading the PayPal SDK by hand. */
+    getClientId?: () => Promise<string>;
     createPayment(options: PayPalCreatePaymentOptions): Promise<string>;
     tokenizePayment(data: unknown): Promise<PayPalTokenizePayload>;
     teardown(): Promise<void>;
@@ -330,6 +349,110 @@ export interface GooglePaymentModule {
     }): Promise<GooglePaymentInstance>;
 }
 
+/** `bankDetails` of a US bank account (ACH) tokenization. */
+export interface UsBankAccountDetails {
+    routingNumber: string;
+    accountNumber: string;
+    accountType: 'checking' | 'savings';
+    ownershipType: 'personal' | 'business';
+    firstName?: string;
+    lastName?: string;
+    businessName?: string;
+    billingAddress: {
+        streetAddress: string;
+        extendedAddress?: string;
+        locality: string;
+        region: string;
+        postalCode: string;
+    };
+}
+
+export interface UsBankAccountTokenizePayload {
+    nonce: string;
+    type?: string;
+    description?: string;
+    details: Record<string, unknown>;
+}
+
+export interface UsBankAccountInstance {
+    tokenize(options: { bankDetails: UsBankAccountDetails; mandateText: string }): Promise<UsBankAccountTokenizePayload>;
+    teardown(): Promise<void>;
+}
+
+export interface UsBankAccountModule {
+    create(options: { client: BraintreeClient }): Promise<UsBankAccountInstance>;
+}
+
+export interface VenmoCreateOptions {
+    client: BraintreeClient;
+    allowDesktop?: boolean;
+    allowDesktopWebLogin?: boolean;
+    mobileWebFallBack?: boolean;
+    paymentMethodUsage?: 'multi_use' | 'single_use';
+    allowNewBrowserTab?: boolean;
+}
+
+export interface VenmoTokenizePayload {
+    nonce: string;
+    type?: string;
+    details: {
+        username?: string;
+        [key: string]: unknown;
+    };
+}
+
+export interface VenmoInstance {
+    isBrowserSupported(): boolean;
+    hasTokenizationResult?: () => boolean;
+    tokenize(): Promise<VenmoTokenizePayload>;
+    teardown(): Promise<void>;
+}
+
+export interface VenmoModule {
+    create(options: VenmoCreateOptions): Promise<VenmoInstance>;
+}
+
+/** The address of a local payment: the street address of the shipping address, or only its country. */
+export interface LocalPaymentAddress {
+    streetAddress?: string;
+    extendedAddress?: string;
+    locality?: string;
+    postalCode?: string;
+    region?: string;
+    countryCode: string;
+}
+
+export interface LocalPaymentStartOptions {
+    paymentType: string;
+    amount: string;
+    currencyCode: string;
+    email?: string;
+    givenName?: string;
+    surname?: string;
+    phone?: string;
+    address: LocalPaymentAddress;
+    fallback: { url: string; buttonText: string };
+    onPaymentStart: (data: { paymentId?: string }, start: () => void) => void;
+}
+
+export interface LocalPaymentTokenizePayload {
+    nonce: string;
+    type?: string;
+    correlationId?: string;
+    details: Record<string, unknown>;
+}
+
+export interface LocalPaymentInstance {
+    startPayment(options: LocalPaymentStartOptions): Promise<LocalPaymentTokenizePayload>;
+    hasTokenizationParams(): boolean;
+    tokenize(params?: Record<string, string>): Promise<LocalPaymentTokenizePayload>;
+    teardown(): Promise<void>;
+}
+
+export interface LocalPaymentModule {
+    create(options: { client: BraintreeClient; merchantAccountId?: string; redirectUrl?: false | string }): Promise<LocalPaymentInstance>;
+}
+
 export interface BraintreeGlobal {
     client?: BraintreeClientModule;
     hostedFields?: HostedFieldsModule;
@@ -337,6 +460,9 @@ export interface BraintreeGlobal {
     threeDSecure?: ThreeDSecureModule;
     paypalCheckout?: PayPalCheckoutModule;
     googlePayment?: GooglePaymentModule;
+    usBankAccount?: UsBankAccountModule;
+    venmo?: VenmoModule;
+    localPayment?: LocalPaymentModule;
 }
 
 /** The parts of the Google Pay API (`pay.js`) the renderer calls. */
@@ -346,6 +472,8 @@ export interface GooglePayButtonOptions {
     buttonType?: 'book' | 'buy' | 'checkout' | 'donate' | 'order' | 'pay' | 'plain' | 'subscribe';
     buttonSizeMode?: 'static' | 'fill';
     buttonLocale?: string;
+    /** The root that receives the button's style sheet; needed inside a shadow root. */
+    buttonRootNode?: Node;
     allowedPaymentMethods?: readonly GooglePayAllowedPaymentMethod[];
 }
 

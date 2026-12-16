@@ -13,7 +13,8 @@ declare(strict_types=1);
  *   * signed-in -> list of account destinations (My Account, My Wish
  *     List [N] while the wish list is enabled, My Orders, Address Book) + a visually-separated
  *     "Sign Out" footer.
- *   * guest -> Sign In / Create Account stacked buttons.
+ *   * guest -> Sign In / Create Account stacked buttons. A visitor the persistent cart cookie
+ *     remembers, who is not signed in, gets "Welcome back" and "Not you?" above them (welcome/remembered.phtml).
  *
  * Rendered by /hyperion/header/state into #hyperion-account-menu, the
  * panel of the header's account dropdown.
@@ -94,6 +95,8 @@ $linkClass = 'flex items-center justify-between gap-2 px-4 py-2.5 text-sm '
         </div>
 
     <?php else: ?>
+
+        <?= /* @noEscape -- rendered block */ $block->getChildHtml('hyperion.customer.remembered') ?>
 
         <div class="px-4 py-3 space-y-2">
             <a href="<?= $escaper->escapeUrl($block->getLoginUrl()) ?>"

@@ -21,9 +21,12 @@
  *
  * Before the reload what the shopper typed is handed over to the next
  * boot, which runs for another quote.
+ *
+ * Remember Me (persistent cart) travels as `persistent_remember_me` only when
+ * the login form showed the checkbox: the caller passes its state, or nothing.
  */
 import { loadCaptchaState } from '../api/captcha.js';
-import { loginOnStorefront } from '../api/cart.js';
+import { loginOnStorefront, type StorefrontLoginRequest } from '../api/cart.js';
 import { MagentoApiError } from '../api/client.js';
 import { isCaptchaMessage } from '../api/error-kinds.js';
 import { executeRecaptcha } from '../components/recaptcha-client.js';
@@ -47,6 +50,11 @@ const defaultDeps: InlineLoginDeps = {
     reload: () => window.location.reload(),
 };
 
+export interface InlineLoginOptions {
+    /** The Remember Me checkbox of the form; absent when the form does not show it. */
+    rememberMe?: boolean;
+}
+
 const CAPTCHA_FORM = 'user_login';
 
 /**
@@ -66,7 +74,10 @@ async function afterFailedRequest(store: Store, message: string, answerSent: boo
     store.loginError.set(message);
 }
 
-export async function inlineLogin(deps: InlineLoginDeps = defaultDeps): Promise<boolean> {
+export async function inlineLogin(
+    deps: InlineLoginDeps = defaultDeps,
+    options: InlineLoginOptions = {}
+): Promise<boolean> {
     const store = getStore();
     const username = store.email.get().trim();
     const password = store.password.get();
@@ -92,7 +103,10 @@ export async function inlineLogin(deps: InlineLoginDeps = defaultDeps): Promise<
         return false;
     }
     try {
-        const result = await loginOnStorefront({ username, password }, recaptchaToken, answer || null);
+        const request: StorefrontLoginRequest = typeof options.rememberMe === 'boolean'
+            ? { username, password, persistent_remember_me: options.rememberMe }
+            : { username, password };
+        const result = await loginOnStorefront(request, recaptchaToken, answer || null);
         if (result.errors) {
             await afterFailedRequest(store, result.message || t('Hyperion_Checkout::login_generic_error'), answer !== '');
             return false;

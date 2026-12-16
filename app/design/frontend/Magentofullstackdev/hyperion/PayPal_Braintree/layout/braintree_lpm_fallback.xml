@@ -1,0 +1,37 @@
+<?xml version="1.0"?>
+<!--
+  SPDX-License-Identifier: MIT
+  Copyright (c) 2026 Sergiu Ro - magentofullstackdev
+-->
+<!--
+    The page a Braintree local payment method (iDEAL, Bancontact, BLIK, ...)
+    returns to when the bank's window could not hand the payment back to the
+    checkout (braintree/lpm/fallback).
+
+    The gateway module's blocks go: its configuration block prints a second
+    window.checkoutConfig, its page block and the agreements block it holds
+    print x-magento-init. In their place <hyperion-braintree-lpm-return>
+    (HyperionCheckout\ViewModel\BraintreeLpmReturn) finishes the payment and
+    places the order, and asks for the manual agreements first.
+
+    The block carries the client token and, for a guest, the email of the
+    quote: cacheable="false" keeps the page out of the full page cache, and
+    the session is read as it is (a cacheable page renders with the session
+    emptied). page.main.title prints the one h1 from the title below.
+-->
+<page xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" layout="1column"
+      xsi:noNamespaceSchemaLocation="urn:magento:framework:View/Layout/etc/page_configuration.xsd">
+    <head>
+        <title>Complete Payment</title>
+    </head>
+    <body>
+        <referenceBlock name="braintree.lpm.checkout.root" remove="true"/>
+        <referenceBlock name="braintree.lpm.fallback" remove="true"/>
+        <referenceContainer name="content">
+            <block class="Magento\Framework\View\Element\Template"
+                   name="hyperion.braintree.lpm.return"
+                   template="PayPal_Braintree::lpm/fallback.phtml"
+                   cacheable="false"/>
+        </referenceContainer>
+    </body>
+</page>

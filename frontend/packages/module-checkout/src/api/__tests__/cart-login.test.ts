@@ -48,6 +48,28 @@ describe('loginOnStorefront', () => {
     });
 });
 
+describe('loginOnStorefront with Remember Me', () => {
+    it('sends the Remember Me state as a boolean of the JSON body, checked or not', async () => {
+        await loginOnStorefront({ username: 'a@example.com', password: 'secret', persistent_remember_me: true });
+        expect(storefrontPostJson).toHaveBeenLastCalledWith(
+            'customer/ajax/login',
+            { captcha_form_id: 'user_login', username: 'a@example.com', password: 'secret', persistent_remember_me: true },
+            undefined
+        );
+
+        await loginOnStorefront({ username: 'a@example.com', password: 'secret', persistent_remember_me: false }, 'tok');
+        const body = vi.mocked(storefrontPostJson).mock.lastCall?.[1] as Record<string, unknown>;
+        expect(body['persistent_remember_me']).toBe(false);
+        expect(JSON.parse(JSON.stringify(body))).toHaveProperty('persistent_remember_me', false);
+    });
+
+    it('leaves the field out when the request carries none', async () => {
+        await loginOnStorefront({ username: 'a@example.com', password: 'secret' });
+        const body = vi.mocked(storefrontPostJson).mock.lastCall?.[1] as Record<string, unknown>;
+        expect(Object.keys(body)).not.toContain('persistent_remember_me');
+    });
+});
+
 describe('isEmailAvailable', () => {
     it('is a lookup that may be repeated, without a signal by default', async () => {
         await isEmailAvailable({ customerEmail: 'a@example.com' });

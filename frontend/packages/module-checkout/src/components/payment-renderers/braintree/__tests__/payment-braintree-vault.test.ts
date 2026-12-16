@@ -183,6 +183,25 @@ describe('<hc-payment-braintree-vault>', () => {
         expect(String(fetchMock.mock.calls[0]?.[0])).toBe(`${ORIGIN}/braintree/payment/getNonce/?public_hash=hash-paypal`);
     });
 
+    it.each([
+        ['an ACH bank account', 'braintree_ach_direct_debit_vault', { last4: '0000', routingNumber: '011000015' }],
+        ['a Venmo account', 'braintree_venmo_vault', { username: '@roni-cost' }],
+    ])('%s sends its hash and a fresh nonce, with no field, no verification and no device data', async (_name, code, details) => {
+        install(true);
+        fetchMock.mockResolvedValueOnce(jsonResponse(NONCE_RESPONSE));
+        const el = await mount({
+            publicHash: `hash-${code}`,
+            paymentMethodCode: code,
+            details,
+            nonceUrl: `${ORIGIN}/braintree/payment/getnonce/`,
+            updatePaymentUrl: null,
+        });
+        expect(el.querySelector('[data-hosted-field]')).toBeNull();
+        expect(await paymentData(el)).toEqual({ public_hash: `hash-${code}`, payment_method_nonce: 'vault_nonce_fixture' });
+        expect(sdk.threeDSecure.verifyCard).not.toHaveBeenCalled();
+        expect(sdk.loader).not.toHaveBeenCalled();
+    });
+
     it('refuses to pay without a token', async () => {
         install(false);
         const el = mountBraintreeElement<PaymentBraintreeVault>('hc-payment-braintree-vault', 'braintree_cc_vault', store, null).element;
