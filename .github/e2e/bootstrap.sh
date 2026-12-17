@@ -247,11 +247,17 @@ cmd_hyperion() {
         magento hyperion:image:convert --paths=catalog/product/cache
     fi
     magento indexer:reindex
+    # The health probe of Varnish runs PHP every 5 seconds, and a request that
+    # finds no generated classes writes them again: it can fill a directory
+    # while it is being removed ("Directory not empty"). No web server, no
+    # request, until the compiled code and the static files are in place.
+    compose stop web
     php_run 'rm -rf generated/code generated/metadata var/view_preprocessed pub/static/frontend pub/static/adminhtml pub/static/deployed_version.txt'
     magento deploy:mode:set developer --skip-compilation
     magento setup:di:compile
     magento setup:static-content:deploy -f en_US
     magento cache:flush
+    compose start web
     compose exec -T varnish varnishadm "ban req.url ~ ." < /dev/null
     curl_check
 }
