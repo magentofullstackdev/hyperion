@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 Sergiu Ro -- magentofullstackdev
 #
-# Builds and drives the end-to-end stack of compose.yaml: Mage-OS 4.1 with the
+# Builds and drives the end-to-end stack of compose.yaml: Mage-OS 4.2 with the
 # Luma sample data and Hyperion installed from this checkout.
 #
 # Usage: .github/e2e/bootstrap.sh <command> [argument]
@@ -25,7 +25,7 @@
 #   down          stop the stack and remove its volumes
 #
 # Environment: HYPERION_CI_MAGEOS (Composer constraint of the Mage-OS project,
-# default 4.1.*), HYPERION_CI_PHP_IMAGE (php-fpm image, see compose.yaml),
+# default 4.2.*), HYPERION_CI_PHP_IMAGE (php-fpm image, see compose.yaml),
 # HYPERION_CI_HTTPS_PORT (published HTTPS port, default 443; the store URL has
 # no port, so a browser and the scripts need 443, another port only serves the
 # curl check).
@@ -40,7 +40,7 @@ HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 ROOT=$(cd "$HERE/../.." && pwd)
 WORK="$HERE/.work"
 HOST=hyperion-ci.test
-MAGEOS=${HYPERION_CI_MAGEOS:-4.1.*}
+MAGEOS=${HYPERION_CI_MAGEOS:-4.2.*}
 CORE="$ROOT/app/code/Magentofullstackdev/HyperionCore/etc"
 
 # Static addresses of compose.yaml.
@@ -126,17 +126,7 @@ cmd_base() {
         echo "bootstrap: /var/www/html already holds a project; run 'down' first" >&2
         exit 1
     fi
-    # Mage-OS requires predis/predis ^2.0 and every 2.x release carries the two
-    # advisories named below, so Composer refuses to resolve the project. The
-    # project is created without its dependencies, the two advisories are
-    # accepted by id, then the dependencies are installed: any other advisory
-    # still blocks. Drop the exception once the Mage-OS release installed here
-    # requires a predis release without advisories.
-    local reason='Mage-OS requires predis/predis ^2.0 and no 2.x release is free of this advisory'
-    local accepted="{\"PKSA-f9j7-4qg7-xnh7\":\"$reason\",\"PKSA-b567-hr8h-6y87\":\"$reason\"}"
-    php_run "composer create-project --no-install --no-interaction --no-progress --repository-url=https://repo.mage-os.org/ 'mage-os/project-community-edition:$MAGEOS' ."
-    php_run "composer config policy.advisories.ignore-id --json '$accepted'"
-    php_run "composer install --no-interaction --no-progress"
+    php_run "composer create-project --no-interaction --no-progress --repository-url=https://repo.mage-os.org/ 'mage-os/project-community-edition:$MAGEOS' ."
 
     step setup:install
     # A page cache backend even though Varnish caches the pages: without one,
