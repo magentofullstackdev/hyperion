@@ -33,11 +33,11 @@ $editNewsletterUrl = $block->getUrl('newsletter/manage');
             <?= /* @noEscape */ $icons->render('user', 'w-5 h-5') ?>
         </span>
 
-        <div class="flex-1 space-y-1">
+        <div class="flex-1 min-w-0 space-y-1">
             <h2 class="text-base font-semibold text-secondary">
                 <?= $escaper->escapeHtml(__('Contact Information')) ?>
             </h2>
-            <p class="text-sm text-secondary">
+            <p class="text-sm text-secondary break-words">
                 <?= $escaper->escapeHtml($block->getName()) ?><br>
                 <?php if ($customer && $customer->getEmail()): ?>
                     <a href="mailto:<?= $escaper->escapeHtmlAttr($customer->getEmail()) ?>"
@@ -78,7 +78,7 @@ $editNewsletterUrl = $block->getUrl('newsletter/manage');
                 </svg>
             </span>
 
-            <div class="flex-1 space-y-1">
+            <div class="flex-1 min-w-0 space-y-1">
                 <h2 class="text-base font-semibold text-secondary">
                     <?= $escaper->escapeHtml(__('Newsletters')) ?>
                 </h2>

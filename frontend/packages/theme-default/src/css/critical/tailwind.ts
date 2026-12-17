@@ -132,6 +132,8 @@ export const FOLD_PRODUCT: string[] = [
     `${MODULES}/HyperionCheckout/view/frontend/templates/express/**/*.phtml`,
     `${THEME}/Magento_Paypal/templates/paylater/**/*.phtml`,
     `${THEME}/Magento_Wishlist/templates/item/configure/**/*.phtml`,
+    // The availability panel of the optional stock visualizer (Mage-OS 4): it stands above the form.
+    `${THEME}/Magento_InventoryStockVisualizer/templates/**/*.phtml`,
     // The delivery estimate under the Add to Cart button.
     `${MODULES}/HyperionDelivery/view/frontend/templates/product/**/*.phtml`,
     ...PRICING_PHP,

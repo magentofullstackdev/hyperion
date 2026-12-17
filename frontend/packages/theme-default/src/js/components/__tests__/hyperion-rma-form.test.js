@@ -39,6 +39,9 @@ const LABELS = {
     uploading: 'Uploading %1...',
     uploadFailed: 'Upload failed.',
     remove: 'Remove',
+    uploaded: '%1 was uploaded.',
+    removed: '%1 was removed.',
+    loaded: 'The items are listed below.',
     commentFailed: 'Could not save comment.',
 };
 
@@ -144,7 +147,7 @@ describe('hyperion-rma-form -- order items', () => {
         const condition = row.querySelector('[data-hyperion-rma-item-condition]');
         expect(condition.getAttribute('name')).toBe('items[11][condition_id]');
         expect([...condition.options].map((option) => option.value)).toEqual(['', '1', '2']);
-        expect(el.querySelector('[data-hyperion-rma-items-status]').textContent).toBe('');
+        expect(el.querySelector('[data-hyperion-rma-items-status]').textContent).toBe(LABELS.loaded);
     });
 
     test('a row posts its quantity and condition only once it is selected', async () => {
@@ -372,6 +375,21 @@ describe('hyperion-rma-form -- attachments', () => {
         await vi.waitFor(() => expect(el.querySelector('[data-hyperion-rma-file-item]')).toBeNull());
         expect(JSON.parse(el.querySelector('[data-hyperion-rma-attachments]').value)).toEqual([]);
         await vi.waitFor(() => expect(document.activeElement).toBe(el.querySelector('[data-hyperion-rma-file]')));
+    });
+
+    test('an uploaded file and its removal are told by the polite live region of the page, a refused one by its alert line only', async () => {
+        const uploaded = { file: `${'2'.repeat(32)}.jpg`, name: 'photo.jpg', size: 2048, type: 'image/jpeg', tmp_path: 'rma/tmp/x' };
+        const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(jsonResponse({ success: true, file: uploaded }));
+        const el = await mountMarkup(createMarkup());
+        const polite = () => document.querySelector('#hyperion-announce-polite')?.textContent ?? '';
+        el.addFiles([makeFile('photo.jpg')]);
+        await vi.waitFor(() => expect(polite()).toBe('photo.jpg was uploaded.'));
+        el.querySelector('[data-hyperion-rma-file-remove]').click();
+        await vi.waitFor(() => expect(polite()).toBe('photo.jpg was removed.'));
+        fetchSpy.mockResolvedValue(jsonResponse({ success: false, message: 'Not a picture.' }));
+        el.addFiles([makeFile('other.jpg')]);
+        await vi.waitFor(() => expect(el.querySelector('[data-hyperion-rma-file-alert]').textContent).toBe('Not a picture.'));
+        expect(polite()).not.toContain('other.jpg');
     });
 });
 

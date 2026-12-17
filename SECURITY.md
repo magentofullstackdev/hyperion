@@ -8,7 +8,7 @@
 
 | Platform | Tier | Covered by security fixes |
 |---|---|---|
-| Magento Open Source 2.4.9, Mage-OS 4.0 | 1 | yes: verified on every release |
+| Magento Open Source 2.4.9, Mage-OS 4.x | 1 | yes: verified on every release |
 | Magento Open Source 2.4.8, Mage-OS 3.6 | 2 | yes: smoke tested per release candidate |
 
 The tiers and the PHP versions are those of

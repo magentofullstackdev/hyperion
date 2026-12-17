@@ -43,7 +43,9 @@
 // swatches keep distinct backgrounds, primary buttons keep a visible edge, the
 // focused control keeps a visible outline; the open quick add dialog too), a
 // reduced motion pass (the navigation drawer, the mini-cart, the filter drawer
-// and the quick add dialog are at their final place 50 ms after they open) and
+// and the quick add dialog are at their final place 50 ms after they open; in
+// the checkout of the sample customer the spinners stand still while the order
+// request is held, then refused, so no order is placed) and
 // a target size pass on a phone (no interactive element under 24 x 24 CSS px
 // without 24 px of spacing on a listing, a product page, the cart and the open
 // mini-cart).
@@ -65,6 +67,9 @@
 // and of its background against the row behind it (3:1) computed from the
 // computed colors (axe does not judge a box that is hidden from the
 // accessibility tree), and in forced colors a visible border.
+// The order overlay (`reduced-motion`, on the phone checkout while the order
+// request is held): the focus is on its box, Tab reaches nothing of the page
+// behind it, and after the refusal the focus is back on Place Order.
 // The cookie notice (`consent`, needs <slotDir>: the cookie restriction mode is
 // switched on for the part and put back as found): on the home page, a
 // category and a product page in a fresh session, at both viewports, the
@@ -1152,6 +1157,69 @@ try {
         }
         check('reduced motion (phone): no page errors', p.pageErrors.length === 0, p.pageErrors.join(' | '));
         await p.close();
+
+        // The checkout: its stylesheet is its own, and its waiting states are the spinners and the pulsing rows of
+        // the Lit application. The order request is held while the page is read, then refused: no order is placed.
+        const c = await openPage('phone', { who: 'customer', extra: { reducedMotion: 'reduce' } });
+        let before = null;
+        try {
+            const signedIn = await c.signIn();
+            check('reduced motion (phone checkout): the sample customer is signed in', signedIn);
+            await c.visit('/checkout/cart/');
+            before = await cartLines(c.page);
+            if (!before.some((line) => line.href.includes(CHECKOUT_PRODUCT))) await c.addToCart(CHECKOUT_PRODUCT);
+            await checkoutReady(c);
+            await c.page.waitForSelector('shipping-method-row', { timeout: 40000 });
+            await c.page.waitForSelector('#hc-pay-checkmo', { timeout: 40000 });
+            await c.page.locator('#hc-pay-checkmo').click();
+            await sleep(1500);
+            let release;
+            const held = new Promise((resolve) => { release = resolve; });
+            const isOrder = (url) => /\/payment-information(?:\?|$)/.test(url.href);
+            const refuse = async (route) => {
+                if (route.request().method() !== 'POST') return route.fallback();
+                await held;
+                return route.fulfill({ status: 400, contentType: 'application/json', body: JSON.stringify({ message: 'The order was refused.' }) });
+            };
+            await c.page.route(isOrder, refuse);
+            await c.page.locator('[data-hyperion-place-order] button').click();
+            const shown = await c.page.waitForSelector('[data-loading-overlay] .animate-spin', { timeout: 20000 }).then(() => true).catch(() => false);
+            await sleep(200);
+            const waiting = await c.page.evaluate(() => [...document.querySelectorAll('checkout-app .animate-spin, checkout-app .animate-pulse')]
+                .filter((el) => el.checkVisibility())
+                .map((el) => ({
+                    el: el.closest('[data-loading-overlay]') ? 'overlay spinner' : el.classList.contains('animate-spin') ? 'spinner' : 'pulsing row',
+                    running: el.getAnimations().some((animation) => animation.playState === 'running'),
+                })));
+            // The page behind the overlay is out of reach: the focus is on the overlay's box, and Tab finds no control
+            // of the checkout, the header or the footer.
+            const focusNow = () => c.page.evaluate(() => {
+                const el = document.activeElement;
+                if (el === null || el === document.body) return 'body';
+                if (el.matches('[data-loading-overlay] [role="dialog"]')) return 'overlay';
+                return `${el.localName} "${(el.textContent ?? '').trim().slice(0, 40)}"${el.closest('.page-wrapper') ? ' in the page' : ''}`;
+            });
+            const focusTrail = [await focusNow()];
+            for (const key of ['Tab', 'Tab', 'Shift+Tab']) {
+                await c.page.keyboard.press(key);
+                focusTrail.push(await focusNow());
+            }
+            release();
+            check('order overlay (phone checkout): the focus is on its box and Tab reaches nothing of the page behind it', focusTrail[0] === 'overlay' && focusTrail.every((stop) => !stop.endsWith('in the page')), focusTrail.join(' -> '));
+            check('reduced motion (phone checkout): the spinners shown while the order is sent stand still', shown && waiting.length > 0 && waiting.every((w) => !w.running), JSON.stringify({ shown, waiting }));
+            await c.page.waitForSelector('[data-loading-overlay]', { state: 'detached', timeout: 20000 }).catch(() => {});
+            const focusBack = await c.page.evaluate(() => document.activeElement?.closest('[data-hyperion-place-order]') !== null && document.activeElement !== document.body);
+            check('order overlay (phone checkout): after the refusal the focus is back on Place Order', focusBack, await focusNow());
+            await c.page.unroute(isOrder, refuse);
+        } catch (e) {
+            check('reduced motion (phone checkout): completed', false, brief(e));
+        } finally {
+            if (before) {
+                const left = await removeAddedLines(c, before).catch((e) => ({ error: brief(e) }));
+                check('reduced motion (phone checkout): the line the run added is removed again', Array.isArray(left) && left.length === 0, JSON.stringify(left));
+            }
+        }
+        await c.close();
     }
 
     // ---- target size on a phone: 24 x 24 CSS px, or 24 px of spacing around a smaller target

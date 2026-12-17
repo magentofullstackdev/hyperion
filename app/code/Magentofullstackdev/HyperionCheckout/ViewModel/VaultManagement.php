@@ -9,6 +9,7 @@ use Magento\Framework\Serialize\Serializer\Json;
 use Magento\Framework\UrlInterface;
 use Magento\Framework\View\Element\Block\ArgumentInterface;
 use Magento\Payment\Api\PaymentMethodListInterface;
+use Magento\Payment\Model\CcConfig;
 use Magento\Store\Model\Store;
 use Magento\Store\Model\StoreManagerInterface;
 use Magentofullstackdev\HyperionCheckout\Model\Payment\VaultManagementPool;
@@ -34,6 +35,7 @@ class VaultManagement implements ArgumentInterface
      * @param StoreManagerInterface $storeManager
      * @param Json $json
      * @param LoggerInterface $logger
+     * @param CcConfig $cardConfig
      */
     public function __construct(
         private readonly VaultManagementPool $pool,
@@ -41,7 +43,8 @@ class VaultManagement implements ArgumentInterface
         private readonly PaymentMethodListInterface $paymentMethodList,
         private readonly StoreManagerInterface $storeManager,
         private readonly Json $json,
-        private readonly LoggerInterface $logger
+        private readonly LoggerInterface $logger,
+        private readonly CcConfig $cardConfig
     ) {
     }
 
@@ -65,6 +68,27 @@ class VaultManagement implements ArgumentInterface
         } catch (\Throwable $e) {
             $this->logger->error('Hyperion vault management: the entries cannot be built', ['exception' => $e]);
             return [];
+        }
+    }
+
+    /**
+     * The name of the card type of a stored card ("Visa"), which its logo
+     * stands for; empty when the token does not say or the store has no name
+     * for it.
+     *
+     * @param string|null $tokenDetails the details of the token, as stored (JSON)
+     * @return string
+     */
+    public function getCardTypeName(?string $tokenDetails): string
+    {
+        try {
+            $details = $this->json->unserialize((string) $tokenDetails ?: '{}');
+            $type = is_array($details) && is_string($details['type'] ?? null) ? $details['type'] : '';
+
+            return $type === '' ? '' : (string) __((string) ($this->cardConfig->getCcAvailableTypes()[$type] ?? ''));
+        } catch (\Throwable $e) {
+            $this->logger->error('Hyperion vault management: the card type cannot be read', ['exception' => $e]);
+            return '';
         }
     }
 

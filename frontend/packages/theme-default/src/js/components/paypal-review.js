@@ -32,17 +32,22 @@ const DETAILS_MARKER = 'hyperion-paypal-review-items';
  *   data-review-hint            "select a shipping method" hint
  *   data-review-no-rates        present when no shipping rate is available
  *
+ * The two status lines are printed empty, with their sentence in
+ * `data-review-text`: a screen reader announces a change of the text of a
+ * status line, not a line that stops being hidden. A template that prints
+ * the sentence inside a `hidden` line still works, without the announcement.
+ *
  * @summary PayPal review page: shipping method and Place Order guards.
  *
  * @example
  * <hyperion-paypal-review class="block container mx-auto px-4 py-6 lg:py-10">
  *     <form data-review-shipping-form hx-post="/paypal/express/saveShippingMethod/">
  *         <select name="shipping_method" data-review-shipping>...</select>
- *         <p data-review-updating hidden>Updating order...</p>
+ *         <p role="status" data-review-updating data-review-text="Updating order..."></p>
  *     </form>
  *     <form data-review-form method="post" action="/paypal/express/placeOrder/">
  *         <button type="submit" data-review-submit>Place Order</button>
- *         <p data-review-submitting hidden>Submitting order information...</p>
+ *         <p role="status" data-review-submitting data-review-text="Submitting order information..."></p>
  *     </form>
  * </hyperion-paypal-review>
  */
@@ -139,9 +144,20 @@ export class HyperionPaypalReview extends HyperionLightElement {
         if (button) button.disabled = !ready || this._updating || this._submitting;
         const select = this.querySelector('[data-review-shipping]');
         if (select) select.disabled = this._submitting;
-        this._toggle('[data-review-updating]', this._updating);
-        this._toggle('[data-review-submitting]', this._submitting);
+        this._tell('[data-review-updating]', this._updating);
+        this._tell('[data-review-submitting]', this._submitting);
         this._toggle('[data-review-hint]', !ready);
+    }
+
+    _tell(selector, active) {
+        const line = this.querySelector(selector);
+        const text = line?.getAttribute('data-review-text');
+        if (text === null || text === undefined) {
+            this._toggle(selector, active);
+            return;
+        }
+        const next = active ? text : '';
+        if (line.textContent !== next) line.textContent = next;
     }
 
     _toggle(selector, visible) {

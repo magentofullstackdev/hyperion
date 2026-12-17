@@ -78,6 +78,9 @@ function installSdk() {
             handlers[name] = handler;
         }),
         tokenize: vi.fn().mockResolvedValue({ nonce: 'card-nonce', details: { bin: '411111' } }),
+        setAttribute: vi.fn().mockResolvedValue(undefined),
+        removeAttribute: vi.fn().mockResolvedValue(undefined),
+        setMessage: vi.fn(),
         teardown: vi.fn().mockResolvedValue(undefined),
         focus: vi.fn(),
     };
@@ -384,11 +387,15 @@ describe('hyperion-vault-add-braintree', () => {
             expect(errorSpy).not.toHaveBeenCalled();
         });
 
-        test('a canceled authentication stores nothing and says so', async () => {
-            sdk.threeDSecure.verifyCard.mockRejectedValue(Object.assign(new Error('closed'), { code: 'THREEDS_CARDINAL_SDK_CANCELED' }));
+        test('a canceled authentication stores nothing, says so and gives the focus its window took back to Save', async () => {
+            sdk.threeDSecure.verifyCard.mockImplementation(async () => {
+                document.activeElement?.blur();
+                throw Object.assign(new Error('closed'), { code: 'THREEDS_CARDINAL_SDK_CANCELED' });
+            });
             const { element } = await create(cardOptions({ threeDSecure: { enabled: true, ipAddress: '' } }));
             save(element);
             await settle();
+            expect(document.activeElement).toBe(element.querySelector('[data-hyperion-vault-save]'));
             expect(fetchSpy).not.toHaveBeenCalled();
             expect(alertText(element)).toBe(PHRASES.verifyCanceled);
             expect(errorSpy).not.toHaveBeenCalled();
@@ -432,6 +439,22 @@ describe('hyperion-vault-add-braintree', () => {
             }
             expect(fetchSpy).not.toHaveBeenCalled();
             expect(errorSpy).not.toHaveBeenCalled();
+        });
+
+        test('the input inside each frame gets the error state and its sentence, and loses both when it is fine', async () => {
+            const { element } = await create(cardOptions());
+            expect(sdk.hostedFields.setMessage).not.toHaveBeenCalled();
+            const field = { isValid: false, isPotentiallyValid: false, isEmpty: false };
+            sdk.handlers.validityChange({ emittedBy: 'cvv', fields: { cvv: field } });
+            await element.updateComplete;
+            const shown = element.querySelector(`#${element.querySelector('[data-hosted-field="cvv"]').getAttribute('aria-describedby')}`);
+            expect(sdk.hostedFields.setAttribute).toHaveBeenCalledWith({ field: 'cvv', attribute: 'aria-invalid', value: 'true' });
+            expect(sdk.hostedFields.setMessage.mock.calls).toEqual([[{ field: 'cvv', message: shown.textContent.trim() }]]);
+
+            sdk.handlers.validityChange({ emittedBy: 'cvv', fields: { cvv: { ...field, isValid: true } } });
+            await element.updateComplete;
+            expect(sdk.hostedFields.removeAttribute).toHaveBeenCalledWith({ field: 'cvv', attribute: 'aria-invalid' });
+            expect(sdk.hostedFields.setMessage).toHaveBeenLastCalledWith({ field: 'cvv', message: '' });
         });
 
         test('a brand the store does not take is refused before tokenization', async () => {

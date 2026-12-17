@@ -100,19 +100,75 @@ describe('<loading-overlay>', () => {
         expect(content.hasAttribute('inert')).toBe(false);
     });
 
-    it('covers the page from the order request on, as a status with its text', async () => {
+    it('covers the page from the order request on, as a dialog named by its text', async () => {
         startPreparing();
         store.orderStep.set('payment');
         await rendered();
         store.orderStep.set('submitting');
         await rendered();
 
-        expect(overlay()?.getAttribute('role')).toBe('status');
-        expect(overlay()?.textContent).toContain(enUS['Hyperion_Checkout::placing_order']);
+        const box = overlay()?.querySelector('[role="dialog"]');
+        const label = document.getElementById(box?.getAttribute('aria-labelledby') ?? '');
+        expect(label?.textContent).toBe(enUS['Hyperion_Checkout::placing_order']);
         expect(content.hasAttribute('inert')).toBe(true);
     });
 
-    it('makes the content inert, never the app element, the dialog of an ended session or anything outside the checkout', async () => {
+    it('takes the focus on its box, so the text is read and no covered control keeps the focus', async () => {
+        field.focus();
+        store.orderStep.set('submitting');
+        await rendered();
+
+        expect(document.activeElement).toBe(overlay()?.querySelector('[role="dialog"]'));
+
+        store.orderStep.set('idle');
+        await rendered();
+        expect(document.activeElement).toBe(field);
+    });
+
+    it('leaves the focus inside the dialog of an ended session', async () => {
+        const link = document.createElement('button');
+        dialog.appendChild(link);
+        link.focus();
+        store.orderStep.set('submitting');
+        await rendered();
+
+        expect(document.activeElement).toBe(link);
+    });
+
+    it('writes a text that changes later into the status line that was there empty', async () => {
+        store.orderStep.set('submitting');
+        await rendered();
+        const status = overlay()?.querySelector('[role="status"]');
+        expect(status?.textContent).toBe('');
+
+        store.orderStep.set('confirming');
+        await rendered();
+        expect(overlay()?.querySelector('[role="status"]')).toBe(status);
+        expect(status?.textContent).toBe('Confirming your order...');
+    });
+
+    it('makes the header and the footer around the checkout inert, not what sits beside the page wrapper', async () => {
+        const wrapper = document.createElement('div');
+        const header = document.createElement('header');
+        const main = document.createElement('main');
+        const footer = document.createElement('footer');
+        const gateway = document.createElement('div');
+        main.append(app);
+        wrapper.append(header, main, footer);
+        document.body.append(wrapper, gateway);
+        await el.updateComplete;
+
+        store.orderStep.set('submitting');
+        await rendered();
+        expect([header, footer, content].map((part) => part.hasAttribute('inert'))).toEqual([true, true, true]);
+        expect([wrapper, main, app, gateway].some((part) => part.hasAttribute('inert'))).toBe(false);
+
+        store.orderStep.set('idle');
+        await rendered();
+        expect([header, footer, content].some((part) => part.hasAttribute('inert'))).toBe(false);
+    });
+
+    it('makes the content inert, never the app element, the dialog of an ended session or a child of the body', async () => {
         store.orderStep.set('submitting');
         await rendered();
 

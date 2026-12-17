@@ -45,7 +45,7 @@ $selectClass = 'w-full px-4 py-2.5 border border-field rounded-lg bg-surface tex
         <p class="text-sm text-secondary">
             <?= $escaper->escapeHtml(__('Order #')) ?> <strong class="font-semibold">#<?= $escaper->escapeHtml((string) $order->getIncrementId()) ?></strong>
         </p>
-        <p class="text-sm text-muted"><?= $escaper->escapeHtml((string) $order->getCustomerEmail()) ?></p>
+        <p class="text-sm text-muted break-words"><?= $escaper->escapeHtml((string) $order->getCustomerEmail()) ?></p>
     </div>
 
     <hyperion-rma-form mode="create"

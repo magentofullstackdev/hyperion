@@ -77,6 +77,10 @@ describe('critical sheet fold lists', () => {
         expect(list.filter((entry) => !matchesAFile(entry))).toEqual([]);
     });
 
+    test('the product fold reads the availability panel above the form', () => {
+        expect(FOLD_PRODUCT.some((entry) => entry.includes('/Magento_InventoryStockVisualizer/templates/'))).toBe(true);
+    });
+
     test('the product fold reads the express slot template of the checkout module', () => {
         expect(FOLD_PRODUCT.some((entry) => entry.includes('/HyperionCheckout/view/frontend/templates/express/'))).toBe(true);
     });

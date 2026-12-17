@@ -148,6 +148,9 @@ export interface BraintreeDouble {
         tokenize: Mock;
         teardown: Mock;
         focus: Mock;
+        setAttribute: Mock;
+        removeAttribute: Mock;
+        setMessage: Mock;
         emit: (event: string, payload: Partial<HostedFieldsEvent>) => void;
     };
     dataCollectorCreate: Mock;
@@ -180,6 +183,9 @@ export function installBraintreeDouble(options: { eligible?: readonly string[] }
         tokenize: vi.fn(),
         teardown: vi.fn().mockResolvedValue(undefined),
         focus: vi.fn(),
+        setAttribute: vi.fn().mockResolvedValue(undefined),
+        removeAttribute: vi.fn().mockResolvedValue(undefined),
+        setMessage: vi.fn(),
         emit: (event: string, payload: Partial<HostedFieldsEvent>): void => {
             handlers.get(event)?.({ emittedBy: 'number', cards: [], fields: {}, ...payload });
         },

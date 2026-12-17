@@ -86,6 +86,16 @@ $searchTypingAttributes = ' enterkeyhint="search" autocapitalize="off" autocorre
 $footerBlock = $block->getLayout()->getBlock('hyperion.footer');
 $hasFooterShopLinks = $footerBlock instanceof \Magentofullstackdev\HyperionNavigation\Block\Footer
     && $footerBlock->getShopLinks() !== [];
+// The columns of the bar: logo, main menu (from `lg`), action icons. The last one has the width of the
+// icons the store shows (2.25rem each, the menu button 2.5rem, the cart 3.25rem, 0.25rem between them,
+// 0.5rem from `lg`) before any of them is there: a page painted while its HTML still arrives would
+// otherwise move the menu and the icons sideways with each one. A wider column grows with its content.
+$barColumns = match (true) {
+    $canPurchase && $wishlistEnabled => 'grid-cols-[minmax(0,1fr)_minmax(8.5rem,auto)] lg:grid-cols-[auto_minmax(0,1fr)_minmax(14.25rem,auto)]',
+    $canPurchase => 'grid-cols-[minmax(0,1fr)_minmax(8.5rem,auto)] lg:grid-cols-[auto_minmax(0,1fr)_minmax(11.5rem,auto)]',
+    $wishlistEnabled => 'grid-cols-[minmax(0,1fr)_minmax(5rem,auto)] lg:grid-cols-[auto_minmax(0,1fr)_minmax(10.5rem,auto)]',
+    default => 'grid-cols-[minmax(0,1fr)_minmax(5rem,auto)] lg:grid-cols-[auto_minmax(0,1fr)_minmax(7.75rem,auto)]',
+};
 ?>
 <?php /* First focusable element of the page: keyboard and screen reader users jump past the header. */ ?>
 <a href="#contentarea"
@@ -102,7 +112,7 @@ focus:rounded-lg focus:bg-primary focus:text-on-primary focus:font-semibold focu
 <header role="banner"
 class="relative bg-surface border-b border-subtle shadow-sm"
 data-hyperion-header<?= /* @noEscape -- fixed words */ $headerAutohide !== '' ? ' data-hyperion-header-autohide="' . $headerAutohide . '"' : '' ?>>
-<div class="container mx-auto px-4 h-16 flex items-center justify-between gap-4">
+<div class="container mx-auto px-4 h-16 grid <?= /* @noEscape -- fixed words */ $barColumns ?> items-center gap-4">
 <?php /* -- Logo ------------------------------------------- */ ?>
 <?php /*
     Resolution order (mirrors \Magento\Theme\Block\Html\Header\Logo::_getLogoUrl):
@@ -113,7 +123,7 @@ data-hyperion-header<?= /* @noEscape -- fixed words */ $headerAutohide !== '' ? 
 <?php /* A logo image keeps its size; the text wordmark gives way to the action icons
         and ends in an ellipsis when the brand name is wider than the room left. */ ?>
 <a href="<?= /* @noEscape -- escaped above */ $homeUrl ?>"
-class="<?= $logoUrl !== '' ? 'shrink-0' : 'min-w-0' ?> inline-flex items-center focus:outline-none focus:ring-2 focus:ring-primary rounded">
+class="<?= $logoUrl !== '' ? 'shrink-0' : 'min-w-0' ?> justify-self-start inline-flex items-center focus:outline-none focus:ring-2 focus:ring-primary rounded">
 <?php if ($logoUrl !== ''): ?>
 <img src="<?= $escaper->escapeUrl($logoUrl) ?>"
 alt="<?= /* @noEscape -- escaped above */ $logoAlt ?>"
@@ -131,11 +141,11 @@ aria-hidden="true">
 </a>
 <?php /* -- Desktop topmenu (centered) ------------------- */ ?>
 <nav aria-label="<?= $escaper->escapeHtmlAttr(__('Main navigation')) ?>"
-class="hidden lg:flex items-center justify-center flex-1 min-w-0 ms-4">
+class="hidden lg:flex items-center justify-center min-w-0 ms-4">
 <?= $block->getChildHtml('hyperion.topmenu') ?>
 </nav>
 <?php /* -- Icon action bar ------------------------------- */ ?>
-<div class="flex items-center gap-1 lg:gap-2 shrink-0">
+<div class="flex h-[3.25rem] items-center gap-1 lg:gap-2">
 <?php /* Search toggle (reveals #search-panel on click) */ ?>
 <button id="search-toggle"
 type="button"

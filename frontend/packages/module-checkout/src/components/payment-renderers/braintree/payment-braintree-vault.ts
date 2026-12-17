@@ -41,6 +41,7 @@ import type { PaymentContext, PaymentData, PaymentMethodInfo } from '../../../..
 import { firstPartyOf, type FirstPartyServices } from '../first-party.js';
 import { getBraintreeClient, getDeviceData } from '@magentofullstackdev/hyperion-shared/payments/braintree/client';
 import { describeFailure, expectedFailure } from '@magentofullstackdev/hyperion-shared/payments/failure';
+import { syncHostedFieldErrors } from '@magentofullstackdev/hyperion-shared/payments/braintree/hosted-field-errors';
 import { resolveHostedFieldStyles } from '@magentofullstackdev/hyperion-shared/payments/braintree/hosted-field-styles';
 import { loadBraintreeModule } from '@magentofullstackdev/hyperion-shared/payments/braintree/sdk';
 import type { HostedFieldsInstance } from '@magentofullstackdev/hyperion-shared/payments/braintree/types';
@@ -107,6 +108,11 @@ export class PaymentBraintreeVault extends LitElement {
         void this._teardown();
     }
 
+    public override updated(): void {
+        if (this._hostedFields === null) return;
+        syncHostedFieldErrors(this._hostedFields, { cvv: this._cvvInvalid ? this.context.t('Enter a valid security code.') : '' });
+    }
+
     public override render(): unknown {
         if (!this._cvvVerify()) return nothing;
         return html`
@@ -159,9 +165,10 @@ export class PaymentBraintreeVault extends LitElement {
             if (stale()) return;
             const container = this.querySelector<HTMLElement>('[data-hosted-field="cvv"]');
             if (!container) throw new Error('CVV container is missing');
+            const label = this.context.t('Security code (CVV)');
             const instance = await hostedFields.create({
                 client,
-                fields: { cvv: { container, placeholder: '123' } },
+                fields: { cvv: { container, placeholder: '123', iframeTitle: label, internalLabel: label } },
                 styles: resolveHostedFieldStyles(this.context),
             });
             if (stale()) {

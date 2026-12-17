@@ -346,6 +346,29 @@ describe('<place-order-button> while the order cannot be placed', () => {
         expect(el.querySelector('button')!.hasAttribute('disabled')).toBe(false);
     });
 
+    it('an attempt that ends without an order takes back the focus a closed window dropped, never one the shopper moved', async () => {
+        openGate(store);
+        const el = await mountAll(ADDRESS);
+        const button = el.querySelector<HTMLButtonElement>('button')!;
+        submitOrder.mockImplementation(async () => {
+            (document.activeElement as HTMLElement | null)?.blur();
+            throw new Error('declined');
+        });
+        button.focus();
+        button.click();
+        await settle(wrapper);
+        expect(document.activeElement).toBe(el.querySelector('button'));
+
+        const field = wrapper.querySelector('input')!;
+        submitOrder.mockImplementation(async () => {
+            field.focus();
+            throw new Error('declined');
+        });
+        button.click();
+        await settle(wrapper);
+        expect(document.activeElement).toBe(field);
+    });
+
     it('a press while another attempt is at work does nothing', async () => {
         openGate(store);
         prepareOrder.mockResolvedValue({ status: 'blocked', reason: 'busy' });

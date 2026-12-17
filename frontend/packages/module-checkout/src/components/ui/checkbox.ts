@@ -29,10 +29,15 @@ export class Checkbox extends LitElement {
         return fieldId(this._ownIdPrefix, this.name);
     }
 
+    /**
+     * The label is a block of one 24px line at least, as wide as its content:
+     * an inline-level box sits on a baseline, and its row is then a pixel
+     * taller with some system fonts than the row the skeleton printed.
+     */
     public override render(): unknown {
         const id = this.controlId;
         return html`
-            <label for=${id} class="inline-flex items-center gap-2 cursor-pointer select-none">
+            <label for=${id} class="flex min-h-6 w-fit items-center gap-2 cursor-pointer select-none">
                 <input
                     id=${id}
                     type="checkbox"

@@ -30,7 +30,7 @@ $pagerHtml = $hasRequests ? trim((string) $block->getPagerHtml()) : '';
     <p class="text-sm text-muted"><?= $escaper->escapeHtml(__('Cancel the order or return the items')) ?></p>
 
     <?php if ($hasRequests): ?>
-        <div class="bg-surface border border-subtle rounded-xl p-5 overflow-x-auto"
+        <div class="relative bg-surface border border-subtle rounded-xl p-5 overflow-x-auto"
              role="region" tabindex="0" aria-labelledby="hyperion-rma-history-heading">
             <table class="hyperion-order-table" data-hyperion-rma-history-table>
                 <thead>

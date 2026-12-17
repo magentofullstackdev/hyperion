@@ -4,6 +4,7 @@
 
 import { html, nothing, render as renderInto } from 'lit';
 import { HyperionLightElement } from '@magentofullstackdev/hyperion-shared/lit';
+import { announce } from '../lib/announce.js';
 import { ensureFormKey, getCachedFormKey } from '../lib/form-key.js';
 
 let instanceCount = 0;
@@ -107,7 +108,7 @@ export function fileExtension(name) {
  *
  * @attr mode - `create` (default) or `comment`.
  * @attr config - JSON: `itemsAjaxUrl`, `conditions` (`[{ value, label }]`), `preloadOrderId`, `uploadUrl`, `allowedExtensions` (comma list), `maxFileSize` (MB), `maxFiles` (the block's `getConfigJson()` on the create pages; the comment template builds the same keys).
- * @attr labels - JSON of translated phrases: `selectOrder`, `loading`, `empty`, `loadError`, `items`, `select`, `product`, `sku`, `quantity`, `condition`, `conditionPlaceholder`, `max`, `selectItem`, `typeNotAllowed` (`%1` the extension), `tooLarge` (`%1` the file name), `maxFiles` (`%1` the count), `uploading` (`%1` the file name), `uploadFailed`, `remove`, `commentFailed`.
+ * @attr labels - JSON of translated phrases: `selectOrder`, `loading`, `empty`, `loadError`, `items`, `select`, `product`, `sku`, `quantity`, `condition`, `conditionPlaceholder`, `max`, `selectItem`, `typeNotAllowed` (`%1` the extension), `tooLarge` (`%1` the file name), `maxFiles` (`%1` the count), `uploading` (`%1` the file name), `uploadFailed`, `remove`, `uploaded` and `removed` (`%1` the file name, announced), `loaded` (the status line once the items are listed), `commentFailed`.
  *
  * @example
  * <hyperion-rma-form mode="create" config='{"itemsAjaxUrl":"/rma/customer/items/","conditions":[{"value":"1","label":"Opened"}]}'
@@ -296,7 +297,7 @@ export class HyperionRmaForm extends HyperionLightElement {
         }
         const items = Array.isArray(data.items) ? data.items : [];
         this._items = items;
-        this._setStatus(items.length ? '' : this._label('empty'));
+        this._setStatus(this._label(items.length ? 'loaded' : 'empty'));
     }
 
     _failLoad(message) {
@@ -457,6 +458,7 @@ export class HyperionRmaForm extends HyperionLightElement {
             const data = await response.json();
             if (data && data.success && data.file && typeof data.file.file === 'string') {
                 this._files = [...this._files, data.file];
+                this._announceFile('uploaded', data.file.name ?? file.name);
             } else {
                 this._setFileAlert(data && data.message ? String(data.message) : this._label('uploadFailed'));
             }
@@ -467,7 +469,14 @@ export class HyperionRmaForm extends HyperionLightElement {
         }
     }
 
+    /** The list of files is no live region: what happened to one is told by the page's polite one. */
+    _announceFile(label, name) {
+        const text = this._label(label);
+        if (text) announce(format(text, name));
+    }
+
     async _removeFile(index) {
+        const removed = this._files[index];
         this._files = this._files.filter((_file, position) => position !== index);
         this._setFileAlert('');
         await this.updateComplete;
@@ -476,6 +485,7 @@ export class HyperionRmaForm extends HyperionLightElement {
         const buttons = this.querySelectorAll('[data-hyperion-rma-file-remove]');
         const target = buttons[index] || buttons[index - 1] || this._fileInput;
         if (target instanceof HTMLElement) target.focus();
+        if (removed) this._announceFile('removed', removed.name ?? '');
     }
 
     _filesTemplate() {

@@ -97,6 +97,11 @@ describe('<payment-braintree-card>', () => {
         expect(Object.keys(options.fields)).toEqual(['number', 'expirationDate', 'cvv']);
         for (const name of ['number', 'expirationDate', 'cvv']) {
             expect(options.fields[name].container).toBe(el.querySelector(`[data-hosted-field="${name}"]`));
+            const labelled = el.querySelector(`#hc-bt-${name}-label`)!.cloneNode(true) as HTMLElement;
+            labelled.querySelector('[aria-hidden]')?.remove();
+            const label = labelled.textContent!.trim();
+            expect(label).not.toBe('');
+            expect(options.fields[name]).toMatchObject({ iframeTitle: label, internalLabel: label });
         }
         expect(options.styles.input['font-size']).toBe('16px');
         expect(options.styles['::placeholder'].color).toBeTruthy();
@@ -147,6 +152,9 @@ describe('<payment-braintree-card>', () => {
         sdk.hostedFields.emit('validityChange', { emittedBy: 'expirationDate', fields: { expirationDate: field } });
         await el.updateComplete;
         expect(el.textContent).toContain(t('Hyperion_Checkout::braintree_card_expiry_invalid'));
+        // The input is in a frame of the gateway: it gets the state and the sentence through the SDK.
+        expect(sdk.hostedFields.setAttribute.mock.calls).toEqual([[{ field: 'expirationDate', attribute: 'aria-invalid', value: 'true' }]]);
+        expect(sdk.hostedFields.setMessage.mock.calls).toEqual([[{ field: 'expirationDate', message: t('Hyperion_Checkout::braintree_card_expiry_invalid') }]]);
 
         sdk.hostedFields.emit('validityChange', {
             emittedBy: 'expirationDate',
@@ -154,6 +162,8 @@ describe('<payment-braintree-card>', () => {
         });
         await el.updateComplete;
         expect(el.textContent).not.toContain(t('Hyperion_Checkout::braintree_card_expiry_invalid'));
+        expect(sdk.hostedFields.removeAttribute).toHaveBeenCalledWith({ field: 'expirationDate', attribute: 'aria-invalid' });
+        expect(sdk.hostedFields.setMessage).toHaveBeenLastCalledWith({ field: 'expirationDate', message: '' });
     });
 
     it('tokenizes into the additional_data the gateway expects (below the 3DS threshold)', async () => {

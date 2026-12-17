@@ -27,7 +27,9 @@ declare(strict_types=1);
  * the buttons change state. On the cart page the control's edge is an
  * outline drawn inside its 44 px box (not a border), so the buttons take
  * the whole height: two 44 x 44 px targets; the field is 58 px wide, the
- * width the two border pixels took before.
+ * width the two border pixels took before. Its width is written on the
+ * control too (44 + 58 + 44 px), so a page painted while its HTML still
+ * arrives does not widen it button by button.
  *
  * @var \Magento\Framework\View\Element\Template $block
  * @var \Magento\Framework\Escaper $escaper
@@ -41,7 +43,7 @@ $groupLabel = __('Quantity for %1', $item['name']);
 ?>
 <div class="<?= $isMinicart
         ? 'inline-flex items-stretch rounded border border-field text-sm'
-        : 'inline-flex h-11 shrink-0 items-stretch rounded-lg outline outline-1 -outline-offset-1 outline-field bg-surface text-sm' ?>"
+        : 'inline-flex h-11 w-[9.125rem] shrink-0 items-stretch rounded-lg outline outline-1 -outline-offset-1 outline-field bg-surface text-sm' ?>"
      role="group"
      <?= $isMinicart ? '' : 'data-hyperion-qty-control' ?>
      aria-label="<?= $escaper->escapeHtmlAttr($groupLabel) ?>">

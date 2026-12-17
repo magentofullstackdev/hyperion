@@ -61,7 +61,7 @@ import {
     type LocalPaymentMethodConfig,
 } from './config.js';
 import { getBaseCurrencyCode, getBaseGrandTotal } from './quote.js';
-import { liveLine, writeLine } from '../live-line.js';
+import { focusMethodAfterRetry, liveLine, writeLine } from '../live-line.js';
 
 type Status = 'idle' | 'loading' | 'ready' | 'error';
 
@@ -426,6 +426,7 @@ export class PaymentBraintreeLpm extends SignalWatcher(LitElement) {
     private _onRetry = (): void => {
         this._status = 'idle';
         this._alert = null;
+        focusMethodAfterRetry(this);
     };
 
     /**

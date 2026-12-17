@@ -172,7 +172,14 @@ export function missingDeclaredFields(addr: Partial<Address>, form: AddressFormM
         .map((field) => field.code);
 }
 
+/** The message of a field in error, followed by its hint: the hint says what to enter. */
 function errorText(problem: FieldProblem | null, field: DeclaredField): string {
+    const message = problemText(problem, field);
+    const hint = (field.hint ?? '').trim();
+    return message !== '' && hint !== '' ? `${message} ${hint}` : message;
+}
+
+function problemText(problem: FieldProblem | null, field: DeclaredField): string {
     if (problem === 'required') return t('Hyperion_Checkout::validation_required');
     if (problem === 'length') return t('Hyperion_Checkout::validation_field_length', { max: String(field.maxLength ?? '') });
     if (problem === 'format') return t('Hyperion_Checkout::validation_field_format');
@@ -185,7 +192,7 @@ function renderCheckbox(host: DeclaredFieldsHost, field: DeclaredField, error: s
     const messageId = `${id}-msg`;
     return html`
         <div class="hc-field" data-address-field=${field.code}>
-            <label for=${id} class="inline-flex items-center gap-2 cursor-pointer select-none">
+            <label for=${id} class="flex min-h-6 w-fit items-center gap-2 cursor-pointer select-none">
                 <input id=${id}
                        type="checkbox"
                        name=${field.code}

@@ -51,7 +51,7 @@ $labels = [
             <?= $escaper->escapeHtml(__('You have no passkeys registered. Passkeys let you sign in quickly and securely using your device biometrics or a security key.')) ?>
         </p>
         <?php if ($credentials): ?>
-            <div class="bg-surface border border-subtle rounded-xl p-5 overflow-x-auto" data-hyperion-passkey-list>
+            <div class="relative bg-surface border border-subtle rounded-xl p-5 overflow-x-auto" data-hyperion-passkey-list>
                 <table class="hyperion-order-table" aria-labelledby="hyperion-passkeys-heading">
                     <thead>
                         <tr>

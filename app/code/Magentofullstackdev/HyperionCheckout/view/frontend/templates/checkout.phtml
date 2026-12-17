@@ -245,7 +245,7 @@ $addressCard = $isVirtual ? 'payment' : 'shipping';
                             <?php if ($card === 'payment' && !$isVirtual && !($replacedAddress['separateBilling'] ?? false)): ?>
                                 <?php /* "Billing address same as shipping": a 16px box and the label, which wraps on a narrow screen; not offered while a pickup point asks for a billing address of its own. */ ?>
                                 <div data-hyperion-skeleton-part="billing-same">
-                                    <span class="inline-flex items-center gap-2">
+                                    <span class="flex min-h-6 w-fit items-center gap-2">
                                         <span class="block h-4 w-4 rounded border border-field"></span>
                                         <span class="text-sm text-transparent select-none"><?= $escaper->escapeHtml(__('My billing and shipping address are the same')) ?></span>
                                     </span>
@@ -376,7 +376,7 @@ $addressCard = $isVirtual ? 'payment' : 'shipping';
                                             <?php foreach ($addressOrderFields as $orderField): ?>
                                                 <?php if ($orderField['type'] === 'checkbox'): ?>
                                                     <div data-hyperion-skeleton-field="<?= $escaper->escapeHtmlAttr($orderField['code']) ?>">
-                                                        <span class="inline-flex items-center gap-2">
+                                                        <span class="flex min-h-6 w-fit items-center gap-2">
                                                             <span class="block h-4 w-4 shrink-0 rounded border border-field"></span>
                                                             <span class="text-sm text-transparent select-none"><?= $escaper->escapeHtml($orderField['label']) ?><?php if ($orderField['required']): ?> <span>*</span><?php endif; ?></span>
                                                         </span>

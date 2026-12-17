@@ -288,6 +288,27 @@ describe('stored payment tokens', () => {
             expect(result.additional_data?.['payment_method_nonce']).toBe('vault_nonce_fixture');
         });
 
+        it('names the security code inside its frame and says there that the code is wrong, until it is corrected', async () => {
+            const el = await mountVaultBody();
+            const label = t('Hyperion_Checkout::braintree_card_cvv');
+            expect(sdk.hostedFieldsCreate.mock.calls[0]?.[0].fields.cvv).toMatchObject({ iframeTitle: label, internalLabel: label });
+
+            sdk.hostedFields.tokenize.mockRejectedValue(Object.assign(new Error('empty'), { code: 'HOSTED_FIELDS_FIELDS_EMPTY' }));
+            const message = t('Hyperion_Checkout::braintree_card_cvv_invalid');
+            await expect(el.getPaymentData()).rejects.toThrow(message);
+            await el.updateComplete;
+            expect(sdk.hostedFields.setAttribute).toHaveBeenCalledWith({ field: 'cvv', attribute: 'aria-invalid', value: 'true' });
+            expect(sdk.hostedFields.setMessage).toHaveBeenLastCalledWith({ field: 'cvv', message });
+
+            sdk.hostedFields.emit('validityChange', {
+                emittedBy: 'cvv',
+                fields: { cvv: { isValid: true, isPotentiallyValid: true, isEmpty: false, isFocused: true } },
+            });
+            await el.updateComplete;
+            expect(sdk.hostedFields.removeAttribute).toHaveBeenCalledWith({ field: 'cvv', attribute: 'aria-invalid' });
+            expect(sdk.hostedFields.setMessage).toHaveBeenLastCalledWith({ field: 'cvv', message: '' });
+        });
+
         it('rejects when Magento reports a failed CVV verification', async () => {
             const el = await mountVaultBody();
             sdk.hostedFields.tokenize.mockResolvedValue({ nonce: 'cvv_nonce', details: {} });

@@ -67,7 +67,7 @@ import type {
     PayPalShippingAddressOverride,
 } from '@magentofullstackdev/hyperion-shared/payments/braintree/types';
 import { getBaseCurrencyCode, getBaseGrandTotal } from './quote.js';
-import { focusIfLost, liveLine } from '../live-line.js';
+import { focusIfLost, focusMethodAfterRetry, liveLine } from '../live-line.js';
 import '../../ui/checkbox.js';
 
 type Status = 'idle' | 'loading' | 'ready' | 'error';
@@ -486,6 +486,7 @@ export class PaymentBraintreePaypal extends SignalWatcher(LitElement) {
 
     private _onRetry = (): void => {
         void this._init();
+        focusMethodAfterRetry(this);
     };
 
     /** Place Order: the approved nonce, the device data and the vault choice. */

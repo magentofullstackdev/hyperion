@@ -827,7 +827,7 @@ try {
             await page.goto(base + '/checkout/', { waitUntil: 'networkidle' });
             await page.waitForFunction(() => (document.querySelector('[data-hyperion-messages]')?.textContent ?? '').trim().length > 0, null, { timeout: 15000 }).catch(() => {});
             const bounce = await page.evaluate(() => {
-                const messages = [...document.querySelectorAll('[data-hyperion-messages] [role="alert"], [data-hyperion-messages] [role="status"]')];
+                const messages = [...document.querySelectorAll('[data-hyperion-messages] [data-tone]')];
                 return {
                     path: location.pathname,
                     messages: messages.filter((m) => m.getBoundingClientRect().height > 0).map((m) => m.textContent.replace(/\s+/g, ' ').trim()),

@@ -53,7 +53,7 @@ import type {
 } from '../../../../extension-api.js';
 import type { PaypalExpressConfig } from '../../../types/config.js';
 import { firstPartyOf, type FirstPartyServices } from '../first-party.js';
-import { liveLine } from '../live-line.js';
+import { focusMethodAfterRetry, liveLine } from '../live-line.js';
 import { PaypalExpressError, authorizePaypalPayment, requestPaypalToken } from './api.js';
 import { getBillingAgreementCode, getPaypalExpressConfig, getStartUrl, isInContext } from './config.js';
 import { loadPaypalSdk } from './sdk.js';
@@ -492,6 +492,7 @@ export class PaymentPaypalExpress extends LitElement {
 
     private _onRetry = (): void => {
         void this._init();
+        focusMethodAfterRetry(this);
     };
 
     private _onBillingAgreementChange = (e: CustomEvent<{ checked: boolean }>): void => {

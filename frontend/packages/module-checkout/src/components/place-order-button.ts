@@ -136,7 +136,20 @@ export class PlaceOrderButton extends SignalWatcher(LitElement) {
         // (the pipeline answers `busy`).
         const result = await placeOrderFromButton();
         if (result.status === 'blocked') await this._revealMissing(result.reason);
+        await this._takeLostFocus();
     };
+
+    /**
+     * An attempt that ended without an order: the window a payment method
+     * opened over the page (the check of the card's issuer) took the focus
+     * and left with it. The button gets it back, unless the shopper or a
+     * message has it.
+     */
+    private async _takeLostFocus(): Promise<void> {
+        await this.updateComplete;
+        if (document.activeElement !== null && document.activeElement !== document.body) return;
+        this.querySelector<HTMLElement>('[data-hyperion-place-order] button')?.focus({ preventScroll: true });
+    }
 
     /**
      * Pressed too early: show every pending error, name the first missing

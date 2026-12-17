@@ -141,9 +141,8 @@ $editClass = 'mt-3 inline-block text-sm font-medium text-primary hover:underline
                                         <?= $escaper->escapeHtml(__('Update Shipping Method')) ?>
                                     </button>
                                 </noscript>
-                                <p class="mt-2 text-xs text-muted" role="status" hidden data-review-updating>
-                                    <?= $escaper->escapeHtml(__('Updating the order totals...')) ?>
-                                </p>
+                                <p class="mt-2 text-xs text-muted empty:sr-only" role="status" data-review-updating
+                                   data-review-text="<?= $escaper->escapeHtmlAttr(__('Updating the order totals...')) ?>"></p>
                             </form>
                         <?php elseif ($currentRate): ?>
                             <p class="text-sm text-secondary">
@@ -225,9 +224,8 @@ $editClass = 'mt-3 inline-block text-sm font-medium text-primary hover:underline
                                focus:ring-primary disabled:opacity-50 disabled:cursor-not-allowed">
                     <?= $escaper->escapeHtml(__('Place Order')) ?>
                 </button>
-                <p class="text-center text-xs text-muted" role="status" hidden data-review-submitting>
-                    <?= $escaper->escapeHtml(__('Submitting order information...')) ?>
-                </p>
+                <p class="text-center text-xs text-muted empty:sr-only" role="status" data-review-submitting
+                   data-review-text="<?= $escaper->escapeHtmlAttr(__('Submitting order information...')) ?>"></p>
                 <?php if ($shippingAddress && !$currentRate): ?>
                     <p class="text-center text-xs text-muted" data-review-hint>
                         <?= $escaper->escapeHtml(__('Please select a shipping method...')) ?>

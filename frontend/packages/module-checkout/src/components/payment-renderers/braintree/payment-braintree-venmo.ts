@@ -39,7 +39,7 @@ import { describeFailure, expectedFailure } from '@magentofullstackdev/hyperion-
 import { loadBraintreeModule } from '@magentofullstackdev/hyperion-shared/payments/braintree/sdk';
 import type { VenmoInstance } from '@magentofullstackdev/hyperion-shared/payments/braintree/types';
 import { BRAINTREE_VENMO_CODE, getBraintreeVenmoConfig, isVaultEnabledFor, type BraintreeVenmoConfig } from './config.js';
-import { focusIfLost, liveLine, writeLine } from '../live-line.js';
+import { focusIfLost, focusMethodAfterRetry, liveLine, writeLine } from '../live-line.js';
 import '../../ui/button.js';
 import '../../ui/checkbox.js';
 
@@ -328,6 +328,7 @@ export class PaymentBraintreeVenmo extends LitElement {
     private _onRetry = (): void => {
         this._status = 'idle';
         this._alert = null;
+        focusMethodAfterRetry(this);
     };
 
     /** Place Order: the authorized nonce, the device data and the vault choice. */

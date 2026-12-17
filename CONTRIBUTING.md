@@ -48,7 +48,7 @@ before a pull request that touches templates, layout or components.
 ### A store in three commands
 
 The repository carries the Docker stack the nightly end-to-end workflow runs
-(`.github/e2e/`: Mage-OS 4.0 with the Luma sample data, Varnish with the
+(`.github/e2e/`: Mage-OS 4.2 with the Luma sample data, Varnish with the
 shipped VCL, nginx, MariaDB, OpenSearch, Valkey, Mailpit). With Docker and
 nothing else listening on port 443:
 

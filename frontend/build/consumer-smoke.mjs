@@ -5,7 +5,8 @@
  * What a consumer of the npm packages does, from the packed tarballs and
  * outside the workspace: scaffold a child theme, add a component, test and
  * build it; scaffold a payment extension, test and build it; bundle every
- * subpath the packages export; let `hyperion doctor` check the result.
+ * subpath the packages export and load the payment modules; let
+ * `hyperion doctor` check the result.
  *
  * Usage: node build/consumer-smoke.mjs <directory of the packed tarballs>
  *   (pnpm -r exec pnpm pack --pack-destination <directory>)
@@ -15,7 +16,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, 
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join, relative, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const [tarballs] = process.argv.slice(2);
@@ -116,6 +117,25 @@ try {
         });
         process.stdout.write(`hyperion-${name}: ${all.length} subpaths, ${scripts.length} bundled\n`);
     }
+
+    // Bundled is not loaded: a payment extension imports these at run time, from the package.
+    step('Payment modules of hyperion-shared');
+    const payments = subpaths(join(extension, 'node_modules/@magentofullstackdev/hyperion-shared')).filter((path) => path.includes('/payments/'));
+    assert(payments.some((path) => path.endsWith('/payments/braintree/client')), 'the package exports no payments/braintree/client');
+    const bundle = join(extension, 'payments-smoke.mjs');
+    await createRequire(join(extension, 'package.json'))('esbuild').build({
+        stdin: { contents: payments.map((path, i) => `export * as m${i} from ${JSON.stringify(path)};`).join('\n'), resolveDir: extension },
+        bundle: true,
+        format: 'esm',
+        platform: 'browser',
+        logLevel: 'error',
+        outfile: bundle,
+    });
+    const loaded = Object.values(await import(pathToFileURL(bundle).href));
+    assert(loaded.length === payments.length, `${loaded.length} of ${payments.length} payment modules loaded`);
+    const names = loaded.flatMap((module) => Object.keys(module));
+    assert(names.length > 0, 'the payment modules export nothing');
+    process.stdout.write(`${payments.length} modules loaded: ${names.join(', ')}\n`);
 
     step('hyperion doctor');
     const report = JSON.parse(execFileSync(join(tool, 'node_modules/.bin/hyperion'), ['doctor', '--json'], { cwd: root, encoding: 'utf8' }));

@@ -162,6 +162,9 @@ async function addToCart(page, productPath) {
     return response;
 }
 async function login(page) {
+    // A cart left by another script opens the checkout with its methods already applied, and the change
+    // events then have nothing to report: it is set aside, so the session starts a new, empty one.
+    sql(`update quote q join customer_entity c on c.entity_id = q.customer_id set q.is_active = 0 where c.email = ${quote(CUSTOMER.email)} and q.is_active = 1`);
     await page.goto(base + '/customer/account/login/', { waitUntil: 'networkidle' });
     await page.fill('#email', CUSTOMER.email);
     await page.fill('#pass', CUSTOMER.password);

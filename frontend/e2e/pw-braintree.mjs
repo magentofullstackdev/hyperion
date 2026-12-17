@@ -6,7 +6,8 @@
 // <slotDir> is the Magento install directory (docker compose project with the services php-fpm and db).
 //
 //   card       a card order through the hosted fields, guest and customer
-//   declined   an amount the sandbox refuses (2000.00 to 2999.99): a message, no order, the checkout stays usable
+//   declined   an amount the sandbox refuses (2000.00 to 2999.99): a message, no order, the checkout stays usable; before
+//              it, a wrong expiry date: the input inside the frame carries the error state and its sentence
 //   threeds    3D Secure on for the part: a card approved without a challenge, one with a challenge answered; no order
 //              when the issuer refuses or the shopper cancels
 //   vault      a customer saves the card with the order and pays the next order with it
@@ -14,7 +15,8 @@
 //              click, an approved payment places one order, a closed window places none; the return page refuses an
 //              address without a payment
 //   account    Stored Payment Methods: a card added without and with a 3D Secure challenge, a canceled challenge stores
-//              nothing, Escape gives the focus back, the PayPal form opens its button, Delete removes the card
+//              nothing and leaves the focus on Save, Escape gives the focus back, the PayPal form opens its button, the
+//              card is named by its type, Delete removes it
 //
 //   us         Venmo and ACH Direct Debit on for the part, only where the merchant country is the United States and the base
 //              currency US dollar: the rows load their SDK when chosen, Venmo opens its window inside the click, the ACH
@@ -106,6 +108,50 @@ const answerBank = async (popup, outcome) => {
     return seen;
 };
 const lineOf = (page, role, timeout = 30000) => page.waitForFunction((r) => [...document.querySelectorAll(`hc-payment-braintree-lpm [role="${r}"]`)].map((e) => e.textContent.trim()).find((t) => t !== '' && !/^Processing/.test(t)) ?? null, role, { timeout }).then((v) => v.jsonValue(), () => '');
+/** What the input inside the frame of a card field tells a screen reader about its error. */
+const fieldError = (scope, name, id) => {
+    const input = scope.frameLocator(`iframe[name="braintree-hosted-field-${name}"]`).locator(`input#${id}`);
+    const read = () => input.evaluate((el) => ({
+        invalid: el.getAttribute('aria-invalid') === 'true',
+        message: (el.getAttribute('aria-describedby') ?? '').split(/\s+/).map((ref) => (ref ? document.getElementById(ref)?.textContent.trim() : '') ?? '').join(' ').trim(),
+    }));
+    return { input, read };
+};
+/** A wrong date is in error inside its frame with the sentence the page shows, and fine again once corrected. */
+const checkFieldError = async (scope, label) => {
+    const { input, read } = fieldError(scope, 'expirationDate', 'expiration');
+    await input.waitFor({ timeout: 45000 });
+    await input.pressSequentially('1311', { delay: 40 });
+    await scope.locator('[data-hosted-field="expirationDate"][aria-describedby]:not([aria-describedby=""])').waitFor({ timeout: 10000 }).catch(() => {});
+    await c.sleep(500);
+    const shown = (await scope.locator('[data-hosted-field="expirationDate"] + p').textContent({ timeout: 5000 }).catch(() => '')).trim();
+    const wrong = await read();
+    check(`${label}: a wrong date is marked invalid inside its frame, with the sentence the page shows`, shown !== '' && wrong.invalid && wrong.message === shown, JSON.stringify({ shown, ...wrong }));
+    for (let i = 0; i < 6; i++) await input.press('Backspace');
+    await input.pressSequentially('1230', { delay: 40 });
+    await c.sleep(500);
+    const fine = await read();
+    check(`${label}: the corrected date is no longer marked`, !fine.invalid && fine.message === '', JSON.stringify(fine));
+    for (let i = 0; i < 7; i++) await input.press('Backspace');
+};
+/** Every frame of a card form is titled as its field is labelled on the page, and the input inside has the same name. */
+const checkFrameNames = async (scope, names, label) => {
+    const facts = [];
+    for (const name of names) {
+        const text = (await scope.locator(`#hc-bt-${name}-label, #hc-bt-vault-${name}-label`).first().innerText()).replace('*', '').trim();
+        const input = scope.frameLocator(`iframe[name="braintree-hosted-field-${name}"]`).locator('input[type="text"], input[type="tel"], input[type="password"]').first();
+        facts.push({
+            text,
+            title: await scope.locator(`iframe[name="braintree-hosted-field-${name}"]`).getAttribute('title'),
+            input: await input.evaluate((el) => el.getAttribute('aria-label') ?? [...(el.labels ?? [])].map((l) => l.textContent.trim()).join(' ')),
+        });
+    }
+    check(`${label}: the frames and their inputs carry the label of their field`, facts.every((f) => f.text !== '' && f.title === f.text && f.input.includes(f.text)), JSON.stringify(facts));
+};
+const focused = (page) => page.evaluate(() => {
+    const el = document.activeElement;
+    return el === null || el === document.body ? 'body' : el.closest('[data-hyperion-place-order]') ? 'Place Order' : el.hasAttribute('data-hyperion-vault-save') ? 'Save' : `${el.localName} ${el.id}`;
+});
 const tokens = () => Number(sql(`select count(*) from vault_payment_token where customer_id = ${customerId} and is_active = 1 and is_visible = 1`));
 
 // ------------------------------------------------------------ scenarios
@@ -123,6 +169,9 @@ await runScenarios({
 
     declined: gatewayPart(async () => {
         const j = await guestAtPayment('declined', { qty: 40 });
+        await c.selectPayment(j, 'braintree');
+        await checkFieldError(j.page.locator('hc-payment-braintree-card'), 'checkout');
+        await checkFrameNames(j.page.locator('hc-payment-braintree-card'), ['number', 'expirationDate', 'cvv'], 'checkout');
         const { before } = await cardOrder(j, guest('declined'), CARD.plain, 'guest');
         const message = await errorShown(j.page);
         check('a declined card shows a message', message !== '', message);
@@ -156,6 +205,8 @@ await runScenarios({
             check(`${label}: a message is shown`, message !== '', message);
             expectEqual(`${label}: no order was created`, c.orderCount(guest(name)), before);
             check(`${label}: Place Order can be pressed again`, await c.gateOpens(j.page, 15000));
+            const focus = await focused(j.page);
+            check(`${label}: the focus is not lost`, focus !== 'body', focus);
             await shot(j.page, `threeds-${name}`);
             await j.close();
         }
@@ -185,6 +236,7 @@ await runScenarios({
             const cvv = use.page.frameLocator('iframe[name="braintree-hosted-field-cvv"]').locator('input#cvv');
             if (stored('payment/braintree_cc_vault/cvv') === '1') {
                 await cvv.waitFor({ timeout: 45000 });
+                await checkFrameNames(use.page.locator('hc-payment-braintree-vault'), ['cvv'], 'stored card');
                 await cvv.pressSequentially('123', { delay: 30 });
                 await c.quiet(use);
             }
@@ -331,9 +383,19 @@ await runScenarios({
         await page.keyboard.press('Escape');
         check('Escape closes the form and gives the focus back', await form('card').count() === 0 && await page.evaluate(() => document.activeElement?.hasAttribute('data-hyperion-vault-open')));
 
+        await button('card').click();
+        await fieldsReady();
+        await checkFieldError(form('card'), 'Add a card');
+        await page.locator('[data-hyperion-vault-address]').focus();
+        await page.keyboard.press('Escape');
+
         const mark = j.mark();
         await save(CARD.plain);
         expectEqual('a card is stored and listed', await stored(1), [1, 1]);
+        const named = await page.locator('tr[data-hyperion-vault-card]').first().evaluate((row) => ({
+            type: row.querySelector('.card-type img')?.alt ?? '', remove: row.querySelector('[data-hyperion-vault-delete]')?.textContent.replace(/\s+/g, ' ').trim(),
+        }));
+        check('the logo of the card names its type, and Delete names the card', named.type === 'Visa' && /1111$/.test(named.remove), JSON.stringify(named));
         const sent = j.bodiesSince(mark).find((b) => /\/V1\/braintree\/mine\/payment\/vault/.test(b.url))?.body;
         check('the request names the method and carries a nonce', sent?.payment?.payment_method_code === 'braintree' && typeof sent?.payment?.payment_method_nonce === 'string', Object.keys(sent?.payment ?? {}));
 
@@ -344,6 +406,7 @@ await runScenarios({
         await page.waitForFunction(() => [...document.querySelectorAll('[data-hyperion-vault-braintree="card"] [role="alert"], [data-hyperion-vault-braintree="card"] [role="status"]')].some((e) => /not saved/.test(e.textContent)), null, { timeout: 45000 }).catch(() => {});
         const canceled = (await form('card').locator('[role="alert"], [role="status"]').allTextContents()).map((t) => t.trim()).filter(Boolean).join(' | ');
         check('3D Secure: a canceled verification says so and stores nothing', /not saved/.test(canceled) && tokens() === 1, canceled);
+        expectEqual('3D Secure: after the cancel the focus is on Save', await focused(page), 'Save');
         await open();
         await save(CARD.challenge);
         check('3D Secure: the challenge was answered', await answerChallenge(page));

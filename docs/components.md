@@ -1648,7 +1648,7 @@ Class `HyperionMessages` in `frontend/packages/theme-default/src/js/components/m
 Page-level Magento messages. Magento_Theme's MessagePlugin moves session
 messages (login errors, "Thanks for contacting us", "reCAPTCHA
 verification failed", ...) into the `mage-messages` cookie so cached pages
-can still show them. This element reads the cookie, appends one alert per
+can still show them. This element reads the cookie, appends one box per
 message after the ones the server printed, deletes the cookie so the
 messages show once, and scrolls itself into view when it added any.
 
@@ -1664,10 +1664,17 @@ The cookie is readable and writable by any script and by sibling
 subdomains, so its text is untrusted: it is rebuilt from core's message
 allowlist (div span b strong i em u a[href]) before it is inserted.
 
+The boxes carry no live region role: a region that enters the page
+together with its text is often silent. Their text is announced once
+through the page's announcer regions (`lib/announce.js`), the messages
+that arrive together as one announcement, assertive when one of them is
+an error.
+
 Light DOM contract: the server prints the messages it holds as
-`<div role="alert" data-tone="...">` children; the element appends its own
-in the same shape (`data-tone` is `success`, `error`, `warning` or
-`notice`).
+`<div data-tone="...">` children; the element appends its own in the same
+shape (`data-tone` is `success`, `error`, `warning` or `notice`) and
+announces both. A printed child that has a `role` or `aria-live` of its
+own is left to the browser.
 
 ### Attributes
 
@@ -2270,6 +2277,11 @@ data-review-hint            "select a shipping method" hint
 data-review-no-rates        present when no shipping rate is available
 ```
 
+The two status lines are printed empty, with their sentence in
+`data-review-text`: a screen reader announces a change of the text of a
+status line, not a line that stops being hidden. A template that prints
+the sentence inside a `hidden` line still works, without the announcement.
+
 ### Attributes
 
 None.
@@ -2288,11 +2300,11 @@ None: light DOM, see the contract in the description.
 <hyperion-paypal-review class="block container mx-auto px-4 py-6 lg:py-10">
     <form data-review-shipping-form hx-post="/paypal/express/saveShippingMethod/">
         <select name="shipping_method" data-review-shipping>...</select>
-        <p data-review-updating hidden>Updating order...</p>
+        <p role="status" data-review-updating data-review-text="Updating order..."></p>
     </form>
     <form data-review-form method="post" action="/paypal/express/placeOrder/">
         <button type="submit" data-review-submit>Place Order</button>
-        <p data-review-submitting hidden>Submitting order information...</p>
+        <p role="status" data-review-submitting data-review-text="Submitting order information..."></p>
     </form>
 </hyperion-paypal-review>
 ```
@@ -2670,7 +2682,7 @@ uploads in progress `[data-hyperion-rma-file-pending]`.
 | Attribute | Type | Default | Description |
 | --- | --- | --- | --- |
 | `config` | `string` | `''` | JSON: `itemsAjaxUrl`, `conditions` (`[{ value, label }]`), `preloadOrderId`, `uploadUrl`, `allowedExtensions` (comma list), `maxFileSize` (MB), `maxFiles` (the block's `getConfigJson()` on the create pages; the comment template builds the same keys). |
-| `labels` | `string` | `''` | JSON of translated phrases: `selectOrder`, `loading`, `empty`, `loadError`, `items`, `select`, `product`, `sku`, `quantity`, `condition`, `conditionPlaceholder`, `max`, `selectItem`, `typeNotAllowed` (`%1` the extension), `tooLarge` (`%1` the file name), `maxFiles` (`%1` the count), `uploading` (`%1` the file name), `uploadFailed`, `remove`, `commentFailed`. |
+| `labels` | `string` | `''` | JSON of translated phrases: `selectOrder`, `loading`, `empty`, `loadError`, `items`, `select`, `product`, `sku`, `quantity`, `condition`, `conditionPlaceholder`, `max`, `selectItem`, `typeNotAllowed` (`%1` the extension), `tooLarge` (`%1` the file name), `maxFiles` (`%1` the count), `uploading` (`%1` the file name), `uploadFailed`, `remove`, `uploaded` and `removed` (`%1` the file name, announced), `loaded` (the status line once the items are listed), `commentFailed`. |
 | `mode` | `string` | `'create'` | `create` (default) or `comment`. |
 
 ### Events

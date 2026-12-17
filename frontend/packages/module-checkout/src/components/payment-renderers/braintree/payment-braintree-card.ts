@@ -46,6 +46,7 @@ import {
     isVaultEnabledFor,
     type BraintreeCardConfig,
 } from './config.js';
+import { syncHostedFieldErrors } from '@magentofullstackdev/hyperion-shared/payments/braintree/hosted-field-errors';
 import { resolveHostedFieldStyles } from '@magentofullstackdev/hyperion-shared/payments/braintree/hosted-field-styles';
 import { loadBraintreeModule } from '@magentofullstackdev/hyperion-shared/payments/braintree/sdk';
 import type {
@@ -56,7 +57,7 @@ import type {
     HostedFieldsInstance,
 } from '@magentofullstackdev/hyperion-shared/payments/braintree/types';
 import { HOSTED_FIELD_BOX } from './hosted-field-box.js';
-import { liveLine } from '../live-line.js';
+import { focusMethodAfterRetry, liveLine } from '../live-line.js';
 import { verifyThreeDSecure } from './verify-card.js';
 import '../../ui/checkbox.js';
 
@@ -213,15 +214,29 @@ export class PaymentBraintreeCard extends LitElement {
         `;
     }
 
+    protected override updated(): void {
+        if (this._hostedFields === null) return;
+        const names = Object.keys(this._fields) as HostedFieldName[];
+        syncHostedFieldErrors(
+            this._hostedFields,
+            Object.fromEntries(names.filter((name) => name !== 'cvv' || this._config()?.useCvv).map((name) => [name, this._fieldError(name)]))
+        );
+    }
+
+    /** The sentence under a field in error, '' for a field that is fine. */
+    private _fieldError(name: HostedFieldName): string {
+        if (name === 'number' && this._brand !== null && !this._isBrandAccepted()) {
+            return this.context.t(NOT_ACCEPTED, { type: this._brand.niceType });
+        }
+        return this._fields[name].showError ? this.context.t(FIELD_ERRORS[name]) : '';
+    }
+
     private _renderField(name: HostedFieldName): unknown {
         const view = this._fields[name];
-        const rejectedBrand = name === 'number' && this._brand !== null && !this._isBrandAccepted();
-        const invalid = view.showError || rejectedBrand;
+        const message = this._fieldError(name);
+        const invalid = message !== '';
         const labelId = `hc-bt-${name}-label`;
         const errorId = `hc-bt-${name}-err`;
-        const message = rejectedBrand
-            ? this.context.t(NOT_ACCEPTED, { type: this._brand?.niceType ?? '' })
-            : this.context.t(FIELD_ERRORS[name]);
         return html`
             <div>
                 <div class="flex items-center justify-between gap-2">
@@ -303,14 +318,16 @@ export class PaymentBraintreeCard extends LitElement {
             if (!el) throw new Error(`hosted field container "${name}" is missing`);
             return el;
         };
-        const fields: Partial<Record<HostedFieldName, HostedFieldOptions>> = {
-            number: { container: container('number'), placeholder: '4111 1111 1111 1111' },
-            expirationDate: {
-                container: container('expirationDate'),
-                placeholder: this.context.t('MM/YY'),
-            },
+        // The label of the page cannot name an input inside a frame: both get it as their own name.
+        const options = (name: HostedFieldName, placeholder: string): HostedFieldOptions => {
+            const label = this.context.t(FIELD_LABELS[name]);
+            return { container: container(name), placeholder, iframeTitle: label, internalLabel: label };
         };
-        if (config.useCvv) fields.cvv = { container: container('cvv'), placeholder: '123' };
+        const fields: Partial<Record<HostedFieldName, HostedFieldOptions>> = {
+            number: options('number', '4111 1111 1111 1111'),
+            expirationDate: options('expirationDate', this.context.t('MM/YY')),
+        };
+        if (config.useCvv) fields.cvv = options('cvv', '123');
         return fields;
     }
 
@@ -355,6 +372,7 @@ export class PaymentBraintreeCard extends LitElement {
 
     private _onRetry = (): void => {
         void this._init();
+        focusMethodAfterRetry(this);
     };
 
     /** Place Order: the nonce and what goes with it, as `additional_data`. */

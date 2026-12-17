@@ -11,7 +11,9 @@ declare(strict_types=1);
  * feedback; the core template then relies on a Knockout component to read
  * that cookie. Hyperion renders any server-side messages that survived
  * (third-party code adding them after the plugin ran) and mounts
- * <hyperion-messages>, which drains the cookie on the client.
+ * <hyperion-messages>, which drains the cookie on the client and announces
+ * every message, the printed ones included, through the page's announcer
+ * regions: the boxes carry no live region role.
  *
  * @var \Magento\Framework\View\Element\Messages $block
  * @var \Magento\Framework\Escaper $escaper
@@ -27,8 +29,7 @@ $toneClasses = [
 <hyperion-messages class="block container mx-auto px-4 empty:hidden" data-hyperion-messages>
     <?php foreach ($messages as $message): ?>
         <?php $tone = isset($toneClasses[$message->getType()]) ? $message->getType() : 'notice'; ?>
-        <div role="alert"
-             data-tone="<?= $escaper->escapeHtmlAttr($tone) ?>"
+        <div data-tone="<?= $escaper->escapeHtmlAttr($tone) ?>"
              class="my-3 rounded-lg border px-4 py-3 text-sm <?= $escaper->escapeHtmlAttr($toneClasses[$tone]) ?>">
             <?= $escaper->escapeHtml((string) $message->getText(), ['a', 'b', 'strong', 'i', 'em', 'u', 'span']) ?>
         </div>

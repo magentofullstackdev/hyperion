@@ -77,6 +77,32 @@ describe('hyperion-paypal-review', () => {
         expect(el.querySelector('[data-review-updating]').hidden).toBe(true);
     });
 
+    test('a status line printed empty gets its sentence while the work lasts', async () => {
+        const el = fixture({ selected: 'flatrate_flatrate' });
+        const lines = {};
+        for (const name of ['updating', 'submitting']) {
+            lines[name] = el.querySelector(`[data-review-${name}]`);
+            lines[name].removeAttribute('hidden');
+            lines[name].setAttribute('data-review-text', lines[name].textContent);
+            lines[name].textContent = '';
+        }
+        await mount(el);
+        expect(lines.updating.textContent).toBe('');
+        expect(lines.submitting.textContent).toBe('');
+
+        const shipping = el.querySelector('[data-review-shipping-form]');
+        shipping.dispatchEvent(htmxEvent('htmx:beforeRequest', shipping));
+        expect(lines.updating.textContent).toBe('Updating');
+        expect(lines.submitting.textContent).toBe('');
+        shipping.dispatchEvent(htmxEvent('htmx:afterRequest', shipping));
+        expect(lines.updating.textContent).toBe('');
+
+        el.querySelector('[data-review-form]').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        expect(lines.submitting.textContent).toBe('Submitting');
+        expect(lines.submitting.hidden).toBe(false);
+    });
+
     test('a failed shipping update cancels the swap and reloads the page', async () => {
         const reload = vi.fn();
         vi.spyOn(window, 'location', 'get').mockReturnValue({ reload });

@@ -61,7 +61,7 @@ import type {
 } from '@magentofullstackdev/hyperion-shared/payments/braintree/types';
 import { getBaseCurrencyCode, getBaseGrandTotal } from './quote.js';
 import { verifyThreeDSecure } from './verify-card.js';
-import { liveLine } from '../live-line.js';
+import { focusMethodAfterRetry, liveLine } from '../live-line.js';
 import '../../ui/checkbox.js';
 
 type Status = 'idle' | 'loading' | 'ready' | 'unavailable' | 'error';
@@ -393,6 +393,7 @@ export class PaymentBraintreeGooglepay extends LitElement {
     private _onRetry = (): void => {
         this._status = 'idle';
         this.requestUpdate();
+        focusMethodAfterRetry(this);
     };
 }
 

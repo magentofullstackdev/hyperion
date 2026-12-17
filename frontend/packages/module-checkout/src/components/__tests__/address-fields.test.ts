@@ -158,7 +158,9 @@ describe('declared address fields', () => {
         input.dispatchEvent(new Event('blur'));
         await settle(el);
         expect(input.getAttribute('aria-invalid')).toBe('true');
-        expect(el.querySelector('#hc-billing-fiscal_code-msg')?.textContent).toBe(t('Hyperion_Checkout::validation_required'));
+        // The hint says what to enter, so it stays next to the error.
+        expect(el.querySelector('#hc-billing-fiscal_code-msg')?.textContent)
+            .toBe(`${t('Hyperion_Checkout::validation_required')} 16 letters and digits`);
 
         input.value = 'RSSGLI80A41F205X';
         input.dispatchEvent(new Event('input', { bubbles: true }));

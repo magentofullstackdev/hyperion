@@ -8,11 +8,13 @@ namespace Magentofullstackdev\HyperionCheckout\Test\Unit\ViewModel;
 use Magento\Framework\Serialize\Serializer\Json;
 use Magento\Payment\Api\Data\PaymentMethodInterface;
 use Magento\Payment\Api\PaymentMethodListInterface;
+use Magento\Payment\Model\CcConfig;
 use Magento\Store\Model\Store;
 use Magento\Store\Model\StoreManagerInterface;
 use Magentofullstackdev\HyperionCheckout\Model\Payment\VaultManagementPool;
 use Magentofullstackdev\HyperionCheckout\ViewModel\VaultManagement;
 use Magentofullstackdev\HyperionCore\ViewModel\Purchase;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
 
@@ -81,6 +83,34 @@ class VaultManagementTest extends TestCase
     }
 
     /**
+     * @return array<string, array{0: string|null, 1: string}>
+     */
+    public static function storedTokenDetails(): array
+    {
+        return [
+            'a known type' => ['{"type":"VI","maskedCC":"1111"}', 'Visa'],
+            'a type the store has no name for' => ['{"type":"XX"}', ''],
+            'no type' => ['{"maskedCC":"1111"}', ''],
+            'a type that is no text' => ['{"type":["VI"]}', ''],
+            'no details' => [null, ''],
+        ];
+    }
+
+    #[DataProvider('storedTokenDetails')]
+    public function testAStoredCardIsNamedAfterItsType(?string $details, string $name): void
+    {
+        self::assertSame($name, $this->viewModel(true, [])->getCardTypeName($details));
+    }
+
+    public function testBrokenTokenDetailsGiveNoNameAndLog(): void
+    {
+        $logger = $this->createMock(LoggerInterface::class);
+        $logger->expects(self::once())->method('error');
+
+        self::assertSame('', $this->viewModel(true, [], null, $logger)->getCardTypeName('{broken'));
+    }
+
+    /**
      * @return array<string, mixed>
      */
     private function entry(): array
@@ -124,6 +154,8 @@ class VaultManagementTest extends TestCase
         $store->method('getBaseUrl')->willReturn('https://shop.test/');
         $storeManager = $this->createStub(StoreManagerInterface::class);
         $storeManager->method('getStore')->willReturn($store);
+        $cardConfig = $this->createStub(CcConfig::class);
+        $cardConfig->method('getCcAvailableTypes')->willReturn(['VI' => 'Visa', 'MC' => 'MasterCard']);
 
         return new VaultManagement(
             $pool ?? $this->createStub(VaultManagementPool::class),
@@ -131,7 +163,8 @@ class VaultManagementTest extends TestCase
             $methodList,
             $storeManager,
             new Json(),
-            $logger ?? $this->createStub(LoggerInterface::class)
+            $logger ?? $this->createStub(LoggerInterface::class),
+            $cardConfig
         );
     }
 }

@@ -4,11 +4,13 @@
 import { html, nothing } from 'lit';
 import { HyperionLightElement } from '@magentofullstackdev/hyperion-shared/lit';
 import { getBraintreeClient, getDeviceData } from '@magentofullstackdev/hyperion-shared/payments/braintree/client';
+import { syncHostedFieldErrors } from '@magentofullstackdev/hyperion-shared/payments/braintree/hosted-field-errors';
 import { resolveHostedFieldStyles } from '@magentofullstackdev/hyperion-shared/payments/braintree/hosted-field-styles';
 import { loadBraintreeModule } from '@magentofullstackdev/hyperion-shared/payments/braintree/sdk';
 import { verifyCardAddThreeDSecure } from '@magentofullstackdev/hyperion-shared/payments/braintree/three-d-secure';
 import { describeFailure, isClosedWindow, isExpectedFailure } from '@magentofullstackdev/hyperion-shared/payments/failure';
 import { BRAINTREE_PAYPAL_NAMESPACE, loadPaypalSdkFromParams } from '@magentofullstackdev/hyperion-shared/payments/paypal-sdk-params';
+import { restoreLostFocus } from '../lib/focus-trap.js';
 
 /** Time limit of the request that stores the method, body included. */
 export const SAVE_TIMEOUT_MS = 20000;
@@ -295,6 +297,9 @@ export class HyperionVaultAddBraintree extends HyperionLightElement {
     }
 
     updated() {
+        if (this._hostedFields) {
+            syncHostedFieldErrors(this._hostedFields, Object.fromEntries(FIELDS.map((name) => [name, this._fieldError(name)])));
+        }
         if (this._started) return;
         this._started = true;
         const problem = this._optionsProblem();
@@ -428,15 +433,20 @@ export class HyperionVaultAddBraintree extends HyperionLightElement {
         `;
     }
 
+    /** The sentence under a field in error, '' for a field that is fine. */
+    _fieldError(name) {
+        if (name === 'number' && this._brand !== null && !this._isBrandAccepted()) {
+            return this._t(PHRASES.notAccepted, { type: this._brand.niceType ?? '' });
+        }
+        return this._fields[name].invalid ? this._t(FIELD_ERRORS[name]) : '';
+    }
+
     _renderField(name) {
         const view = this._fields[name];
-        const rejectedBrand = name === 'number' && this._brand !== null && !this._isBrandAccepted();
-        const invalid = view.invalid || rejectedBrand;
+        const message = this._fieldError(name);
+        const invalid = message !== '';
         const labelId = `${this._ids}-${name}-label`;
         const errorId = `${this._ids}-${name}-error`;
-        const message = rejectedBrand
-            ? this._t(PHRASES.notAccepted, { type: this._brand?.niceType ?? '' })
-            : this._t(FIELD_ERRORS[name]);
         return html`
             <div>
                 <div class="flex items-center justify-between gap-2">
@@ -857,6 +867,8 @@ export class HyperionVaultAddBraintree extends HyperionLightElement {
         this._busy = false;
         this._say('status', '');
         this._say('alert', sentence);
+        // The window of the issuer takes the focus and leaves with it.
+        void this.updateComplete.then(() => restoreLostFocus([this.querySelector('[data-hyperion-vault-save]')]));
     }
 
     _failSave(error) {

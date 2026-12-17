@@ -2,7 +2,7 @@
 
 ## Support policy
 
-- Tier 1: Magento Open Source 2.4.9 and Mage-OS 4.x (tested on 4.1.0; 4.0.0 EOL), PHP 8.4 and 8.5. Full battery on every release, blocking CI gate.
+- Tier 1: Magento Open Source 2.4.9 and Mage-OS 4.x (tested on 4.2.0), PHP 8.4 and 8.5. Full battery on every release, blocking CI gate.
 - Tier 2: Magento Open Source 2.4.8 and Mage-OS 3.6 (upstream no longer maintains 3.6 since 4.0 shipped; expected to work, kept at no code cost). One smoke battery per release candidate, best-effort fixes, not in the CI gate.
 - Dropped: Magento 2.4.7 and Mage-OS 2.x. `0.9.0-beta.4` is the last release whose notes mention them; those rows were last verified on 2026-10-29. Newer `magento/framework` versions install but are untested until their row appears.
 
@@ -119,7 +119,7 @@ code form of the cart had no reserved height. At `0.9.0-beta.6` the platform's H
 to a refused CAPTCHA word at Place Order (Magento answers 400) was found
 the same way; the checkout shows that refusal at the CAPTCHA field on both.
 On that row the Open Graph and JSON-LD checks ran against the platform SEO
-module, see "Mage-OS 4.0 SEO module" below.
+module, see "Mage-OS 4 SEO module" below.
 
 Six rows were run for `0.9.0-beta.9`. The row of the published Composer
 repository ran on 2026-12-09, on the published packages, after the
@@ -135,17 +135,20 @@ in place of the typed one across a reload of the checkout, the list mode
 `HyperionSampleData`, the `POST` route of the store pickup module), see
 "Production mode" below.
 
-The Mage-OS install of the matrix was updated to Mage-OS 4.1.0 after that
-battery (4.0.0 is end of life). On 2026-12-10 the work that follows
-`0.9.0-beta.9` ran there: `pw-mageos4.mjs`, the script of the Mage-OS 4
-modules (passkey sign-in with a virtual authenticator of the browser,
-returns as a customer and as a guest with an attachment, the FAQ widget,
-the shopping feed variant links, the stock visualizer, the SEO module's head
-output, an axe scan of every page it opens), passed 95 of 95 checks, and
-PHPUnit passed for the two modules that changed (733 and 482 tests). The
-passkey part needs `MageOS_PasskeyAuth` and `Magento_TwoFactorAuth` enabled
-for the run; on Magento 2.4.9 the script ends with "skipped: not Mage-OS 4".
-The full battery on 4.1.0 runs with the next release.
+The Mage-OS install of the matrix was updated after that battery, to
+Mage-OS 4.1.0 and on 2026-12-16 to 4.2.0 (4.0.0 is end of life). The work
+that follows `0.9.0-beta.9` ran there on 4.2.0: PHPUnit for every module
+(3544 tests), the suite (89), `pw-checkout-flow.mjs` (160),
+`pw-fallback-pages.mjs` (93), `pw-persistent.mjs`, and `pw-mageos4.mjs`, the
+script of the Mage-OS 4 modules (passkey sign-in with a virtual
+authenticator of the browser, returns as a customer and as a guest with an
+attachment, the FAQ widget, the shopping feed variant links, the stock
+visualizer, the SEO module's head output, an axe scan and the reflow at
+320 px of every page it scans), which passed 113 of 113 checks. The passkey
+part needs `MageOS_PasskeyAuth` and `Magento_TwoFactorAuth` enabled for the
+run; on Magento 2.4.9 the script ends with "skipped: not Mage-OS 4". A fresh
+install of Mage-OS 4.2 through the end-to-end stack of `.github/e2e/` passed
+too. The full battery on 4.2.0 runs with the next release.
 
 A fresh install of Mage-OS 4.0 with the Luma sample data and Hyperion
 installed from the release tree in the order of [Install](./install.md)
@@ -342,8 +345,8 @@ on Magento 2.4.7-p10 were made again on Magento 2.4.9 on 2026-11-18
 `repo.mage-os.org`, installs Hyperion into it from the checkout and runs
 `setup:di:compile`, the plugin target check, phpcs (errors only), phpstan
 level 5 and PHPUnit for every module that has tests. Two legs are blocking:
-Mage-OS 4.0 with PHP 8.4 and with PHP 8.5. Three legs are informative and
-never fail the workflow: PHP 8.3 on Mage-OS 4.0, Mage-OS 3.6 on PHP 8.4,
+Mage-OS 4.2 with PHP 8.4 and with PHP 8.5. Three legs are informative and
+never fail the workflow: PHP 8.3 on Mage-OS 4.2, Mage-OS 3.6 on PHP 8.4,
 and a nightly canary that installs the newest Mage-OS release on PHP 8.5.
 The blocking legs also validate every Composer manifest and check that every
 Composer and npm manifest carries the same version. `.github/workflows/frontend.yml` runs the
@@ -361,7 +364,7 @@ rows of the matrix come from the batteries above.
   `addSuccessMessage()` for `string` (2.4.9 accepts `string|\Stringable`);
   Hyperion casts its `Phrase` messages so the same code passes phpstan on
   every supported version.
-- Magento 2.4.8 runs PHPUnit 10; Magento 2.4.9, Mage-OS 3.6 and Mage-OS 4.0
+- Magento 2.4.8 runs PHPUnit 10; Magento 2.4.9, Mage-OS 3.6 and Mage-OS 4
   run PHPUnit 12. Data providers carry the `#[DataProvider]` attribute only
   (annotations are gone in PHPUnit 12), and the tests avoid the APIs removed
   after PHPUnit 9 (`withConsecutive`, `at()`).
@@ -373,7 +376,7 @@ rows of the matrix come from the batteries above.
   a development install that switches the admin 2FA off has to disable the two
   modules together (`module:disable MageOS_PasskeyAuth Magento_TwoFactorAuth`).
 
-## Mage-OS 4.0 SEO module
+## Mage-OS 4 SEO module
 
 Mage-OS 4.0 and later ship `MageOS_Seo`, which prints Open Graph tags and JSON-LD
 structured data through the page head. The two sources never overlap:

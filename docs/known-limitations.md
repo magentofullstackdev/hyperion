@@ -164,7 +164,7 @@ shopping feed (`MageOS_ShoppingFeed`) and the stock visualizer
 (`Magento_InventoryStockVisualizer`); `MageOS_Seo` is supported too: while
 its options are on it owns Open Graph and the JSON-LD structured data, and
 Hyperion prints neither
-([Compatibility](./compatibility.md#mage-os-40-seo-module)). What those
+([Compatibility](./compatibility.md#mage-os-4-seo-module)). What those
 templates leave out:
 
 - **Stock visualizer.** The panel under the price prints the availability

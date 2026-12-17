@@ -4,6 +4,7 @@
 
 import { LitElement, nothing } from 'lit';
 import { sanitizeMessageHtml } from '@magentofullstackdev/hyperion-shared/html';
+import { announce } from '../lib/announce.js';
 
 const COOKIE = 'mage-messages';
 const TONE_CLASSES = {
@@ -43,7 +44,7 @@ function leavesThePage(event) {
  * Page-level Magento messages. Magento_Theme's MessagePlugin moves session
  * messages (login errors, "Thanks for contacting us", "reCAPTCHA
  * verification failed", ...) into the `mage-messages` cookie so cached pages
- * can still show them. This element reads the cookie, appends one alert per
+ * can still show them. This element reads the cookie, appends one box per
  * message after the ones the server printed, deletes the cookie so the
  * messages show once, and scrolls itself into view when it added any.
  *
@@ -59,10 +60,17 @@ function leavesThePage(event) {
  * subdomains, so its text is untrusted: it is rebuilt from core's message
  * allowlist (div span b strong i em u a[href]) before it is inserted.
  *
+ * The boxes carry no live region role: a region that enters the page
+ * together with its text is often silent. Their text is announced once
+ * through the page's announcer regions (`lib/announce.js`), the messages
+ * that arrive together as one announcement, assertive when one of them is
+ * an error.
+ *
  * Light DOM contract: the server prints the messages it holds as
- * `<div role="alert" data-tone="...">` children; the element appends its own
- * in the same shape (`data-tone` is `success`, `error`, `warning` or
- * `notice`).
+ * `<div data-tone="...">` children; the element appends its own in the same
+ * shape (`data-tone` is `success`, `error`, `warning` or `notice`) and
+ * announces both. A printed child that has a `role` or `aria-live` of its
+ * own is left to the browser.
  *
  * @summary Shows the Magento page messages of the `mage-messages` cookie.
  *
@@ -85,7 +93,10 @@ export class HyperionMessages extends LitElement {
             this._renderCookieMessages();
         };
         document.addEventListener('htmx:afterRequest', this._onRequestFinished);
-        this._renderCookieMessages();
+        // The messages the server printed: once, not again when the element is moved.
+        const printed = this._announcedPrinted ? [] : [...this.querySelectorAll(':scope > [data-tone]:not([role], [aria-live])')];
+        this._announcedPrinted = true;
+        this._renderCookieMessages(printed);
     }
 
     disconnectedCallback() {
@@ -97,27 +108,32 @@ export class HyperionMessages extends LitElement {
      * Appends the messages of the cookie to the ones already on screen and
      * deletes the cookie, so a second read (this element after a later
      * request, or another element on the page) finds nothing to repeat.
+     *
+     * @param {Element[]} [printed] boxes already on screen that nobody announced yet
      */
-    _renderCookieMessages() {
+    _renderCookieMessages(printed = []) {
         const messages = readCookieMessages();
-        if (messages.length === 0) return;
-        clearCookie();
-        let added = 0;
+        if (messages.length > 0) clearCookie();
+        const added = [];
         for (const message of messages) {
             if (!message || typeof message.text !== 'string') continue;
             const html = sanitizeMessageHtml(message.text);
             if (html.trim() === '') continue;
             const tone = typeof message.type === 'string' && TONE_CLASSES[message.type] ? message.type : 'notice';
-            const alert = document.createElement('div');
-            alert.setAttribute('role', 'alert');
-            alert.setAttribute('data-tone', tone);
-            alert.className = `my-3 rounded-lg border px-4 py-3 text-sm ${TONE_CLASSES[tone]}`;
-            alert.innerHTML = html;
-            this.appendChild(alert);
-            added += 1;
+            const box = document.createElement('div');
+            box.setAttribute('data-tone', tone);
+            box.className = `my-3 rounded-lg border px-4 py-3 text-sm ${TONE_CLASSES[tone]}`;
+            box.innerHTML = html;
+            this.appendChild(box);
+            added.push(box);
         }
-        if (added > 0) {
+        if (added.length > 0) {
             this.scrollIntoView({ block: 'nearest' });
         }
+        const spoken = [...printed, ...added];
+        if (spoken.length === 0) return;
+        announce(spoken.map((box) => box.textContent).join(' '), {
+            assertive: spoken.some((box) => box.getAttribute('data-tone') === 'error'),
+        });
     }
 }

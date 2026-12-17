@@ -195,7 +195,7 @@ the caches and exits 130.
 | `pw-check.mjs` | `<url> [screenshot.png]` | one page: status, htmx, defined elements, errors | none | no |
 | `pw-perf.mjs` | `<baseUrl> [[role=]path ...] [--assert] [--json <file>] [--manifest <path>]` | TTFB, LCP, CLS, requests, third parties; with a flag also a cold first load per page (document bytes, inline SVG count, script requests and bytes) and, with `--manifest` (the theme `web/manifest.json`), the gzip size of the entry and its static imports; `--assert` fails on the limits below | none | no |
 | `pw-snapshot.mjs` | `<baseUrl> <outDir> [--only=<page,...>] [--viewports=<WxH,...>] [--customer=<email>:<password>] [--order-id=<id>] [--allow-host=<host,...>]`, or `--compare <dirA> <dirB> [--max-diff 0] [--diff-dir <dir>]` | deterministic full page and fold screenshots of a fixed list of pages and states (listings, product types, cart, customer pages, the 404, the open mini-cart, navigation drawer, filter drawer, mega menu panel and quick add dialog) on four viewports; `--compare` pairs two captures by name and fails on a pair that differs by more than `--max-diff` pixels (crops of the differences in the diff directory). For a change that must not alter the rendering | none; the signed in pass empties the customer's cart, wish list and compare list | for the signed in pages |
-| `pw-cls.mjs` | `<baseUrl> [<slotDir>] [--only=<parts>] [--viewport=desktop\|phone] [--dump=<file>] [--customer=<email>:<password>] [--coupon=<code>:<product path>]` | CLS 0 on the key page types under a slow network and CPU, desktop and phone; skeleton parity; motion knob; view transitions; the cart coupon form (part `coupon`: closed, open with an applied coupon after a reload, still open after a successful Cancel, open after a refused code, and the Apply button keeps its width while its request runs; `--coupon=` names a valid code and the product its rule applies to, default the sample data coupon `H20` on `/affirm-water-bottle.html`); the interactions, the tiles, the quick add dialog, the product image transition, the drawers on a phone, sideways overflow and, with `<slotDir>`, the Load previous prepend; the order list labels opening and closing (part `tooltips`, the sample customer); with `<slotDir>`, the cookie notice appearing on nine page types and going after each button (part `consent`); the checkout as a flow (see below); with `<slotDir>`, the placeholders of the delivery kits (part `checkout-kits`, needs `HyperionDelivery`) and the delivery mode control and pickup panel of the skeleton (part `checkout-pickup`, needs `HyperionStorePickup` and core's pickup modules); the Braintree express buttons in their four placements (part `braintree`, needs `PayPal_Braintree` in sandbox mode) | none with the URL only; with `<slotDir>`: `hyperion/catalog/infinite_scroll` (part `prepend`), `hyperion/catalog/tile_hide_rating_mobile` (part `tiles`), `hyperion_delivery/date/*`, `slots/*` and `note/*` (part `checkout-kits`), `carriers/instore/active`, `carriers/instore/search_radius`, `hyperion_checkout/store_pickup/*` and `cataloginventory/source_selection_distance_based/provider` (part `checkout-pickup`, which also applies `fixtures/instore-pickup-fixture.php`: it rebinds the stock of the default website, so no other script may run meanwhile, and is always removed at the end) `web/cookie/cookie_restriction` (part `consent`) and the Braintree and express button settings (part `braintree`), put back as found; registers one customer unless `--customer=` is given | no |
+| `pw-cls.mjs` | `<baseUrl> [<slotDir>] [--only=<parts>] [--viewport=desktop\|phone] [--dump=<file>] [--customer=<email>:<password>] [--coupon=<code>:<product path>]` | CLS 0 on the key page types under a slow network and CPU, desktop and phone (cart and checkout: a WARN line above 0, a failure above 0.01 or 2 px); skeleton parity; motion knob; view transitions; the cart coupon form (part `coupon`: closed, open with an applied coupon after a reload, still open after a successful Cancel, open after a refused code, and the Apply button keeps its width while its request runs; `--coupon=` names a valid code and the product its rule applies to, default the sample data coupon `H20` on `/affirm-water-bottle.html`); the interactions, the tiles, the quick add dialog, the product image transition, the drawers on a phone, sideways overflow and, with `<slotDir>`, the Load previous prepend; the order list labels opening and closing (part `tooltips`, the sample customer); a page painted while its HTML still arrives (part `arriving`: the document is cut inside the header and inside the quantity stepper of the cart, and what is there already sits at its final place); with `<slotDir>`, the cookie notice appearing on nine page types and going after each button (part `consent`); the checkout as a flow (see below); with `<slotDir>`, the placeholders of the delivery kits (part `checkout-kits`, needs `HyperionDelivery`) and the delivery mode control and pickup panel of the skeleton (part `checkout-pickup`, needs `HyperionStorePickup` and core's pickup modules); the Braintree express buttons in their four placements (part `braintree`, needs `PayPal_Braintree` in sandbox mode) | none with the URL only; with `<slotDir>`: `hyperion/catalog/infinite_scroll` (part `prepend`), `hyperion/catalog/tile_hide_rating_mobile` (part `tiles`), `hyperion_delivery/date/*`, `slots/*` and `note/*` (part `checkout-kits`), `carriers/instore/active`, `carriers/instore/search_radius`, `hyperion_checkout/store_pickup/*` and `cataloginventory/source_selection_distance_based/provider` (part `checkout-pickup`, which also applies `fixtures/instore-pickup-fixture.php`: it rebinds the stock of the default website, so no other script may run meanwhile, and is always removed at the end) `web/cookie/cookie_restriction` (part `consent`) and the Braintree and express button settings (part `braintree`), put back as found; registers one customer unless `--customer=` is given | no |
 | `pw-ui-polish.mjs` | `<baseUrl> [<slotDir>]` | header footprint, drawer scroll lock, toasts, category landings; request synchronization: a double click on Add to Cart adds one unit (product page and tile), the button shows its busy text without changing size and keeps the focus, rapid taps on the mini-cart stepper end at the right quantity with one or two requests; the cart on a phone: the sticky bar with the order total and the checkout link, its footprint, its place in the flow and the state it shares with the summary card; product tile images: none is stretched from a file narrower than the tile (five viewport and pixel ratio pairs on the category grid, the list mode, the search grid and the home page widgets); browsing lists: the storefront records a recent search and a viewed product and an ordinary page keeps both lists, the signed-out page removes the recent searches and the recently viewed and compared products. Only with `<slotDir>`, the store settings part: wish list, newsletter and contact off (no wish list link or icon, no subscribe form, no contact link, guest and the sample customer; the header keeps its footprint with the wish list off), `maxlength` of the header search fields from the search settings (the minimum stays 2), the logo size settings (the ratio at the drawn 40 px height, header and footer), the layered navigation counts switched off, one visible "Out of stock" on a product taken out of stock | none with the URL only (guest carts); with `<slotDir>`: `wishlist/general/active`, `newsletter/general/active`, `contact/contact/enabled`, `catalog/search/*_query_length`, `design/header/logo_*` and a logo image copied into `pub/media/logo/`, `catalog/layered_navigation/display_product_count`, `fixtures/stock-zero-fixture.php` (all undone, also when the run is interrupted) | with `<slotDir>` |
 | `pw-critical.mjs` | `<baseUrl>` | the critical sheet of each page type paints the fold like the full stylesheet (pixel comparison), the non blocking stylesheet applies, the mini-cart adopts it, the untyped pages keep the synchronous link | none | no |
 | `pw-a11y.mjs` | `<baseUrl> [<slotDir>] [--only=<parts>] [--store=<code>] [--baseline=<file>] [--coupon=<code>:<product path>] [--skip-order] [--dump=<file>] [--shots=<dir>]` | axe-core at a desktop and a phone size on the page types, the open states, the cart, the checkout, the account and every store view, plus forced colors, reduced motion and target size passes (see below); parts `tooltips` (the order list labels open, label contrast, the forced colors border) and, with `<slotDir>`, `consent` (the cookie notice on three page types at both sizes and in forced colors, equal weight of its two buttons, a scan after each button) and `braintree` (the express buttons, every Braintree row of the checkout opened, the forms of Stored Payment Methods): fails on a violation of any WCAG 2.2 Level A or AA rule, whatever its impact; best practices are listed | none (guest carts; the customer parts put a product into the wish list and the compare list and take it out; one order of the sample customer unless `--skip-order`); part `consent`: `web/cookie/cookie_restriction`, part `braintree`: the Braintree and express button settings, put back as found | for the customer parts |
@@ -313,7 +313,11 @@ method, a reload) must leave the layout where it was; the server rendered
 skeleton of the checkout must put the contact card, the shipping card and
 the summary exactly where the application renders them (the entry script
 blocked against the mounted page); and a customer run repeats both with a
-hydrated quote. With the install directory two more checkout parts run, each
+hydrated quote. The target is 0 everywhere; only the cart and the checkout
+have a tolerance, because the system font of the machine decides text heights
+there: above a shift of 0.01 or a box that differs by more than 2 px the check
+fails, between 0 and that it passes with a `WARN` line, which names something
+to fix. With the install directory two more checkout parts run, each
 as a guest and as a customer, desktop and phone: `checkout-kits` (with
 `HyperionDelivery` enabled) switches the courier note and the delivery date
 on in turn, as a select of days, with time slots and as a date field, and
@@ -572,7 +576,7 @@ one product (added by a Playwright prelude, its cookies sent with the cart
 runs): mobile, CPU 4x, three runs per page, then a table of the medians, the
 assertions and the reports in `LHCI_OUTPUT_DIR`. The assertions only warn:
 they become errors once the CI runner's own medians are known. Reference on
-the end-to-end stack (`.github/e2e/`, developer mode, Mage-OS 4.1 with the
+the end-to-end stack (`.github/e2e/`, developer mode, Mage-OS 4.2 with the
 Luma sample data), medians of five executions:
 
 | Page | Performance | Accessibility | Best practices | SEO | CLS | TBT | LCP | Script bytes | Stylesheet bytes |
@@ -758,9 +762,9 @@ The legs:
 
 | Leg (check name) | Mage-OS | PHP | Blocking |
 |---|---|---|---|
-| `gate / Mage-OS 4 / PHP 8.4` | 4.1 | 8.4 | yes |
-| `gate / Mage-OS 4 / PHP 8.5` | 4.1 | 8.5 | yes |
-| `php-8.3 / Mage-OS 4 / PHP 8.3` | 4.1 | 8.3 | no |
+| `gate / Mage-OS 4 / PHP 8.4` | 4.2 | 8.4 | yes |
+| `gate / Mage-OS 4 / PHP 8.5` | 4.2 | 8.5 | yes |
+| `php-8.3 / Mage-OS 4 / PHP 8.3` | 4.2 | 8.3 | no |
 | `tier-2 / Mage-OS 3.6 / PHP 8.4` | 3.6 | 8.4 | no |
 | `canary / Mage-OS * / PHP 8.5` (nightly run only) | newest release | 8.5 | no |
 
@@ -831,7 +835,7 @@ for a local HTTP server (the release workflow installs from such a copy
 before it deploys).
 
 `.github/workflows/e2e.yml` (nightly at 02:30 UTC, by hand, and on a pull
-request labeled `e2e`): starts the stack of `.github/e2e/` (Mage-OS 4.1 with
+request labeled `e2e`): starts the stack of `.github/e2e/` (Mage-OS 4.2 with
 the Luma sample data behind nginx, rendered from
 `HyperionCore/etc/nginx/hyperion-edge.conf.sample`, and Varnish with the
 shipped VCL; see `CONTRIBUTING.md`, "A store in three commands") from the
@@ -847,7 +851,7 @@ second job runs Lighthouse (`frontend/e2e/lighthouse.mjs`, settings in
 page, a category, a product and the cart with one product; its budgets warn,
 they do not fail the run. `.github/workflows/ci-image.yml` (weekly, by hand,
 and when `.github/e2e/` changes on `main`) builds the prebuilt image
-(`ghcr.io/magentofullstackdev/hyperion-ci-mageos:4.1-php8.5`) through the
+(`ghcr.io/magentofullstackdev/hyperion-ci-mageos:4.2-php8.5`) through the
 cold path and publishes it; without the image the e2e workflow takes the
 cold path itself.
 
@@ -925,7 +929,7 @@ touches the frontend toolchain.
    repository with the version of the commit added to the released ones and
    its install smoke test, `npm publish --dry-run` of the three tarballs in a
    job that needs no approval, nothing deployed), then the Tier 1 platforms: install into Magento 2.4.9 and
-   Mage-OS 4.0 and run the full battery on each (PHP 8.4 and 8.5 between
+   Mage-OS 4.x and run the full battery on each (PHP 8.4 and 8.5 between
    them), plus one production-mode run with JS and CSS minification on. On a
    release candidate, run the smoke battery on the Tier 2 platforms (Magento
    2.4.8, Mage-OS 3.6). Write the release, the date and the counts of each

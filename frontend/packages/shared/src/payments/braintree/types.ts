@@ -143,6 +143,10 @@ export interface HostedFieldsInstance {
     tokenize(options?: Record<string, unknown>): Promise<HostedFieldsTokenizePayload>;
     teardown(): Promise<void>;
     focus(field: HostedFieldName): void;
+    setAttribute(options: { field: HostedFieldName; attribute: string; value: string }): Promise<void>;
+    removeAttribute(options: { field: HostedFieldName; attribute: string }): Promise<void>;
+    /** A sentence for screen readers, tied to the input inside the frame; '' takes it away. */
+    setMessage(options: { field: HostedFieldName; message: string }): void;
 }
 
 export interface HostedFieldsModule {

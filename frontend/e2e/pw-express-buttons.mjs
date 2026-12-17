@@ -87,7 +87,7 @@ const ready = async (page, placement, kind, timeout = 45000) => {
 };
 const toast = (page, timeout = 15000) => page.waitForFunction(() => { const n = document.querySelector('#hyperion-notification'); return n && !n.hidden && n.innerText.trim() !== '' ? n.innerText.trim() : null; }, null, { timeout }).then((v) => v.jsonValue(), () => '');
 /** The message of a refused order: printed in the cart page, not in a toast. */
-const refusalMessage = (page) => page.evaluate(() => [...document.querySelectorAll('[role="alert"], .messages, .message')].map((e) => e.textContent.replace(/\s+/g, ' ').trim()).find((text) => text !== '') ?? '');
+const refusalMessage = (page) => page.evaluate(() => [...document.querySelectorAll('hyperion-messages [data-tone], [role="alert"], .messages, .message')].map((e) => e.textContent.replace(/\s+/g, ' ').trim()).find((text) => text !== '') ?? '');
 /** What the server printed for a placement, read from the response body rather than from the page. */
 const markup = (page, html, placement) => page.evaluate(({ source, selector }) => {
     const slot = new DOMParser().parseFromString(source, 'text/html').querySelector(selector);
@@ -333,8 +333,15 @@ await runScenarios({
                 await c.quiet(j);
                 await shot(page, `review-${kind}-${who}`);
                 const rate = facts.rates.at(-1);
+                await page.evaluate(() => {
+                    const line = document.querySelector('[data-review-updating]');
+                    window.__reviewStatus = [line?.textContent ?? 'no line'];
+                    if (line) new MutationObserver(() => window.__reviewStatus.push(line.textContent)).observe(line, { childList: true, characterData: true, subtree: true });
+                });
                 await chooseShipping(page, rate);
                 await c.quiet(j);
+                const said = await page.evaluate(() => window.__reviewStatus);
+                check(`${label}: the status line, empty at first, says that the totals are being updated and is emptied again`, said.length === 3 && said[0] === '' && said[1] !== '' && said[2] === '', JSON.stringify(said));
                 check(`${label}: the shipping method is saved`, sql(`select shipping_method from quote_address where address_type = 'shipping' and quote_id = (select entity_id from quote where is_active = 1 and items_count > 0 order by updated_at desc limit 1)`) === rate, rate);
                 const before = c.orderCount(email);
                 await page.click('[data-review-submit]');

@@ -13,7 +13,7 @@
 <p align="center">
   <img src="https://img.shields.io/badge/PHP-8.3%20%7C%208.4%20%7C%208.5-777BB4?style=flat-square" alt="PHP 8.3, 8.4, 8.5">
   <img src="https://img.shields.io/badge/Magento-2.4.8%20%7C%202.4.9-F46F25?style=flat-square" alt="Magento 2.4.8 and 2.4.9">
-  <img src="https://img.shields.io/badge/Mage--OS-3.6%20%7C%204.0-EA580C?style=flat-square" alt="Mage-OS 3.6 and 4.0">
+  <img src="https://img.shields.io/badge/Mage--OS-3.6%20%7C%204.x-EA580C?style=flat-square" alt="Mage-OS 3.6 and 4.x">
   <a href="https://demo.hyperionfront.dev"><img src="https://img.shields.io/badge/Live%20Demo-demo.hyperionfront.dev-16a34a?style=flat-square" alt="Live demo"></a>
 </p>
 
@@ -51,7 +51,7 @@ plan a migration.
 
 Hyperion supports two tiers ([support policy](./docs/compatibility.md#support-policy)):
 
-- **Tier 1**: Magento Open Source 2.4.9 and Mage-OS 4.x (tested on 4.1.0; 4.0.0 EOL), PHP 8.4 and 8.5.
+- **Tier 1**: Magento Open Source 2.4.9 and Mage-OS 4.x (tested on 4.2.0), PHP 8.4 and 8.5.
   The full battery (the end-to-end suite with guest and logged-in customer
   journeys, every product type and orders placed; every feature script; the
   accessibility, layout shift and critical CSS gates; PHPUnit, phpstan,
@@ -265,8 +265,8 @@ scripts (PayPal SDK, reCAPTCHA, Braintree, Google Maps) load only on first
 interaction or when the relevant element is on the page; a cold first load
 requests 7 scripts on the home page, 11 on a category, 14 on a product page.
 JSON-LD structured data (product, breadcrumbs, organization, site search),
-Open Graph and product price meta tags on the product page (on Mage-OS 4.0 the platform's
-SEO module emits them, see [Compatibility](./docs/compatibility.md#mage-os-40-seo-module)); GA4 and Google Ads events
+Open Graph and product price meta tags on the product page (on Mage-OS 4 the platform's
+SEO module emits them, see [Compatibility](./docs/compatibility.md#mage-os-4-seo-module)); GA4 and Google Ads events
 through a lazily loaded `<hyperion-gtag>` that requests Google's script on
 the first interaction or an idle moment after the page load.
 

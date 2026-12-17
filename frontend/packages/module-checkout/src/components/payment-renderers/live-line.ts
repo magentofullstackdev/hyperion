@@ -64,3 +64,14 @@ export function focusIfLost(host: HTMLElement, selector: string): void {
         || (host.contains(active) && active !== target && (active as HTMLElement).offsetParent === null);
     if (lost) target.focus({ preventScroll: true });
 }
+
+/**
+ * A press on "Try again" takes its button away while the method loads once
+ * more. Once the button has left, a focus it dropped goes to the radio
+ * button of the method: named, always there, with the form as its next stop.
+ */
+export function focusMethodAfterRetry(host: ReactiveElement): void {
+    const row = host.closest<HTMLElement>('payment-method-row');
+    if (row === null) return;
+    void host.updateComplete.then(() => focusIfLost(row, 'input[name="payment_method"]'));
+}

@@ -45,7 +45,7 @@ import { formatAmount, regionCodeOf } from '@magentofullstackdev/hyperion-shared
 import { loadBraintreeModule } from '@magentofullstackdev/hyperion-shared/payments/braintree/sdk';
 import type { UsBankAccountDetails, UsBankAccountInstance } from '@magentofullstackdev/hyperion-shared/payments/braintree/types';
 import { BRAINTREE_ACH_CODE, getBraintreeAchConfig, isVaultEnabledFor, type BraintreeAchConfig } from './config.js';
-import { liveLine, writeLine } from '../live-line.js';
+import { focusMethodAfterRetry, liveLine, writeLine } from '../live-line.js';
 import '../../ui/checkbox.js';
 import '../../ui/select-input.js';
 import '../../ui/text-input.js';
@@ -481,6 +481,7 @@ export class PaymentBraintreeAch extends SignalWatcher(LitElement) {
     private _onRetry = (): void => {
         this._status = 'idle';
         this._alert = null;
+        focusMethodAfterRetry(this);
     };
 
     /* ------------------------------------------------------------------ checkout */

@@ -171,6 +171,46 @@ describe('payment live regions', () => {
         expect(text(after.status)).toBe('');
     });
 
+    it('"Try again" hands the focus to the radio button of the method, and leaves a focus put elsewhere', async () => {
+        const store = installStore();
+        installCheckoutConfig();
+        const sdk = installBraintreeDouble();
+        sdk.hostedFieldsCreate.mockRejectedValue(new Error('frames blocked'));
+        sdk.googlePay.isReadyToPay.mockRejectedValue(new Error('blocked'));
+        sdk.paypalCheckout.loadPayPalSDK.mockRejectedValue(new Error('blocked'));
+        for (const [tag, code] of [
+            ['hc-payment-braintree-card', 'braintree'],
+            ['hc-payment-braintree-googlepay', 'braintree_googlepay'],
+            ['hc-payment-braintree-paypal', 'braintree_paypal'],
+        ] as const) {
+            const { element } = mountBraintreeElement<Rendered>(tag, code, store);
+            const row = document.createElement('payment-method-row');
+            const radio = document.createElement('input');
+            radio.type = 'radio';
+            radio.name = 'payment_method';
+            row.append(radio);
+            document.body.append(row);
+            row.append(element);
+            const retry = (): HTMLButtonElement | undefined => [...element.querySelectorAll('button')]
+                .find((button) => text(button) === 'Try again');
+            await vi.waitFor(() => expect(retry(), tag).toBeDefined());
+
+            retry()?.focus();
+            retry()?.click();
+            await vi.waitFor(() => expect(document.activeElement, tag).toBe(radio));
+
+            await vi.waitFor(() => expect(retry(), tag).toBeDefined());
+            const elsewhere = document.createElement('input');
+            document.body.append(elsewhere);
+            elsewhere.focus();
+            retry()?.click();
+            await element.updateComplete;
+            await Promise.resolve();
+            expect(document.activeElement, tag).toBe(elsewhere);
+            row.remove();
+        }
+    });
+
     it('a sentence written twice is emptied and comes back, unless a newer one took its place', async () => {
         vi.useFakeTimers();
         try {

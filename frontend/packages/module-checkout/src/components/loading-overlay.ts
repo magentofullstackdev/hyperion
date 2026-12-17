@@ -17,9 +17,12 @@
  * reachable. The same holds for a gateway that sends the order itself in
  * that step; the button shows its loading state meanwhile.
  *
- * While the overlay is up everything else inside `<checkout-app>` is
- * `inert`; the overlay is a live status with its text, and the focus goes
- * back to where it was when the overlay leaves.
+ * While the overlay is up the rest of the page (the checkout, the header,
+ * the footer) is `inert` and the focus is on the overlay's box, a modal
+ * dialog named by its text: the move of the focus is what makes a screen
+ * reader say it, and a text that changes later is written into a status
+ * line that was in the box, empty, from the start. The focus goes back to
+ * where it was when the overlay leaves.
  */
 import { LitElement, html, nothing } from 'lit';
 import { SignalWatcher } from '@lit-labs/signals';
@@ -43,6 +46,8 @@ export class LoadingOverlay extends SignalWatcher(LitElement) {
     /** The elements this overlay made inert, so only those are given back. */
     private readonly _inerted = new Set<Element>();
     private _focusBefore: HTMLElement | null = null;
+    /** The text the box opened with, said by the move of the focus. */
+    private _openingText: string | null = null;
 
     public override createRenderRoot(): HTMLElement { return this; }
 
@@ -75,15 +80,25 @@ export class LoadingOverlay extends SignalWatcher(LitElement) {
     }
 
     public override render(): unknown {
-        if (!this._visible()) return nothing;
+        if (!this._visible()) {
+            this._openingText = null;
+            return nothing;
+        }
+        const text = this._text();
+        this._openingText ??= text;
         return html`
-            <div role="status"
-                 data-loading-overlay
+            <div data-loading-overlay
                  class="fixed inset-0 z-50 bg-brand/60 flex items-center justify-center">
-                <div class="bg-surface rounded-md p-6 shadow-lg max-w-sm text-center space-y-3">
+                <div role="dialog"
+                     aria-modal="true"
+                     aria-labelledby="hc-order-overlay-text"
+                     tabindex="-1"
+                     data-loading-overlay-box
+                     class="bg-surface rounded-md p-6 shadow-lg max-w-sm text-center space-y-3 focus:outline-none">
                     <span class="inline-block w-10 h-10 rounded-full border-4 border-accent border-t-transparent animate-spin"
                           aria-hidden="true"></span>
-                    <p class="text-sm font-medium text-brand">${this._text()}</p>
+                    <p id="hc-order-overlay-text" class="text-sm font-medium text-brand">${text}</p>
+                    <p class="sr-only" role="status" data-loading-overlay-status>${text === this._openingText ? '' : text}</p>
                 </div>
             </div>
         `;
@@ -118,25 +133,28 @@ export class LoadingOverlay extends SignalWatcher(LitElement) {
     }
 
     /**
-     * Make everything of the checkout but the overlay inert: at each level
-     * between the overlay and `<checkout-app>`, the siblings. The app
-     * element itself stays live, or the status inside it would be silenced
-     * with the rest.
+     * Make the page behind the overlay inert: at each level between the
+     * overlay and `<body>`, the siblings. The elements that hold the overlay
+     * stay live, or it would be silenced with the rest, and so do the
+     * children of `<body>` itself: the window a gateway opened and the
+     * notices of the page are there, beside the page's own wrapper.
      */
     private _cover(): void {
         const active = document.activeElement;
         this._focusBefore = active instanceof HTMLElement && active !== document.body ? active : null;
-        const app = this.closest('checkout-app');
         let node: Element = this;
-        while (node.parentElement !== null) {
+        while (node.parentElement !== null && node.parentElement !== document.body) {
             const parent: Element = node.parentElement;
             for (const sibling of Array.from(parent.children)) {
                 if (sibling === node || sibling.tagName === EXEMPT_TAG || sibling.hasAttribute('inert')) continue;
                 sibling.setAttribute('inert', '');
                 this._inerted.add(sibling);
             }
-            if (app === null || parent === app) break;
             node = parent;
+        }
+        // The dialog of an ended session keeps the focus it took.
+        if (active?.closest(EXEMPT_TAG) == null) {
+            this.querySelector<HTMLElement>('[data-loading-overlay-box]')?.focus({ preventScroll: true });
         }
     }
 

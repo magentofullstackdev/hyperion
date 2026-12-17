@@ -201,10 +201,10 @@ async function selectSwatches(page) {
     await page.fill('#newsletter-subscribe', `suite.news.${Date.now()}@example.com`);
     await page.click('#newsletter-validate-detail button[type="submit"]');
     await subscribed;
-    await page.waitForFunction(() => !!document.querySelector('hyperion-messages [role="alert"]'), null, { timeout: 20000 }).catch(() => {});
+    await page.waitForFunction(() => !!document.querySelector('hyperion-messages [data-tone]'), null, { timeout: 20000 }).catch(() => {});
     const newsletter = await page.evaluate(() => ({
         path: location.pathname,
-        alerts: [...document.querySelectorAll('hyperion-messages [role="alert"]')].map((a) => ({ tone: a.getAttribute('data-tone'), text: a.innerText.trim().replace(/\s+/g, ' ').slice(0, 100) })),
+        alerts: [...document.querySelectorAll('hyperion-messages [data-tone]')].map((a) => ({ tone: a.getAttribute('data-tone'), text: a.innerText.trim().replace(/\s+/g, ' ').slice(0, 100) })),
     }));
     check('category: the newsletter success message shows in <hyperion-messages> on the category page',
         newsletter.path.includes('tops-women') && newsletter.alerts.some((a) => a.tone === 'success'), JSON.stringify(newsletter));

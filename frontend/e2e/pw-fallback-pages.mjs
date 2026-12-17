@@ -952,7 +952,7 @@ try {
                 page.waitForResponse((r) => r.request().method() === 'POST' && r.url().includes('/newsletter/subscriber/new'), { timeout: 30000 }).catch(() => null),
                 page.click(`${form} button[type="submit"]`, { timeout: 10000, noWaitAfter: true }).catch(() => {}),
             ]);
-            await page.waitForSelector('[data-hyperion-messages] [role="alert"]', { timeout: 20000 }).catch(() => {});
+            await page.waitForSelector('[data-hyperion-messages] [data-tone]', { timeout: 20000 }).catch(() => {});
             await page.waitForTimeout(1000);
             // A page stuck in a submit loop never answers: the round trip is the responsiveness probe.
             const responsive = await Promise.race([
@@ -960,7 +960,7 @@ try {
                 new Promise((resolve) => { setTimeout(() => resolve(false), 2000); }),
             ]);
             check('newsletter with reCAPTCHA blocked: the tab stays responsive', responsive === true);
-            const message = responsive ? await page.evaluate(() => document.querySelector('[data-hyperion-messages] [role="alert"]')?.textContent.trim().replace(/\s+/g, ' ').slice(0, 140) || '') : '';
+            const message = responsive ? await page.evaluate(() => document.querySelector('[data-hyperion-messages] [data-tone]')?.textContent.trim().replace(/\s+/g, ' ').slice(0, 140) || '') : '';
             check('newsletter with reCAPTCHA blocked: Google\'s script was requested and refused', blocked.length > 0, String(blocked.length));
             check('newsletter with reCAPTCHA blocked: the form is posted exactly once', posts.length === 1, String(posts.length));
             check('newsletter with reCAPTCHA blocked: the server answers with a message', message.length > 0, message);

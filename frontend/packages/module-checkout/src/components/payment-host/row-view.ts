@@ -19,7 +19,7 @@ import { peekCheckoutConfig } from '../../bootstrap-config.js';
 import type { PaymentMethodConfig } from '../../types/payment.js';
 import { translateSource } from '../../extension/context.js';
 import { t } from '../../utils/i18n.js';
-import { liveLine } from '../payment-renderers/live-line.js';
+import { focusMethodAfterRetry, liveLine } from '../payment-renderers/live-line.js';
 import { matchEntry } from './entries.js';
 import { unsupportedReason, type PaymentRow, type UnsupportedRow } from './payment-rows.js';
 import { entryState, rowKeyOf, rowState } from './row-state.js';
@@ -44,6 +44,11 @@ export function renderRowBody(row: PaymentRow, onRetry: () => void): unknown {
     const waiting = row.entry.awaitsReady && !state.ready && !failed;
     const busy = state.busy && !waiting;
     const busyLabel = busy ? state.busyLabel ?? t('Hyperion_Checkout::placing_order') : null;
+    const retry = (event: Event): void => {
+        const host = (event.currentTarget as HTMLElement).closest('payment-method-row');
+        onRetry();
+        if (host !== null) focusMethodAfterRetry(host);
+    };
     return html`
         <div class="relative px-3 pb-3 ${waiting ? 'min-h-[11rem]' : ''}" aria-busy=${waiting || state.busy ? 'true' : 'false'}>
             ${waiting
@@ -55,7 +60,7 @@ export function renderRowBody(row: PaymentRow, onRetry: () => void): unknown {
                  data-payment-load-error=${ifDefined(failed ? '' : undefined)}>
                 ${liveLine('alert', failed ? t('Hyperion_Checkout::payment_renderer_failed') : null, 'flex-1 text-sm text-error-strong')}
                 ${failed
-                    ? html`<button type="button" class="text-sm text-error-strong underline" @click=${onRetry}>
+                    ? html`<button type="button" class="text-sm text-error-strong underline" @click=${retry}>
                               ${t('Hyperion_Checkout::payment_retry')}
                           </button>`
                     : nothing}
@@ -82,9 +87,9 @@ export function renderUnsupportedRow(row: UnsupportedRow, onRetry: () => void): 
             <div class="flex items-start gap-3 p-3 cursor-not-allowed">
                 <input type="radio" name="payment_method" class="mt-0.5 h-4 w-4" disabled
                        aria-label=${row.method.title} />
-                <span class="text-sm">
+                <span class="min-w-0 text-sm">
                     <span class="font-medium text-brand">${row.method.title}</span>
-                    <span class="block text-sm text-muted">
+                    <span class="block break-words text-sm text-muted">
                         ${row.method.code}: ${t(REASONS[row.reason] ?? 'Hyperion_Checkout::payment_unsupported_no_renderer')}
                     </span>
                     ${module !== '' ? html`<span class="block text-sm text-muted break-all">${module}</span>` : nothing}

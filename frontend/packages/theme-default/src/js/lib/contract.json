@@ -538,6 +538,7 @@
             "Magento_Catalog::product/view/structured-data.phtml",
             "Magento_Catalog::product/view/swatches.phtml",
             "Magento_GroupedProduct::product/view/type/grouped.phtml",
+            "Magento_InventoryStockVisualizer::product/view/stock-visualizer.phtml",
             "Magento_Msrp::product/price/msrp.phtml",
             "Magento_Paypal::hyperion/buttons.phtml",
             "Magento_Paypal::paylater/banner.phtml",

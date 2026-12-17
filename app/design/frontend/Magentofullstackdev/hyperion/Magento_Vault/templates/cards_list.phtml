@@ -30,7 +30,7 @@ $vaultEntries = $vaultManagement?->getEntries() ?? [];
         <?= $escaper->escapeHtml(__('Stored Payment Methods')) ?>
     </h2>
     <?php if (count($tokens) !== 0): ?>
-        <div class="bg-surface border border-subtle rounded-xl p-5 overflow-x-auto">
+        <div class="relative bg-surface border border-subtle rounded-xl p-5 overflow-x-auto">
             <table class="hyperion-order-table" aria-label="<?= $escaper->escapeHtmlAttr(__('Stored Payment Methods')) ?>">
                 <thead>
                     <tr>

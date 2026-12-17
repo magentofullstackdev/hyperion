@@ -11,7 +11,8 @@
 //   feed      MageOS_ShoppingFeed: a variant link (hash form, then the query by attribute id) preselects the swatches,
 //             the hidden inputs and the price; no microdata item property and no RequireJS script on the page
 //   stock     Magento_InventoryStockVisualizer: with the feature on the product page prints the availability level as
-//             server state under the price (aggregate, then per source), no init block, no binding
+//             server state under the price (aggregate, then per source), no init block, no binding, no layout shift
+//             from the panel on a slow cold load
 //   rma       MageOS_RMA: the order view shows the withdrawal link, the create form loads the items, an attachment is
 //             uploaded and a return submitted, the history and the view page show it, a comment is posted; then the
 //             same from the guest order view. Screenshots of every page go to the --shots directory
@@ -19,7 +20,8 @@
 //             with the button, conditional mediation on the sign-in page and in the checkout, rename, delete, the
 //             enrollment prompt, the guest checkout with the autofill request armed. SKIP while the module is
 //             disabled (it depends on Magento_TwoFactorAuth, which an install may keep off)
-// Every page a part opens is also checked for zero `x-magento-init` / `data-mage-init` / `data-bind` markup.
+// Every page a part opens is also checked for zero `x-magento-init` / `data-mage-init` / `data-bind` markup; the pages
+// scanned with axe may not scroll sideways at 320 CSS px.
 // Usage: node e2e/pw-mageos4.mjs <baseUrl> <slotDir> [--only seo,faq,feed,stock,rma,passkeys] [--shots dir]
 // <slotDir> is the Magento install directory (docker compose project with the services php-fpm and db).
 // The run creates a customer, a FAQ group with its CMS page and two shipped orders (e2e/fixtures/mageos4-fixture.php)
@@ -70,12 +72,20 @@ const noDeadMarkup = async (page, label) => {
     return check(`${label}: no x-magento-init, data-mage-init, data-bind or inline RequireJS call`, Object.values(found).every((n) => n === 0), JSON.stringify(found));
 };
 const pathOf = (page) => page.url().replace(base, '');
-// axe on a page of a part: a violation of a rule with a WCAG tag fails at any impact.
+// axe on a page of a part (a violation of a rule with a WCAG tag fails at any impact), then its reflow.
 const axeSource = readFileSync(createRequire(import.meta.url).resolve('axe-core/axe.min.js'), 'utf8');
-const noAxeViolation = async (page, label) => {
+const isAccessible = async (page, label) => {
     if (!(await page.evaluate(() => !!window.axe))) await page.evaluate(axeSource);
     const violations = await page.evaluate(runAxeInPage, { tags: WCAG_TAGS, enable: [], disable: [] });
-    return check(`${label}: no axe violation of a WCAG rule`, violations.length === 0, violations.map((v) => `${v.id} (${v.nodes.length}): ${targetString(v.nodes[0]?.target)}`).join(' | ').slice(0, 600));
+    check(`${label}: no axe violation of a WCAG rule`, violations.length === 0, violations.map((v) => `${v.id} (${v.nodes.length}): ${targetString(v.nodes[0]?.target)}`).join(' | ').slice(0, 600));
+    // The same page 320 CSS px wide: only its scroll boxes may scroll sideways. A hidden name inside a box that is
+    // not positioned is laid out outside it and widens the page.
+    const viewport = page.viewportSize();
+    await page.setViewportSize({ width: 320, height: 800 });
+    await sleep(400);
+    const width = await page.evaluate(() => document.scrollingElement.scrollWidth);
+    await page.setViewportSize(viewport);
+    check(`${label}: no sideways scroll at 320 CSS px`, width <= 320, `the page is ${width} px wide`);
 };
 const signIn = async (page) => {
     await page.goto(base + '/customer/account/login/', { waitUntil: 'networkidle' });
@@ -84,6 +94,36 @@ const signIn = async (page) => {
     await page.click('#login-form button[type="submit"]');
     await page.waitForURL((url) => !url.toString().includes('/login'), { timeout: 30000 }).catch(() => {});
     if (page.url().includes('/login')) throw new Error(`sign-in failed for ${CUSTOMER.email}`);
+};
+
+// The layout shifts of a cold product page whose sources are the stock panel, its content or an element below it.
+const panelShifts = async (url, mobile) => {
+    const j = await newJourney({ viewport: mobile ? { width: 390, height: 844 } : { width: 1366, height: 900 }, isMobile: mobile, hasTouch: mobile });
+    const { page } = j;
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send('Network.enable');
+    await cdp.send('Network.emulateNetworkConditions', { offline: false, latency: 300, downloadThroughput: 1.5 * 1024 * 1024 / 8, uploadThroughput: 750 * 1024 / 8 });
+    await cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 });
+    await page.addInitScript(() => {
+        window.__panelShifts = [];
+        new PerformanceObserver((list) => {
+            const panel = document.querySelector('[data-hyperion-stock-visualizer]');
+            for (const entry of list.getEntries()) {
+                const nodes = (entry.sources ?? []).map((s) => (s.node?.nodeType === Node.TEXT_NODE ? s.node.parentElement : s.node)).filter(Boolean);
+                const ours = nodes.filter((n) => panel && (panel.contains(n) || n.contains(panel) || panel.compareDocumentPosition(n) & Node.DOCUMENT_POSITION_FOLLOWING));
+                if (!entry.hadRecentInput && ours.length) window.__panelShifts.push({ value: entry.value, nodes: ours.map((n) => `${n.localName}.${String(n.getAttribute('class') ?? '').split(/\s+/).slice(0, 2).join('.')}`) });
+            }
+        }).observe({ type: 'layout-shift', buffered: true });
+    });
+    await page.goto(base + url, { waitUntil: 'networkidle', timeout: 90000 });
+    await sleep(1500);
+    const result = await page.evaluate(() => ({
+        panel: !!document.querySelector('[data-hyperion-stock-visualizer]'),
+        value: window.__panelShifts.reduce((sum, s) => sum + s.value, 0),
+        sources: window.__panelShifts.map((s) => `${s.value.toFixed(4)} ${s.nodes.join(' | ')}`).join('; '),
+    }));
+    await j.close();
+    return result;
 };
 
 // The customer, the FAQ group and the orders of the run: created before the parts, so their undo steps belong to
@@ -190,7 +230,7 @@ await runScenarios({
             return { open: !!row?.open, visible: !!answer?.checkVisibility?.({ visibilityProperty: true }), focused: document.activeElement === row?.querySelector('summary') };
         });
         expectEqual('Enter on a question opens its answer and keeps the focus on the question', opened, { open: true, visible: true, focused: true });
-        await noAxeViolation(page, 'FAQ page with an open answer');
+        await isAccessible(page, 'FAQ page with an open answer');
         await shot(page, 'mageos4-faq');
         await noDeadMarkup(page, 'FAQ page');
         noProblems(j, 'faq');
@@ -278,7 +318,7 @@ await runScenarios({
                 !!found && found.title !== '' && found.named && ['high', 'medium', 'low', 'out'].includes(found.level) && found.word.length > 3 && found.afterPrice && found.beforeForm, JSON.stringify(found));
             check(`${kind} product: server state only (no control, no script, none of the module's own markup)`, !!found && found.controls === 0 && found.moduleMarkup === 0, JSON.stringify({ controls: found?.controls, moduleMarkup: found?.moduleMarkup }));
             await noDeadMarkup(page, `${kind} product with the stock visualizer`);
-            await noAxeViolation(page, `${kind} product with the stock visualizer`);
+            await isAccessible(page, `${kind} product with the stock visualizer`);
             await shot(page, `mageos4-stock-${kind}`);
         }
         withConfig('stock visualizer per source with labels', { [paths[2]]: 'per_source', [paths[4]]: '1', [paths[5]]: '0' });
@@ -286,8 +326,13 @@ await runScenarios({
         const perSource = await panel();
         check('simple product, per source: one row per source with its name and its level as a word', !!perSource && perSource.sources.length >= 1 && perSource.sources.every(([level, text]) => ['high', 'medium', 'low', 'out'].includes(level) && text.length > 3), JSON.stringify(perSource?.sources ?? null));
         await noDeadMarkup(page, 'simple product with the per source rows');
-        await noAxeViolation(page, 'simple product with the per source rows');
+        await isAccessible(page, 'simple product with the per source rows');
         await shot(page, 'mageos4-stock-per-source');
+        // The panel stands above the options and the form: a first paint without its box moves all of them.
+        for (const viewport of ['desktop', 'phone']) {
+            const found = await panelShifts(SIMPLE, viewport === 'phone');
+            check(`simple product, per source (${viewport}, slow network, 4x slower CPU): no layout shift from the panel or below it`, found.panel && found.value === 0, `${found.value.toFixed(4)} ${found.sources}`);
+        }
         noProblems(j, 'stock');
         await j.close();
     },
@@ -346,7 +391,7 @@ await runScenarios({
         check('customer order page: the withdrawal link is a bordered action beside the order actions and names its target',
             !!link && link.visible && link.border && link.height >= 24 && link.text !== '' && link.title !== '' && link.href.includes(`order_id/${f.orders.customer.id}`), JSON.stringify(link));
         await noDeadMarkup(page, 'customer order page');
-        await noAxeViolation(page, 'customer order page with the withdrawal link');
+        await isAccessible(page, 'customer order page with the withdrawal link');
         await shot(page, 'rma-01-customer-order-view');
 
         await page.click('[data-hyperion-order-extra-actions] a[href*="rma/customer/create"]');
@@ -383,7 +428,9 @@ await runScenarios({
             && attached.list[0]?.name === 'hyperion-return-photo.png' && attached.shown.length === 1 && attached.shown[0].includes('hyperion-return-photo.png') && attached.removeNamed,
             JSON.stringify({ upload: uploadBody, attached }).slice(0, 420));
         await noDeadMarkup(page, 'create page');
-        await noAxeViolation(page, 'create page with the items, a refused file and an uploaded one');
+        const told = await page.waitForFunction((name) => document.querySelector('#hyperion-announce-polite')?.textContent.includes(name), attached.list[0]?.name ?? '-', { timeout: 5000 }).then(() => true).catch(() => false);
+        check('create page: the uploaded file is announced by the status region of the page', told, await page.evaluate(() => document.querySelector('#hyperion-announce-polite')?.textContent ?? 'no region'));
+        await isAccessible(page, 'create page with the items, a refused file and an uploaded one');
         await shot(page, 'rma-02-customer-create');
 
         await Promise.all([page.waitForURL((url) => url.toString().includes('/rma/customer/view/'), { timeout: 30000 }).catch(() => {}), page.click('[data-hyperion-rma-submit]')]);
@@ -407,7 +454,7 @@ await runScenarios({
         const download = view.attachments[0] ? await page.request.get(view.attachments[0][1]).catch(() => null) : null;
         check('view page: the attachment downloads', download?.status() === 200 && (await download.body()).length === pixel.length, String(download?.status()));
         await noDeadMarkup(page, 'view page');
-        await noAxeViolation(page, 'view page');
+        await isAccessible(page, 'view page');
         await shot(page, 'rma-03-customer-view');
 
         const words = `Hyperion e2e comment ${stamp} <b>plain</b>`;
@@ -424,7 +471,7 @@ await runScenarios({
         }));
         check('view page: a comment is saved and shown in the thread after the page reloads, its markup as text, the field empty again',
             thread.items.length === 1 && thread.items[0].includes(words) && thread.markup === 0 && thread.field === '' && pathOf(page).includes('/rma/customer/view/'), JSON.stringify(thread).slice(0, 300));
-        await noAxeViolation(page, 'view page with a comment');
+        await isAccessible(page, 'view page with a comment');
         await shot(page, 'rma-04-customer-view-comment');
 
         await page.goto(base + '/rma/customer/history/', { waitUntil: 'networkidle' });
@@ -439,7 +486,7 @@ await runScenarios({
         check('history page: the request is a table row with its status and a View link that names the return, inside a named scroll region',
             history.rows.length === 1 && history.rows[0].status !== '' && history.rows[0].view.includes(history.rows[0].id) && history.rows[0].href.includes(`/id/${rmaId}`) && history.region && history.create, JSON.stringify(history));
         await noDeadMarkup(page, 'history page');
-        await noAxeViolation(page, 'history page');
+        await isAccessible(page, 'history page');
         await shot(page, 'rma-05-customer-history');
         noProblems(j, 'returns, customer');
         await j.close();
@@ -457,7 +504,7 @@ await runScenarios({
         const guestLink = await linkFacts(guest, 'rma/guest/create');
         check('guest order page: the withdrawal link is a bordered action beside Print Order', pathOf(guest).includes('/sales/guest/view') && !!guestLink && guestLink.visible && guestLink.border && guestLink.text !== '', JSON.stringify(guestLink));
         await noDeadMarkup(guest, 'guest order page');
-        await noAxeViolation(guest, 'guest order page with the withdrawal link');
+        await isAccessible(guest, 'guest order page with the withdrawal link');
         await shot(guest, 'rma-06-guest-order-view');
         await guest.click('[data-hyperion-order-buttons] a[href*="rma/guest/create"]');
         await guest.waitForSelector('[data-hyperion-rma-guest-create]', { timeout: 20000 }).catch(() => {});
@@ -468,7 +515,7 @@ await runScenarios({
             guestRows.length === 2 && guestRows.every((r) => r.named) && guestPage.h1 === 1 && guestPage.file === 0 && guestPage.order.includes(f.orders.guest.increment_id), JSON.stringify({ guestRows, guestPage }));
         const guestItem = await fillRequest(guest);
         await noDeadMarkup(guest, 'guest create page');
-        await noAxeViolation(guest, 'guest create page');
+        await isAccessible(guest, 'guest create page');
         await shot(guest, 'rma-07-guest-create');
         await Promise.all([guest.waitForURL((url) => url.toString().includes('/sales/guest/view'), { timeout: 30000 }).catch(() => {}), guest.click('[data-hyperion-rma-submit]')]);
         await guest.waitForLoadState('networkidle').catch(() => {});
@@ -535,7 +582,7 @@ await runScenarios({
         const refused = await loginFacts();
         check('sign-in page: with no passkey on the device the button says so in its alert line, stays usable and keeps the focus',
             refused.alert.length > 10 && refused.focusOnButton && refused.busy !== 'true' && pathOf(page).includes('/customer/account/login'), JSON.stringify(refused));
-        await noAxeViolation(page, 'sign-in page with the passkey button and its alert');
+        await isAccessible(page, 'sign-in page with the passkey button and its alert');
 
         // ---- password sign-in: the prompt on the account pages
         await signIn(page);
@@ -553,7 +600,7 @@ await runScenarios({
         });
         check('account page: a customer without a passkey sees the prompt inside the content region, with a link to the passkeys page', prompt.shown && prompt.inContent && prompt.title !== '' && prompt.link.includes('/passkey/account'), JSON.stringify(prompt));
         await noDeadMarkup(page, 'account page with the passkey prompt');
-        await noAxeViolation(page, 'account page with the passkey prompt');
+        await isAccessible(page, 'account page with the passkey prompt');
         await shot(page, 'mageos4-passkey-prompt');
         await page.click('[data-hyperion-passkey-prompt-dismiss]');
         await sleep(300);
@@ -572,7 +619,7 @@ await runScenarios({
         }));
         check('passkeys page: the empty state and a labelled name field that suggests the device', empty.empty && empty.rows === 0 && empty.labelled && empty.suggested !== '', JSON.stringify(empty));
         await noDeadMarkup(page, 'passkeys page');
-        await noAxeViolation(page, 'passkeys page, empty');
+        await isAccessible(page, 'passkeys page, empty');
         await page.fill('[data-hyperion-passkey-new-name]', 'Hyperion e2e key');
         await page.click('[data-hyperion-passkey-add]');
         await page.waitForFunction(() => document.querySelectorAll('[data-hyperion-passkey-row]').length === 1, null, { timeout: 30000 }).catch(() => {});
@@ -604,7 +651,7 @@ await runScenarios({
         }));
         expectEqual('passkeys page: a new name is saved, shown in the row and in its button names, the focus back on Rename', { ...renamed, stored: stored() },
             { name: 'Hyperion renamed key', form: false, focus: true, buttons: ['Hyperion renamed key', 'Hyperion renamed key'], stored: '1:Hyperion renamed key' });
-        await noAxeViolation(page, 'passkeys page with a passkey');
+        await isAccessible(page, 'passkeys page with a passkey');
         await shot(page, 'mageos4-passkeys-page');
 
         // ---- sign out, sign in with the passkey
