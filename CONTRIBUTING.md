@@ -53,8 +53,8 @@ shipped VCL, nginx, MariaDB, OpenSearch, Valkey, Mailpit). With Docker and
 nothing else listening on port 443:
 
 ```
-docker pull ghcr.io/magentofullstackdev/hyperion-ci-mageos:4.0-php8.5
-HYPERION_CI_PHP_IMAGE=ghcr.io/magentofullstackdev/hyperion-ci-mageos:4.0-php8.5 .github/e2e/bootstrap.sh warm
+docker pull ghcr.io/magentofullstackdev/hyperion-ci-mageos:4.2-php8.5
+HYPERION_CI_PHP_IMAGE=ghcr.io/magentofullstackdev/hyperion-ci-mageos:4.2-php8.5 .github/e2e/bootstrap.sh warm
 node frontend/e2e/pw-suite.mjs https://hyperion-ci.test/
 ```
 

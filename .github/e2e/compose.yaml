@@ -112,8 +112,12 @@ services:
       - magento:/var/www/html:ro
       - ./.work/nginx.conf:/etc/nginx/conf.d/default.conf:ro
       - ./.work/tls:/etc/nginx/tls:ro
+    # Loopback only: every client of this stack reaches it at 127.0.0.1, and a
+    # publish on all addresses is refused when the host already has a listener
+    # on that port at another address (hosted CI runners can hold
+    # 127.0.0.2:443).
     ports:
-      - "${HYPERION_CI_HTTPS_PORT:-443}:443"
+      - "127.0.0.1:${HYPERION_CI_HTTPS_PORT:-443}:443"
     depends_on:
       - php-fpm
       - varnish

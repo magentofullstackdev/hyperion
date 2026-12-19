@@ -26,9 +26,9 @@
 #
 # Environment: HYPERION_CI_MAGEOS (Composer constraint of the Mage-OS project,
 # default 4.2.*), HYPERION_CI_PHP_IMAGE (php-fpm image, see compose.yaml),
-# HYPERION_CI_HTTPS_PORT (published HTTPS port, default 443; the store URL has
-# no port, so a browser and the scripts need 443, another port only serves the
-# curl check).
+# HYPERION_CI_HTTPS_PORT (HTTPS port published on 127.0.0.1, default 443; the
+# store URL has no port, so a browser and the scripts need 443, another port
+# only serves the curl check).
 #
 # The store answers https://hyperion-ci.test/. Point the name at the published
 # port: an /etc/hosts line on a CI runner, or, for the e2e scripts,
