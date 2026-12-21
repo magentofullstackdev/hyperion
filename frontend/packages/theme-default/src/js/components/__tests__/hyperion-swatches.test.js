@@ -70,7 +70,7 @@ function fixture(cfg) {
     return { el, form, price, stock };
 }
 
-const checked = (el) => [...el.shadowRoot.querySelectorAll('[aria-pressed="true"]')]
+const checked = (el) => [...el.shadowRoot.querySelectorAll('[part="swatch-item"][aria-checked="true"]')]
     .map((button) => button.dataset.optionId);
 
 describe('hyperion-swatches', () => {
@@ -529,22 +529,115 @@ describe('hyperion-swatches keyboard model', () => {
         .map((button) => button.dataset.optionId);
     const key = (el, id, name) => option(el, id).dispatchEvent(new KeyboardEvent('keydown', { key: name, bubbles: true, composed: true }));
 
-    test('each group is a named group of toggle buttons with one tab stop', async () => {
+    const press = (el, id, name, init = {}) => {
+        const event = new KeyboardEvent('keydown', { key: name, bubbles: true, composed: true, cancelable: true, ...init });
+        option(el, id).dispatchEvent(event);
+        return event;
+    };
+    const options = (el, attrId) => [...group(el, attrId).querySelectorAll('[part="swatch-item"]')];
+
+    test('each attribute is a required radio group named by its label, with one tab stop', async () => {
         const el = sparseFixture();
         await mount(el);
         const color = group(el, 93);
-        expect(color.getAttribute('role')).toBe('group');
+        expect(color.getAttribute('role')).toBe('radiogroup');
         expect(color.tagName).not.toBe('FIELDSET');
         const labelId = color.getAttribute('aria-labelledby');
         expect(el.shadowRoot.getElementById(labelId).textContent).toBe('Color');
         expect(color.getAttribute('aria-label')).toBeNull();
-        expect(option(el, '1').getAttribute('aria-pressed')).toBe('false');
-        expect(option(el, '1').getAttribute('role')).toBeNull();
+        expect(el.shadowRoot.getElementById(color.getAttribute('aria-describedby'))?.getAttribute('part')).toBe('message');
+        expect(color.getAttribute('aria-required')).toBe('true');
+        expect(group(el, 144).getAttribute('aria-required')).toBe('true');
         expect(tabStops(el, 93)).toEqual(['1']);
         expect(tabStops(el, 144)).toEqual(['10']);
 
         await click(el, '3');
         expect(tabStops(el, 93)).toEqual(['3']);
+    });
+
+    test('every option is a radio button whose aria-checked follows the selection, without aria-pressed', async () => {
+        const el = sparseFixture();
+        await mount(el);
+        const all = [...el.shadowRoot.querySelectorAll('[part="swatch-item"]')];
+        expect(all).toHaveLength(6);
+        for (const button of all) {
+            expect(button.localName).toBe('button');
+            expect(button.getAttribute('type')).toBe('button');
+            expect(button.getAttribute('role')).toBe('radio');
+            expect(button.getAttribute('aria-checked')).toBe('false');
+            expect(button.hasAttribute('aria-pressed')).toBe(false);
+        }
+
+        await click(el, '3');
+        expect(options(el, 93).map((button) => button.getAttribute('aria-checked'))).toEqual(['false', 'false', 'true']);
+        expect(el.shadowRoot.querySelector('[aria-pressed]')).toBeNull();
+
+        // A second activation of the chosen option clears the attribute again.
+        await click(el, '3');
+        expect(options(el, 93).map((button) => button.getAttribute('aria-checked'))).toEqual(['false', 'false', 'false']);
+    });
+
+    test('ArrowDown and ArrowUp move the focus and the tab stop without choosing', async () => {
+        const el = sparseFixture();
+        const changes = [];
+        el.addEventListener('hyperion-swatch-change', (event) => changes.push(event.detail));
+        await mount(el);
+        changes.length = 0;
+        option(el, '1').focus();
+
+        expect(press(el, '1', 'ArrowDown').defaultPrevented).toBe(true);
+        await el.updateComplete;
+        expect(el.shadowRoot.activeElement?.dataset.optionId).toBe('2');
+        expect(tabStops(el, 93)).toEqual(['2']);
+
+        press(el, '2', 'ArrowDown');
+        press(el, '3', 'ArrowDown');
+        await el.updateComplete;
+        expect(el.shadowRoot.activeElement?.dataset.optionId).toBe('1');
+
+        expect(press(el, '1', 'ArrowUp').defaultPrevented).toBe(true);
+        await el.updateComplete;
+        expect(el.shadowRoot.activeElement?.dataset.optionId).toBe('3');
+        expect(tabStops(el, 93)).toEqual(['3']);
+
+        expect(checked(el)).toEqual([]);
+        expect(changes).toEqual([]);
+        expect(input(93).value).toBe('');
+    });
+
+    test('Space and Enter are left to the option button, whose activation chooses the option', async () => {
+        const el = sparseFixture();
+        await mount(el);
+        option(el, '2').focus();
+        for (const name of [' ', 'Enter']) {
+            expect(press(el, '2', name).defaultPrevented).toBe(false);
+        }
+        await el.updateComplete;
+        expect(el.shadowRoot.activeElement?.dataset.optionId).toBe('2');
+        expect(checked(el)).toEqual([]);
+
+        // The click the browser makes of Space or Enter on a button.
+        await click(el, '2');
+        expect(checked(el)).toEqual(['2', '12']);
+        expect(option(el, '2').getAttribute('aria-checked')).toBe('true');
+        expect(input(93).value).toBe('2');
+    });
+
+    test('an unavailable option is aria-disabled, never disabled, and the arrows still reach it', async () => {
+        const el = sparseFixture();
+        await mount(el);
+        await click(el, '1');
+        const large = option(el, '12');
+        expect(large.getAttribute('aria-disabled')).toBe('true');
+        expect(large.disabled).toBe(false);
+        expect(large.getAttribute('role')).toBe('radio');
+        expect(large.getAttribute('aria-checked')).toBe('false');
+
+        option(el, '11').focus();
+        press(el, '11', 'ArrowDown');
+        await el.updateComplete;
+        expect(el.shadowRoot.activeElement).toBe(large);
+        expect(tabStops(el, 144)).toEqual(['12']);
     });
 
     test('ArrowRight, ArrowLeft, Home and End move the focus and the tab stop inside a group', async () => {
@@ -581,7 +674,7 @@ describe('hyperion-swatches keyboard model', () => {
         await mount(el);
         option(el, '1').focus();
         for (const modifier of ['altKey', 'ctrlKey', 'metaKey']) {
-            for (const name of ['ArrowRight', 'ArrowLeft', 'Home', 'End']) {
+            for (const name of ['ArrowRight', 'ArrowLeft', 'ArrowDown', 'ArrowUp', 'Home', 'End']) {
                 const event = new KeyboardEvent('keydown', { key: name, [modifier]: true, bubbles: true, composed: true, cancelable: true });
                 option(el, '1').dispatchEvent(event);
                 expect(event.defaultPrevented).toBe(false);
@@ -639,10 +732,12 @@ describe('hyperion-swatches hand-over to a gallery that connects later', () => {
 describe('hyperion-swatches forced colors', () => {
     const cssText = () => [].concat(HyperionSwatches.styles).map((style) => style.cssText).join('\n');
 
-    test('a pressed color or image chip keeps a Highlight outline the focus outline does not replace', () => {
+    test('a checked color or image chip keeps a Highlight outline the focus outline does not replace', () => {
         const css = cssText();
         const forced = css.slice(css.indexOf('@media (forced-colors: active)'));
-        expect(forced).toMatch(/\[aria-pressed="true"\] \.color-chip\s*\{\s*outline:\s*2px solid Highlight;/);
+        expect(forced).toMatch(/\[aria-checked="true"\] \.color-chip\s*\{\s*outline:\s*2px solid Highlight;/);
+        expect(forced).toMatch(/\[aria-checked="true"\]\s*\{\s*outline:\s*2px solid Highlight;/);
+        expect(css).not.toContain('aria-pressed');
     });
 });
 

@@ -669,7 +669,7 @@ export class StorePickupKit extends LitElement {
                 </label>
                 ${checked
                     ? html`<button type="button"
-                                   class="mt-3 inline-flex min-h-11 items-center justify-center rounded-control border border-accent bg-accent px-4 text-sm font-semibold text-on-accent focus:outline-none focus:ring-2 focus:ring-accent"
+                                   class="mt-3 inline-flex min-h-11 items-center justify-center rounded-control border border-accent bg-accent px-4 text-sm font-semibold text-on-accent focus:outline-none focus:ring-2 focus:ring-accent focus:ring-offset-2"
                                    ?disabled=${this._locked}
                                    aria-describedby="${id}-name"
                                    data-store-pickup-collect

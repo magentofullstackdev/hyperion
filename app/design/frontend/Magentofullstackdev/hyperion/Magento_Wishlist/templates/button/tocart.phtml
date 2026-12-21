@@ -21,6 +21,6 @@ $allCartUrl = $block->getUrl('wishlist/index/allcart', ['wishlist_id' => $wishli
         formaction="<?= $escaper->escapeUrl($allCartUrl) ?>"
         class="inline-flex items-center px-4 py-2 rounded-lg text-sm font-semibold
                bg-primary text-on-primary hover:bg-primary-hover hover:shadow-md transition-all
-               focus:outline-none focus:ring-2 focus:ring-primary">
+               focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-2">
     <?= $escaper->escapeHtml(__('Add All to Cart')) ?>
 </button>

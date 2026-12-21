@@ -194,8 +194,9 @@ hyperion-coupon-form:defined > [data-hyperion-coupon-skeleton] {
     }
 }
 
-/* The stepper buttons of an edited line are disabled while its request runs. */
-[data-hyperion-qty-editing] [data-hyperion-qty-step]:disabled {
+/* The stepper buttons of an edited line do nothing while its request runs
+   (the line is `aria-busy`); they are not disabled, so the focus stays. */
+[data-hyperion-cart-item][aria-busy='true'] [data-hyperion-qty-step] {
     cursor: progress;
 }
 

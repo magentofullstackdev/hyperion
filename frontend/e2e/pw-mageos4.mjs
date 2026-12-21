@@ -256,7 +256,7 @@ await runScenarios({
         const selection = () => page.evaluate(() => {
             const el = document.querySelector('hyperion-swatches');
             return {
-                pressed: [...(el?.shadowRoot?.querySelectorAll('[aria-pressed="true"]') ?? [])].map((b) => b.getAttribute('data-option-id') ?? b.closest('[data-option-id]')?.getAttribute('data-option-id') ?? ''),
+                checked: [...(el?.shadowRoot?.querySelectorAll('[part="swatch-item"][aria-checked="true"]') ?? [])].map((b) => b.getAttribute('data-option-id') ?? b.closest('[data-option-id]')?.getAttribute('data-option-id') ?? ''),
                 inputs: Object.fromEntries([...document.querySelectorAll('#product_addtocart_form input[name^="super_attribute["]')].map((i) => [i.name.replace(/\D/g, ''), i.value])),
                 price: document.querySelector('#hyperion-product-price')?.textContent?.replace(/\s+/g, ' ').trim() ?? '',
             };
@@ -269,7 +269,7 @@ await runScenarios({
             await page.waitForFunction(() => customElements.get('hyperion-swatches') && document.querySelector('hyperion-swatches')?.shadowRoot, null, { timeout: 15000 }).catch(() => {});
             await sleep(300);
             const found = await selection();
-            expectEqual(`${form} link: the options of the variant are pressed and posted with the form`, { pressed: [...found.pressed].sort(), inputs: found.inputs }, { pressed: Object.values(plan.picks).sort(), inputs: plan.picks });
+            expectEqual(`${form} link: the options of the variant are checked and posted with the form`, { checked: [...found.checked].sort(), inputs: found.inputs }, { checked: Object.values(plan.picks).sort(), inputs: plan.picks });
             check(`${form} link: the price box shows the variant's price`, amountShown(found.price), `${found.price} (variant ${plan.productId}: ${plan.price})`);
         }
         await shot(page, 'mageos4-feed-variant-link');

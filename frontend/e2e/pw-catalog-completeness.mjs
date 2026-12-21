@@ -437,13 +437,13 @@ try {
                 const sw = document.querySelector('hyperion-swatches');
                 const target = document.querySelector(sw?.getAttribute('price-target') || '#hyperion-product-price');
                 return {
-                    pressed: [...(sw?.shadowRoot?.querySelectorAll('[part="swatch-item"][aria-pressed="true"]') ?? [])].map((b) => `${b.dataset.attributeId}=${b.dataset.optionId}`).sort(),
+                    checked: [...(sw?.shadowRoot?.querySelectorAll('[part="swatch-item"][aria-checked="true"]') ?? [])].map((b) => `${b.dataset.attributeId}=${b.dataset.optionId}`).sort(),
                     productId: String(sw?._currentProductId ?? ''),
                     price: (target?.querySelector('span')?.textContent ?? '').trim(),
                 };
             });
             check(`deep link (${commaStore}): the hash preselects the variant at load and its price uses the decimal comma`,
-                JSON.stringify(linked.pressed) === JSON.stringify(Object.entries(variant.options).map(([a, o]) => `${a}=${o}`).sort()) && linked.productId === String(variant.childId)
+                JSON.stringify(linked.checked) === JSON.stringify(Object.entries(variant.options).map(([a, o]) => `${a}=${o}`).sort()) && linked.productId === String(variant.childId)
                 && /\d,\d{2}(?!\d)/.test(linked.price) && !/\d\.\d{2}(?!\d)/.test(linked.price) && Math.abs(amountOf(linked.price) - variant.amount) < 0.011,
                 JSON.stringify({ hash, ...linked, amount: variant.amount }));
             // The gallery shows the image set of the linked variant whichever of the two chunks defined first.
@@ -706,7 +706,7 @@ try {
             const id = (b) => `${b.dataset.attributeId}=${b.dataset.optionId}`;
             return {
                 count: items.length,
-                pressed: items.filter((b) => b.getAttribute('aria-pressed') === 'true').map(id).sort(),
+                checked: items.filter((b) => b.getAttribute('aria-checked') === 'true').map(id).sort(),
                 unavailable: items.filter((b) => b.getAttribute('aria-disabled') === 'true' || b.dataset.available === 'false').map(id).sort(),
                 price: (document.querySelector('#hyperion-product-price')?.textContent ?? '').replace(/\s+/g, ' ').trim(),
             };
@@ -715,7 +715,7 @@ try {
         await open();
         const fresh = await state();
         const allOptions = [...new Set(sparse.children.flatMap((c) => [key('color', c.color), key('size', c.size)]))];
-        check('sparse matrix: every color and every size is offered and available before a choice', fresh.count === allOptions.length && fresh.unavailable.length === 0 && fresh.pressed.length === 0, JSON.stringify(fresh));
+        check('sparse matrix: every color and every size is offered and available before a choice', fresh.count === allOptions.length && fresh.unavailable.length === 0 && fresh.checked.length === 0, JSON.stringify(fresh));
         const reachable = [];
         for (const optionKey of allOptions) {
             const [attrId, optionId] = optionKey.split('=');
@@ -724,7 +724,7 @@ try {
             await open();
             await k.page.click(item(code, label));
             await k.page.waitForTimeout(150);
-            if ((await state()).pressed.includes(optionKey)) reachable.push(optionKey);
+            if ((await state()).checked.includes(optionKey)) reachable.push(optionKey);
         }
         check('sparse matrix: every option can be chosen on its own', reachable.length === allOptions.length, `${reachable.length} of ${allOptions.length}`);
         await open();
@@ -735,13 +735,13 @@ try {
         await k.page.click(item('color', 'Red'));
         await k.page.waitForTimeout(150);
         const cleared = await state();
-        check('sparse matrix: a second click on the chosen color deselects it and the price returns', picked.pressed.includes(key('color', 'Red')) && cleared.pressed.length === 0 && cleared.price === priceBefore,
-            JSON.stringify({ picked: picked.pressed, cleared: cleared.pressed, priceBefore, priceAfter: cleared.price }));
+        check('sparse matrix: a second click on the chosen color deselects it and the price returns', picked.checked.includes(key('color', 'Red')) && cleared.checked.length === 0 && cleared.price === priceBefore,
+            JSON.stringify({ picked: picked.checked, cleared: cleared.checked, priceBefore, priceAfter: cleared.price }));
         await k.page.click(item('color', 'Red'));
         await k.page.click(item('size', 'S'));
         await k.page.waitForTimeout(150);
         const redSmall = await state();
-        check('sparse matrix: with Red chosen only its sizes stay available', JSON.stringify(redSmall.pressed) === JSON.stringify(sorted(key('color', 'Red'), key('size', 'S')))
+        check('sparse matrix: with Red chosen only its sizes stay available', JSON.stringify(redSmall.checked) === JSON.stringify(sorted(key('color', 'Red'), key('size', 'S')))
             && redSmall.unavailable.includes(key('size', 'L')) && /31[.,]00/.test(redSmall.price), JSON.stringify(redSmall));
         // An unavailable option is aria-disabled, not disabled: it stays focusable and a click picks it.
         const lDisabled = await k.page.locator(item('size', 'L')).evaluate((b) => ({ aria: b.getAttribute('aria-disabled'), disabled: b.disabled }));
@@ -749,12 +749,12 @@ try {
         await k.page.waitForTimeout(150);
         const conflict = await state();
         check('sparse matrix: choosing a size Red does not have (aria-disabled, still enabled) clears the color and keeps the new size only',
-            lDisabled.aria === 'true' && lDisabled.disabled === false && JSON.stringify(conflict.pressed) === JSON.stringify([key('size', 'L')]), JSON.stringify({ lDisabled, ...conflict }));
+            lDisabled.aria === 'true' && lDisabled.disabled === false && JSON.stringify(conflict.checked) === JSON.stringify([key('size', 'L')]), JSON.stringify({ lDisabled, ...conflict }));
         await open();
         await k.page.click(item('color', 'Green'));
         await k.page.waitForTimeout(150);
         const green = await state();
-        check('sparse matrix: a color with one size left preselects that size', JSON.stringify(green.pressed) === JSON.stringify(sorted(key('color', 'Green'), key('size', 'L'))) && /35[.,]00/.test(green.price), JSON.stringify(green));
+        check('sparse matrix: a color with one size left preselects that size', JSON.stringify(green.checked) === JSON.stringify(sorted(key('color', 'Green'), key('size', 'L'))) && /35[.,]00/.test(green.price), JSON.stringify(green));
         check('sparse matrix: no page errors / HTTP 5xx', k.problems.length === 0, k.problems.slice(0, 4).join(' | '));
         await k.ctx.close();
     }

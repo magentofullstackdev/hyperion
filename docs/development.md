@@ -414,7 +414,8 @@ the markup patterns that are known to fail
 WCAG 2.2 Level AA in this code base: a field whose boundary uses the divider
 color instead of `border-field`, primary or info text on its own tint, a
 live region that an out of band swap replaces, a password field without its
-`autocomplete` token, a positive `tabindex`, an image without `alt`, a frame
+`autocomplete` token, a control filled with the primary color whose focus
+ring has no gap, a positive `tabindex`, an image without `alt`, a frame
 without `title`, an accessible name written as a literal word (also in part,
 or set from a script), a hidden part of a name that starts with a space or
 is glued to the visible word (HTML minification drops a space there). A
@@ -487,12 +488,15 @@ its nodes (selector, HTML, failure summary) and its scan to a JSON file.
 with the keyboard only, as a guest and as the sample customer, at the same
 two sizes. Every step presses real keys and asserts where the focus is
 afterwards (followed through open shadow roots) and that it shows. Parts:
-`skip-link`, `walk` (Tab walks: each stop has a focus indicator, is not
-covered by the page, is a 24 x 24 px target, and the walk comes back to its
+`skip-link`, `walk` (Tab walks: each stop has a focus indicator that can be
+seen, 3:1 against what it touches on both sides and not cut by an ancestor
+that clips, is not covered by the page, is a 24 x 24 px target, and the walk comes back to its
 start), `drawers` (a modal one takes the focus, keeps it on Tab and
 Shift+Tab, and Escape gives it back to the trigger), `add-to-cart` (the
 polite announcement region holds the message once and the focus stays on the
-button), `filters` (the focus lands on the chip of the chosen filter),
+button), `filters` (from 768 px the filters come before the product list,
+behind a link that skips them; the focus lands on the chip of the chosen
+filter),
 `custom-option` (a required option left empty sends no request and takes the
 focus), `cart` (every action, a discount code applied and canceled
 included, leaves the focus on a named control and the status line states

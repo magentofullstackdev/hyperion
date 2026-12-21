@@ -96,10 +96,7 @@ $checkoutUrl = $cart?->getCheckoutUrl() ?? $block->getUrl('checkout');
 
             <a href="<?= $escaper->escapeUrl($checkoutUrl) ?>"
                data-hyperion-checkout-link
-               class="block mt-6 py-3 px-6 rounded-lg font-bold uppercase tracking-wider text-center text-sm
-                      bg-primary text-on-primary shadow-sm
-                      hover:bg-primary-hover hover:shadow-md transition-all
-                      focus:outline-none focus:ring-2 focus:ring-primary">
+               class="btn-primary flex mt-6">
                 <?= $escaper->escapeHtml(__('Proceed to Checkout')) ?>
             </a>
 

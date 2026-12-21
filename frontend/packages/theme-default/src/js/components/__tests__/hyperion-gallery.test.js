@@ -739,6 +739,43 @@ describe('<hyperion-gallery> lightbox', () => {
         expect(holder.hasAttribute('aria-roledescription')).toBe(false);
     });
 
+    test('the lightbox says the position of the image once per change, in a status of its own', async () => {
+        const { el } = gallery(stills);
+        el.setAttribute('position-label', 'Immagine %1 di %2');
+        await mount(el);
+        slides(el)[0].click();
+        await flush();
+        const lightbox = lightboxes[0];
+        const element = document.createElement('div');
+        element.setAttribute('role', 'dialog');
+        const container = document.createElement('div');
+        container.setAttribute('aria-live', 'off');
+        element.append(container);
+        Object.assign(lightbox.pswp, { element, scrollWrap: null, mainScroll: { itemHolders: [] }, currIndex: 0 });
+        lightbox.emit('afterInit');
+        const status = element.querySelector('[role="status"]');
+        expect(status).not.toBeNull();
+        expect(container.contains(status)).toBe(false);
+        expect(container.getAttribute('aria-live')).toBe('off');
+        // Nothing on open: the dialog is announced by its name.
+        lightbox.emit('change');
+        expect(status.textContent).toBe('');
+        const writes = [];
+        const observer = new MutationObserver((records) => writes.push(...records));
+        observer.observe(status, { childList: true, characterData: true, subtree: true });
+        lightbox.pswp.currIndex = 1;
+        lightbox.emit('change');
+        expect(status.textContent).toBe(`Immagine 2 di ${stills.length}`);
+        // The same image again (a resize, a zoom): no second message.
+        lightbox.emit('change');
+        await flush();
+        expect(writes.length).toBe(1);
+        lightbox.pswp.currIndex = 0;
+        lightbox.emit('change');
+        expect(status.textContent).toBe(`Immagine 1 di ${stills.length}`);
+        observer.disconnect();
+    });
+
     describe('Tab inside the open lightbox', () => {
         /** An open lightbox whose dialog holds three buttons, the middle one optionally hidden by CSS. */
         async function openDialog({ hidden = [] } = {}) {

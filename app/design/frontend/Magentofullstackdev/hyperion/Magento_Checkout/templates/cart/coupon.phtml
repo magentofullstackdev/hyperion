@@ -112,12 +112,12 @@ $headingLabel = (string) __('Apply Discount Code');
                            aria-label="<?= $escaper->escapeHtmlAttr(__('Discount code')) ?>">
                     <?php if ($appliedCoupon !== ''): ?>
                         <button type="submit"
-                                class="relative shrink-0 whitespace-nowrap px-4 py-2 text-sm font-semibold rounded-lg focus:outline-none focus:ring-2 focus:ring-primary transition-colors bg-surface-raised border border-subtle text-secondary hover:border-primary hover:text-primary">
+                                class="relative shrink-0 whitespace-nowrap px-4 py-2 text-sm font-semibold rounded-lg focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-2 transition-colors bg-surface-raised border border-subtle text-secondary hover:border-primary hover:text-primary">
                             <span><?= $escaper->escapeHtml(__('Cancel Coupon')) ?></span>
                         </button>
                     <?php else: ?>
                         <button type="submit"
-                                class="relative shrink-0 whitespace-nowrap px-4 py-2 text-sm font-semibold rounded-lg focus:outline-none focus:ring-2 focus:ring-primary transition-colors bg-primary text-on-primary border border-primary hover:bg-primary-hover">
+                                class="relative shrink-0 whitespace-nowrap px-4 py-2 text-sm font-semibold rounded-lg focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-2 transition-colors bg-primary text-on-primary border border-primary hover:bg-primary-hover">
                             <span><?= $escaper->escapeHtml(__('Apply Discount')) ?></span>
                         </button>
                     <?php endif; ?>

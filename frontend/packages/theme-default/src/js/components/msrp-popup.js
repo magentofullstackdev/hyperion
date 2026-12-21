@@ -16,7 +16,7 @@ const SECONDARY_BUTTON = 'inline-flex items-center px-4 py-2 rounded-lg text-sm 
     + ' focus:ring-2 focus:ring-primary';
 const PRIMARY_BUTTON = 'inline-flex items-center px-4 py-2 rounded-lg text-sm font-bold uppercase tracking-wider'
     + ' bg-primary text-on-primary shadow-sm hover:bg-primary-hover hover:shadow-md transition-all'
-    + ' focus:outline-none focus:ring-2 focus:ring-primary';
+    + ' focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-2';
 
 let dialogCounter = 0;
 

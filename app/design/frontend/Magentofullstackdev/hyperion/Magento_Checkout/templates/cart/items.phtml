@@ -115,9 +115,7 @@ $thumbnail = static function (string $url, string $alt) use ($escaper, $imageCfg
                     : __('Your cart is empty.')) ?>
             </p>
             <a href="<?= $escaper->escapeUrl($block->getContinueShoppingUrl()) ?>"
-               class="inline-flex items-center px-6 py-3 rounded-lg font-bold uppercase tracking-wider text-sm
-                      bg-primary text-on-primary hover:bg-primary-hover transition-colors
-                      focus:outline-none focus:ring-2 focus:ring-primary">
+               class="btn-primary">
                 <?= $escaper->escapeHtml(__('Continue Shopping')) ?>
             </a>
         </div>

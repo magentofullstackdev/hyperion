@@ -106,18 +106,14 @@ $rows = $block->getRows();
            tabindex="0"
            aria-describedby="<?= $escaper->escapeHtmlAttr($blockerId) ?>"
            data-hyperion-checkout-link
-           class="block mt-3 py-3 px-6 rounded-lg font-bold uppercase tracking-wider text-center text-sm
-                  bg-primary text-on-primary opacity-50 cursor-not-allowed
-                  focus:outline-none focus:ring-2 focus:ring-primary">
+           class="btn-primary flex mt-3 hover:bg-primary hover:shadow-sm">
             <?= $escaper->escapeHtml(__('Proceed to Checkout')) ?>
         </a>
     <?php else: ?>
         <a id="<?= $escaper->escapeHtmlAttr($targetId) ?>-checkout"
            href="<?= $escaper->escapeUrl($block->getCheckoutUrl()) ?>"
            data-hyperion-checkout-link
-           class="block mt-6 py-3 px-6 rounded-lg font-bold uppercase tracking-wider text-center text-sm
-                  bg-primary text-on-primary shadow-sm hover:bg-primary-hover hover:shadow-md
-                  transition-all focus:outline-none focus:ring-2 focus:ring-primary">
+           class="btn-primary flex mt-6">
             <?= $escaper->escapeHtml(__('Proceed to Checkout')) ?>
         </a>
 

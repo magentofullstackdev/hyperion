@@ -490,6 +490,15 @@ What [Analytics and consent](./analytics.md) does not cover:
   which does not know the window: the keyboard stops on it on a wide screen
   too, where nothing scrolls. A table marked `role="presentation"` is not
   wrapped.
+- **A left rail that shows on a phone is read before the content it
+  follows.** With a left rail the rail comes first in the markup, the order
+  of the page from 768 px. Below 768 px the page keeps the main column on
+  top. On a listing the filters are a drawer there, so nothing differs; a
+  rail that stays in the page (a category set to "Static block only" with
+  filters, widgets placed in the main sidebar of a CMS page) is drawn under
+  the main column but the Tab key and a screen reader reach it first. The
+  layout "2 columns with right bar" keeps the main column first at every
+  width.
 - **Emails: tables without a class, and the admin preview.** The email
   plugin marks the layout tables it knows by their class (the lists are
   `di.xml` arguments of `HyperionCore\Model\Email\DocumentSemantics`). A

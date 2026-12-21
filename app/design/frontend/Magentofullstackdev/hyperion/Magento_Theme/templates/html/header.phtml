@@ -100,7 +100,7 @@ $barColumns = match (true) {
 <?php /* First focusable element of the page: keyboard and screen reader users jump past the header. */ ?>
 <a href="#contentarea"
 class="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:start-2 focus:z-50 focus:px-4 focus:py-2
-focus:rounded-lg focus:bg-primary focus:text-on-primary focus:font-semibold focus:shadow-lg">
+focus:rounded-lg focus:bg-primary focus:text-on-primary focus:font-semibold focus:shadow-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2">
 <?= $escaper->escapeHtml(__('Skip to Content')) ?>
 </a>
 <?php /* Sticky: the classes live on the `header.container` wrapper (Magento_Theme/layout/default.xml),
@@ -222,7 +222,7 @@ class="min-w-[220px] bg-surface border border-subtle rounded-lg shadow-lg py-1">
 class="flex items-center justify-center gap-2 px-4 py-2.5 rounded-md
 bg-primary text-on-primary text-sm font-semibold
 hover:bg-primary-hover hover:shadow-md transition-all
-focus:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+focus:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2">
 <?= $escaper->escapeHtml(__('Sign In')) ?>
 </a>
 <a href="<?= $escaper->escapeUrl($guestRegisterUrl) ?>"
@@ -367,7 +367,7 @@ name="q"
 placeholder="<?= $escaper->escapeHtmlAttr(__('Search products...')) ?>"
 <?= /* @noEscape -- integers and fixed words */ $searchLengthAttributes . $searchTypingAttributes ?> class="w-full min-w-0 px-3 py-2 text-sm border border-field rounded-lg bg-surface text-secondary">
 <button type="submit"
-class="shrink-0 whitespace-nowrap px-4 py-2 text-sm font-semibold rounded-lg bg-primary text-on-primary">
+class="shrink-0 whitespace-nowrap px-4 py-2 text-sm font-semibold rounded-lg bg-primary text-on-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2">
 <?= $escaper->escapeHtml(__('Search')) ?>
 </button>
 </form>

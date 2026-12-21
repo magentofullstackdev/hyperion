@@ -88,9 +88,23 @@ async function cardOrder(j, email, card, label, { method = 'braintree' } = {}) {
     await c.quiet(j);
     check(`${label}: Place Order is usable with the card typed`, await c.gateOpens(j.page), await c.visibleErrors(j.page));
     const before = c.orderCount(email);
+    // The pressed button keeps the focus while the card is sent to the gateway, before the overlay opens: if it
+    // turned `aria-disabled` there, a screen reader would answer the press with "unavailable". The record
+    // survives the navigation to the success page (same tab, same origin).
+    await j.page.evaluate(() => {
+        const button = document.querySelector('[data-hyperion-place-order] button');
+        sessionStorage.setItem('hyperionE2ePlaceOrderStates', '');
+        new MutationObserver(() => {
+            const state = `${button.getAttribute('aria-busy') === 'true' ? 'busy' : 'idle'}${button.getAttribute('aria-disabled') === 'true' ? '+unavailable' : ''}`;
+            const seen = sessionStorage.getItem('hyperionE2ePlaceOrderStates') ?? '';
+            if (!seen.split(' ').includes(state)) sessionStorage.setItem('hyperionE2ePlaceOrderStates', `${seen} ${state}`.trim());
+        }).observe(button, { attributes: true, attributeFilter: ['aria-disabled', 'aria-busy'] });
+    });
     await c.pressPlaceOrder(j.page);
     return { before, finish: async () => {
         const arrived = await c.onSuccessPage(j.page);
+        const states = await j.page.evaluate(() => sessionStorage.getItem('hyperionE2ePlaceOrderStates') ?? '').catch(() => 'not read');
+        check(`${label}: the pressed Place Order turns busy and never unavailable while the card is sent`, states.split(' ').includes('busy') && !states.includes('unavailable'), `states after the press: ${states || 'none'}`);
         const order = c.lastOrder(email);
         return check(`${label}: one order, paid with ${method}`, arrived && order?.method === method && c.orderCount(email) === before + 1,
             arrived ? `order ${order?.increment}, ${order?.total} ${order?.currency}` : `${j.page.url()} ${await c.visibleErrors(j.page)}`);

@@ -229,7 +229,7 @@ export class HyperionOrderCancel extends LitElement {
                                        uppercase tracking-wider bg-error text-on-error shadow-sm
                                        hover:bg-error-hover hover:shadow-md transition-all
                                        disabled:opacity-60 disabled:cursor-wait
-                                       focus:outline-none focus:ring-2 focus:ring-error">
+                                       focus:outline-none focus:ring-2 focus:ring-error focus:ring-offset-2">
                             ${this.confirmLabel}
                         </button>
                     </div>

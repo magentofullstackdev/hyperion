@@ -899,6 +899,10 @@ export class HyperionMiniCart extends LitElement {
         const button = event.target.closest(REMOVE_SELECTOR);
         if (!button) return;
         event.preventDefault();
+        // A line whose quantity is being saved, or that is being removed, is
+        // busy: its Remove button waits (it is not disabled, so the focus and
+        // what a screen reader says of it do not change under the shopper).
+        if (button.closest(ITEM_SELECTOR)?.getAttribute('aria-busy') === 'true') return;
         const url = button.getAttribute('data-remove-url');
         if (!url) return;
         const question = this.removeConfirm;
@@ -1029,9 +1033,9 @@ export class HyperionMiniCart extends LitElement {
             return;
         }
         line.sent = line.pending;
-        // Removing the line while its quantity is being saved would race the save.
-        const remove = this._itemOf(itemId)?.querySelector(REMOVE_SELECTOR);
-        if (remove) remove.disabled = true;
+        // Removing the line while its quantity is being saved would race the
+        // save: the line is busy until it is in step with the server.
+        this._itemOf(itemId)?.setAttribute('aria-busy', 'true');
         this._ajax(line.url, values).then(({ ok, warned }) => {
             if (this._qtyLines.get(itemId) !== line) return;
             if (!ok) {
@@ -1054,6 +1058,7 @@ export class HyperionMiniCart extends LitElement {
         clearTimeout(line.timer);
         this._qtyLines.delete(itemId);
         const item = this._itemOf(itemId);
+        item?.removeAttribute('aria-busy');
         if (item && Number.isFinite(line.confirmed)) this._paintQty(item, line.confirmed);
         this._stale = true;
         if (this._qtyLines.size === 0) this._markStale();
@@ -1063,6 +1068,7 @@ export class HyperionMiniCart extends LitElement {
     // (totals, messages, the Remove button) once no line has work left.
     _settleQty(itemId) {
         this._qtyLines.delete(itemId);
+        this._itemOf(itemId)?.removeAttribute('aria-busy');
         if (this._qtyLines.size === 0) this._markStale();
     }
 
@@ -1194,10 +1200,12 @@ export class HyperionMiniCart extends LitElement {
             form.submit();
             return;
         }
-        controls.forEach((control) => { control.disabled = true; });
+        // The lines of the controls that asked are busy until the answer.
+        const lines = controls.map((control) => control.closest(ITEM_SELECTOR)).filter(Boolean);
+        lines.forEach((line) => line.setAttribute('aria-busy', 'true'));
         this._updating = true;
         this._ajax(url, values).then(({ ok, warned }) => {
-            controls.forEach((control) => { control.disabled = false; });
+            lines.forEach((line) => line.removeAttribute('aria-busy'));
             this._updating = false;
             if (ok) this._broadcast();
             if (ok && !warned && done) this._writeStatus(done);

@@ -396,7 +396,7 @@ const pickVariant = async (page) => {
         const option = groups.nth(i).locator('[part="swatch-item"][data-available="true"]').first();
         await option.tap();
         await sleep(250);
-        picked.push(await option.evaluate((b) => ({ attribute: b.getAttribute('data-attribute-id'), option: b.getAttribute('data-option-id'), label: b.textContent.replace(/\s+/g, ' ').trim(), pressed: b.getAttribute('aria-pressed') })));
+        picked.push(await option.evaluate((b) => ({ attribute: b.getAttribute('data-attribute-id'), option: b.getAttribute('data-option-id'), label: b.textContent.replace(/\s+/g, ' ').trim(), checked: b.getAttribute('aria-checked') })));
     }
     return picked;
 };
@@ -456,7 +456,7 @@ async function stickyAdd(pass) {
     await clearShifts(page);
     const picked = await pickVariant(page);
     const variantLine = ((await page.locator('[data-hyperion-sticky-variant]').textContent()) || '').trim();
-    check(`${label}: the bar names the chosen variant`, picked.length >= 2 && picked.every((p) => p.pressed === 'true' && variantLine.includes(p.label)), `"${variantLine}" for ${picked.map((p) => p.label).join(', ')}`);
+    check(`${label}: the bar names the chosen variant`, picked.length >= 2 && picked.every((p) => p.checked === 'true' && variantLine.includes(p.label)), `"${variantLine}" for ${picked.map((p) => p.label).join(', ')}`);
     await scrollPastMain(page);
     await sleep(600);
     const [request] = await Promise.all([
@@ -576,8 +576,8 @@ const contentFacts = (page, id) => page.evaluate(([sel, productId]) => {
     const options = [...(root?.querySelectorAll('[part="swatch-item"]') ?? [])];
     return {
         defined: !!customElements.get('hyperion-swatches') && !!root,
-        groups: groups.length, labelled: groups.every((g) => g.getAttribute('role') === 'group' && !!g.getAttribute('aria-labelledby')),
-        options: options.length, buttons: options.every((b) => b.localName === 'button' && ['true', 'false'].includes(b.getAttribute('aria-pressed'))),
+        groups: groups.length, labeled: groups.every((g) => g.getAttribute('role') === 'radiogroup' && !!g.getAttribute('aria-labelledby')),
+        options: options.length, buttons: options.every((b) => b.localName === 'button' && b.getAttribute('role') === 'radio' && ['true', 'false'].includes(b.getAttribute('aria-checked')) && !b.hasAttribute('aria-pressed')),
         stepper: !!content.querySelector('[data-hyperion-qty-step="-1"]') && !!content.querySelector('[data-hyperion-qty-step="1"]') && !!content.querySelector('input[name="qty"]'),
         qty: content.querySelector('input[name="qty"]')?.value ?? '',
         button: !!content.querySelector('form button[type="submit"][data-hyperion-atc]'),
@@ -596,7 +596,7 @@ const pickInDialog = async (page) => {
         const option = groups.nth(i).locator('[part="swatch-item"][data-available="true"]').first();
         await option.tap();
         await sleep(200);
-        picked.push(await option.evaluate((b) => ({ attribute: b.getAttribute('data-attribute-id'), option: b.getAttribute('data-option-id'), pressed: b.getAttribute('aria-pressed') })));
+        picked.push(await option.evaluate((b) => ({ attribute: b.getAttribute('data-attribute-id'), option: b.getAttribute('data-option-id'), checked: b.getAttribute('aria-checked') })));
     }
     return picked;
 };
@@ -676,8 +676,8 @@ async function quickAddDialog(pass) {
         loaded && quickRequests() - before === 1 && ready.content && !ready.skeleton && ready.productId === id && isSheet(ready)
         && Math.abs(ready.rect.height - loading.rect.height) <= 0.5 && Math.abs(ready.rect.top - loading.rect.top) <= 0.5,
         `${quickRequests() - before} request(s), ${JSON.stringify({ loading: loading?.rect, ready: ready?.rect, content: ready?.content })}`);
-    check(`${label}: the dialog shows the product (image, name, named after it), its options as toggle buttons in labeled groups, the quantity stepper and Add to Cart`,
-        !!content && content.image && content.name === name && ready.name.includes(name) && content.defined && content.groups >= 2 && content.labelled && content.options > 0 && content.buttons
+    check(`${label}: the dialog shows the product (image, name, named after it), its options as radio buttons in labeled radio groups, the quantity stepper and Add to Cart`,
+        !!content && content.image && content.name === name && ready.name.includes(name) && content.defined && content.groups >= 2 && content.labeled && content.options > 0 && content.buttons
         && content.stepper && content.qty === '1' && content.button, JSON.stringify({ name: ready.name, ...content }));
 
     // A missing option: nothing is posted and the first group is marked.
@@ -695,7 +695,7 @@ async function quickAddDialog(pass) {
     await page.locator(`${QUICK} [data-hyperion-qty-step="1"]`).tap();
     await sleep(300);
     const stepped = await contentFacts(page, id);
-    check(`${label}: the options are pressed and the plus button raises the quantity to 2`, picked.length >= 2 && picked.every((p) => p.pressed === 'true') && stepped?.qty === '2',
+    check(`${label}: the options are checked and the plus button raises the quantity to 2`, picked.length >= 2 && picked.every((p) => p.checked === 'true') && stepped?.qty === '2',
         JSON.stringify({ picked, qty: stepped?.qty }));
 
     // An add the server refuses: the dialog stays open with the message.
@@ -772,12 +772,12 @@ const filterValue = (page, name) => page.evaluate((filter) => {
     const link = document.querySelector(`#hyperion-layered-nav details[data-hyperion-filter="${filter}"] a[hx-get]`);
     return link ? new URL(link.href).searchParams.get(filter) : null;
 }, name);
-/** The options of one attribute in the dialog of a product: their ids and pressed states. */
+/** The options of one attribute in the dialog of a product: their ids and checked states. */
 const dialogOptions = (page, id, attribute = null) => page.evaluate(([sel, productId, attr]) => {
     const root = document.querySelector(`${sel} [data-hyperion-quick-add-content="${productId}"] hyperion-swatches`)?.shadowRoot;
     return [...(root?.querySelectorAll('[part="swatch-item"]') ?? [])]
         .filter((b) => attr === null || b.getAttribute('data-attribute-id') === attr)
-        .map((b) => ({ attribute: b.getAttribute('data-attribute-id'), option: b.getAttribute('data-option-id'), pressed: b.getAttribute('aria-pressed') }));
+        .map((b) => ({ attribute: b.getAttribute('data-attribute-id'), option: b.getAttribute('data-option-id'), checked: b.getAttribute('aria-checked') }));
 }, [QUICK, id, attribute]);
 
 async function quickAddPreselect() {
@@ -794,8 +794,8 @@ async function quickAddPreselect() {
     await sleep(400);
     const options = await dialogOptions(page, facts[0].id);
     const filtered = options.filter((o) => o.option === color);
-    check(`filtered listing (?color=${color}): the dialog opens with the filtered color pressed before any tap`,
-        loaded && filtered.length === 1 && filtered[0].pressed === 'true', JSON.stringify({ loaded, filtered, pressed: options.filter((o) => o.pressed === 'true') }));
+    check(`filtered listing (?color=${color}): the dialog opens with the filtered color checked before any tap`,
+        loaded && filtered.length === 1 && filtered[0].checked === 'true', JSON.stringify({ loaded, filtered, checked: options.filter((o) => o.checked === 'true') }));
     await page.keyboard.press('Escape');
     noProblems(j, 'filtered listing');
     await j.close();

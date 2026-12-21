@@ -92,10 +92,12 @@ describe('<hc-button>', () => {
         expect(button.className).not.toMatch(/opacity/);
     });
 
-    it('busy: aria-disabled and aria-busy while the order is on its way, never natively disabled, not dimmed', async () => {
+    it('busy: aria-busy while the order is on its way, never disabled in any form, not dimmed', async () => {
         const button = await mount({ softDisabled: true, loading: true });
         expect(button.disabled).toBe(false);
-        expect(button.getAttribute('aria-disabled')).toBe('true');
+        // A screen reader says "unavailable" when the focused button turns
+        // disabled: the press that started the work would be answered by that.
+        expect(button.hasAttribute('aria-disabled')).toBe(false);
         expect(button.getAttribute('aria-busy')).toBe('true');
         expect(button.classList.contains('bg-accent')).toBe(true);
         expect(button.className).not.toMatch(/opacity/);
@@ -117,7 +119,8 @@ describe('<hc-button>', () => {
         await el.updateComplete;
         expect(document.activeElement).toBe(button);
         expect(button.disabled).toBe(false);
-        expect(button.getAttribute('aria-disabled')).toBe('true');
+        expect(button.hasAttribute('aria-disabled')).toBe(false);
+        expect(button.getAttribute('aria-busy')).toBe('true');
         // Enter and Space on a focused button reach it as a click.
         button.click();
         button.click();

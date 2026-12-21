@@ -7,6 +7,13 @@
 // it has none) inside `min` / `max` and fires the `input` and `change` events
 // a typed value would fire. Without this module the field works alone.
 //
+// A button changes a field that does not have the focus, so nothing would
+// be said: the status line `[data-hyperion-qty-status]` printed next to the
+// buttons (same parent) gets the new quantity in its phrase, the attribute's
+// value with `%1` ("Quantity: %1"). Nothing is written when the field did
+// not move (a step past `min` or `max`), and a typed quantity is read by the
+// field itself.
+//
 // Delegated on the document, so buttons added later work too. The cart form
 // (`#hyperion-cart-form`) has its own stepper logic (lib/cart-qty.js): its
 // buttons are left alone.
@@ -27,6 +34,7 @@
 // cancels it.
 
 const STEP = '[data-hyperion-qty-step]';
+const STATUS = 'data-hyperion-qty-status';
 const PRODUCT_FORM_CHECK = 'hyperion:product-form-check';
 const CART_FORM = '#hyperion-cart-form';
 const GROUPED = '[data-hyperion-grouped-required]';
@@ -164,6 +172,21 @@ export function installQtyStepper(doc = document) {
         if (!button || button.closest(CART_FORM)) return;
         const input = doc.getElementById(button.getAttribute('aria-controls') || '');
         if (!input || input.tagName !== 'INPUT') return;
-        stepQuantity(input, Number.parseInt(button.getAttribute('data-hyperion-qty-step') || '', 10));
+        if (!stepQuantity(input, Number.parseInt(button.getAttribute('data-hyperion-qty-step') || '', 10))) return;
+        const status = button.parentElement?.querySelector(`[${STATUS}]`);
+        const phrase = status?.getAttribute(STATUS) ?? '';
+        if (!phrase) return;
+        const text = phrase.replace('%1', input.value);
+        if (status.textContent !== text) {
+            status.textContent = text;
+            return;
+        }
+        // The same sentence again (2, a typed 1, then 2 with the button): a
+        // region whose text does not change is not announced, so it is
+        // emptied and written a frame later.
+        status.textContent = '';
+        requestAnimationFrame(() => {
+            status.textContent = text;
+        });
     });
 }

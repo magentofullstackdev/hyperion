@@ -2812,9 +2812,13 @@ price, no `basePrice` means the final price, no `tierPrices` means none, no
 `isMain` means the first image, no swatch entry means the option label.
 
 Behavior:
-  * Every option is a toggle button (`aria-pressed`) in a `role="group"`
-    named by its label, one tab stop per group (roving tabindex: ArrowLeft /
-    ArrowRight / Home / End move the focus, Space / Enter toggle).
+  * Every attribute is a `role="radiogroup"` named by its label and marked
+    `aria-required`; every option is a `<button type="button">` with
+    `role="radio"` and `aria-checked`. One tab stop per group (roving
+    tabindex): ArrowLeft / ArrowRight / ArrowUp / ArrowDown / Home / End
+    move the focus without choosing, Space / Enter choose the focused
+    option. A screen reader enters its focus mode on a radio, so the
+    arrows reach the group.
   * A click on the selected option clears that attribute. An option the
     other picks make unreachable stays focusable (`aria-disabled`,
     `data-available="false"`, struck through): choosing it keeps the pick and
@@ -2892,12 +2896,12 @@ skeleton or controls) stay visible through the default slot.
 
 | Part | Description |
 | --- | --- |
-| `attribute-group` | One attribute: label line, options row and message line. |
+| `attribute-group` | One attribute (`role="radiogroup"`): label line, options row and message line. |
 | `attribute-label` | Label line of an attribute with the chosen option. |
 | `message` | Validation line of an attribute. |
-| `options` | Row of the options of an attribute (`role="group"`). |
+| `options` | Row of the options of an attribute. |
 | `price-display` | Price the component renders when no `price-target` is set. |
-| `swatch-item` | One option button (`aria-pressed`, `data-swatch-type`, `data-available`). |
+| `swatch-item` | One option button (`role="radio"`, `aria-checked`, `aria-disabled` when unavailable, `data-swatch-type`, `data-available`). |
 | `swatch-list` | Box of all attribute groups. |
 
 ### CSS custom properties

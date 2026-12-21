@@ -163,3 +163,9 @@
     }
 
 }
+
+/* A rail on the right follows the product list in the markup and on the
+   page: the link that skips the filters would jump backward there. */
+.page-layout-2columns-right [data-hyperion-skip-to-list] {
+    display: none;
+}

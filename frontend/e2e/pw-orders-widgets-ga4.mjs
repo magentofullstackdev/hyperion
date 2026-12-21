@@ -620,8 +620,8 @@ async function variantJourney(who, j) {
         await page.goto(base + u('/breathe-easy-tank.html'), { waitUntil: 'load' });
         await page.waitForFunction(() => !!document.querySelector('hyperion-swatches')?.shadowRoot?.querySelector('[data-option-id]'), null, { timeout: 20000 }).catch(() => {});
         const swatches = page.locator('hyperion-swatches').first();
-        await swatches.getByRole('button', { name: size, exact: true }).click({ timeout: 10000 });
-        await swatches.getByRole('button', { name: color, exact: true }).click({ timeout: 10000 });
+        await swatches.getByRole('radio', { name: size, exact: true }).click({ timeout: 10000 });
+        await swatches.getByRole('radio', { name: color, exact: true }).click({ timeout: 10000 });
         if (qty > 1) await page.fill('#product_addtocart_form input[name="qty"]', String(qty));
         await page.click('#product_addtocart_form button[type="submit"]');
         await toast(page);

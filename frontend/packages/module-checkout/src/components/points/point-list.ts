@@ -109,7 +109,7 @@ export class PointList extends LitElement {
                 </div>
                 <button type="button"
                         id="${id}-select"
-                        class="inline-flex min-h-11 shrink-0 items-center justify-center rounded-control border border-solid px-4 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-accent ${selected
+                        class="inline-flex min-h-11 shrink-0 items-center justify-center rounded-control border border-solid px-4 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-accent focus:ring-offset-2 ${selected
                             ? 'border-accent bg-accent text-on-accent'
                             : 'border-field bg-surface-raised text-brand hover:bg-subtle'} ${unavailable ? 'opacity-50 cursor-not-allowed' : ''}"
                         aria-labelledby="${id}-select-label ${id}-name"

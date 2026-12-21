@@ -10,14 +10,17 @@
 //
 //   * the minus / plus buttons: they move the field by its `step` inside
 //     `min` / `max` and fire the `change` the form waits for;
-//   * the busy state: while the form's request runs, the stepper buttons of
-//     the edited lines are disabled (the field stays usable: a newer change
-//     replaces the request in flight);
+//   * the busy state: while the form's request runs, the edited lines carry
+//     `aria-busy="true"` and their stepper buttons do nothing (the field
+//     stays usable: a newer change replaces the request in flight). No
+//     button is disabled for it: a control that turns disabled under the
+//     focus loses the focus, and a screen reader says "unavailable" in the
+//     middle of the update;
 //   * the keyboard focus after a quantity change: the swap replaces the
-//     edited line, and a disabled button drops the focus, so after the swap
-//     the focus goes back to the control of that line the shopper was on,
-//     found by the line's item id. A shopper who moved to another part of
-//     the page keeps the focus there;
+//     edited line, so after the swap the focus goes back to the control of
+//     that line the shopper was on (the button pressed, or the one the Tab
+//     key reached after a typed quantity), found by the line's item id. A
+//     shopper who moved to another part of the page keeps the focus there;
 //   * the keyboard focus after every other request that replaces the cart
 //     section (Remove, Move to Wishlist, a gift message saved or removed):
 //     the control that had the focus (or, with the focus nowhere, the one
@@ -31,9 +34,9 @@
 //     status such as the 422 of an expired form key or of a quantity the
 //     store refuses, a network error, a timeout, an abort) changed nothing,
 //     so the edited fields go back to the quantity the server rendered (their
-//     `value` attribute, which only a new cart fragment changes), and a focus
-//     the busy state dropped goes back to the control last used (the field
-//     when that button is disabled again). A request followed by a newer
+//     `value` attribute, which only a new cart fragment changes), and a lost
+//     focus goes back to the control last used (the field when the restored
+//     quantity disables that button). A request followed by a newer
 //     change is superseded: the newer request decides. The answer's toast
 //     tells the shopper why; nothing else is announced.
 //
@@ -60,6 +63,7 @@ const LINE = '[data-hyperion-cart-item]';
 const INPUT = '[data-hyperion-qty]';
 const STEP = '[data-hyperion-qty-step]';
 const EDITING = 'data-hyperion-qty-editing';
+const BUSY = 'aria-busy';
 const HEADING = '#hyperion-cart-title';
 const GIFT = 'data-hyperion-gift-message';
 const ESTIMATE_FORM = '[data-hyperion-cart-estimate-form]';
@@ -211,7 +215,8 @@ export function installCartQty(root = document) {
         const button = event.target?.closest?.(STEP);
         const line = button?.closest(LINE);
         const input = line?.querySelector(INPUT);
-        if (!input || button.disabled) return;
+        // A line whose request runs takes no further step until its answer.
+        if (!input || button.disabled || line.getAttribute(BUSY) === 'true') return;
         const rules = qtyRulesOf(input);
         const direction = directionOf(button);
         const current = rules.parse(input.value);
@@ -245,9 +250,7 @@ export function installCartQty(root = document) {
     const onBeforeRequest = (event) => {
         if (!event.detail?.elt?.matches?.(FORM)) return;
         sentAt = changes;
-        editedLines().forEach((line) => {
-            line.querySelectorAll(STEP).forEach((button) => { button.disabled = true; });
-        });
+        editedLines().forEach((line) => line.setAttribute(BUSY, 'true'));
     };
 
     // A request that ends without a swap leaves the lines in the document:
@@ -262,6 +265,7 @@ export function installCartQty(root = document) {
         const revert = refused && changes === sentAt;
         let last = null;
         editedLines().forEach((line) => {
+            line.removeAttribute(BUSY);
             const input = line.querySelector(INPUT);
             const confirmed = input?.getAttribute('value');
             if (revert && input && confirmed !== null) {
@@ -274,9 +278,9 @@ export function installCartQty(root = document) {
             }
             paintButtons(line);
         });
-        // No swap follows: a focus lost to the disabled button is given back
-        // here, once the buttons are enabled again. An engine may leave the
-        // focus on the disabled button itself: that focus is lost too.
+        // No swap follows: a focus that was lost is given back here. An
+        // engine may leave the focus on a button the restored quantity
+        // disables: that focus is lost too.
         const active = root.activeElement;
         if (!last || (active && active !== root.body && active.isConnected && active.disabled !== true)) return;
         const target = findControl(last.line, last.control);
@@ -285,8 +289,8 @@ export function installCartQty(root = document) {
 
     // A quantity change (a request of the cart form after an edit): the
     // focus at the time of the swap decides where it goes afterwards. On the
-    // stepper it stays on that control, lost (a disabled button) it returns
-    // to the control last used, elsewhere in the cart it goes to the line's
+    // stepper it stays on that control, lost it returns to the control last
+    // used, elsewhere in the cart it goes to the line's
     // field, outside the cart it is left alone.
     const captureEdit = () => {
         const active = root.activeElement;

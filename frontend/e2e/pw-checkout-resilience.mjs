@@ -238,7 +238,7 @@ async function fillAddress(page, { email = null, street = ADDRESS.street, postco
 const placeOrderButton = (page) => page.locator('[data-hyperion-place-order] button');
 const placeOrderUsable = (page, timeout = 40000) => page.waitForFunction(() => {
     const button = document.querySelector('[data-hyperion-place-order] button');
-    return !!button && button.getAttribute('aria-disabled') !== 'true' && !button.disabled;
+    return !!button && button.getAttribute('aria-disabled') !== 'true' && button.getAttribute('aria-busy') !== 'true' && !button.disabled;
 }, null, { timeout }).then(() => true).catch(() => false);
 
 // Rates on screen, Check / Money order selected, Place Order usable.

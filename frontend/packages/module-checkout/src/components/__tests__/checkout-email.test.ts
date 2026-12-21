@@ -328,10 +328,11 @@ describe('<checkout-email> form', () => {
         }
     }
 
-    /** A busy button stays focusable: `aria-disabled`, never the native `disabled`. */
+    /** A busy button stays focusable: `aria-busy`, never disabled in any form. */
     function busy(button: HTMLButtonElement): boolean {
         expect(button.disabled).toBe(false);
-        return button.getAttribute('aria-disabled') === 'true';
+        expect(button.hasAttribute('aria-disabled')).toBe(false);
+        return button.getAttribute('aria-busy') === 'true';
     }
 
     async function mount(): Promise<void> {

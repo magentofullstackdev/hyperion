@@ -19,7 +19,7 @@
         <?= $escaper->escapeHtml(__('Looks like you haven\'t added anything yet.')) ?>
     </p>
     <a href="<?= $escaper->escapeUrl($block->getContinueShoppingUrl() ?: $block->getBaseUrl()) ?>"
-       class="inline-block py-3 px-6 bg-primary text-white font-bold rounded-lg hover:bg-primary-hover transition-colors shadow-md hover:shadow-lg text-sm uppercase tracking-wider">
+       class="btn-primary shadow-md hover:shadow-lg">
         <?= $escaper->escapeHtml(__('Start Shopping')) ?>
     </a>
 </div>

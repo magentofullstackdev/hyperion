@@ -129,11 +129,12 @@ describe('<coupon-form> draft', () => {
         expect(applyCoupon).toHaveBeenCalledTimes(1);
         expect(document.activeElement).toBe(apply);
         expect(apply.disabled).toBe(false);
-        expect(apply.getAttribute('aria-disabled')).toBe('true');
+        expect(apply.hasAttribute('aria-disabled')).toBe(false);
+        expect(apply.getAttribute('aria-busy')).toBe('true');
 
         getStore().couponError.set('The coupon code isn\'t valid. Verify the code and try again.');
         answer(false);
-        await vi.waitFor(() => expect(apply.hasAttribute('aria-disabled')).toBe(false));
+        await vi.waitFor(() => expect(apply.hasAttribute('aria-busy')).toBe(false));
         await settle(el);
 
         expect(el.querySelector(`#${input.id}-msg`)).toBe(message);

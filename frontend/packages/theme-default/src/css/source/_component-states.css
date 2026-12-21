@@ -3,7 +3,8 @@
 
 /*
  * Interaction states of the components of _components.css: hover and focus
- * of the shared component classes, the larger hit areas of small controls on
+ * of the shared component classes, the inset focus indicator of a control
+ * inside a box that clips (`.focus-inset`), the larger hit areas of small controls on
  * touch screens (invisible, they only catch a tap), and what shows while an
  * htmx request runs (the request indicator, the Load more link, the Add to
  * Cart button).
@@ -31,6 +32,15 @@
 
     .btn-link {
         @apply hover:text-primary-hover focus:outline-none focus-visible:ring-2 focus-visible:ring-primary;
+    }
+
+    /* A focus indicator drawn inside the box, for a link or a button that an
+       ancestor clips (a clamped heading, a card that hides its overflow): a
+       ring around the box would be cut there. An outline, not an inset
+       shadow, so it also paints over an image the link holds. */
+    .focus-inset:focus-visible {
+        outline: 2px solid rgb(var(--color-primary));
+        outline-offset: -2px;
     }
 }
 

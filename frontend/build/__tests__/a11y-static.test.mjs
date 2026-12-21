@@ -331,6 +331,42 @@ test('field-border: a bracket color is a color, a bracket length a width', () =>
     assert.deepEqual(hits('<input type="text" class="border-[length:var(--w)] border-subtle">'), ['1 field-border']);
 });
 
+// ---------------------------------------------------------------- filled-focus
+
+test('filled-focus: a control filled with the primary color needs a focus ring with a gap', () => {
+    assert.deepEqual(hits('<button class="bg-primary text-on-primary focus:outline-none focus:ring-2 focus:ring-primary">Go</button>'), ['1 filled-focus']);
+    assert.deepEqual(hits('<a href="/" class="bg-primary text-on-primary">Go</a>'), ['1 filled-focus']);
+    assert.deepEqual(hits('<a href="/" class="border border-primary hover:bg-primary focus:ring-2 focus:ring-primary">Go</a>'), ['1 filled-focus']);
+});
+
+test('filled-focus: the button class, a gap, a ring in another color, a tint and a badge pass', () => {
+    assert.deepEqual(hits('<button class="btn-primary w-full">Go</button>'), []);
+    assert.deepEqual(hits('<button class="bg-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2">Go</button>'), []);
+    assert.deepEqual(hits('<button class="bg-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-white">Go</button>'), []);
+    assert.deepEqual(hits('<button class="bg-primary/10 text-primary-strong focus:ring-2 focus:ring-primary">Go</button>'), []);
+    assert.deepEqual(hits('<span class="bg-primary text-on-primary">3</span>'), []);
+    assert.deepEqual(hits('<?php $ring = \'focus:ring-2 focus:ring-primary focus:ring-offset-2\'; ?>\n<a href="/" class="<?= $escaper->escapeHtmlAttr($ring) ?> bg-primary">Go</a>'), []);
+    assert.deepEqual(hits('<a href="/" class="<?= $escaper->escapeHtmlAttr($layout) ?> bg-primary">Go</a>'), []);
+});
+
+test('filled-focus: any solid fill with a ring of its own color fails, a shade of the fill is no other color, a pseudo-element is no fill', () => {
+    assert.deepEqual(hits('<button class="bg-error text-on-error focus:outline-none focus:ring-2 focus:ring-error">Cancel order</button>'), ['1 filled-focus']);
+    assert.deepEqual(hits('<button class="bg-error text-on-error focus:outline-none focus:ring-2 focus:ring-error focus:ring-offset-2">Cancel order</button>'), []);
+    assert.deepEqual(hits('<button class="bg-error text-on-error">Cancel order</button>'), []);
+    assert.deepEqual(hits('<button class="bg-primary focus:outline-none focus:ring-2 focus:ring-primary-hover">Go</button>'), ['1 filled-focus']);
+    assert.deepEqual(hits('<a href="/" class="relative after:absolute after:bg-primary focus-visible:ring-2 focus-visible:ring-primary">Go</a>'), []);
+});
+
+test('filled-focus: a class string or an @apply list that holds the fill and a ring without a gap fails', () => {
+    assert.deepEqual(hits("const PRIMARY = 'bg-primary text-on-primary focus:outline-none focus:ring-2 focus:ring-primary';", 'script'), ['1 filled-focus']);
+    assert.deepEqual(hits("const PRIMARY = 'bg-primary text-on-primary focus:ring-2 focus:ring-primary focus:ring-offset-2';", 'script'), []);
+    assert.deepEqual(hits("const BADGE = 'bg-primary text-on-primary rounded-full';", 'script'), []);
+    assert.deepEqual(hits("const base = 'bg-accent text-on-accent focus:outline-none focus:ring-2 focus:ring-accent';", 'script'), ['1 filled-focus']);
+    assert.deepEqual(hits("const base = 'bg-accent text-on-accent focus:ring-2 focus:ring-accent focus:ring-offset-2';", 'script'), []);
+    assert.deepEqual(hits('.x { @apply bg-primary focus:ring-2 focus:ring-primary; }', 'stylesheet'), ['1 filled-focus']);
+    assert.deepEqual(hits('.x { @apply bg-primary focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2; }', 'stylesheet'), []);
+});
+
 // ---------------------------------------------------------------- tint-text
 
 test('tint-text: primary text on a primary tint fails, also behind one state variant', () => {

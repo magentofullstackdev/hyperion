@@ -118,13 +118,52 @@ describe('cart-qty', () => {
         expect(item(7).hasAttribute('data-hyperion-qty-editing')).toBe(true);
     });
 
-    test('while the cart form posts, the stepper buttons of the edited line only are disabled', () => {
+    test('while the cart form posts, the edited line only is busy and none of its controls is disabled', () => {
+        plus(7).focus();
         plus(7).click();
         htmx('htmx:beforeRequest', form());
-        expect(plus(7).disabled).toBe(true);
-        expect(minus(7).disabled).toBe(true);
+        expect(item(7).getAttribute('aria-busy')).toBe('true');
+        expect(item(9).hasAttribute('aria-busy')).toBe(false);
+        expect(plus(7).disabled).toBe(false);
+        expect(minus(7).disabled).toBe(false);
         expect(input(7).disabled).toBe(false);
-        expect(plus(9).disabled).toBe(false);
+        // The control the shopper is on keeps the focus and its state.
+        expect(document.activeElement).toBe(plus(7));
+        expect(plus(7).hasAttribute('aria-disabled')).toBe(false);
+    });
+
+    test('a stepper button of a busy line does nothing: no second change while the request runs', () => {
+        plus(7).click();
+        htmx('htmx:beforeRequest', form());
+        plus(7).click();
+        minus(7).click();
+        expect(input(7).value).toBe('3');
+        expect(changes).toEqual(['3']);
+        // Another line is not held.
+        plus(9).click();
+        expect(changes).toEqual(['3', '2']);
+    });
+
+    test('the end of the request without a swap ends the busy state', () => {
+        plus(7).click();
+        htmx('htmx:beforeRequest', form());
+        answered(200);
+        expect(item(7).hasAttribute('aria-busy')).toBe(false);
+        plus(7).click();
+        expect(input(7).value).toBe('4');
+    });
+
+    test('a quantity typed before Tab to the plus button leaves the focus on that button after the swap', () => {
+        input(7).focus();
+        input(7).value = '5';
+        plus(7).focus();
+        input(7).dispatchEvent(new Event('change', { bubbles: true }));
+        htmx('htmx:beforeRequest', form());
+        expect(document.activeElement).toBe(plus(7));
+        const old = plus(7);
+        swap([{ id: 7, qty: 5 }, { id: 9, qty: 1 }]);
+        expect(document.activeElement).toBe(plus(7));
+        expect(document.activeElement).not.toBe(old);
     });
 
     test('a request of another element disables nothing', () => {
@@ -155,7 +194,7 @@ describe('cart-qty', () => {
     test('after a refused change the focus returns to the stepper button the shopper pressed', () => {
         plus(7).focus();
         plus(7).click();
-        // The focus the busy state drops (the test environment keeps it on a disabled button).
+        // A focus lost while the request ran.
         plus(7).blur();
         htmx('htmx:beforeRequest', form());
         expect(document.activeElement).toBe(document.body);
@@ -252,7 +291,7 @@ describe('cart-qty', () => {
         plus(7).click();
         htmx('htmx:beforeRequest', form());
         // The shopper types a new quantity while the first request runs (the
-        // buttons are busy); hx-sync replace aborts it when the delayed
+        // line is busy); hx-sync replace aborts it when the delayed
         // trigger sends the second one.
         input(7).value = '5';
         input(7).dispatchEvent(new Event('change', { bubbles: true }));
@@ -268,7 +307,7 @@ describe('cart-qty', () => {
         plus(7).focus();
         plus(7).click();
         htmx('htmx:beforeRequest', form());
-        // A disabled button drops the focus.
+        // A focus lost while the request ran.
         document.activeElement.blur();
         const old = plus(7);
         swap([{ id: 7, qty: 3 }, { id: 9, qty: 1 }]);

@@ -1200,10 +1200,14 @@ export class HyperionGallery extends LitElement {
             lightbox.on('loadComplete', ({ content, slide }) => this._fitLoadedSlide(dataSource, content, slide));
             lightbox.on('beforeOpen', () => this._pushLightboxState());
             lightbox.on('afterInit', () => this._describeLightbox(lightbox.pswp));
+            lightbox.on('change', () => this._sayLightboxPosition(lightbox.pswp));
             lightbox.on('close', () => this._onLightboxClose());
             // PhotoSwipe destroys itself at the end of its close animation.
             lightbox.on('destroy', () => {
-                if (this._lightbox === lightbox) this._lightbox = null;
+                if (this._lightbox === lightbox) {
+                    this._lightbox = null;
+                    this._lightboxStatus = null;
+                }
                 this._returnFocus();
             });
 
@@ -1228,6 +1232,10 @@ export class HyperionGallery extends LitElement {
      * dialog covers the page and keeps the focus (`_keepTabInLightbox()`):
      * it is modal, named by the gallery label; the carousel takes the
      * translated word (none without it) and the slides lose theirs.
+     * PhotoSwipe keeps its slide container out of the live regions
+     * (`aria-live="off"`), so a change of image is silent: the dialog gets
+     * a status of its own for the position (`_sayLightboxPosition()`),
+     * outside that container.
      */
     _describeLightbox(pswp) {
         const root = pswp?.element;
@@ -1238,6 +1246,33 @@ export class HyperionGallery extends LitElement {
         if (this.roledescriptionLabel) pswp.scrollWrap?.setAttribute('aria-roledescription', this.roledescriptionLabel);
         else pswp.scrollWrap?.removeAttribute('aria-roledescription');
         for (const holder of pswp.mainScroll?.itemHolders ?? []) holder.el?.removeAttribute('aria-roledescription');
+        const status = document.createElement('span');
+        status.setAttribute('role', 'status');
+        // Read, not shown: the dialog is in the page, where the styles of the shadow root do not reach.
+        Object.assign(status.style, {
+            position: 'absolute',
+            width: '1px',
+            height: '1px',
+            margin: '-1px',
+            padding: '0',
+            overflow: 'hidden',
+            clipPath: 'inset(50%)',
+            whiteSpace: 'nowrap',
+            border: '0',
+        });
+        root.append(status);
+        this._lightboxStatus = status;
+        // The image the dialog opens on is not announced: the dialog's name is.
+        this._lightboxSaid = pswp.currIndex;
+    }
+
+    /** "Image 2 of 5" once per change of image in the lightbox (arrows, buttons, a swipe). */
+    _sayLightboxPosition(pswp) {
+        const status = this._lightboxStatus;
+        const index = pswp?.currIndex;
+        if (!status || !Number.isInteger(index) || index === this._lightboxSaid) return;
+        this._lightboxSaid = index;
+        status.textContent = this._positionText(index);
     }
 
     /**

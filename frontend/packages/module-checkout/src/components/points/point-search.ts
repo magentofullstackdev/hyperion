@@ -82,7 +82,7 @@ export class PointSearch extends LitElement {
         const types = this.pointTypes.filter((type) => type.code !== '' && type.label !== '');
         const locate = this.searchBy.includes('geolocation') && this.locateLabel !== '';
         // A native button of the checkout page has no border style of its own: the edge needs one.
-        const button = 'inline-flex min-h-11 items-center justify-center rounded-control border border-solid px-4 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-accent';
+        const button = 'inline-flex min-h-11 items-center justify-center rounded-control border border-solid px-4 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-accent focus:ring-offset-2';
         return html`
             <div role="search" aria-busy=${this.busy ? 'true' : 'false'} data-point-search>
                 <label for=${id} class="hc-field-label text-brand">${this.label}</label>

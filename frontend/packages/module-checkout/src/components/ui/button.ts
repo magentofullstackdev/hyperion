@@ -30,10 +30,12 @@ export class Button extends LitElement {
      */
     @property({ type: Boolean }) public softDisabled = false;
     /**
-     * Busy: a spinner, `aria-busy` and `aria-disabled`, never the native
-     * `disabled`, so a button that had the focus keeps it while its request
-     * runs (a natively disabled button drops the focus to the page). Every
-     * activation while busy is ignored: a click, Enter or Space on the
+     * Busy: a spinner and `aria-busy`, never the native `disabled` and never
+     * `aria-disabled`, so a button that had the focus keeps it while its
+     * request runs and says nothing new: a natively disabled button drops
+     * the focus to the page, and a screen reader answers the press that
+     * started the work with "unavailable" when the focused button turns
+     * `aria-disabled`. Every activation while busy is ignored: a click, Enter or Space on the
      * button, and Enter in a field of its form, which the browser turns into
      * a click on the form's default button. `disabled` stays the native
      * state of a button that cannot be used for another reason.
@@ -51,7 +53,7 @@ export class Button extends LitElement {
     public override createRenderRoot(): HTMLElement { return this; }
 
     public override render(): unknown {
-        const base = 'inline-flex items-center justify-center gap-2 rounded-md px-4 py-2 text-sm font-semibold transition-colors focus:outline-none focus:ring-2 focus:ring-accent';
+        const base = 'inline-flex items-center justify-center gap-2 rounded-md px-4 py-2 text-sm font-semibold transition-colors focus:outline-none focus:ring-2 focus:ring-accent focus:ring-offset-2';
         const soft = this.softDisabled && !this.disabled && !this.loading;
         const variants = {
             primary: soft ? 'bg-muted text-on-accent' : 'bg-accent text-on-accent hover:bg-accent/90',
@@ -63,7 +65,7 @@ export class Button extends LitElement {
         let state = '';
         if (this.loading) state = 'cursor-wait';
         else if (this.disabled) state = 'opacity-50 cursor-not-allowed';
-        const ariaDisabled = !this.disabled && (soft || this.loading);
+        const ariaDisabled = soft;
         return html`
             <button
                 type=${this.type}

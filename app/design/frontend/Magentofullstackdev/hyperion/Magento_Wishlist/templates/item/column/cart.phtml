@@ -58,7 +58,7 @@ $allowedQty = $allowedQuantity->setItem($item)->getMinMaxQty();
                 class="inline-flex flex-1 items-center justify-center gap-2 px-3 py-2
                        rounded-lg bg-primary text-on-primary text-sm font-semibold
                        hover:bg-primary-hover hover:shadow-md transition-all
-                       focus:outline-none focus:ring-2 focus:ring-primary">
+                       focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-2">
             <?= /* @noEscape */ $icons->render('cart', 'w-4 h-4') ?>
             <?= $escaper->escapeHtml(__('Add to Cart')) ?>
         </button>

@@ -170,13 +170,21 @@ describe('<hyperion-mini-cart> quantity stepper', () => {
         expect(sr.querySelector('[data-hyperion-minicart-qty]').disabled).toBe(false);
         expect(sr.querySelector('[data-hyperion-minicart-qty-step="1"]').disabled).toBe(false);
         expect(sr.querySelector('[data-hyperion-minicart-qty-step="-1"]').disabled).toBe(false);
-        expect(sr.querySelector('[data-hyperion-minicart-remove]').disabled).toBe(true);
+        // Held in code, never disabled: a button that turns disabled under the focus loses it.
+        const remove = sr.querySelector('[data-hyperion-minicart-remove]');
+        expect(remove.disabled).toBe(false);
+        expect(remove.closest('[data-hyperion-minicart-item]').getAttribute('aria-busy')).toBe('true');
+        remove.click();
+        await tick();
+        expect(ajax).toHaveBeenCalledTimes(1);
         answer();
         await tick();
         await el.updateComplete;
         await tick();
-        // The re-rendered line has its Remove button back.
-        expect(sr.querySelector('[data-hyperion-minicart-remove]').disabled).toBe(false);
+        // The line in step with the server has its Remove button back.
+        const after = sr.querySelector('[data-hyperion-minicart-remove]');
+        expect(after.disabled).toBe(false);
+        expect(after.closest('[data-hyperion-minicart-item]').hasAttribute('aria-busy')).toBe(false);
     });
 
     test('a step forward and back within the quiet time sends nothing', async () => {

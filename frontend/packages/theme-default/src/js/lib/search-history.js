@@ -35,10 +35,10 @@ export const HISTORY_EVENT = 'hyperion:search-history';
 // `data-active`: the option the arrow keys made active, an outline so the state survives forced colors.
 const ACTIVE_OPTION = ' data-[active]:outline data-[active]:outline-2 data-[active]:outline-offset-2 data-[active]:outline-primary';
 const PILL_CLASS = 'inline-block rounded-full px-3.5 py-1.5 text-xs font-medium bg-surface-raised text-secondary '
-    + 'hover:bg-primary hover:text-on-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-primary transition-colors'
+    + 'hover:bg-primary hover:text-on-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 transition-colors'
     + ACTIVE_OPTION;
 const ACTIVE_PILL_CLASS = 'inline-block rounded-full px-3.5 py-1.5 text-xs font-medium bg-primary text-on-primary '
-    + 'focus:outline-none focus-visible:ring-2 focus-visible:ring-primary transition-colors' + ACTIVE_OPTION;
+    + 'focus:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 transition-colors' + ACTIVE_OPTION;
 
 function storage() {
     try {

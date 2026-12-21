@@ -58,6 +58,10 @@ export const lastSegment = (pathname) => pathname.replace(/[?#].*$/, '').split('
  *
  * `match` (optional, same syntax) sets `matches` when the focused element is one the selector names.
  *
+ * `indicator` names what the focused control draws (an outline, a ring), `indicatorFault` is empty when that
+ * can be seen and says why not otherwise: no line has a 3:1 contrast against what it touches on both of its
+ * edges (the control's own fill, the gap of an offset, the page around it), or an ancestor that clips cuts it.
+ *
  * @param {{ scope?: string|null, match?: string|null }} [options]
  */
 export function focusFacts(options) {
@@ -88,30 +92,148 @@ export function focusFacts(options) {
     const proxy = hiddenControl ? (el.labels?.[0] || el.closest('label') || el.nextElementSibling || el.parentElement) : el;
     const r = proxy.getBoundingClientRect();
 
-    // A visible indicator: an outline or a shadow (the ring utilities) on the element, on the element that draws
-    // it, on a child of that element, or an outline of an ancestor shown through :focus-within.
-    const alpha = (color) => {
-        const m = String(color).match(/rgba?\(([^)]+)\)/);
-        if (!m) return color === 'transparent' ? 0 : 1;
-        const parts = m[1].split(/[\s,/]+/).filter(Boolean);
-        return parts.length > 3 ? Number(parts[3]) : 1;
-    };
-    const drawn = (n) => {
-        const s = getComputedStyle(n);
-        const outline = s.outlineStyle !== 'none' && parseFloat(s.outlineWidth) >= 1 && alpha(s.outlineColor) > 0;
-        const shadow = s.boxShadow !== 'none' && /rgba?\(/.test(s.boxShadow) && s.boxShadow.split(/,(?![^(]*\))/).some((part) => alpha((part.match(/rgba?\([^)]+\)/) || ['rgba(0,0,0,0)'])[0]) > 0.2 && /\s0px\s0px\s0px\s[1-9]/.test(' ' + part.replace(/rgba?\([^)]+\)/, '').trim() + ' '));
-        return outline || shadow ? `${outline ? 'outline ' + s.outlineStyle + ' ' + s.outlineWidth : ''}${shadow ? ' ring' : ''}`.trim() : '';
-    };
-    let indicator = drawn(el);
-    if (!indicator && proxy !== el) indicator = drawn(proxy) || [...proxy.children].map(drawn).find(Boolean) || '';
-    if (!indicator) {
-        for (let n = up(el), i = 0; n && n !== document.body && i < 3; n = up(n), i++) {
-            if (n.matches?.(':focus-within')) {
-                const s = getComputedStyle(n);
-                if (s.outlineStyle !== 'none' && parseFloat(s.outlineWidth) >= 1) { indicator = 'outline of ' + n.localName; break; }
-            }
+    // The indicator: an outline or a ring (a spread-only shadow) on the element, on a child of it, on the element
+    // that draws a hidden control, on a child of that element, or an outline of an ancestor shown through :focus-within. It is read in its
+    // steady state: a control that animates its ring is in the middle of the transition right after the key.
+    const settle = (n) => { for (const a of n.getAnimations?.() ?? []) if (a instanceof CSSTransition) a.finish(); };
+    [el, ...el.children].forEach(settle);
+    if (proxy !== el) [proxy, ...proxy.children].forEach(settle);
+    for (let n = up(el), i = 0; n && n !== document.body && i < 3; n = up(n), i++) settle(n);
+
+    // Colors as the browser paints them (any notation), composed over what lies under them.
+    const ink = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
+    const inks = new Map();
+    const rgba = (color) => {
+        if (!inks.has(color)) {
+            ink.clearRect(0, 0, 1, 1);
+            ink.fillStyle = 'rgba(0, 0, 0, 0)';
+            ink.fillStyle = color;
+            ink.fillRect(0, 0, 1, 1);
+            const [red, green, blue, a] = ink.getImageData(0, 0, 1, 1).data;
+            inks.set(color, [red, green, blue, a / 255]);
         }
+        return inks.get(color);
+    };
+    const over = (top, under) => (top[3] >= 0.99 ? top : !under ? null : [0, 1, 2].map((i) => top[i] * top[3] + under[i] * (1 - top[3])).concat(1));
+    // The color behind a node, its own background included; null when an image or a gradient is part of it.
+    const backdrop = (from) => {
+        const layers = [];
+        for (let n = from; n && n.nodeType === 1; n = up(n)) {
+            const cs = getComputedStyle(n);
+            if (cs.backgroundImage !== 'none') return null;
+            const c = rgba(cs.backgroundColor);
+            if (c[3] > 0) layers.push(c);
+            if (c[3] >= 0.99) break;
+        }
+        return layers.reduceRight((under, c) => over(c, under), [255, 255, 255, 1]);
+    };
+    const luminance = (c) => [0, 1, 2].map((i) => c[i] / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)).reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i], 0);
+    const ratio = (a, b) => {
+        if (!a || !b) return null;
+        const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+        return (hi + 0.05) / (lo + 0.05);
+    };
+
+    // The sides on which an ancestor that clips (hidden or scrolling overflow with no room left to scroll,
+    // paint containment) cuts a box that reaches `reach` px beyond the node. An absolutely or fixed positioned
+    // node is clipped only from its containing block up, a top layer element by nothing.
+    const cutBy = (d, reach) => {
+        const b = d.getBoundingClientRect();
+        const box = { left: b.left - reach, top: b.top - reach, right: b.right + reach, bottom: b.bottom + reach };
+        const topLayer = (n) => { try { return n.matches(':modal, :popover-open'); } catch { return false; } };
+        if (topLayer(d)) return '';
+        let pending = getComputedStyle(d).position;
+        for (let a = up(d); a && a !== document.body && a !== document.documentElement; a = up(a)) {
+            const cs = getComputedStyle(a);
+            const contains = cs.transform !== 'none' || cs.filter !== 'none' || /paint|layout|strict|content/.test(cs.contain);
+            const skipped = (pending === 'fixed' && !contains) || (pending === 'absolute' && !contains && cs.position === 'static');
+            if (!skipped) {
+                pending = cs.position;
+                const paint = /paint|strict|content/.test(cs.contain) || cs.contentVisibility === 'auto';
+                const x = cs.overflowX !== 'visible';
+                const y = cs.overflowY !== 'visible';
+                if ((x || y || paint) && cs.display !== 'inline' && cs.display !== 'contents') {
+                    const r = a.getBoundingClientRect();
+                    const left = r.left + a.clientLeft;
+                    const top = r.top + a.clientTop;
+                    const right = left + a.clientWidth;
+                    const bottom = top + a.clientHeight;
+                    const room = { left: a.scrollLeft > 0.5, right: a.scrollLeft < a.scrollWidth - a.clientWidth - 0.5, top: a.scrollTop > 0.5, bottom: a.scrollTop < a.scrollHeight - a.clientHeight - 0.5 };
+                    const sides = [];
+                    if ((x || paint) && box.left < left - 0.5 && !room.left) sides.push('left');
+                    if ((y || paint) && box.top < top - 0.5 && !room.top) sides.push('top');
+                    if ((x || paint) && box.right > right + 0.5 && !room.right) sides.push('right');
+                    if ((y || paint) && box.bottom > bottom + 0.5 && !room.bottom) sides.push('bottom');
+                    if (sides.length) return `${sides.join(', ')} cut off by ${a.localName}${a.id ? '#' + a.id : ''}${typeof a.className === 'string' && a.className.trim() ? '.' + a.className.trim().split(/\s+/).slice(0, 2).join('.') : ''}`;
+                }
+            }
+            if (topLayer(a)) break;
+        }
+        return '';
+    };
+
+    // The lines a node draws around or inside itself, each with the color on its inner and on its outer edge:
+    // the control's own fill, the gap an offset leaves, another ring, the page around the control.
+    const linesOf = (d, outlineOnly = false) => {
+        const cs = getComputedStyle(d);
+        const fill = backdrop(d);
+        const around = backdrop(up(d));
+        const lines = [];
+        const outlineColor = rgba(cs.outlineColor);
+        if (cs.outlineStyle !== 'none' && parseFloat(cs.outlineWidth) >= 1 && outlineColor[3] > 0) {
+            const width = parseFloat(cs.outlineWidth);
+            const offset = parseFloat(cs.outlineOffset) || 0;
+            lines.push({
+                what: `outline ${cs.outlineStyle} ${cs.outlineWidth}`, text: cs.outlineColor,
+                color: over(outlineColor, offset < 0 ? fill : around),
+                inner: offset > 0 ? around : fill, outer: offset + width < 0 ? fill : around, reach: Math.max(0, offset + width),
+            });
+        }
+        if (!outlineOnly && cs.boxShadow !== 'none') {
+            const rings = { out: [], in: [] };
+            for (const part of cs.boxShadow.split(/,(?![^(]*\))/)) {
+                const m = part.trim().match(/^((?:[a-z-]+\([^)]*\))|[#a-z0-9]+)\s+(.*)$/i);
+                if (!m) continue;
+                const [x, y, blur, spread] = m[2].split(/\s+/).map(parseFloat);
+                const c = rgba(m[1]);
+                if (x !== 0 || y !== 0 || blur !== 0 || !(spread >= 1) || c[3] <= 0.2) continue;
+                const list = /\binset\b/.test(m[2]) ? rings.in : rings.out;
+                // A shadow listed first is painted on top: a later one shows only where it reaches further.
+                if (list.length && spread <= list.at(-1).to) continue;
+                list.push({ to: spread, c, text: m[1] });
+            }
+            const hasBorder = parseFloat(cs.borderTopWidth) >= 1 && cs.borderTopStyle !== 'none' && rgba(cs.borderTopColor)[3] > 0.2;
+            const edge = hasBorder ? over(rgba(cs.borderTopColor), fill) : around;
+            rings.out.forEach((ring, i) => lines.push({
+                what: 'ring', text: ring.text, color: over(ring.c, around),
+                inner: i === 0 ? fill : over(rings.out[i - 1].c, around), outer: i === rings.out.length - 1 ? around : over(rings.out[i + 1].c, around), reach: ring.to,
+            }));
+            rings.in.forEach((ring, i) => lines.push({
+                what: 'inset ring', text: ring.text, color: over(ring.c, fill),
+                inner: i === rings.in.length - 1 ? fill : over(rings.in[i + 1].c, fill), outer: i === 0 ? edge : over(rings.in[i - 1].c, fill), reach: 0,
+            }));
+        }
+        return lines.map((line) => {
+            const inside = ratio(line.color, line.inner);
+            const outside = ratio(line.color, line.outer);
+            // A line reads as a line only when it differs from what it touches on BOTH edges: a ring in the color
+            // of the button it surrounds makes the button two pixels larger, a ring in the color of the page
+            // makes it smaller. 3:1 is the contrast a state indicator needs. An edge on an image is not judged.
+            const fault = (inside !== null && inside < 3) || (outside !== null && outside < 3)
+                ? `${line.what} ${line.text}: ${inside === null ? 'not judged' : inside.toFixed(1) + ':1'} against its inner edge, ${outside === null ? 'not judged' : outside.toFixed(1) + ':1'} against its outer edge`
+                : cutBy(d, line.reach) && `${line.what}: ${cutBy(d, line.reach)}`;
+            return { what: line.what, fault: fault || '' };
+        });
+    };
+    const drawing = [linesOf(el), ...[...el.children].map((child) => linesOf(child))];
+    if (proxy !== el) drawing.push(linesOf(proxy), ...[...proxy.children].map((child) => linesOf(child)));
+    for (let n = up(el), i = 0; n && n !== document.body && i < 3; n = up(n), i++) {
+        if (n.matches?.(':focus-within')) drawing.push(linesOf(n, true).map((line) => ({ ...line, what: `${line.what} of ${n.localName}` })));
     }
+    const lines = drawing.flat();
+    const indicator = [...new Set((drawing.find((list) => list.length) ?? []).map((line) => line.what))].join(' and ');
+    // Seen: one line of the indicator contrasts on both of its edges and no ancestor cuts it.
+    const indicatorFault = lines.length === 0 ? 'no outline and no ring' : lines.some((line) => line.fault === '') ? '' : lines.map((line) => line.fault).join('; ');
 
     // Covered: five points of the box; a point counts when the top element is not the control, its drawing,
     // a descendant or an ancestor of it. Entirely hidden = every point inside the viewport is covered, or none is
@@ -190,6 +312,7 @@ export function focusFacts(options) {
         inHeader: !!el.closest?.('header, .page-header') || (host !== '' && !!root.host.closest?.('header, .page-header')),
         inside: scopeEl ? containsDeep(scopeEl, el) : null,
         indicator,
+        indicatorFault,
         hidden: inViewport === 0 ? 'outside the viewport' : visiblePoints === 0 ? 'covered by ' + [...coverers].join(', ') : '',
         target,
         ident: `${host}|${el.localName}|${el.id}|${el.getAttribute('name') || ''}|${el.getAttribute('part') || ''}|${name}`,
@@ -197,6 +320,9 @@ export function focusFacts(options) {
         label: `${host ? host + ' > ' : ''}${el.localName}${el.id ? '#' + el.id.slice(0, 40) : ''}${el.getAttribute('name') ? '[name=' + el.getAttribute('name').slice(0, 40) + ']' : ''} "${name.slice(0, 40)}"`,
     };
 }
+
+/** The focused control of `facts` shows an indicator that can be seen. */
+export const showsFocus = (facts) => !!facts && !facts.body && facts.indicator !== '' && facts.indicatorFault === '';
 
 /** In-page: the focused element's center is inside the viewport and not covered by another element. */
 export function focusInView() {

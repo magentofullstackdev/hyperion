@@ -38,8 +38,23 @@ describe('layered navigation output', () => {
         expect(lines.filter((line) => line === '')).toEqual([]);
     });
 
+    test('the stop before the filters is an in-page link to the product grid, outside the drawer element', () => {
+        const view = literalHtml(source['view.phtml']);
+        const skip = tags(view, 'a').filter((tag) => tag.includes('data-hyperion-skip-to-list'));
+        expect(skip).toHaveLength(1);
+        expect(skip[0]).toMatch(/\shref="#X"/);
+        expect(skip[0]).not.toMatch(/\shx-/);
+        expect(skip[0]).toMatch(/class="sr-only max-md:hidden focus:not-sr-only /);
+        // Before the drawer element, so before the heading and every filter
+        // control: the focus walk of the phone drawer counts every link
+        // inside it, and this one is not rendered below md.
+        expect(view.indexOf(skip[0])).toBeLessThan(view.indexOf('<hyperion-dropdown'));
+        expect(skip[0]).not.toMatch(/focus:(?:top|start|inset)-/);
+    });
+
     test.each(TEMPLATES)('every link of %s carries its href and its hx-get and nothing htmx inherits', (name) => {
-        const links = tags(literalHtml(source[name]), 'a');
+        // The skip link of the filters is an in-page link: no request.
+        const links = tags(literalHtml(source[name]), 'a').filter((tag) => !tag.includes('data-hyperion-skip-to-list'));
         expect(links.length).toBeGreaterThanOrEqual(2);
         for (const link of links) {
             expect(link).toMatch(/\shref="X"/);
@@ -107,11 +122,11 @@ describe('layered navigation output', () => {
 
 describe('layered navigation component classes', () => {
     const sheet = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), '../../../css/source/_listing.css'), 'utf8');
-    // The utilities each class stands for, as the rows printed them before.
+    // The utilities each class stands for (the rings are inset: the card clips what leaves it).
     const CLUSTERS = {
         'hyperion-filter-card': 'rounded-xl bg-surface border border-subtle overflow-hidden',
-        'hyperion-filter-summary': 'flex cursor-pointer items-center justify-between px-4 py-3 text-sm font-bold uppercase tracking-wide text-secondary select-none hover:bg-surface-raised transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary',
-        'hyperion-filter-option': 'flex items-center justify-between gap-3 px-4 py-2 max-md:min-h-[2.75rem] text-sm text-secondary hover:bg-primary/10 hover:text-primary-strong transition-colors focus:outline-none focus:ring-2 focus:ring-primary',
+        'hyperion-filter-summary': 'flex cursor-pointer items-center justify-between px-4 py-3 text-sm font-bold uppercase tracking-wide text-secondary select-none hover:bg-surface-raised transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary',
+        'hyperion-filter-option': 'flex items-center justify-between gap-3 px-4 py-2 max-md:min-h-[2.75rem] text-sm text-secondary hover:bg-primary/10 hover:text-primary-strong transition-colors focus:outline-none focus:ring-2 focus:ring-inset focus:ring-primary',
         'hyperion-filter-count': 'text-xs text-muted shrink-0',
     };
     const sorted = (list) => list.split(/\s+/).filter(Boolean).sort();
@@ -130,7 +145,7 @@ describe('layered navigation component classes', () => {
         const view = literalHtml(source['view.phtml']);
         expect(view).toContain('<detailsX data-hyperion-filter="X" class="group hyperion-filter-card">');
         expect(view).toContain('<summary class="hyperion-filter-summary">');
-        const option = tags(view, 'a').find((tag) => !tag.includes('data-hyperion-swatch-option') && !tag.includes('data-hyperion-filter-clear'));
+        const option = tags(view, 'a').find((tag) => !tag.includes('data-hyperion-swatch-option') && !tag.includes('data-hyperion-filter-clear') && !tag.includes('data-hyperion-skip-to-list'));
         expect(option).toMatch(/\sclass="hyperion-filter-option"/);
         expect(view).toContain('<span class="hyperion-filter-count">');
         for (const cluster of Object.values(CLUSTERS)) expect(source['view.phtml']).not.toContain(cluster);

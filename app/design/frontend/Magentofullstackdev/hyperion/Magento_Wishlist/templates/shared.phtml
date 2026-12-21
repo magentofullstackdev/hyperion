@@ -163,7 +163,7 @@ $ratioClass = '';
                                             class="inline-flex w-full items-center justify-center gap-2 px-3 py-2
                                                    rounded-lg bg-primary text-on-primary text-sm font-semibold
                                                    hover:bg-primary-hover hover:shadow-md transition-all
-                                                   focus:outline-none focus:ring-2 focus:ring-primary"
+                                                   focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-2"
                                             aria-label="<?= $escaper->escapeHtmlAttr(__('Add %1 to Cart', $productName)) ?>">
                                         <?= /* @noEscape */ $icons->render('cart', 'w-4 h-4') ?>
                                         <?= $escaper->escapeHtml(__('Add to Cart')) ?>
@@ -221,7 +221,7 @@ $ratioClass = '';
                             class="inline-flex items-center justify-center gap-2 px-5 py-2.5
                                    rounded-lg bg-primary text-on-primary text-sm font-semibold
                                    hover:bg-primary-hover hover:shadow-md transition-all
-                                   focus:outline-none focus:ring-2 focus:ring-primary">
+                                   focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-2">
                         <?= $escaper->escapeHtml(__('Add All to Cart')) ?>
                     </button>
                 </form>

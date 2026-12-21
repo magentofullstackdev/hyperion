@@ -120,9 +120,7 @@ if ($configJson === ''): ?>
             <?= $escaper->escapeHtml(__('We couldn\'t initialize the checkout. Please refresh the page.')) ?>
         </p>
         <a href="<?= $escaper->escapeUrl($cartUrl) ?>"
-           class="inline-flex items-center px-6 py-3 rounded-lg font-bold uppercase tracking-wider text-sm
-                  bg-primary text-on-primary hover:bg-primary-hover transition-colors
-                  focus:outline-none focus:ring-2 focus:ring-primary">
+           class="btn-primary">
             <?= $escaper->escapeHtml(__('Back to Cart')) ?>
         </a>
     </div>

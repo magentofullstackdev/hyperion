@@ -70,7 +70,7 @@ $gridId = $listing->getGridTargetId();
 $pageSize = max(1, (int) $toolbar->getLimit());
 $viewListJson = $append ? (string) $list->getData('hyperion_view_list_json') : '';
 $include = '[data-hyperion-toolbar] select, [data-hyperion-toolbar] input[type=hidden]';
-$linkClass = 'inline-flex items-center justify-center gap-2 rounded-md border border-primary px-6 py-2.5 text-sm font-semibold text-primary hover:bg-primary hover:text-on-primary focus:outline-none focus:ring-2 focus:ring-primary transition-colors';
+$linkClass = 'inline-flex items-center justify-center gap-2 rounded-md border border-primary px-6 py-2.5 text-sm font-semibold text-primary hover:bg-primary hover:text-on-primary focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-2 transition-colors';
 
 if ((string) $block->getData('hyperion_load_part') === 'previous'):
     // The first page of the grid: the page of this request (a full page, a grid swap or a Load previous answer).
@@ -94,7 +94,7 @@ if ((string) $block->getData('hyperion_load_part') === 'previous'):
     <?php endif; ?>
     <?php if ($previous >= 1): ?>
     <a href="<?= $escaper->escapeUrl($previousUrl) ?>"
-       class="inline-grid place-items-center rounded-md border border-primary px-6 py-2.5 text-sm font-semibold text-primary hover:bg-primary hover:text-on-primary focus:outline-none focus:ring-2 focus:ring-primary transition-colors group-[.htmx-request]:pointer-events-none group-[.htmx-request]:opacity-70"
+       class="inline-grid place-items-center rounded-md border border-primary px-6 py-2.5 text-sm font-semibold text-primary hover:bg-primary hover:text-on-primary focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-2 transition-colors group-[.htmx-request]:pointer-events-none group-[.htmx-request]:opacity-70"
        data-hyperion-load-previous-button
        <?php if ($prependUrl !== ''): ?>
        hx-get="<?= $escaper->escapeUrl($prependUrl) ?>"

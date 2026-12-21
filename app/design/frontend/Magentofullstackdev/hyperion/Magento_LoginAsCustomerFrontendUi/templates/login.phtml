@@ -25,7 +25,7 @@ $script = 'window.location.replace('
     <p class="text-base text-secondary"><?= $escaper->escapeHtml(__('You are logged in.')) ?></p>
     <a href="<?= $escaper->escapeUrl($redirectUrl) ?>"
        class="inline-flex items-center px-4 py-2 rounded-lg text-sm font-semibold
-              bg-primary text-on-primary hover:bg-primary-hover transition-colors">
+              bg-primary text-on-primary hover:bg-primary-hover transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2">
         <?= $escaper->escapeHtml(__('Continue to My Account')) ?>
     </a>
 </div>

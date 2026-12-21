@@ -622,7 +622,7 @@ export class HyperionCouponForm extends LitElement {
         // 4px past a 375px viewport); the input gives way (min-w-0) instead. While a request
         // runs the label turns transparent under the spinner, so the button keeps its width and its name.
         const btnBase =
-            'relative shrink-0 whitespace-nowrap px-4 py-2 text-sm font-semibold rounded-lg focus:outline-none focus:ring-2 focus:ring-primary transition-colors';
+            'relative shrink-0 whitespace-nowrap px-4 py-2 text-sm font-semibold rounded-lg focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-2 transition-colors';
         const applyBtn =
             btnBase +
             ' bg-primary text-on-primary border border-primary hover:bg-primary-hover';

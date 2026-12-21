@@ -19,7 +19,11 @@ const SWATCH_TYPE_TEXTUAL = '3';
 
 const TIER_PRICES_SELECTOR = '[data-hyperion-tier-prices]';
 const HTMX_FORM = '[hx-post], [data-hx-post]';
-const NAVIGATION_KEYS = { ArrowRight: 1, ArrowLeft: -1, Home: 'first', End: 'last' };
+// Steps of the focus inside a radio group. Left and Right follow the reading
+// direction (mirrored in a right-to-left page), Up and Down follow the order
+// of the options.
+const NAVIGATION_KEYS = { ArrowRight: 1, ArrowLeft: -1, ArrowDown: 1, ArrowUp: -1, Home: 'first', End: 'last' };
+const INLINE_KEYS = new Set(['ArrowRight', 'ArrowLeft']);
 
 /** A URI component decoded, or '' when it is malformed. */
 export function safeDecode(value) {
@@ -54,9 +58,13 @@ function queryAll(selector) {
  * `isMain` means the first image, no swatch entry means the option label.
  *
  * Behavior:
- *   * Every option is a toggle button (`aria-pressed`) in a `role="group"`
- *     named by its label, one tab stop per group (roving tabindex: ArrowLeft /
- *     ArrowRight / Home / End move the focus, Space / Enter toggle).
+ *   * Every attribute is a `role="radiogroup"` named by its label and marked
+ *     `aria-required`; every option is a `<button type="button">` with
+ *     `role="radio"` and `aria-checked`. One tab stop per group (roving
+ *     tabindex): ArrowLeft / ArrowRight / ArrowUp / ArrowDown / Home / End
+ *     move the focus without choosing, Space / Enter choose the focused
+ *     option. A screen reader enters its focus mode on a radio, so the
+ *     arrows reach the group.
  *   * A click on the selected option clears that attribute. An option the
  *     other picks make unreachable stays focusable (`aria-disabled`,
  *     `data-available="false"`, struck through): choosing it keeps the pick and
@@ -121,10 +129,10 @@ function queryAll(selector) {
  * @slot - Server-rendered fallback, shown only while the config is missing or cannot be parsed.
  *
  * @csspart swatch-list - Box of all attribute groups.
- * @csspart attribute-group - One attribute: label line, options row and message line.
+ * @csspart attribute-group - One attribute (`role="radiogroup"`): label line, options row and message line.
  * @csspart attribute-label - Label line of an attribute with the chosen option.
- * @csspart options - Row of the options of an attribute (`role="group"`).
- * @csspart swatch-item - One option button (`aria-pressed`, `data-swatch-type`, `data-available`).
+ * @csspart options - Row of the options of an attribute.
+ * @csspart swatch-item - One option button (`role="radio"`, `aria-checked`, `aria-disabled` when unavailable, `data-swatch-type`, `data-available`).
  * @csspart message - Validation line of an attribute.
  * @csspart price-display - Price the component renders when no `price-target` is set.
  *
@@ -190,7 +198,7 @@ export class HyperionSwatches extends LitElement {
     //   - Forced colors drop backgrounds and box shadows: the chip keeps its
     //     own color with a system border, the selected option gets a Highlight
     //     outline and an unavailable one a dashed border. The focus outline
-    //     replaces the one of the pressed state on the button, so a pressed
+    //     replaces the one of the checked state on the button, so a checked
     //     chip carries a Highlight outline of its own as well.
     static styles = [css`
         :host {
@@ -273,7 +281,7 @@ export class HyperionSwatches extends LitElement {
             transition: border-color var(--hyperion-motion-fast) var(--hyperion-ease-standard);
         }
 
-        [part="swatch-item"][aria-pressed="true"] {
+        [part="swatch-item"][aria-checked="true"] {
             border-color: var(--swatch-selected-border-color);
             border-width: 2px;
             padding: 0 calc(0.75rem - 1px);
@@ -286,8 +294,8 @@ export class HyperionSwatches extends LitElement {
             min-width: 0;
         }
 
-        [part="swatch-item"][data-swatch-type="1"][aria-pressed="true"] .color-chip,
-        [part="swatch-item"][data-swatch-type="2"][aria-pressed="true"] .color-chip {
+        [part="swatch-item"][data-swatch-type="1"][aria-checked="true"] .color-chip,
+        [part="swatch-item"][data-swatch-type="2"][aria-checked="true"] .color-chip {
             box-shadow: 0 0 0 2px var(--swatch-selected-border-color);
         }
 
@@ -354,12 +362,12 @@ export class HyperionSwatches extends LitElement {
                 border: 1px solid CanvasText;
             }
 
-            [aria-pressed="true"] {
+            [aria-checked="true"] {
                 outline: 2px solid Highlight;
                 outline-offset: 2px;
             }
 
-            [aria-pressed="true"] .color-chip {
+            [aria-checked="true"] .color-chip {
                 outline: 2px solid Highlight;
                 outline-offset: 1px;
             }
@@ -1184,7 +1192,8 @@ export class HyperionSwatches extends LitElement {
         const buttons = Array.from(button.parentElement.children);
         const last = buttons.length - 1;
         const index = buttons.indexOf(button);
-        const forward = getComputedStyle(this).direction === 'rtl' ? -step : step;
+        const mirrored = INLINE_KEYS.has(event.key) && getComputedStyle(this).direction === 'rtl';
+        const forward = mirrored ? -step : step;
         const next = step === 'first' ? buttons[0]
             : step === 'last' ? buttons[last]
             : buttons[(index + forward + buttons.length) % buttons.length];
@@ -1244,9 +1253,10 @@ export class HyperionSwatches extends LitElement {
         // so its message is spoken, not shown.
         return html`
             <div part="attribute-group"
-                 role="group"
+                 role="radiogroup"
                  aria-labelledby=${labelId}
                  aria-describedby=${messageId}
+                 aria-required="true"
                  aria-invalid=${invalid ? 'true' : nothing}
                  data-attribute-id=${key}>
                 <div part="attribute-label">
@@ -1301,7 +1311,8 @@ export class HyperionSwatches extends LitElement {
             <button
                 type="button"
                 part="swatch-item"
-                aria-pressed=${isSelected ? 'true' : 'false'}
+                role="radio"
+                aria-checked=${isSelected ? 'true' : 'false'}
                 aria-disabled=${available ? nothing : 'true'}
                 tabindex=${String(opt.id) === tabStop ? '0' : '-1'}
                 data-available=${available ? 'true' : 'false'}

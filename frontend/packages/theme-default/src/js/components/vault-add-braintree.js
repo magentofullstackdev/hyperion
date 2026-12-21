@@ -425,7 +425,7 @@ export class HyperionVaultAddBraintree extends HyperionLightElement {
                 ${failed
                     ? this._retryButton()
                     : html`<button type="submit"
-                                   class="inline-flex min-h-11 md:min-h-0 items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-primary text-on-primary text-sm font-semibold shadow-sm hover:bg-primary-hover hover:shadow-md transition-all focus:outline-none focus:ring-2 focus:ring-primary aria-disabled:cursor-wait aria-disabled:opacity-60"
+                                   class="inline-flex min-h-11 md:min-h-0 items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-primary text-on-primary text-sm font-semibold shadow-sm hover:bg-primary-hover hover:shadow-md transition-all focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-2 aria-disabled:cursor-wait aria-disabled:opacity-60"
                                    aria-disabled=${this._busy ? 'true' : nothing}
                                    aria-busy=${this._busy ? 'true' : nothing}
                                    data-hyperion-vault-save>${this._t(PHRASES.save)}</button>`}

@@ -11,7 +11,9 @@
 //   walk           Tab walks of the home page, a listing, a product page, the
 //                  sign in page, the cart, and as the customer the dashboard
 //                  and the order list, at both sizes: every stop shows a focus
-//                  indicator, is not entirely covered by the page, is a 24 x 24
+//                  indicator that can be seen (a line with a 3:1 contrast on
+//                  both of its edges, cut by no ancestor that clips, read once
+//                  its transition ended), is not entirely covered by the page, is a 24 x 24
 //                  px target (or an inline link, or spaced), and the walk comes
 //                  back to its start (no keyboard trap)
 //   drawers        every drawer, dialog and popover opened from its trigger
@@ -19,7 +21,9 @@
 //                  and Shift+Tab, Escape closes it and gives the focus back to
 //                  the trigger (account menu, search, mini-cart, quick add,
 //                  gallery lightbox; on a phone the navigation drawer, the
-//                  mini-cart, the search sheet and the filter drawer); the
+//                  mini-cart, the search sheet and the filter drawer); every
+//                  control reached inside shows a focus indicator that can be
+//                  seen (the mini-cart also with a line in it); the
 //                  lightbox is walked with two frames added to the page while
 //                  it is open, as a payment or chat script adds its own
 //   add-to-cart    Add to Cart with Enter: the page's polite announcement region
@@ -111,7 +115,7 @@ import {
 import { QUICK_ADD_DIALOG, QUICK_ADD_LINK } from './lib/quick-add.mjs';
 import {
     CUSTOMER, componentsReady, counterInit, describeStop, focusFacts, lastSegment, learnBaseStoreCode, learnStoreCodes,
-    liveLogInit, liveMark, liveSince, pressAndSettle, tabTo, tabWalk, withoutStoreCode,
+    liveLogInit, liveMark, liveSince, pressAndSettle, showsFocus, tabTo, tabWalk, withoutStoreCode,
 } from './lib/keyboard-probes.mjs';
 
 const require = createRequire(import.meta.url);
@@ -177,6 +181,8 @@ const skip = (name, reason) => {
 };
 const named = (f) => !!f && !f.body && f.name !== '';
 const stop = describeStop;
+/** Why the focus indicator of a stop cannot be seen (empty when it can). */
+const unseen = (f) => (!f || f.body ? '' : f.indicator === '' ? 'no focus indicator' : f.indicatorFault);
 
 // ------------------------------------------------------------------ the browser
 const browser = await chromium.launch({ headless: true, ...launchOptions });
@@ -254,6 +260,12 @@ async function notInCart(s) {
     return SIMPLE.filter((path) => !keys.includes(lastSegment(u(path))));
 }
 
+/** Waits for the line of the open mini-cart (its content arrives after the drawer opens). */
+const miniCartLine = (page) => page.waitForFunction(() => !!document.querySelector('hyperion-mini-cart')?.shadowRoot?.querySelector('[data-hyperion-minicart-remove]'), null, { timeout: 10000 }).then(() => true, () => false);
+
+/** The number of lines of the cart page. */
+const cartCount = async (s) => ((await s.visit('/checkout/cart/')) === 200 ? (await cartLines(s.page)).length : 0);
+
 /** The cart lines: quote item id and the product link of each. */
 const cartLines = (page) => page.evaluate(() => [...document.querySelectorAll('[data-hyperion-cart-item]')].map((li) => ({
     id: li.getAttribute('data-item-id') || li.getAttribute('data-hyperion-cart-item') || '',
@@ -290,11 +302,25 @@ async function popupCycle(s, { label, trigger, isOpen, scope, mode, openTimeout 
     await page.keyboard.press('Enter');
     const opened = await page.waitForFunction(isOpen, null, { timeout: openTimeout }).then(() => true).catch(() => false);
     if (!check(`${name}: Enter on the trigger opens it`, opened, stop(opener))) return;
-    if (ready) await ready(page);
+    // A walk over content that never arrived proves nothing about its controls.
+    if (ready && !check(`${name}: its content is there before the walk`, (await ready(page)) !== false)) return;
+    // Every control the keyboard reaches inside, for the indicator check below.
+    const reached = new Map();
+    const note = (f) => { if (!f.body && f.inside && f.tabbable && !f.frame) reached.set(f.key, f); };
     if (mode === 'popover') {
+        // A popover may put the focus on its first control when the keyboard opens it.
+        note(await focusNow(page, { scope }));
         await page.keyboard.press('Tab');
         const f = await focusNow(page, { scope });
         check(`${name}: Tab moves the focus into it`, !f.body && f.inside, stop(f));
+        note(f);
+        // The rest of its controls; the focus is taken back inside before Escape.
+        for (let i = 0; i < 12; i++) {
+            await page.keyboard.press('Tab');
+            const next = await focusNow(page, { scope });
+            if (next.body || !next.inside) { await page.keyboard.press('Shift+Tab'); break; }
+            note(next);
+        }
     } else {
         await page.waitForFunction((sc) => {
             const [hostSel, inner] = sc.split(' >>> ');
@@ -305,8 +331,9 @@ async function popupCycle(s, { label, trigger, isOpen, scope, mode, openTimeout 
             return false;
         }, scope, { timeout: 3000 }).catch(() => {});
         const first = await focusNow(page, { scope });
-        check(`${name}: the focus moves inside when it opens${first.tabbable ? ', on a control with a focus indicator' : ''}`, !first.body && first.inside && (!first.tabbable || first.indicator !== ''),
-            stop(first) + (first.tabbable && !first.indicator ? ' (no focus indicator)' : ''));
+        check(`${name}: the focus moves inside when it opens${first.tabbable ? ', on a control with a focus indicator that can be seen' : ''}`, !first.body && first.inside && (!first.tabbable || showsFocus(first)),
+            stop(first) + (first.tabbable && !showsFocus(first) ? ` (${unseen(first)})` : ''));
+        note(first);
     }
     if (mode === 'modal') {
         const outside = [];
@@ -314,10 +341,15 @@ async function popupCycle(s, { label, trigger, isOpen, scope, mode, openTimeout 
             await page.keyboard.press(key);
             const f = await focusNow(page, { scope });
             if (!f.body && !f.inside) outside.push(`${key} -> ${stop(f)}`);
+            note(f);
         }
         check(`${name}: Tab and Shift+Tab keep the focus inside while it is open`, outside.length === 0, outside.slice(0, 4).join(' | '));
         // Back inside before Escape when the last press left the page for the browser's controls.
         if ((await focusNow(page)).body) await page.keyboard.press('Tab');
+    }
+    {
+        const dim = [...reached.values()].filter((f) => !showsFocus(f));
+        check(`${name}: every control reached inside shows a focus indicator that can be seen`, dim.length === 0, `${dim.length} of ${reached.size}: ${dim.slice(0, 6).map((f) => `${stop(f)} (${unseen(f)})`).join(' | ')}`);
     }
     await page.keyboard.press('Escape');
     const closed = await waitClosed(page, isOpen);
@@ -375,7 +407,7 @@ async function partSkipLink(s) {
     const first = await focusNow(page);
     const href = await page.evaluate(() => document.activeElement?.getAttribute('href') ?? '');
     check(`skip link (${at(s)}): the first Tab stop is a link to the content, visible with a focus indicator`,
-        !first.body && first.tag === 'a' && href.startsWith('#') && first.target.w > 1 && first.hidden === '' && first.indicator !== '', `${stop(first)} href=${href} indicator=${first.indicator} hidden=${first.hidden}`);
+        !first.body && first.tag === 'a' && href.startsWith('#') && first.target.w > 1 && first.hidden === '' && showsFocus(first), `${stop(first)} href=${href} indicator=${first.indicator} ${unseen(first)} hidden=${first.hidden}`);
     await page.keyboard.press('Enter');
     await page.keyboard.press('Tab');
     const next = await focusNow(page);
@@ -395,8 +427,9 @@ async function partWalk(s, pages) {
         // A third-party frame (a payment button) draws its own focus inside; it is listed, not judged.
         const frames = bad((f) => f.frame);
         if (frames.length) console.log(`NOTE  ${name}: ${frames.length} third-party frame stop(s) not judged: ${frames.map((f) => `${stop(f)}${f.hidden ? ' ' + f.hidden : ''}`).join(' | ')}`);
-        const noIndicator = bad((f) => !f.frame && f.indicator === '');
-        check(`${name}: every stop shows a focus indicator`, noIndicator.length === 0, `${noIndicator.length} of ${walk.stops.length}: ${noIndicator.slice(0, 6).map(stop).join(' | ')}`);
+        // An indicator counts when it can be seen: it contrasts with what it touches and nothing cuts it.
+        const noIndicator = bad((f) => !f.frame && !showsFocus(f));
+        check(`${name}: every stop shows a focus indicator that can be seen`, noIndicator.length === 0, `${noIndicator.length} of ${walk.stops.length}: ${noIndicator.slice(0, 8).map((f) => `${stop(f)} (${unseen(f)})`).join(' | ')}`);
         const hidden = bad((f) => !f.frame && f.hidden !== '');
         check(`${name}: no stop is entirely hidden by the page`, hidden.length === 0, `${hidden.length}: ${hidden.slice(0, 6).map((f) => `${stop(f)} ${f.hidden}`).join(' | ')}`);
         const small = bad((f) => !f.frame && !f.target.ok);
@@ -460,6 +493,38 @@ async function partAddToCart(s) {
     check('add to cart (desktop): the focus stays on the Add to Cart button', !done.focus.body && done.focus.ident === button.ident, stop(done.focus));
 }
 
+/**
+ * From md the filters sit beside the product list and come before it in the Tab order; their first stop is a
+ * link that jumps past them to the list, shown while it has the focus.
+ */
+async function railBeforeList(s, name) {
+    const { page } = s;
+    await blurToTop(page);
+    const SKIP = '[data-hyperion-skip-to-list]';
+    const inList = () => page.evaluate(() => !!document.activeElement?.closest('[data-hyperion-product-grid] [data-hyperion-tiles]'));
+    let skip = null;
+    let listFirst = false;
+    for (let i = 0; i < 150 && !skip && !listFirst; i++) {
+        await page.keyboard.press('Tab');
+        const f = await focusNow(page, { match: SKIP });
+        if (f.matches) skip = f;
+        else if (await inList()) listFirst = true;
+        else if (f.body) break;
+    }
+    if (!check(`${name}: the filters are reached before the product list, on a link that skips them`, !!skip, skip ? stop(skip) : listFirst ? 'a product came first' : 'no skip link in 150 presses')) return;
+    const href = await page.evaluate(() => document.activeElement?.getAttribute('href') ?? '');
+    check(`${name}: the skip link of the filters is shown while it has the focus, with a focus indicator that can be seen`, skip.target.w > 1 && skip.hidden === '' && showsFocus(skip), `${stop(skip)} href=${href} ${unseen(skip)} hidden=${skip.hidden}`);
+    await page.keyboard.press('Tab');
+    const second = await focusNow(page, { scope: '#hyperion-layered-nav' });
+    check(`${name}: the stop after the skip link is a control of the filters`, !second.body && second.inside, stop(second));
+    await page.keyboard.press('Shift+Tab');
+    await page.keyboard.press('Enter');
+    const onGrid = await page.waitForFunction(() => document.activeElement?.matches('[data-hyperion-product-grid]') === true, null, { timeout: 2000 }).then(() => true).catch(() => false);
+    await page.keyboard.press('Tab');
+    const next = await focusNow(page, { scope: '[data-hyperion-product-grid]' });
+    check(`${name}: Enter on the skip link moves the focus to the product list and the next Tab stop is inside it`, onGrid && !next.body && next.inside, `focus on the list ${onGrid}, next ${stop(next)}`);
+}
+
 async function partFilters(s) {
     const { page } = s;
     const name = `filters (${at(s)})`;
@@ -472,6 +537,7 @@ async function partFilters(s) {
     const key = state.keys.includes('price') ? 'price' : state.keys[0];
     const card = `#hyperion-layered-nav details[data-hyperion-filter="${key}"]`;
     const drawerScope = '#hyperion-filter-drawer >>> [part="panel"]';
+    if (s.device !== 'phone') await railBeforeList(s, name);
     await blurToTop(page);
     if (s.device === 'phone') {
         const opener = await tabTo(page, (f) => f.matches, { match: '[data-hyperion-filter-open]', max: 120 });
@@ -503,7 +569,7 @@ async function partFilters(s) {
         const back = closed && await waitFocusOn(page, '[data-hyperion-filter-open]', 2000);
         check(`${name}: Escape then closes the drawer and gives the focus back to the Filters button`, closed && back, `closed ${closed}, focus ${stop(await focusNow(page))}`);
     } else {
-        check(`${name}: after Enter on an option of an unfiltered listing the focus is on the chip of that filter, visible`, done.answered && onChip && after.indicator !== '', `answer ${done.answered}, focus ${stop(after)}, indicator ${after.indicator}`);
+        check(`${name}: after Enter on an option of an unfiltered listing the focus is on the chip of that filter, visible`, done.answered && onChip && showsFocus(after), `answer ${done.answered}, focus ${stop(after)}, indicator ${after.indicator} ${unseen(after)}`);
     }
 }
 
@@ -621,6 +687,7 @@ async function partCart(s) {
     if (check('cart (desktop): Enter on Remove opens the confirm dialog', shown, stop(opener))) {
         const inside = await focusNow(page, { scope: 'hyperion-confirm dialog' });
         check('cart (desktop): the focus is inside the confirm dialog', !inside.body && inside.inside, stop(inside));
+        check('cart (desktop): the control focused in the confirm dialog shows a focus indicator that can be seen', showsFocus(inside), `${stop(inside)} (${unseen(inside)})`);
         await page.keyboard.press('Escape');
         const closed = await page.waitForFunction(() => document.querySelector('hyperion-confirm dialog')?.open !== true, null, { timeout: 5000 }).then(() => true).catch(() => false);
         const back = await focusNow(page);
@@ -628,6 +695,7 @@ async function partCart(s) {
         ({ shown } = await removeFirst());
         const ok = shown && await tabTo(page, (f) => f.matches, { match: 'hyperion-confirm [data-hyperion-confirm-ok]', max: 4, scope: 'hyperion-confirm dialog' });
         if (check('cart (desktop): the confirm button of the dialog is reached with Tab', !!ok)) {
+            check('cart (desktop): the confirm button shows a focus indicator that can be seen', showsFocus(ok), `${stop(ok)} (${unseen(ok)})`);
             const done = await pressAndSettle(page, 'Enter', { url: cartPost });
             const left = (await cartLines(page)).length;
             check('cart (desktop): after a confirmed removal (lines remain) the focus is on a named control', done.answered && left > 0 && named(done.focus), `answer ${done.answered}, lines ${left}, focus ${stop(done.focus)}`);
@@ -693,10 +761,10 @@ async function cartCoupon(s) {
     if (done.answered && state.applied === '' && state.attempted !== '') {
         return skip(`${where}: coupon applied and canceled`, `the store refused ${COUPON_CODE} (attempted "${state.attempted}"): pass --coupon=<code>:<product path> of a rule of this store`);
     }
-    const visible = done.focus.indicator !== '' && done.focus.hidden === '';
+    const visible = showsFocus(done.focus) && done.focus.hidden === '';
     check(`${where}: after the coupon is applied the focus is on Cancel Coupon of the coupon form, visible`,
         done.answered && state.applied.toUpperCase() === COUPON_CODE.toUpperCase() && named(done.focus) && done.focus.inside === true && done.focus.matches === true && visible,
-        `answer ${done.answered}, applied "${state.applied}", attempted "${state.attempted}", focus ${stop(done.focus)}, indicator "${done.focus.indicator ?? ''}", hidden "${done.focus.hidden ?? ''}"`);
+        `answer ${done.answered}, applied "${state.applied}", attempted "${state.attempted}", focus ${stop(done.focus)}, indicator "${done.focus.indicator ?? ''}" ${unseen(done.focus)}, hidden "${done.focus.hidden ?? ''}"`);
     if (state.applied === '') return;
     // Enter on Cancel Coupon (the focus is already there when the step above passed).
     if (done.focus.matches !== true) await page.locator(`${FORM} button[type="submit"]`).focus();
@@ -956,6 +1024,7 @@ async function keyboardOrder(s, who, holdOrder = '') {
         ?? await tabTo(page, (f) => f.matches, { match: PLACE, max: 150 });
     const pointer = await page.evaluate(() => Number(sessionStorage.getItem('kbdPointer') || 0));
     check(`${name}: Place Order is reached again and no pointer event happened since the cart page`, !!ready && pointer === 0, `pointer events ${pointer}; Tab from ${stop(from)} ${ready ? 'reached it' : 'never reached it'}`);
+    if (ready) check(`${name}: Place Order shows a focus indicator that can be seen`, showsFocus(ready), `${stop(ready)} (${unseen(ready)})`);
     let saveUnticked = true;
     if (who === 'customer') {
         const box = await page.evaluate((sel) => { const n = document.querySelector(sel); return n ? { checked: n.checked } : null; }, SAVE_IN_ADDRESS_BOOK);
@@ -968,7 +1037,14 @@ async function keyboardOrder(s, who, holdOrder = '') {
         return;
     }
     await Promise.all([page.waitForURL(/\/checkout\/onepage\/success/, { timeout: 90000 }).catch(() => {}), page.keyboard.press('Enter')]);
-    check(`${name}: Enter on Place Order places the order (success page)`, /\/checkout\/onepage\/success/.test(page.url()), withoutStoreCode(new URL(page.url()).pathname));
+    const placed = /\/checkout\/onepage\/success/.test(page.url());
+    // What the checkout says when it stayed: its alerts and the state of the button.
+    const refusal = placed ? '' : await page.evaluate((sel) => {
+        const button = document.querySelector(sel);
+        const said = [...document.querySelectorAll('checkout-app [role="alert"], checkout-app [role="status"]')].map((n) => n.textContent.trim().replace(/\s+/g, ' ')).filter(Boolean);
+        return ` button busy=${button?.getAttribute('aria-busy')} disabled=${button?.getAttribute('aria-disabled')}; said: ${said.join(' | ').slice(0, 400)}`;
+    }, PLACE).catch(() => '');
+    check(`${name}: Enter on Place Order places the order (success page)`, placed, withoutStoreCode(new URL(page.url()).pathname) + refusal);
 }
 
 /**
@@ -1300,8 +1376,8 @@ async function consentWalk(label, pagePath) {
         const iDecline = stops.findIndex((x) => x.button === 'decline');
         const iAllow = stops.findIndex((x) => x.button === 'allow');
         const both = iDecline >= 0 && iAllow >= 0;
-        check(`${name}: Tab reaches Decline and Allow Cookies, each with a visible focus indicator`, both && stops[iDecline].indicator !== '' && stops[iAllow].indicator !== '',
-            both ? `Decline at stop ${iDecline + 1} (${stops[iDecline].indicator || 'no indicator'}), Allow Cookies at stop ${iAllow + 1} (${stops[iAllow].indicator || 'no indicator'}) of ${stops.length}`
+        check(`${name}: Tab reaches Decline and Allow Cookies, each with a visible focus indicator`, both && showsFocus(stops[iDecline]) && showsFocus(stops[iAllow]),
+            both ? `Decline at stop ${iDecline + 1} (${unseen(stops[iDecline]) || stops[iDecline].indicator}), Allow Cookies at stop ${iAllow + 1} (${unseen(stops[iAllow]) || stops[iAllow].indicator}) of ${stops.length}`
                 : `Decline ${iDecline >= 0 ? 'reached' : 'not reached'}, Allow Cookies ${iAllow >= 0 ? 'reached' : 'not reached'} in ${stops.length} stops${complete ? '' : ' (the walk did not come back)'}`);
         check(`${name}: the two buttons come in the Tab order of their markup`, both && (f.declineFirst ? iDecline < iAllow : iAllow < iDecline),
             both ? `markup ${f.declineFirst ? 'Decline first' : 'Allow Cookies first'}, Tab ${iDecline < iAllow ? 'Decline first' : 'Allow Cookies first'}` : 'not both reached');
@@ -1388,6 +1464,13 @@ try {
         if (want('filters')) await partFilters(s);
         if (want('custom-option')) await partCustomOption(s);
         if (want('add-to-cart')) await partAddToCart(s);
+        // The mini-cart once more with a line in it: its quantity and Remove controls are walked.
+        if (want('drawers')) {
+            if ((await cartCount(s)) > 0 || await addByKeyboard(s)) {
+                await s.visit('/');
+                await popupCycle(s, { label: 'mini-cart with a line', trigger: 'hyperion-mini-cart >>> button[part="trigger"]', isOpen: MINI_CART_OPEN, scope: 'hyperion-mini-cart >>> [part="panel"]', mode: 'modal', ready: miniCartLine });
+            } else check('mini-cart with a line (desktop): a product is in the cart for the walk', false, 'the cart is empty and no product could be added with the keyboard');
+        }
         if (want('walk') && (await s.visit('/checkout/cart/')) === 200) await partWalk(s, [['cart', '/checkout/cart/']]);
         await finish(s, 'guest (desktop)');
     }

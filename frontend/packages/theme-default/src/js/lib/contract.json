@@ -114,6 +114,7 @@
             "data-hyperion-atc-added",
             "data-hyperion-atc-busy",
             "data-hyperion-atc-label",
+            "data-hyperion-qty-status",
             "data-hyperion-qty-step",
             "data-hyperion-quick-add-content",
             "data-hyperion-quick-add-name",
@@ -156,6 +157,7 @@
             "data-hyperion-pdp-price",
             "data-hyperion-product-meta",
             "data-hyperion-product-view",
+            "data-hyperion-qty-status",
             "data-hyperion-qty-step",
             "data-hyperion-super",
             "data-hyperion-tabs-skeleton",
@@ -286,6 +288,7 @@
             "data-hyperion-filter",
             "data-hyperion-filter-close",
             "data-hyperion-filter-footer",
+            "data-hyperion-skip-to-list",
             "data-hyperion-swatch-option"
         ],
         "Magento_Msrp::product/price/msrp.phtml": [

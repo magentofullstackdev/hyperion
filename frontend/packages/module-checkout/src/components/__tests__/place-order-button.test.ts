@@ -411,10 +411,11 @@ describe('<place-order-button> while the order cannot be placed', () => {
         store.orderOutcome.set('placing');
         await settle(wrapper);
 
-        // A busy button stays focusable: it is marked busy, never natively disabled.
+        // A busy button stays focusable and says nothing new under the
+        // focus: it is marked busy, never disabled in any form.
         const button = el.querySelector<HTMLButtonElement>('button')!;
         expect(button.getAttribute('aria-busy')).toBe('true');
-        expect(button.getAttribute('aria-disabled')).toBe('true');
+        expect(button.hasAttribute('aria-disabled')).toBe(false);
         expect(button.disabled).toBe(false);
     });
 

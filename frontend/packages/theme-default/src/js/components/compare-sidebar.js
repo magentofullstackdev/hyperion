@@ -136,7 +136,7 @@ export class HyperionCompareSidebar extends HyperionLightElement {
                 </li>`)}
             </ol>
             <div class="mt-3 flex items-center gap-3">
-                <a href=${this.compareUrl} class="inline-flex items-center rounded-lg bg-primary px-3 py-2 text-xs font-bold uppercase tracking-wider text-on-primary hover:bg-primary-hover" data-hyperion-compare-sidebar-link>${this.compareLabel}</a>
+                <a href=${this.compareUrl} class="inline-flex items-center rounded-lg bg-primary px-3 py-2 text-xs font-bold uppercase tracking-wider text-on-primary hover:bg-primary-hover focus:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2" data-hyperion-compare-sidebar-link>${this.compareLabel}</a>
                 <form action=${this.clearUrl} method="post" class="flex" data-hyperion-confirm=${this.confirmLabel || nothing}>
                     ${formKeyInput(formKey)}
                     <button type="submit" class="text-xs text-muted hover:text-error underline-offset-2 hover:underline" data-hyperion-compare-sidebar-clear>${this.clearLabel}</button>

@@ -123,7 +123,7 @@ $ratioClassOf = static function (int $width, int $height) use ($ratioClasses): s
                                       action="<?= $escaper->escapeUrl($compareHelper->getAddToCartUrl($item)) ?>">
                                     <input type="hidden" name="form_key" value="<?= $escaper->escapeHtmlAttr($formKey) ?>"/>
                                     <button type="submit"
-                                            class="w-full py-2 px-3 text-xs font-bold text-white bg-primary rounded-lg hover:bg-primary-hover transition-colors">
+                                            class="w-full py-2 px-3 text-xs font-bold text-white bg-primary rounded-lg hover:bg-primary-hover transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2">
                                         <?= $escaper->escapeHtml(__('Add to Cart')) ?>
                                     </button>
                                 </form>

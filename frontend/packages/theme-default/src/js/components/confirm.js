@@ -136,7 +136,7 @@ export class HyperionConfirm extends LitElement {
                                 class="inline-flex items-center px-4 py-2 rounded-lg text-sm font-bold
                                        uppercase tracking-wider bg-primary text-on-primary shadow-sm
                                        hover:bg-primary-hover hover:shadow-md transition-all
-                                       focus:outline-none focus:ring-2 focus:ring-primary"
+                                       focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-2"
                                 @click=${() => this._settle(true)}>
                             ${this._label || this.confirmLabel}
                         </button>

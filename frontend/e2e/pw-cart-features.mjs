@@ -726,6 +726,8 @@ try {
                 indicator: !!list?.classList.contains('htmx-request'),
                 edited: steppers(editedId),
                 other: steppers(otherId),
+                editedBusy: document.querySelector(`[data-hyperion-cart-item][data-item-id="${editedId}"]`)?.getAttribute('aria-busy') === 'true',
+                otherBusy: document.querySelector(`[data-hyperion-cart-item][data-item-id="${otherId}"]`)?.getAttribute('aria-busy') === 'true',
                 fieldDisabled: document.querySelector(`[data-hyperion-cart-item][data-item-id="${editedId}"] [data-hyperion-qty]`)?.disabled ?? null,
             };
         }, [second.id, first.id]);
@@ -742,8 +744,8 @@ try {
             return opacity;
         });
         check(
-            'quantity: while the request runs the list of lines is its indicator and only the steppers of the edited line are disabled',
-            busy.indicator && busy.edited.length === 2 && busy.edited.every(Boolean) && busy.other.length === 2 && busy.other.every((disabled) => !disabled) && busy.fieldDisabled === false && dimmedRule < 1,
+            'quantity: while the request runs the list of lines is its indicator, only the edited line is busy and none of its controls is disabled',
+            busy.indicator && busy.editedBusy && !busy.otherBusy && busy.edited.length === 2 && busy.edited.every((disabled) => !disabled) && busy.other.length === 2 && busy.other.every((disabled) => !disabled) && busy.fieldDisabled === false && dimmedRule < 1,
             JSON.stringify({ ...busy, dimmedOpacity: dimmedRule })
         );
         const typedFocus = await focusFacts(page);

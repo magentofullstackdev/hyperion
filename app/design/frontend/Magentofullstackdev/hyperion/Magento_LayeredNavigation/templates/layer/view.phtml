@@ -108,6 +108,15 @@ $parentName = (string) $block->getLayout()->getParentName($block->getNameInLayou
 $isInlineVariant = $parentName !== 'sidebar.main';
 $showSection = !empty($filters) || $hasActiveFilters;
 
+// A category that shows its static block only prints no product list: the link that skips the filters would
+// have no target there.
+$hasList = true;
+try {
+    $hasList = (string) $block->getLayer()->getCurrentCategory()->getDisplayMode() !== \Magento\Catalog\Model\Category::DM_PAGE;
+} catch (\Throwable $e) {
+    $viewModels->require(\Magentofullstackdev\HyperionCore\ViewModel\TemplateLogger::class)->warning('layer/view.phtml: display mode', $e);
+}
+
 // The drawer element is printed by the full page only: the grid fragment controllers
 // (route `hyperion`) re-render this block as the out of band swap target alone.
 $isFragment = $block->getRequest()->getRouteName() === 'hyperion';
@@ -131,6 +140,13 @@ if ($hasActiveFilters) {
          Filters button of the listing bar is not shown (_listing.css). No swap can bring filters to a
          listing that has none and no active filter. */ ?>
 <?php if (!$isFragment): ?>
+<?php /* The rail comes before the product list in the markup: its first stop jumps past the filters. Shown
+         on focus only, drawn over the heading from its own place in the flow (no shift). It stays outside
+         the drawer element: below md the filters are a dialog, whose focus walk counts every link inside,
+         a hidden one included. A swap never changes whether the filters show, so the link is printed once. */ ?>
+<?php if ($showSection && !$isInlineVariant && $hasList): ?>
+<a href="#<?= $escaper->escapeHtmlAttr($gridId) ?>" data-hyperion-skip-to-list class="sr-only max-md:hidden focus:not-sr-only focus:absolute focus:z-10 focus:rounded-lg focus:bg-primary focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-on-primary focus:shadow-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"><?= $escaper->escapeHtml(__('Skip to product list')) ?></a>
+<?php endif; ?>
 <hyperion-dropdown id="hyperion-filter-drawer" placement="drawer" drawer-below="md" menu-label="<?= $escaper->escapeHtmlAttr(__('Filters')) ?>" close-label="<?= $escaper->escapeHtmlAttr(__('Close')) ?>" class="block"<?= $showSection ? '' : ' hidden' ?>>
 <?php endif; ?>
 <?php /* One request queue with the product grid: a filter click aborts the listing request in flight, so the

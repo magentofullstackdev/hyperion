@@ -82,6 +82,19 @@ describe('the switch under forced colors', () => {
     });
 });
 
+describe('selected states under forced colors', () => {
+    const forced = forcedColors(read('_forced-colors.css'));
+
+    test('a checked radio, a pressed toggle and a selected item keep a Highlight outline', () => {
+        const at = forced.indexOf("[aria-checked='true']");
+        expect(at).toBeGreaterThan(-1);
+        const open = forced.indexOf('{', at);
+        const selectors = forced.slice(forced.lastIndexOf('}', at) + 1, open).split(',').map((s) => s.trim());
+        expect(selectors).toEqual(expect.arrayContaining(["[aria-checked='true']", "[aria-pressed='true']", "[aria-selected='true']"]));
+        expect(forced.slice(open, forced.indexOf('}', open))).toMatch(/outline:\s*2px solid Highlight/);
+    });
+});
+
 describe('primary text on its own tint', () => {
     test('an active list toggle paints its label with the strong primary step on the primary tint', () => {
         const active = body(read('_components.css'), 'hyperion-list-toggle[active] button');

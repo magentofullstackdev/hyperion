@@ -15,7 +15,11 @@
     exactly as tall as the filters, so the additional sidebar sits right
     under them whatever the height of `main` (with two `auto` rows the
     grid would split the content's extra height between the rows and open
-    a gap). On mobile the grid is one column in DOM order: main, filters,
+    a gap). The filters come BEFORE `main` in the markup (a `move`), so the
+    keyboard and a screen reader reach them before the product list, the
+    order the page shows from md; the additional sidebar stays after
+    `main`. On mobile the grid is one column and `order` keeps what the
+    phone shows: main, filters (a drawer there, nothing in the flow),
     additional. `empty:hidden` drops a wrapper from the flow when nothing
     is mounted inside, so a page without filters shows the additional
     sidebar at the top of the rail; when NO rail has anything visible
@@ -31,14 +35,16 @@
                         htmlClass="page-columns container mx-auto px-4 py-6 grid grid-cols-1 md:grid-cols-[16rem_1fr] gap-6 md:grid-rows-[auto_1fr] md:items-start flex-grow"/>
     <referenceContainer name="main"
                         htmlClass="column main min-w-0 w-full md:col-start-2 md:row-start-1 md:row-span-2"/>
+    <move element="div.sidebar.main" destination="columns" before="main"/>
     <referenceContainer name="div.sidebar.main"
-                        htmlClass="sidebar sidebar-main w-full md:col-start-1 md:row-start-1 empty:hidden"/>
+                        htmlClass="sidebar sidebar-main w-full max-md:order-1 md:col-start-1 md:row-start-1 empty:hidden"/>
     <!-- The 1column files of every module are merged into this layout too:
          Magento_LayeredNavigation/page_layout/1column.xml moves the additional
          wrapper into the inline container (under the inline filters of a
          1column category page); here it belongs to the rail, so it is moved
-         back next to the filters. -->
-    <move element="div.sidebar.additional" destination="columns" after="div.sidebar.main"/>
+         back into the grid, after `main` in the markup and under the filters
+         on the page. -->
+    <move element="div.sidebar.additional" destination="columns" after="main"/>
     <referenceContainer name="div.sidebar.additional"
-                        htmlClass="sidebar sidebar-additional w-full md:col-start-1 md:row-start-2 empty:hidden"/>
+                        htmlClass="sidebar sidebar-additional w-full max-md:order-2 md:col-start-1 md:row-start-2 empty:hidden"/>
 </layout>

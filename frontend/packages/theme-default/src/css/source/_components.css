@@ -217,7 +217,8 @@ hyperion-list-toggle[active] button svg {
  * has a child that is not hidden (`:has()` cannot nest, hence the child
  * chain). With no visible rail the grid is one column; on 3columns with
  * one visible rail the other column goes. */
-/* The main column is parsed before the rails: while the HTML streams in, a
+/* A rail may be parsed after the main column (the additional rail always, a
+ * right rail too): while the HTML streams in, a
  * page that WILL have a rail would be laid out as one column for a frame and
  * jump when the rail arrives (a layout shift). Pages whose rail is certain
  * from the server (layered navigation: `page-with-filter`) keep their columns

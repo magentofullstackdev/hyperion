@@ -470,6 +470,8 @@ aria-controls="qty"
 aria-label="<?= $escaper->escapeHtmlAttr(__('Increase quantity')) ?>"
 class="w-11 rounded-e-lg text-lg text-muted hover:text-primary hover:bg-surface-raised
 focus:outline-none focus:ring-2 focus:ring-primary">+</button>
+<?php /* The buttons change a field that does not have the focus: the new quantity is said here (lib/qty-stepper.js). */ ?>
+<span role="status" class="sr-only" data-hyperion-qty-status="<?= $escaper->escapeHtmlAttr(__('Quantity: %1')) ?>"></span>
 </div>
 </div>
 <?php if ($qtyIncrement > 0 && !$isGrouped): ?>
@@ -487,7 +489,7 @@ id="product-addtocart-button"
 px-6 py-3 rounded-lg font-bold uppercase tracking-wider
 bg-primary text-on-primary shadow-sm
 hover:bg-primary-hover hover:shadow-md
-focus:outline-none focus:ring-2 focus:ring-primary
+focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-2
 disabled:opacity-50 transition-all">
 <?= /* @noEscape */ $icons->render('cart', 'w-4 h-4') ?> <?php if ($isCartConfigure): ?>
 <span><?= $escaper->escapeHtml(__('Update Cart')) ?></span>

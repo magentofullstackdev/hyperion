@@ -841,7 +841,9 @@ Item options print as label and value pairs.
 through the minus / plus buttons, posts the cart after a short pause: one
 request for a burst of changes, a newer change replaces a request in
 flight, the list of lines is dimmed while it runs and the keyboard focus
-returns to the edited line. "Update Cart" remains as the fallback without
+returns to the control the shopper was on. No button is disabled for the
+update: the edited line is `aria-busy` and ignores a further step until the
+answer. "Update Cart" remains as the fallback without
 JavaScript. The mini-cart lines carry a quantity stepper (minus, input,
 plus) that posts to core's `checkout/cart/updatePost` like the cart page. A
 quantity the stock refuses is saved by core all the same (its controller

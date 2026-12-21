@@ -71,7 +71,7 @@ export function createCheckoutJourney(h) {
     const offeredRows = (page) => page.evaluate(() => [...document.querySelectorAll('input[id^="hc-pay-"]')].map((e) => e.id.replace('hc-pay-', '')));
     const gateOpens = (page, timeout = 30000) => page.waitForFunction(() => {
         const button = document.querySelector('[data-hyperion-place-order] button');
-        return button !== null && button.getAttribute('aria-disabled') !== 'true' && !button.disabled;
+        return button !== null && button.getAttribute('aria-disabled') !== 'true' && button.getAttribute('aria-busy') !== 'true' && !button.disabled;
     }, null, { timeout }).then(() => true, () => false);
     const pressPlaceOrder = (page) => page.locator('[data-hyperion-place-order] button').click();
     const onSuccessPage = (page, timeout = 60000) => page.waitForURL((url) => url.toString().includes('/checkout/onepage/success'), { timeout }).then(() => true, () => false);

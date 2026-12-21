@@ -39,6 +39,53 @@ describe('qty-stepper', () => {
         expect(events).toEqual(['input', 'change', 'input', 'change', 'input', 'change']);
     });
 
+    test('a step says the new quantity in the status line next to the buttons, and nothing at the ends', () => {
+        const form = document.getElementById('product_addtocart_form');
+        form.insertAdjacentHTML('beforeend', '<span role="status" data-hyperion-qty-status="Quantity: %1"></span>');
+        const status = form.querySelector('[data-hyperion-qty-status]');
+        expect(status.textContent).toBe('');
+        document.querySelector('[data-hyperion-qty-step="1"]').click();
+        expect(status.textContent).toBe('Quantity: 3');
+        document.querySelector('[data-hyperion-qty-step="1"]').click();
+        expect(status.textContent).toBe('Quantity: 4');
+        // The maximum: the field does not move and nothing new is said.
+        const writes = [];
+        const observer = new MutationObserver((records) => writes.push(...records));
+        observer.observe(status, { childList: true, characterData: true, subtree: true });
+        document.querySelector('[data-hyperion-qty-step="1"]').click();
+        expect(writes.length + observer.takeRecords().length).toBe(0);
+        observer.disconnect();
+        document.querySelector('[data-hyperion-qty-step="-1"]').click();
+        expect(status.textContent).toBe('Quantity: 3');
+    });
+
+    test('the same quantity reached a second time is said again: the line is emptied, then written', async () => {
+        const form = document.getElementById('product_addtocart_form');
+        form.insertAdjacentHTML('beforeend', '<span role="status" data-hyperion-qty-status="Quantity: %1"></span>');
+        const status = form.querySelector('[data-hyperion-qty-status]');
+        const input = document.getElementById('qty');
+        document.querySelector('[data-hyperion-qty-step="1"]').click();
+        expect(status.textContent).toBe('Quantity: 3');
+        // Typed back, then the button again: the sentence is the one already there.
+        input.value = '2';
+        document.querySelector('[data-hyperion-qty-step="1"]').click();
+        expect(input.value).toBe('3');
+        expect(status.textContent).toBe('');
+        await new Promise((resolve) => requestAnimationFrame(() => resolve()));
+        expect(status.textContent).toBe('Quantity: 3');
+    });
+
+    test('a typed quantity is not announced, and a stepper without a status line works as before', () => {
+        const form = document.getElementById('product_addtocart_form');
+        document.querySelector('[data-hyperion-qty-step="1"]').click();
+        expect(document.getElementById('qty').value).toBe('3');
+        form.insertAdjacentHTML('beforeend', '<span role="status" data-hyperion-qty-status="Quantity: %1"></span>');
+        const input = document.getElementById('qty');
+        input.value = '4';
+        input.dispatchEvent(new Event('change', { bubbles: true }));
+        expect(form.querySelector('[data-hyperion-qty-status]').textContent).toBe('');
+    });
+
     test('the value stays inside min and max and nothing fires at the ends', () => {
         const input = document.getElementById('qty');
         let changes = 0;

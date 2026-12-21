@@ -66,7 +66,7 @@ $ratioClass = $ratioClasses[intdiv($imgW, $divisor) . '/' . intdiv($imgH, $divis
         ?>
             <article class="bg-surface rounded-xl border border-subtle overflow-hidden hover:shadow-md transition-shadow">
                 <a href="<?= $escaper->escapeUrl($_item->getProductUrl()) ?>"
-                   class="block <?= /* @noEscape -- a literal class */ $ratioClass ?> overflow-hidden bg-surface-raised">
+                   class="block focus-inset <?= /* @noEscape -- a literal class */ $ratioClass ?> overflow-hidden bg-surface-raised">
                     <picture>
                         <?php if ($imageCfg !== null && $imageCfg->hasAvifCompanion($imageUrl)): ?>
                             <source type="image/avif" srcset="<?= $escaper->escapeUrl($imageCfg->getAvifUrl($imageUrl)) ?>">

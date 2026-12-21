@@ -36,6 +36,17 @@
  *                          on an info tint) in one class list, also behind
  *                          one state variant: the text on a tint is
  *                          `text-primary-strong` / `text-info-strong`.
+ *   filled-focus           a link, button, summary or input filled with the
+ *                          primary color (`bg-primary`, `bg-accent` in the
+ *                          checkout, also behind a state variant) whose
+ *                          focus ring has no gap, and any solid fill
+ *                          (`bg-error`, ...) with a ring of its own color
+ *                          and no gap: a ring in
+ *                          the color of the control it surrounds cannot be
+ *                          seen. `btn-primary`, `ring-offset-<n>`, an outline
+ *                          offset or a ring in another color pass; a class
+ *                          string or an `@apply` list counts when it holds
+ *                          the fill and a ring.
  *   swapped-live-region    an element that an out of band swap replaces
  *                          (`hx-swap-oob` empty, `true` or `outerHTML`) is a
  *                          live region or holds one; swap the content of the
@@ -125,6 +136,7 @@ export const FILL = '\u0001';
 export const RULES = {
     'field-border': 'the boundary of a form field is border-field, not border-subtle',
     'tint-text': 'text on a primary or info tint is text-primary-strong / text-info-strong',
+    'filled-focus': 'a control filled with a solid color needs a focus ring with a gap (btn-primary, or ring-offset-2)',
     'swapped-live-region': 'an element replaced by an out of band swap must not be a live region (swap its content with innerHTML)',
     'password-autocomplete': 'a password field needs autocomplete="current-password" or "new-password", never "off"',
     'signin-autocomplete': 'the email or username field of a sign-in form must not print autocomplete="off"',
@@ -782,6 +794,58 @@ export function hasTintText(list) {
     return false;
 }
 
+const RING_WIDTH = /^ring(?:-(?:\d+|\[[^\]]+\]))?$/;
+const RING_GAP = /^(?:ring-offset-(?:\d|\[)|-?outline-offset-)/;
+// The color family of a ring (`ring-primary`, `ring-primary-hover`, `ring-error/50` are `primary`, `primary`, `error`).
+const RING_COLOR = /^ring-(?!offset-|inset$|\d|\[)([a-z]+)/;
+// Solid fills whose own color is a common choice for the ring.
+const SOLID_FILL = /^bg-(primary|accent|error|success|info|warning)$/;
+// A variant that paints a pseudo-element, not the control.
+const PSEUDO_ELEMENT_VARIANT = /(?:^|:)(?:after|before|file|placeholder|marker|selection|backdrop|first-letter|first-line)(?::|$)/;
+const FILLED_CONTROLS = new Set(['a', 'button', 'summary', 'input']);
+
+/**
+ * A class list fills its element with a solid color and gives its focus
+ * ring the same color with no gap: nothing shows around the control. For the
+ * primary fill a ring without a color counts too, and with `control` (the
+ * list sits on a link, button, summary or input) a missing ring as well: the
+ * browser's own outline differs from one browser to the next. A bare class
+ * string counts only when it holds a ring. A fill of a pseudo-element
+ * (`after:bg-primary`, an underline) is not a fill of the control.
+ */
+export function hasFilledFocus(list, control = false) {
+    const fills = new Set();
+    const rings = new Set();
+    let ring = false;
+    for (const token of list) {
+        const { variant, utility } = splitVariant(token);
+        if (utility === 'btn-primary' || RING_GAP.test(utility)) {
+            return false;
+        }
+        const fill = SOLID_FILL.exec(utility);
+        if (fill && !variant.includes('::') && !PSEUDO_ELEMENT_VARIANT.test(variant)) {
+            fills.add(fill[1]);
+        }
+        const color = RING_COLOR.exec(utility);
+        if (color) {
+            rings.add(color[1]);
+        }
+        if (RING_WIDTH.test(utility)) {
+            ring = true;
+        }
+    }
+    for (const fill of fills) {
+        if (rings.has(fill)) {
+            return true;
+        }
+    }
+    // The primary fill (the checkout calls it accent): the theme's ring is
+    // primary unless the list names another color.
+    const primary = fills.has('primary') || fills.has('accent');
+    const other = [...rings].some((name) => name !== 'primary' && name !== 'accent');
+    return primary && !other && (control || ring);
+}
+
 // A bracket value is a width when Tailwind reads it as a length (`[2px]`,
 // `[length:var(--w)]`, a math function, a width keyword); any other bracket
 // value (`[#7f8794]`, `[color:var(--x)]`, `[var(--x)]`) is a color.
@@ -1301,6 +1365,15 @@ function checkTag(tag, doc, report, forms) {
         if (!(ariaHidden && (ariaHidden.value ?? '').trim() === 'true') && classLists.some(hasTintText)) {
             report(tag.start, 'tint-text', `<${tag.name}> puts text-primary on a primary tint (or text-info on an info tint)`);
         }
+        // A value with expressions is judged as one list (the ring may come
+        // from a name the fill does not share a literal with), and only on
+        // a ring it states: the rest of it is not known here.
+        const filled = isDynamic(cls)
+            ? hasFilledFocus(classLists.flat())
+            : classLists.some((list) => hasFilledFocus(list, true));
+        if (FILLED_CONTROLS.has(tag.name) && filled) {
+            report(tag.start, 'filled-focus', `<${tag.name}> is filled with a solid color and its focus ring has that color and no gap`);
+        }
     } else if (doc.kind === 'template' && !tag.dynamicAttrs && !isStaticallyDisabled(tag)
         && fieldControl(tag, doc) === 'field' && !isUnseenField(tag)) {
         // A field without classes draws no boundary under the preflight of
@@ -1773,6 +1846,11 @@ function checkStrings(strings, report) {
                 report(string.start, 'tint-text', 'class string puts text-primary on a primary tint (or text-info on an info tint)');
             }
         }
+        if (string.value.includes('bg-primary') || string.value.includes('bg-accent')) {
+            if (hasFilledFocus(tokens(string.value.replace(/\$\{[^}]*\}/g, ' ')))) {
+                report(string.start, 'filled-focus', 'class string fills a control with a solid color and gives its focus ring that color and no gap');
+            }
+        }
     }
 }
 
@@ -1785,13 +1863,16 @@ function checkStylesheet(source, report) {
         if (hasTintText(tokens(m[1]))) {
             report(m.index, 'tint-text', '@apply puts text-primary on a primary tint (or text-info on an info tint)');
         }
+        if (hasFilledFocus(tokens(m[1]))) {
+            report(m.index, 'filled-focus', '@apply fills a control with a solid color and gives its focus ring that color and no gap');
+        }
     }
 }
 
 // The rules that hold on the markup a PHP class spells through its literals.
 // literal-name does not: a literal there is often a value passed to __() or a
 // class constant, which the reader cannot tell from a written name.
-const CLASS_RULES = new Set(['swapped-live-region', 'positive-tabindex', 'tint-text', 'field-border', 'img-alt', 'iframe-title', 'viewport-zoom', 'password-autocomplete', 'signin-autocomplete']);
+const CLASS_RULES = new Set(['swapped-live-region', 'positive-tabindex', 'tint-text', 'filled-focus', 'field-border', 'img-alt', 'iframe-title', 'viewport-zoom', 'password-autocomplete', 'signin-autocomplete']);
 
 // `a11y-literal: <reason>` in a comment of any kind; the reason starts with a
 // letter, so `<!-- a11y-literal: -->` gives none.

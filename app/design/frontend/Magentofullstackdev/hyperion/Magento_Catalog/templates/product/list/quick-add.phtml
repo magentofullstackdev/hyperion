@@ -142,7 +142,7 @@ $qtyId = 'hyperion-quick-add-qty-' . $productId;
             <h3 id="hyperion-quick-add-name-<?= (int) $productId ?>" data-hyperion-quick-add-name
                 class="line-clamp-2 min-h-12 text-base font-semibold leading-6 text-secondary">
                 <a href="<?= $escaper->escapeUrl($url) ?>"
-                   class="rounded-sm hover:text-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"><?= $escaper->escapeHtml($name) ?></a>
+                   class="focus-inset rounded-sm hover:text-primary"><?= $escaper->escapeHtml($name) ?></a>
             </h3>
             <div class="min-h-6" id="hyperion-quick-add-price-<?= (int) $productId ?>"><?= /* @noEscape -- guarded price view model */ $priceHtml ?></div>
             <a href="<?= $escaper->escapeUrl($url) ?>"
@@ -197,6 +197,8 @@ $qtyId = 'hyperion-quick-add-qty-' . $productId;
                     <button type="button" data-hyperion-qty-step="1" aria-controls="<?= /* @noEscape */ $qtyId ?>"
                             aria-label="<?= $escaper->escapeHtmlAttr(__('Increase quantity')) ?>"
                             class="w-11 rounded-e-lg text-lg text-muted hover:bg-surface-raised hover:text-primary focus:outline-none focus:ring-2 focus:ring-primary">+</button>
+                    <?php /* The new quantity of a step, said to a screen reader (lib/qty-stepper.js). */ ?>
+                    <span role="status" class="sr-only" data-hyperion-qty-status="<?= $escaper->escapeHtmlAttr(__('Quantity: %1')) ?>"></span>
                 </div>
             </div>
             <?php /* The button bar: sticky at the bottom of the dialog body, 12px under the

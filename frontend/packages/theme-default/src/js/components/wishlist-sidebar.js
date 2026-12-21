@@ -141,9 +141,9 @@ export class HyperionWishlistSidebar extends HyperionLightElement {
                     ${formKeyInput(formKey)}
                     <input type="hidden" name="item" value=${item.item} />
                     <input type="hidden" name="qty" value=${item.qty || 1} />
-                    <button type="submit" class="inline-flex items-center gap-1 rounded-lg bg-primary px-2.5 py-1.5 text-xs font-bold uppercase tracking-wider text-on-primary hover:bg-primary-hover" data-hyperion-wishlist-sidebar-cart>${cartIcon()}<span>${this.cartLabel}</span></button>
+                    <button type="submit" class="inline-flex items-center gap-1 rounded-lg bg-primary px-2.5 py-1.5 text-xs font-bold uppercase tracking-wider text-on-primary hover:bg-primary-hover focus:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2" data-hyperion-wishlist-sidebar-cart>${cartIcon()}<span>${this.cartLabel}</span></button>
                 </form>`
-                : html`<a href=${item.url} class="inline-flex items-center rounded-lg bg-primary px-2.5 py-1.5 text-xs font-bold uppercase tracking-wider text-on-primary hover:bg-primary-hover">${this.cartLabel}</a>`)
+                : html`<a href=${item.url} class="inline-flex items-center rounded-lg bg-primary px-2.5 py-1.5 text-xs font-bold uppercase tracking-wider text-on-primary hover:bg-primary-hover focus:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2">${this.cartLabel}</a>`)
             : nothing;
         const remove = toastForm(this.removeUrl, { item: item.item }, formKey,
             html`<button type="submit" class="text-xs text-muted hover:text-error underline-offset-2 hover:underline" title=${this.removeLabel} data-hyperion-wishlist-sidebar-remove>${this.removeLabel}</button>`,

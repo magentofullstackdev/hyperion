@@ -123,13 +123,13 @@ body:has(#hyperion-filter-drawer[hidden]) [data-hyperion-filter-open] {
     .hyperion-filter-summary {
         @apply flex cursor-pointer select-none items-center justify-between px-4 py-3 text-sm font-bold uppercase
             tracking-wide text-secondary transition-colors hover:bg-surface-raised
-            focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary;
+            focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary;
     }
 
     /* One option row of a text filter (a link). */
     .hyperion-filter-option {
         @apply flex items-center justify-between gap-3 px-4 py-2 text-sm text-secondary transition-colors
-            hover:bg-primary/10 hover:text-primary-strong focus:outline-none focus:ring-2 focus:ring-primary
+            hover:bg-primary/10 hover:text-primary-strong focus:outline-none focus:ring-2 focus:ring-inset focus:ring-primary
             max-md:min-h-[2.75rem];
     }
 

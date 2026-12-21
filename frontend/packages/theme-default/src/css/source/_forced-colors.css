@@ -13,8 +13,9 @@
  *     `.btn-secondary`, take a system color by themselves);
  *   - focus rings are `box-shadow` utilities (`ring-*`): every focusable
  *     element gets a `Highlight` outline instead;
- *   - selected states that are only a color (current page, pressed toggle,
- *     selected tab, active filter, view mode) get a `Highlight` outline;
+ *   - selected states that are only a color (current page, checked radio,
+ *     pressed toggle, selected tab, active filter, view mode) get a
+ *     `Highlight` outline;
  *   - color swatches keep their own color (`forced-color-adjust: none`) with
  *     a `CanvasText` boundary, or every swatch would look the same;
  *   - badges, toasts and the quick add dialog (a card drawn by its shadow)
@@ -57,7 +58,14 @@
         outline-offset: 2px;
     }
 
+    /* Inside a box that clips, the outline stays inside the control. */
+    .focus-inset:focus-visible {
+        outline-color: Highlight;
+        outline-offset: -2px;
+    }
+
     [aria-current]:not([aria-current='false']),
+    [aria-checked='true'],
     [aria-pressed='true'],
     [aria-selected='true'],
     a[data-hyperion-filter] {

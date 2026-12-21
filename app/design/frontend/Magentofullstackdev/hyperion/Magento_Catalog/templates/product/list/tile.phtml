@@ -312,7 +312,7 @@ class="<?= $isList || $s['ratio'] !== '' ? 'h-full' : 'h-auto' ?> w-full object-
 <?php if (!$isList): $listButtons(); endif; ?>
 <div class="flex min-w-0 flex-1 flex-col gap-1 p-3">
 <h2 class="line-clamp-2 min-h-10 text-sm font-medium leading-5 text-secondary">
-<a href="<?= /* @noEscape */ $urlHtml ?>" class="rounded-sm transition-colors hover:text-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"><?= /* @noEscape */ $nameHtml ?></a>
+<a href="<?= /* @noEscape */ $urlHtml ?>" class="focus-inset rounded-sm transition-colors hover:text-primary"><?= /* @noEscape */ $nameHtml ?></a>
 </h2>
 <div class="<?= $s['ratingMd'] ? 'flex h-4 items-center max-md:hidden' : 'flex h-4 items-center' ?>" data-hyperion-tile-rating><?= /* @noEscape -- rendered template */ $reviewsHtml ?></div>
 <?php if ($isList): ?>

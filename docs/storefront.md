@@ -13,7 +13,10 @@ same tile template and the same fragment endpoints
 (`hyperion/category/filter`, `hyperion/catalog/search`).
 
 **Filters.** From 768 px (`md`) the layered navigation is the rail beside the
-grid, as in core. Below 768 px it is a drawer
+grid, as in core. With a left rail (the page layouts "2 columns with left
+bar" and "3 columns") it comes before the main column in the markup, so the
+Tab key and a screen reader reach it before the products, and its first stop
+is "Skip to product list", shown while it has the focus. Below 768 px it is a drawer
 (`<hyperion-dropdown id="hyperion-filter-drawer" drawer-below="md">`) opened
 from a sticky Filter and Sort bar (`Magento_Catalog::product/list/filter-bar.phtml`)
 that also carries the sort select and a row of active filter chips. A filter
@@ -112,11 +115,16 @@ below it. The hover zoom appears only for a precise pointer and requests the
 large image (`product_page_image_large`) on the first hover. The lightbox
 (PhotoSwipe, loaded on first use) adds one history entry, so Back closes it.
 With two or more images the scroll track is the gallery's one tab stop:
-arrow keys, Home and End move through the images.
+arrow keys, Home and End move through the images. A change of image is
+announced ("Image 2 of 5"), in the page and in the lightbox.
 
-**Swatches.** Options are toggle buttons in labeled groups with one tab stop
-per group (arrow keys, Home and End move, Space and Enter choose); a missing
-option is reported under its group before the form is sent. Links of the
+**Swatches.** Each attribute is a labeled radio group (`role="radiogroup"`,
+`aria-required`) whose options are buttons with `role="radio"` and
+`aria-checked`, so a screen reader passes the arrow keys to it. One tab stop
+per group: the arrow keys, Home and End move the focus without choosing,
+Space and Enter choose; an option the other picks rule out stays reachable
+with `aria-disabled`. A missing option is reported under its group before the
+form is sent. Links of the
 form `#<attributeId>=<optionId>` or `?<attributeCode>=<optionId>` preselect
 options.
 
