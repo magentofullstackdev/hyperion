@@ -158,7 +158,8 @@ describe('<hc-captcha>', () => {
 
         reload(el).click();
         expect(fetchSpy).toHaveBeenCalledTimes(1);
-        expect(reload(el).getAttribute('aria-disabled')).toBe('true');
+        expect(reload(el).getAttribute('aria-busy')).toBe('true');
+        expect(reload(el).hasAttribute('aria-disabled')).toBe(false);
         expect(reload(el).disabled).toBe(false);
 
         reload(el).click();
@@ -168,7 +169,7 @@ describe('<hc-captcha>', () => {
         await settle(el);
 
         expect(image(el).getAttribute('src')).toBe('/media/captcha/second.png');
-        expect(reload(el).hasAttribute('aria-disabled')).toBe(false);
+        expect(reload(el).hasAttribute('aria-busy')).toBe(false);
     });
 
     it('drops the answer of a refresh a newer one superseded', async () => {
@@ -187,7 +188,7 @@ describe('<hc-captcha>', () => {
         await el.updateComplete;
 
         expect(image(el).getAttribute('src')).toBe('/media/captcha/newer.png');
-        expect(reload(el).hasAttribute('aria-disabled')).toBe(false);
+        expect(reload(el).hasAttribute('aria-busy')).toBe(false);
     });
 
     it('keeps the image and the typed word and reports it when no new image arrives', async () => {
@@ -204,7 +205,7 @@ describe('<hc-captcha>', () => {
         expect(failures).toEqual([{ formId: 'user_login' }]);
         expect(image(el).getAttribute('src')).toBe('/media/captcha/first.png');
         expect(el.value).toBe('ab12');
-        expect(reload(el).hasAttribute('aria-disabled')).toBe(false);
+        expect(reload(el).hasAttribute('aria-busy')).toBe(false);
     });
 
     it('shows a refusal next to the input and marks it invalid until the message is cleared', async () => {

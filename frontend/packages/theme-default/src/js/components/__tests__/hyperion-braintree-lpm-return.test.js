@@ -153,6 +153,11 @@ describe('hyperion-braintree-lpm-return', () => {
         await vi.waitFor(() => expect(navigate).toHaveBeenCalled());
         expect(fetchSpy).toHaveBeenCalledTimes(1);
         expect(JSON.parse(fetchSpy.mock.calls[0][1].body).paymentMethod.extension_attributes.agreement_ids).toEqual(['1', '7']);
+        // The pressed button holds the focus: busy, never read as unavailable.
+        const submit = el.querySelector('[data-lpm-submit]');
+        expect(submit.getAttribute('aria-busy')).toBe('true');
+        expect(submit.hasAttribute('aria-disabled')).toBe(false);
+        expect(submit.disabled).toBe(false);
     });
 
     test('an address without a payment is an invalid return, with no order', async () => {

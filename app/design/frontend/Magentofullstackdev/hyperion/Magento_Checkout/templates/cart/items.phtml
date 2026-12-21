@@ -13,10 +13,10 @@ declare(strict_types=1);
  * Quantities update by themselves: a change of any quantity field posts
  * the cart form after a short pause (one request for a burst of changes, a
  * newer change replaces a request in flight). While the request runs the
- * list of lines is dimmed (it is the request's indicator) and the stepper
- * buttons of the edited lines are disabled by lib/cart-qty.js, which also
- * drives the stepper buttons and gives the focus back to the edited line
- * after the swap (no `hx-disabled-elt`: the edited line is only known at
+ * list of lines is dimmed (it is the request's indicator) and the edited
+ * lines are `aria-busy` (no button is disabled: lib/cart-qty.js ignores a
+ * further step), which also drives the stepper buttons and gives the focus
+ * back to the edited line after the swap (no `hx-disabled-elt`: the edited line is only known at
  * run time, and a selector without a match is an htmx error for the remove
  * and wish list buttons that inherit it). "Update Cart" is the fallback
  * without scripting.

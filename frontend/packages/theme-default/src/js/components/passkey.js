@@ -438,15 +438,13 @@ export class HyperionPasskey extends HyperionLightElement {
         if (region) region.textContent = '';
     }
 
-    /** Busy button: still focusable, `aria-disabled` + `aria-busy`, its busy text in place of the label. */
+    /** Busy button: still focusable, `aria-busy` only, its busy text in place of the label. */
     _setBusy(button, busy) {
         this._busy = busy;
         if (!button) return;
         if (busy) {
-            button.setAttribute('aria-disabled', 'true');
             button.setAttribute('aria-busy', 'true');
         } else {
-            button.removeAttribute('aria-disabled');
             button.removeAttribute('aria-busy');
         }
         const label = button.querySelector('[data-hyperion-passkey-label]');

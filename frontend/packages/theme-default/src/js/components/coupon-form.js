@@ -62,9 +62,10 @@ const revealInViewport = (element) => {
  *   - the expand/collapse state of the "Apply Discount Code" section;
  *   - the state of a refused code (see below);
  *   - the busy state of the submit button (htmx:beforeRequest -> busy,
- *     htmx:afterRequest -> idle): `aria-busy` and `aria-disabled`, never the
- *     native `disabled`, so the button keeps the keyboard focus while its
- *     request runs; a submit while busy is swallowed;
+ *     htmx:afterRequest -> idle): `aria-busy` only, never `disabled` or
+ *     `aria-disabled`, so the button keeps the keyboard focus and is not
+ *     read as unavailable while its request runs; a submit while busy is
+ *     swallowed;
  *   - the Apply <-> Cancel toggle of the button copy depending on whether
  *     a coupon is currently applied.
  *
@@ -671,8 +672,7 @@ export class HyperionCouponForm extends LitElement {
                                    aria-label=${this.inputLabel}>
                             <button type="submit"
                                     class=${btnClass}
-                                    aria-busy=${this._loading ? 'true' : nothing}
-                                    aria-disabled=${this._loading ? 'true' : nothing}>
+                                    aria-busy=${this._loading ? 'true' : nothing}>
                                 <span class=${this._loading ? 'opacity-0' : ''}>${submitLabel}</span>
                                 ${this._loading ? html`<span class="absolute inset-0 m-auto w-4 h-4 border-2 border-current border-t-transparent rounded-full animate-spin" aria-hidden="true"></span>` : nothing}
                             </button>

@@ -457,7 +457,7 @@ method per item of the `providers` argument of
 An item with `tag` and `module` is a button, `<hyperion-vault-add>`, that
 loads your element when the customer presses it, never with the page:
 
-1. The button turns busy (`aria-disabled`, `aria-busy`; further presses
+1. The button turns busy (`aria-busy` only; further presses
    are ignored) and the module is imported like any extension module.
 2. The element is created with `context` (a `StorefrontContext`:
    `apiVersion`, `t()` with the item's `phrases`, `storefront()` with the

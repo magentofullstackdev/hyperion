@@ -226,7 +226,7 @@ export class HyperionBraintreeLpmReturn extends HyperionLightElement {
         if (this._placing) return;
         this._placing = true;
         const submit = this.querySelector('[data-lpm-submit]');
-        submit?.setAttribute('aria-disabled', 'true');
+        submit?.setAttribute('aria-busy', 'true');
         this._status(this._message('processing'));
         this._say('[data-lpm-error]', '');
         const agreementIds = [...(Array.isArray(config.agreementIds) ? config.agreementIds.map(String) : []), ...manualIds];
@@ -252,7 +252,7 @@ export class HyperionBraintreeLpmReturn extends HyperionLightElement {
             return;
         }
         console.error(`[hyperion] the local payment order was ${outcome === 'refused' ? 'refused' : 'not confirmed'}`);
-        submit?.removeAttribute('aria-disabled');
+        submit?.removeAttribute('aria-busy');
         // The nonce is spent: the shopper goes back to the checkout from here.
         this._fail('failed');
     }

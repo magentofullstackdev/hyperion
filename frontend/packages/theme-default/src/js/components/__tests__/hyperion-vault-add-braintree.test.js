@@ -383,7 +383,7 @@ describe('hyperion-vault-add-braintree', () => {
             expect(fetchSpy).not.toHaveBeenCalled();
             expect(alertText(element)).toBe(PHRASES.verifyFailed);
             expect(events).toEqual(['ready']);
-            expect(element.querySelector('[data-hyperion-vault-save]').hasAttribute('aria-disabled')).toBe(false);
+            expect(element.querySelector('[data-hyperion-vault-save]').hasAttribute('aria-busy')).toBe(false);
             expect(errorSpy).not.toHaveBeenCalled();
         });
 
@@ -411,7 +411,7 @@ describe('hyperion-vault-add-braintree', () => {
             button.focus();
             save(element);
             await element.updateComplete;
-            expect(button.getAttribute('aria-disabled')).toBe('true');
+            expect(button.hasAttribute('aria-disabled')).toBe(false);
             expect(button.getAttribute('aria-busy')).toBe('true');
             expect(button.disabled).toBe(false);
             expect(statusText(element)).toBe(PHRASES.cardSaving);

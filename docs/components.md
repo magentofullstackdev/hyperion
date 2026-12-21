@@ -824,9 +824,10 @@ The discount code form of the Shopping Cart page. It owns:
   - the expand/collapse state of the "Apply Discount Code" section;
   - the state of a refused code (see below);
   - the busy state of the submit button (htmx:beforeRequest -&gt; busy,
-    htmx:afterRequest -&gt; idle): `aria-busy` and `aria-disabled`, never the
-    native `disabled`, so the button keeps the keyboard focus while its
-    request runs; a submit while busy is swallowed;
+    htmx:afterRequest -&gt; idle): `aria-busy` only, never `disabled` or
+    `aria-disabled`, so the button keeps the keyboard focus and is not
+    read as unavailable while its request runs; a submit while busy is
+    swallowed;
   - the Apply &lt;-&gt; Cancel toggle of the button copy depending on whether
     a coupon is currently applied.
 
@@ -2261,8 +2262,9 @@ plain forms, the agreements are `required` checkboxes. The element adds:
   * a failed shipping update (the controller answers with a script
     redirect in place of the details) reloads the page, which shows
     the message;
-  * one submission only: the button is disabled once the order is
-    being placed.
+  * one submission only: once the order is being placed the button is
+    busy (`aria-busy`, never disabled under the focus) and a second
+    submit is stopped.
 
 Light DOM contract, the data attributes of the children:
 
@@ -2653,7 +2655,7 @@ temporary file under a random name; the uploaded objects are kept, as the
 module's own scripts do, as a JSON array in the hidden `attachments` field
 the Save controllers read (the server only accepts the random `file` names
 it handed out). While an upload runs the submit button is busy
-(`aria-disabled` + `aria-busy`, still focusable) and a submit is swallowed.
+(`aria-busy` only, still focusable) and a submit is swallowed.
 
 Light DOM contract, the hooks of the server markup (all optional except
 the form):
@@ -3049,8 +3051,8 @@ naming the mount), the error paragraph (`data-hyperion-vault-error`,
 `role="alert"`, empty) and the mount box (`data-hyperion-vault-mount`,
 `hidden`). Nothing loads before the shopper presses the button.
 
-A press marks the button busy (`aria-disabled="true"`, `aria-busy="true"`,
-never `disabled`: the button keeps the focus) and swallows later presses
+A press marks the button busy (`aria-busy="true"` only, never `disabled`
+or `aria-disabled`: the button keeps the focus) and swallows later presses
 until the attempt ends. The host loads the module (a first-party `builtin`
 chunk, or the entry's module URL from an allowed origin), creates the
 element, gives it `context` (a storefront context: `apiVersion`, `t`,
@@ -3151,7 +3153,7 @@ Status and errors are two live lines (`role="status"`, `role="alert"`)
 that exist empty from the first render, in a box that keeps one line of
 height, so a sentence that comes or goes moves nothing below the form.
 The field boxes have fixed heights before the iframes arrive. The Save
-button stays focusable while busy (`aria-disabled`, `aria-busy`).
+button stays focusable while busy (`aria-busy` only).
 
 Light DOM: the page's Tailwind classes style it.
 

@@ -52,7 +52,7 @@ $imageHeight = $isImage ? (int) $captcha->getHeight() : (int) $block->getImgHeig
                 data-hyperion-captcha-reload
                 class="text-sm font-medium text-primary hover:text-primary-hover underline-offset-2 hover:underline
                        focus:outline-none focus:ring-2 focus:ring-primary rounded
-                       aria-disabled:opacity-60 aria-disabled:cursor-wait">
+                       aria-busy:opacity-60 aria-busy:cursor-wait">
             <?= $escaper->escapeHtml(__('Reload captcha')) ?>
         </button>
     </div>

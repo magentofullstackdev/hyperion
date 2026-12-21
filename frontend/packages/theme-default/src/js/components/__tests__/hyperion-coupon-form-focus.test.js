@@ -293,7 +293,7 @@ describe('hyperion-coupon-form -- the focus after a cart request', () => {
 });
 
 describe('hyperion-coupon-form -- the busy button', () => {
-    test('the button keeps the focus while its request runs: aria-disabled and aria-busy, never disabled', async () => {
+    test('the button keeps the focus while its request runs: aria-busy only, never disabled or aria-disabled', async () => {
         await render(shell());
         field().value = 'H20';
         let release;
@@ -304,7 +304,7 @@ describe('hyperion-coupon-form -- the busy button', () => {
         button().click();
         await host().updateComplete;
         expect(button().getAttribute('aria-busy')).toBe('true');
-        expect(button().getAttribute('aria-disabled')).toBe('true');
+        expect(button().hasAttribute('aria-disabled')).toBe(false);
         expect(button().disabled).toBe(false);
         expect(document.activeElement).toBe(button());
         release();
@@ -464,7 +464,7 @@ describe('hyperion-coupon-form -- a cart answer while the shopper is in the form
         const live = host();
         await vi.waitFor(() => expect(document.activeElement).toBe(button()));
         expect(button().getAttribute('aria-busy')).toBe('true');
-        expect(button().getAttribute('aria-disabled')).toBe('true');
+        expect(button().hasAttribute('aria-disabled')).toBe(false);
         expect(button().disabled).toBe(false);
         expect(live.querySelector('details').open).toBe(true);
         expect(field().value).toBe('H20');

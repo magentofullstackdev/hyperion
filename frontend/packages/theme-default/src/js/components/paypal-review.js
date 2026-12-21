@@ -19,8 +19,9 @@ const DETAILS_MARKER = 'hyperion-paypal-review-items';
  *   * a failed shipping update (the controller answers with a script
  *     redirect in place of the details) reloads the page, which shows
  *     the message;
- *   * one submission only: the button is disabled once the order is
- *     being placed.
+ *   * one submission only: once the order is being placed the button is
+ *     busy (`aria-busy`, never disabled under the focus) and a second
+ *     submit is stopped.
  *
  * Light DOM contract, the data attributes of the children:
  *   data-review-shipping        shipping method <select>
@@ -141,7 +142,14 @@ export class HyperionPaypalReview extends HyperionLightElement {
     _sync() {
         const ready = this._hasShippingMethod();
         const button = this.querySelector('[data-review-submit]');
-        if (button) button.disabled = !ready || this._updating || this._submitting;
+        if (button) {
+            button.disabled = !ready || this._updating;
+            if (this._submitting) {
+                button.setAttribute('aria-busy', 'true');
+            } else {
+                button.removeAttribute('aria-busy');
+            }
+        }
         const select = this.querySelector('[data-review-shipping]');
         if (select) select.disabled = this._submitting;
         this._tell('[data-review-updating]', this._updating);

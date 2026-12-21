@@ -11,7 +11,9 @@
  *      load and the instance is created, so a click has nothing to wait
  *      for: the bank opens in a window, and a browser lets a page open one
  *      only inside the click. The buttons stay `aria-disabled` until the
- *      instance exists and while the quote is being updated.
+ *      instance exists and while the quote is being updated; once pressed
+ *      they are busy (`aria-busy` only: the pressed button holds the focus
+ *      and must not be read as unavailable).
  *   2. The buttons are the methods of `allowedMethods` that fit the quote
  *      as core filters them (billing country, the shipping country when
  *      the method checks it, the base currency, the base grand total within
@@ -224,7 +226,8 @@ export class PaymentBraintreeLpm extends SignalWatcher(LitElement) {
         const methods = config === null ? [] : localPaymentMethodsFor(config, this._services.quote());
         const ready = this._status === 'ready' && this._instance !== null;
         const busy = this._paying || this._orderUnderWay;
-        const blocked = !ready || this._settling || this._checking || busy;
+        const working = this._checking || busy;
+        const blocked = (!ready || this._settling) && !working;
         const status = this._status === 'loading'
             ? this.context.t('Loading the payment methods...')
             : busy ? this.context.t('Processing your order…') : this._note;
@@ -244,19 +247,19 @@ export class PaymentBraintreeLpm extends SignalWatcher(LitElement) {
                           </p>`
                         : html`<p class="text-sm text-muted">${this.context.t('Choose your bank method. Your order is placed as soon as the payment is confirmed.')}</p>
                               <div class="flex flex-wrap gap-3">
-                                  ${methods.map((method) => this._renderButton(config as BraintreeLpmConfig, method, blocked))}
+                                  ${methods.map((method) => this._renderButton(config as BraintreeLpmConfig, method, blocked, working))}
                               </div>`}
                 </div>
             </div>
         `;
     }
 
-    private _renderButton(config: BraintreeLpmConfig, method: LocalPaymentMethodConfig, blocked: boolean): unknown {
+    private _renderButton(config: BraintreeLpmConfig, method: LocalPaymentMethodConfig, blocked: boolean, working: boolean): unknown {
         const icon = config.paymentIcons[method.method];
         return html`<button type="button"
-                class="inline-flex min-h-11 items-center gap-3 rounded-md border border-field bg-surface px-4 py-2 text-sm font-semibold text-brand hover:bg-surface-raised focus:outline-none focus:ring-2 focus:ring-accent aria-disabled:cursor-not-allowed aria-disabled:opacity-60"
+                class="inline-flex min-h-11 items-center gap-3 rounded-md border border-field bg-surface px-4 py-2 text-sm font-semibold text-brand hover:bg-surface-raised focus:outline-none focus:ring-2 focus:ring-accent aria-disabled:cursor-not-allowed aria-disabled:opacity-60 aria-busy:cursor-wait aria-busy:opacity-60"
                 aria-disabled=${blocked ? 'true' : 'false'}
-                aria-busy=${this._paying ? 'true' : 'false'}
+                aria-busy=${working ? 'true' : 'false'}
                 data-lpm-method=${method.method}
                 @click=${(event: Event) => this._onPay(method.method, event)}>
             ${icon ? html`<img src=${icon} alt="" class="h-6 w-auto" />` : nothing}

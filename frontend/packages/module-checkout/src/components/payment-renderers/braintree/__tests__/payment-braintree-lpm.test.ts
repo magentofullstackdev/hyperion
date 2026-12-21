@@ -225,7 +225,9 @@ describe('<hc-payment-braintree-lpm>', () => {
         button(el)?.click();
         expect(sdk.localPayment.startPayment).toHaveBeenCalledTimes(1);
         await el.updateComplete;
-        expect(button(el)?.getAttribute('aria-disabled')).toBe('true');
+        // The pressed button holds the focus: busy, never unavailable under it.
+        expect(button(el)?.getAttribute('aria-busy')).toBe('true');
+        expect(button(el)?.getAttribute('aria-disabled')).toBe('false');
     });
 
     it.each(['LOCAL_PAYMENT_POPUP_CLOSED', 'LOCAL_PAYMENT_WINDOW_CLOSED'])('takes %s as a closed window: a note, no alert, no console error', async (code) => {
@@ -270,7 +272,7 @@ describe('<hc-payment-braintree-lpm>', () => {
         placeOrder.mockResolvedValue({ status: 'failed' });
         button(el)?.click();
         await vi.waitFor(() => expect(placeOrder).toHaveBeenCalledTimes(1));
-        await vi.waitFor(() => expect(button(el)?.getAttribute('aria-disabled')).toBe('false'));
+        await vi.waitFor(() => expect(button(el)?.getAttribute('aria-busy')).toBe('false'));
         el.orderFailed();
         expect((el as unknown as { _payment: unknown })._payment).toBeNull();
         button(el)?.click();
@@ -282,7 +284,8 @@ describe('<hc-payment-braintree-lpm>', () => {
         button(el)?.click();
         await vi.waitFor(() => expect(placeOrder).toHaveBeenCalled());
         await el.updateComplete;
-        expect(button(el)?.getAttribute('aria-disabled')).toBe('true');
+        expect(button(el)?.getAttribute('aria-busy')).toBe('true');
+        expect(button(el)?.getAttribute('aria-disabled')).toBe('false');
     });
 
     it('retires the row when Braintree refuses the local payment component', async () => {

@@ -421,7 +421,7 @@ describe('hyperion-coupon-form -- server rendered skeleton', () => {
         el.dispatchEvent(new CustomEvent('htmx:beforeRequest'));
         await el.updateComplete;
         expect(button().disabled).toBe(false);
-        expect(button().getAttribute('aria-disabled')).toBe('true');
+        expect(button().hasAttribute('aria-disabled')).toBe(false);
         expect(button().textContent.trim()).toBe('Apply Discount');
         expect(button().querySelector('span.opacity-0')).not.toBeNull();
         expect(button().getAttribute('aria-busy')).toBe('true');

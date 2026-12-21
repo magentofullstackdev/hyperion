@@ -273,7 +273,7 @@ describe('hyperion-passkey -- sign-in button', () => {
         const button = el.querySelector('[data-hyperion-passkey-signin]');
         button.click();
         expect(button.getAttribute('aria-busy')).toBe('true');
-        expect(button.getAttribute('aria-disabled')).toBe('true');
+        expect(button.hasAttribute('aria-disabled')).toBe(false);
         expect(button.disabled).toBe(false);
         await vi.waitFor(() => expect(el.querySelector('[data-hyperion-passkey-alert]').textContent).toBe(LABELS.cancelled));
         expect(button.hasAttribute('aria-busy')).toBe(false);

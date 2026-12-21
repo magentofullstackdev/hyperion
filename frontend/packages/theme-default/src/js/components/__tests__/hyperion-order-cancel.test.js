@@ -119,16 +119,33 @@ describe('hyperion-order-cancel -- dialog lifecycle', () => {
         expect(el.isOpen).toBe(false);
     });
 
-    test('an HTMX request disables the confirm button and its completion closes the dialog', async () => {
+    test('an HTMX request marks the confirm button busy, never disabled, and its completion closes the dialog', async () => {
         const el = await createElement();
         el.open();
+        const confirm = el.querySelector('[data-hyperion-order-cancel-confirm]');
         el.querySelector('form').dispatchEvent(new Event('htmx:beforeRequest', { bubbles: true }));
         await el.updateComplete;
-        expect(el.querySelector('[data-hyperion-order-cancel-confirm]').disabled).toBe(true);
+        expect(confirm.getAttribute('aria-busy')).toBe('true');
+        expect(confirm.disabled).toBe(false);
+        expect(confirm.hasAttribute('aria-disabled')).toBe(false);
         el.querySelector('form').dispatchEvent(new Event('htmx:afterRequest', { bubbles: true }));
         await el.updateComplete;
-        expect(el.querySelector('[data-hyperion-order-cancel-confirm]').disabled).toBe(false);
+        expect(confirm.hasAttribute('aria-busy')).toBe(false);
         expect(el.isOpen).toBe(false);
+    });
+
+    test('a second submit while the request runs is swallowed before htmx sees it', async () => {
+        const el = await createElement();
+        el.open();
+        const form = el.querySelector('form');
+        const seen = vi.fn();
+        form.addEventListener('submit', seen);
+        form.dispatchEvent(new Event('htmx:beforeRequest', { bubbles: true }));
+        await el.updateComplete;
+        const again = new Event('submit', { bubbles: true, cancelable: true });
+        form.dispatchEvent(again);
+        expect(again.defaultPrevented).toBe(true);
+        expect(seen).not.toHaveBeenCalled();
     });
 
     test('hands the rendered form to HTMX when it is present', async () => {

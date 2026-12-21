@@ -83,7 +83,7 @@ export function fileExtension(name) {
  * module's own scripts do, as a JSON array in the hidden `attachments` field
  * the Save controllers read (the server only accepts the random `file` names
  * it handed out). While an upload runs the submit button is busy
- * (`aria-disabled` + `aria-busy`, still focusable) and a submit is swallowed.
+ * (`aria-busy` only, still focusable) and a submit is swallowed.
  *
  * Light DOM contract, the hooks of the server markup (all optional except
  * the form):
@@ -585,10 +585,8 @@ export class HyperionRmaForm extends HyperionLightElement {
         const submit = this._part('submit');
         if (submit) {
             if (this._busy) {
-                submit.setAttribute('aria-disabled', 'true');
                 submit.setAttribute('aria-busy', 'true');
             } else {
-                submit.removeAttribute('aria-disabled');
                 submit.removeAttribute('aria-busy');
             }
         }

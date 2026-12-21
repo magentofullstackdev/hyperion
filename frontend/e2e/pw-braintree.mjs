@@ -270,7 +270,8 @@ await runScenarios({
     lpm: gatewayPart(async () => {
         withConfig('local payment methods', { 'payment/braintree_local_payment/active': 1, 'payment/braintree_local_payment/allowed_methods': 'bancontact,eps,ideal,mybank,p24' });
         const buttons = (page) => page.evaluate(() => [...document.querySelectorAll('[data-lpm-method]')].map((e) => e.getAttribute('data-lpm-method')));
-        const usableButton = (page, method) => page.waitForFunction((m) => document.querySelector(`[data-lpm-method="${m}"]`)?.getAttribute('aria-disabled') === 'false', method, { timeout: 45000 }).then(() => true, () => false);
+        // Usable: neither refused (`aria-disabled`) nor busy with an earlier press (`aria-busy`, which swallows a press).
+        const usableButton = (page, method) => page.waitForFunction((m) => { const b = document.querySelector(`[data-lpm-method="${m}"]`); return b?.getAttribute('aria-disabled') === 'false' && b.getAttribute('aria-busy') !== 'true'; }, method, { timeout: 45000 }).then(() => true, () => false);
         for (const [country, method] of [['NL', 'ideal'], ['BE', 'bancontact'], ['AT', 'eps']]) {
             const email = guest(`lpm-${country}`);
             const j = await guestAtPayment(`lpm-${country}`, { address: ADDRESSES[country] });

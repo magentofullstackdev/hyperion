@@ -333,7 +333,7 @@ describe('hyperion-rma-form -- attachments', () => {
         el.addFiles([makeFile('photo.png')]);
         await el.updateComplete;
         const submit = el.querySelector('[data-hyperion-rma-submit]');
-        expect(submit.getAttribute('aria-disabled')).toBe('true');
+        expect(submit.hasAttribute('aria-disabled')).toBe(false);
         expect(submit.getAttribute('aria-busy')).toBe('true');
         expect(submit.disabled).toBe(false);
         expect(el.querySelector('[data-hyperion-rma-file-pending]').textContent).toBe('Uploading photo.png...');
@@ -341,7 +341,7 @@ describe('hyperion-rma-form -- attachments', () => {
         el.querySelector('form').dispatchEvent(event);
         expect(event.defaultPrevented).toBe(true);
         release(jsonResponse({ success: false, message: 'File type not allowed.' }));
-        await vi.waitFor(() => expect(submit.hasAttribute('aria-disabled')).toBe(false));
+        await vi.waitFor(() => expect(submit.hasAttribute('aria-busy')).toBe(false));
     });
 
     test('a refused upload shows the server message in the alert line', async () => {

@@ -131,6 +131,17 @@ export class HyperionOrderCancel extends LitElement {
         }
     }
 
+    /**
+     * A submit while the request runs is swallowed here, before htmx sees
+     * it: the confirm button is busy (`aria-busy` only), never disabled, so
+     * it keeps the focus and is not read as unavailable.
+     */
+    _onSubmit = (event) => {
+        if (!this._busy) return;
+        event.preventDefault();
+        event.stopImmediatePropagation();
+    };
+
     _onBeforeRequest = () => {
         this._busy = true;
     };
@@ -197,7 +208,8 @@ export class HyperionOrderCancel extends LitElement {
                       hx-post=${this.action}
                       hx-swap="none"
                       class="p-6 space-y-4"
-                      data-hyperion-order-cancel-form>
+                      data-hyperion-order-cancel-form
+                      @submit=${this._onSubmit}>
                     <input type="hidden" name="form_key" value=${this.formKey}>
                     <input type="hidden" name="order_id" value=${this.orderId}>
                     <input type="hidden" name="context" value=${this.context}>
@@ -224,11 +236,11 @@ export class HyperionOrderCancel extends LitElement {
                         </button>
                         <button type="submit"
                                 data-hyperion-order-cancel-confirm
-                                ?disabled=${this._busy}
+                                aria-busy=${this._busy ? 'true' : nothing}
                                 class="inline-flex items-center px-4 py-2 rounded-lg text-sm font-bold
                                        uppercase tracking-wider bg-error text-on-error shadow-sm
                                        hover:bg-error-hover hover:shadow-md transition-all
-                                       disabled:opacity-60 disabled:cursor-wait
+                                       aria-busy:opacity-60 aria-busy:cursor-wait
                                        focus:outline-none focus:ring-2 focus:ring-error focus:ring-offset-2">
                             ${this.confirmLabel}
                         </button>

@@ -88,7 +88,8 @@ describe('hyperion-captcha', () => {
         document.body.addEventListener('hyperion:captcha-change', (event) => changes.push(event.detail));
 
         el.querySelector('[data-hyperion-captcha-reload]').click();
-        expect(el.querySelector('[data-hyperion-captcha-reload]').getAttribute('aria-disabled')).toBe('true');
+        expect(el.querySelector('[data-hyperion-captcha-reload]').getAttribute('aria-busy')).toBe('true');
+        expect(el.querySelector('[data-hyperion-captcha-reload]').hasAttribute('aria-disabled')).toBe(false);
         await settle(el);
 
         expect(fetchSpy).toHaveBeenCalledTimes(1);
@@ -100,7 +101,7 @@ describe('hyperion-captcha', () => {
         expect(el.querySelector('img').getAttribute('src')).toBe('/media/captcha/second.png');
         expect(input.value).toBe('');
         expect(changes).toEqual([{ formId: 'user_login', value: '' }]);
-        expect(el.querySelector('[data-hyperion-captcha-reload]').hasAttribute('aria-disabled')).toBe(false);
+        expect(el.querySelector('[data-hyperion-captcha-reload]').hasAttribute('aria-busy')).toBe(false);
     });
 
     test('typing reports the value', async () => {

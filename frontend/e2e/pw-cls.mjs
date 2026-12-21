@@ -779,7 +779,7 @@ try {
             // The submit button: its width and the busy state the component gives it while a request runs.
             const buttonState = () => page.evaluate((form) => {
                 const button = document.querySelector(`${form} button[type="submit"]`);
-                return { width: button?.getBoundingClientRect().width ?? 0, held: button?.getAttribute('aria-disabled') === 'true', busy: button?.getAttribute('aria-busy') ?? '' };
+                return { width: button?.getBoundingClientRect().width ?? 0, unavailable: button?.getAttribute('aria-disabled') === 'true' || button?.disabled === true, busy: button?.getAttribute('aria-busy') ?? '' };
             }, FORM);
             const fieldShown = () => page.evaluate((form) => document.querySelector(`${form} input[name="coupon_code"]`)?.closest('details')?.open === true, FORM);
             // Clicks the submit button of the rendered form and waits for its answer; returns the time from the click to
@@ -840,9 +840,9 @@ try {
             checkStill(`cls: cart page with the coupon form closed (${name}): no layout shift`, closedState.applied === '', { shift: sumShifts(closed.counted) }, `${score(closed)}${closed.counted.length ? ' ' + shiftSummary(closed.counted) : ''}`);
             // The apply of the valid code is not measured for shifts: its answer is held back 1.5 s to read the width.
             const widths = await submitCode(COUPON_CODE, { holdMs: 1500 });
-            // The reading counts only when the button shows the request running (aria-disabled and aria-busy: the button stays focusable), so a request
+            // The reading counts only when the button shows the request running (aria-busy only: never disabled or aria-disabled under the focus), so a request
             // that has not started yet (a reCAPTCHA token, a slow chunk) cannot pass it.
-            check(`coupon form: the Apply button keeps its width while its request runs (${name})`, widths.before.width > 0 && widths.before.busy !== 'true' && widths.during.held && widths.during.busy === 'true' && Math.abs(widths.during.width - widths.before.width) < 0.5, JSON.stringify({ before: widths.before, during: widths.during }));
+            check(`coupon form: the Apply button keeps its width while its request runs (${name})`, widths.before.width > 0 && widths.before.busy !== 'true' && !widths.during.unavailable && widths.during.busy === 'true' && Math.abs(widths.during.width - widths.before.width) < 0.5, JSON.stringify({ before: widths.before, during: widths.during }));
             const applied = await loadCart();
             const appliedState = await couponState();
             checkStill(`cls: cart page loaded with the applied coupon ${COUPON_CODE}, form open (${name}): no layout shift`, appliedState.applied.toUpperCase() === COUPON_CODE.toUpperCase(), { shift: sumShifts(applied.counted) }, appliedState.applied === '' ? `the coupon was not applied: ${JSON.stringify(appliedState)}` : `${score(applied)}${applied.counted.length ? ' ' + shiftSummary(applied.counted) : ''}`);

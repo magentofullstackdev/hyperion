@@ -325,16 +325,17 @@ export class CaptchaElement extends HyperionLightElement {
     }
 
     /**
-     * The Reload button stays focusable while a request runs (a disabled
-     * button drops the keyboard focus), it only stops answering clicks.
+     * The Reload button stays focusable while a request runs and is not
+     * read as unavailable (`aria-busy` only, never `disabled` or
+     * `aria-disabled`), it only stops answering clicks.
      */
     private _setBusy(busy: boolean): void {
         const reload = this._reload();
         if (!reload) return;
         if (busy) {
-            reload.setAttribute('aria-disabled', 'true');
+            reload.setAttribute('aria-busy', 'true');
         } else {
-            reload.removeAttribute('aria-disabled');
+            reload.removeAttribute('aria-busy');
         }
     }
 
@@ -385,7 +386,7 @@ export class CaptchaElement extends HyperionLightElement {
         const reload = this._reload();
         if (!reload || !(event.target instanceof Node) || !reload.contains(event.target)) return;
         event.preventDefault();
-        if (reload.getAttribute('aria-disabled') === 'true') return;
+        if (reload.getAttribute('aria-busy') === 'true') return;
         void this.refresh();
     }
 }

@@ -141,7 +141,9 @@ describe('hyperion-paypal-review', () => {
         form.dispatchEvent(first);
         expect(first.defaultPrevented).toBe(false);
         await new Promise((resolve) => setTimeout(resolve, 0));
-        expect(el.querySelector('[data-review-submit]').disabled).toBe(true);
+        // The pressed button holds the focus: busy, never disabled under it.
+        expect(el.querySelector('[data-review-submit]').disabled).toBe(false);
+        expect(el.querySelector('[data-review-submit]').getAttribute('aria-busy')).toBe('true');
         expect(el.querySelector('[data-review-submitting]').hidden).toBe(false);
 
         const second = new Event('submit', { bubbles: true, cancelable: true });

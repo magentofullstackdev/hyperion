@@ -45,8 +45,8 @@ function parseEntry(raw) {
  * `role="alert"`, empty) and the mount box (`data-hyperion-vault-mount`,
  * `hidden`). Nothing loads before the shopper presses the button.
  *
- * A press marks the button busy (`aria-disabled="true"`, `aria-busy="true"`,
- * never `disabled`: the button keeps the focus) and swallows later presses
+ * A press marks the button busy (`aria-busy="true"` only, never `disabled`
+ * or `aria-disabled`: the button keeps the focus) and swallows later presses
  * until the attempt ends. The host loads the module (a first-party `builtin`
  * chunk, or the entry's module URL from an allowed origin), creates the
  * element, gives it `context` (a storefront context: `apiVersion`, `t`,
@@ -157,10 +157,8 @@ export class HyperionVaultAdd extends HyperionLightElement {
         const button = this._button;
         if (!button) return;
         if (busy) {
-            button.setAttribute('aria-disabled', 'true');
             button.setAttribute('aria-busy', 'true');
         } else {
-            button.removeAttribute('aria-disabled');
             button.removeAttribute('aria-busy');
         }
     }

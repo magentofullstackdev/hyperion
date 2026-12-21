@@ -106,7 +106,7 @@ describe('hyperion-vault-add', () => {
         const { button } = mount(entry({ tag }));
 
         button.click();
-        expect(button.getAttribute('aria-disabled')).toBe('true');
+        expect(button.hasAttribute('aria-disabled')).toBe(false);
         expect(button.getAttribute('aria-busy')).toBe('true');
         expect(button.disabled).toBe(false);
         button.click();

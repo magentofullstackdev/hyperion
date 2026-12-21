@@ -11,7 +11,8 @@ declare(strict_types=1);
  * to paypal/express/saveShippingMethod, which answers with the `details`
  * block again: the items, and the totals as an out-of-band swap.
  * <hyperion-paypal-review> keeps Place Order disabled while there is no
- * shipping method or a request is running.
+ * shipping method or the totals are refreshed, and busy (`aria-busy`, not
+ * disabled) once the order is being placed.
  *
  * The children of `paypal.additional.actions` print under the address,
  * shipping and payment cards, without a wrapper when they print nothing.
@@ -218,7 +219,7 @@ $editClass = 'mt-3 inline-block text-sm font-medium text-primary hover:underline
                 <?= $block->getChildHtml('agreements') ?>
                 <button type="submit"
                         data-review-submit
-                        class="btn-primary flex w-full">
+                        class="btn-primary flex w-full aria-busy:cursor-wait aria-busy:opacity-60">
                     <?= $escaper->escapeHtml(__('Place Order')) ?>
                 </button>
                 <p class="text-center text-xs text-muted empty:sr-only" role="status" data-review-submitting
