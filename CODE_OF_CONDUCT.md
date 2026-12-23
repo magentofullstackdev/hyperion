@@ -62,7 +62,7 @@ Instances of abusive, harassing, or otherwise unacceptable behavior may be
 reported to the community leaders responsible for enforcement through GitHub's
 private vulnerability reporting on this repository (Security tab, "Report a
 vulnerability"), the same private channel [SECURITY.md](./SECURITY.md) uses,
-or by a private message to the maintainer, [Sergiu Ro](https://magentofullstack.dev).
+or by a private message to the maintainer, [Sergiu Ro](https://ropot.dev).
 All complaints will be reviewed and investigated promptly and fairly.
 
 All community leaders are obligated to respect the privacy and security of the

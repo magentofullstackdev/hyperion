@@ -12,6 +12,11 @@ describe('the template contract', () => {
         expect(printedAttributes('<?php /* data-hyperion-old */\n// data-hyperion-note\n?><!-- data-hyperion-gone --><a data-hyperion-atc x-data-hyperion-no data-hyperion-part-<?= $x ?>="">')).toEqual(['data-hyperion-atc']);
     });
 
+    test('a comment does not join the text on its two sides', () => {
+        expect(printedAttributes('<a data-hyperion-atc<!-- x -->-busy>')).toEqual(['data-hyperion-atc']);
+        expect(printedAttributes('<a data-hyperion-atc/* x */-busy>')).toEqual(['data-hyperion-atc']);
+    });
+
     test('reads selectors and dataset keys', () => {
         expect(readAttributes("el.matches('[data-hyperion-atc]') && el.dataset.hyperionTileName")).toEqual(['data-hyperion-atc', 'data-hyperion-tile-name']);
     });

@@ -37,13 +37,14 @@ export function escapeProse(text) {
 }
 
 /**
- * A table cell: one line, the pipe escaped, prose escaped.
+ * A table cell: one line, prose escaped, the pipe escaped together
+ * with the backslashes in front of it (any other backslash prints as it is).
  *
  * @param {string} text
  * @returns {string}
  */
 export function cell(text) {
-    return escapeProse(String(text ?? '').replace(/\s+/g, ' ').trim()).replace(/\|/g, '\\|');
+    return escapeProse(String(text ?? '').replace(/\s+/g, ' ').trim()).replace(/(\\*)\|/g, '$1$1\\|');
 }
 
 /**

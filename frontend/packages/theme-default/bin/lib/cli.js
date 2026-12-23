@@ -47,7 +47,7 @@ export function toolRange(name) {
 // `pnpm.overrides` so both package managers honor them.
 export const DEPENDENCY_OVERRIDES = {
     'source-map-js': '>=1.2.2',
-    'postcss-selector-parser': '^6.1.5',
+    'postcss-selector-parser': '^6.1.6',
     tinypool: '>=2.1.2',
     'minimatch@9': '>=9.0.9',
 };

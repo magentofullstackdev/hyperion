@@ -62,11 +62,11 @@ export function resolveMagentoRoot(option, cwd = process.cwd()) {
     return fail(`no Magento root at or above ${resolve(cwd)}: run the command inside an install or pass --magento-root <dir>.`);
 }
 
-/** The `<parent>` of a theme.xml, null when the file or the element is missing. */
+/** The `<parent>` of a theme.xml, null when the file or the element is missing. A comment becomes a space, so what stands on its two sides never joins into a tag. */
 export function themeParent(themeDir) {
     const file = join(themeDir, 'theme.xml');
     if (!existsSync(file)) return null;
-    const parent = /<parent>\s*([^<]*?)\s*<\/parent>/.exec(readText(file).replace(/<!--[\s\S]*?-->/g, ''));
+    const parent = /<parent>\s*([^<]*?)\s*<\/parent>/.exec(readText(file).replace(/<!--[\s\S]*?-->/g, ' '));
     return parent ? parent[1] : null;
 }
 

@@ -43,11 +43,11 @@ export function templateId(file) {
     return module ? `Magentofullstackdev_${module[1]}::${module[2]}` : null;
 }
 
-/** The attribute names a template prints; its comments do not count. */
+/** The attribute names a template prints; its comments do not count, and what stands on the two sides of one stays apart. */
 export function printedAttributes(template) {
     const markup = template
-        .replace(/\/\*[\s\S]*?\*\//g, '')
-        .replace(/<!--[\s\S]*?-->/g, '')
+        .replace(/\/\*[\s\S]*?\*\//g, ' ')
+        .replace(/<!--[\s\S]*?-->/g, ' ')
         .replace(/^\s*\/\/.*$/gm, '');
     return sorted(markup.match(/(?<![\w-])data-hyperion(?:-[a-z0-9]+)+(?![\w-])/g) ?? []);
 }

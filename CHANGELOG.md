@@ -9,6 +9,12 @@ All notable changes to Hyperion are documented here. The format follows
 ### Changed
 
 - Development toolchain: `pnpm.overrides` raise `postcss-selector-parser` to 6.1.6, `parse5` to 8.1.1 and `semver` to 7.8.6 for three advisories; `pnpm audit` reports none. No change to the shipped assets.
+- `hyperion create` writes `postcss-selector-parser` 6.1.6 or later into the overrides of a new child theme. In an existing child theme raise the entry in `overrides` and `pnpm.overrides`, then install again.
+- The author's site and email in the package manifests and the documentation are `https://ropot.dev` and `sergiu@ropot.dev`.
+
+### Fixed
+
+- `hyperion doctor` and the template contract: a comment removed from a `theme.xml` or a template no longer joins the text on its two sides into a tag or an attribute that is not there.
 
 ## [0.9.0-beta.10] - 2026-12-23
 

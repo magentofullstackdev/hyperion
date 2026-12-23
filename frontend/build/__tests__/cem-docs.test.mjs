@@ -24,7 +24,7 @@ import {
     serialize,
     toVsCodeCustomData,
 } from '../cem/manifest.mjs';
-import { GENERATED_NOTICE, escapeProse, renderComponentsDoc, renderDescription } from '../cem/render-docs.mjs';
+import { GENERATED_NOTICE, cell, escapeProse, renderComponentsDoc, renderDescription } from '../cem/render-docs.mjs';
 
 const PACKAGE = join(dirname(fileURLToPath(import.meta.url)), 'fixtures', 'cem-package');
 
@@ -168,6 +168,12 @@ describe('renderComponentsDoc', () => {
 describe('render helpers', () => {
     it('escapes angle brackets outside code spans only', () => {
         assert.equal(escapeProse('a <b> `<c>` d'), 'a &lt;b&gt; `<c>` d');
+    });
+
+    it('escapes the pipe of a table cell and the backslashes in front of it', () => {
+        assert.equal(cell('a | b'), 'a \\| b');
+        assert.equal(cell('a \\| b'), 'a \\\\\\| b');
+        assert.equal(cell('`Magento\\Paypal`'), '`Magento\\Paypal`');
     });
 
     it('keeps a list item with its indented continuation as prose', () => {

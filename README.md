@@ -29,7 +29,7 @@ whole suite; an eleventh module of the suite (sample data for demo stores)
 and two optional modules (in-store pickup, and delivery date, courier note
 and delivery estimate) are installed on their own.
 
-Built and maintained by [Sergiu Ro](https://magentofullstack.dev).
+Built and maintained by [Sergiu Ro](https://ropot.dev).
 
 ## Status
 

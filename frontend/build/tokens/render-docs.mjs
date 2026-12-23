@@ -248,7 +248,7 @@ export function readPresetUsage(source) {
 }
 
 const code = (text) => `\`${String(text).replace(/`/g, '')}\``;
-const cell = (text) => String(text ?? '').replace(/\s+/g, ' ').trim().replace(/\|/g, '\\|');
+const cell = (text) => String(text ?? '').replace(/\s+/g, ' ').trim().replace(/(\\*)\|/g, '$1$1\\|');
 
 function table(headers, rows) {
     return [

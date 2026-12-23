@@ -57,7 +57,7 @@ function subpaths(directory) {
             .filter((path) => path.endsWith(after) && !path.includes('__tests__'))
             .map((path) => path.slice(0, path.length - after.length));
         assert(matches.length, `${name}: nothing in the package matches ${subpath}`);
-        return matches.map((match) => join(name, subpath.replace('*', match)));
+        return matches.map((match) => join(name, subpath.replaceAll('*', () => match)));
     });
 }
 

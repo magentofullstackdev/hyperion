@@ -532,6 +532,11 @@ describe('doctor', () => {
             expect(hyperion('doctor', '--theme', 'Acme/Test').status).toBe(1);
         });
 
+        test('a comment inside a tag name does not make a parent', () => {
+            write({ [`${THEME}/theme.xml`]: '<theme><par<!-- x -->ent>Magentofullstackdev/hyperion</parent></theme>' });
+            expect(checks()['child-theme-xml'].status).toBe('error');
+        });
+
         test('left and right utilities count only next to a right to left store', () => {
             write({ [`${THEME}/Magento_Theme/templates/a.phtml`]: '<p class="md:ml-4 ms-2 text-left max-left-4"></p>' });
             expect(checks()['physical-utilities'].status).toBe('ok');
