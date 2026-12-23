@@ -56,7 +56,7 @@ level 5 and five scripts: `pw-suite.mjs`, `pw-a11y.mjs`,
 | 1 | Magento Open Source 2.4.9, same install, JS, CSS and HTML minification on | 8.4 | 7.7 | Composer, copied, `setup:static-content:deploy` | production | `0.9.0-beta.9` | 2026-12-06 | 89 / 89 | all green: the full battery without the two optional modules, five scripts with them, see "Production mode" below | 3104 (PHPUnit 12, developer mode, the same tree) | 0 (the same) | 0 (the same) |
 | 1 | Magento Open Source 2.4.9, same install, without Varnish (Magento's built-in page cache, in Redis) | 8.4 | none | Composer, copied | developer | `0.9.0-beta.10` | 2026-12-22 | 89 / 89, one part of a check skipped | built-in page cache: tested, degraded as documented, see "Built-in page cache" below | 3569 (PHPUnit 12) | 0 | 0 |
 | 1 | Mage-OS 4.2.0 (MariaDB 12.3, OpenSearch 3.9, Valkey 8.1) | 8.5 | 7.7 | Composer, copied, `create-project` from repo.mage-os.org + Luma sample data | developer | `0.9.0-beta.10` | 2026-12-23 | 89 / 89 | all green, see the note on counts below | 3577 (PHPUnit 12) | 0 | 0 |
-| 1 | Magento Open Source 2.4.9 (MariaDB 12.3, OpenSearch 3.9, Valkey 9) | 8.5 | 8 | Composer, from the published Composer repository, clean install on Luma sample data | developer (battery), production (checked by hand) | `0.9.0-beta.9` | 2026-12-09 | 89 / 89 | all green, see the note on counts below | 3104 (PHPUnit 12) | 0 | 0 |
+| 1 | Magento Open Source 2.4.9 (MariaDB 12.3, OpenSearch 3.9, Valkey 9) | 8.5 | 8 | Composer, from the published Composer repository, clean install on Luma sample data | developer (battery), production (checked by hand) | `0.9.0-beta.10` | 2026-12-23 | 89 / 89 | all green, see the note on counts below | 3577 (PHPUnit 12) | 0 | 0 |
 | 2 | Magento Open Source 2.4.8-p5 | 8.3 | 7.6 | Composer, copied, clean install on Luma sample data | developer | `0.9.0-beta.10` | 2026-12-23 | 89 / 89 | smoke set: `pw-a11y` 357, `pw-keyboard` 302, `pw-cls` 393, `pw-listing-state` 46 (see the note below) | 3577 (PHPUnit 10) | 0 | not in the smoke battery |
 | 2 | Mage-OS 3.6.0 (OpenSearch 3.9, Valkey 8.1) | 8.4 | 7.7 | Composer, copied, `create-project` from repo.mage-os.org + Luma sample data | developer | `0.9.0-beta.10` | 2026-12-23 | 89 / 89 | smoke set: `pw-a11y` 361, `pw-keyboard` 302, `pw-cls` 393, `pw-listing-state` 46 | 3577 (PHPUnit 12) | 0 | not in the smoke battery |
 
@@ -66,19 +66,22 @@ subject).
 
 The Magento 2.4.9 / PHP 8.5 / Varnish 8 row is an install that takes the
 packages from the published Composer repository, so its battery runs after
-the publication of a release: the full battery passed there on 2026-12-09,
-on the published `0.9.0-beta.9` packages, with the two optional modules
-installed, and every step passed on its first run. Eleven scripts counted
-differently than on the first row of that release because that install has no reCAPTCHA v3
+the publication of a release: the full battery passed there on 2026-12-23,
+on the published `0.9.0-beta.10` packages, with the two optional modules
+installed, and every step passed on its first run. Twelve scripts counted
+differently than on the first row because that install has no reCAPTCHA v3
 keys, no active Braintree method, no PayPal Express method, one display
 currency, order cancellation off and no sign-in prompt in the guest
-checkout (`pw-a11y.mjs` 373, `pw-keyboard.mjs` 258, `pw-reflow.mjs` 500
-with the Cancel tooltips of the order list skipped, `pw-cart-features.mjs` 136, `pw-fallback-pages.mjs` 89,
-`pw-checkout-flow.mjs` 160 without the Braintree card orders,
-`pw-captcha.mjs` 96 with the reCAPTCHA v3 parts skipped,
-`pw-payment-api.mjs` 135, `pw-extension-points.mjs` 209,
+checkout (`pw-a11y.mjs` 378, `pw-keyboard.mjs` 284, `pw-reflow.mjs` 500
+with the Cancel tooltips of the order list skipped, `pw-cls.mjs` 408,
+`pw-cart-features.mjs` 136, `pw-fallback-pages.mjs` 98,
+`pw-persistent.mjs` 55, `pw-checkout-flow.mjs` 160 without the Braintree
+card orders, `pw-captcha.mjs` 96 with the reCAPTCHA v3 parts skipped,
+`pw-payment-api.mjs` 142, `pw-extension-points.mjs` 209,
 `pw-instore-pickup.mjs` 99 without the part on the payment methods blocked
-in pickup mode), and `pw-megamenu.mjs` counts 40: its two checks of the
+in pickup mode). `pw-braintree.mjs`, `pw-express-buttons.mjs` and
+`pw-csp-payments.mjs` skip every check there, and `pw-megamenu.mjs` counts
+40: its two checks of the
 category tree drawer run there, while the install of the first row has a
 menu group of its own in the header. Production mode was checked by hand on
 the public demo, deployed from the same packages (home, category, category
