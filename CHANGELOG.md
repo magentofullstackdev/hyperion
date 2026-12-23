@@ -6,6 +6,10 @@ All notable changes to Hyperion are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- Development toolchain: `pnpm.overrides` raise `postcss-selector-parser` to 6.1.6, `parse5` to 8.1.1 and `semver` to 7.8.6 for three advisories; `pnpm audit` reports none. No change to the shipped assets.
+
 ## [0.9.0-beta.10] - 2026-12-23
 
 A payments release: Braintree local payment methods, Venmo and ACH Direct Debit in the checkout, cards and PayPal accounts added from the Stored Payment Methods page, Braintree express buttons with their review pages, a cap on the express buttons of each placement, Hyperion templates for the optional modules of Mage-OS 4 (passkeys, returns, FAQ, the stock panel), the persistent cart with a greeting for the remembered visitor, catalog mode on the web API, the `hyperion` developer commands (`doctor`, `override`, `diff`, `add component`, `create-extension`) with a Custom Elements Manifest, the Composer repository under its own address, and the accessibility statement against WCAG 2.2 Level AA with its conformance report. Read the upgrade notes at the end of this section before you update.
