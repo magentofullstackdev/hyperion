@@ -1,6 +1,6 @@
 # Known limitations
 
-State of 0.9.0-beta.9: 187 native storefront features of Magento Open
+State of 0.9.0-beta.10: 187 native storefront features of Magento Open
 Source were checked one by one against the theme, and the list below is
 what is left.
 Every default-configuration flow exercised by the end-to-end suite works
@@ -442,6 +442,33 @@ What [Analytics and consent](./analytics.md) does not cover:
 - **Session events need the header state request.** `login`, `sign_up` and
   the `add_to_cart` of an add redirected to the cart arrive with the next
   `hyperion/header/state` answer; at most 10 wait in the session.
+
+## Accessibility
+
+The claim, its scope and how it was evaluated are in
+[Accessibility](./accessibility.md); the verdict per success criterion of
+WCAG 2.2 Level AA is in the
+[conformance report](./accessibility-conformance-report.md). Three criteria
+are not fully met:
+
+- **2.2.1 Timing Adjustable: no warning before a signed-in session ends in
+  the checkout.** Described under
+  [Checkout and cart behavior to know](#checkout-and-cart-behavior-to-know),
+  with the cookie lifetime that takes a store out of the limit.
+- **2.2.1 and 3.3.1 Error Identification: required checkbox groups of
+  product options.** Add to Cart with none of the boxes chosen is answered
+  by a message that closes after 8 seconds and does not name the group
+  (below, under Other notes).
+- **3.3.8 Accessible Authentication: the image CAPTCHA.** Magento's image
+  CAPTCHA (Stores > Configuration > Customers > Customer Configuration >
+  CAPTCHA, off by default) asks the shopper to copy distorted characters.
+  The theme styles it and gives it a "Reload" button, but a store that must
+  meet the criterion leaves it off and protects its forms with an invisible
+  reCAPTCHA type.
+
+Not verified: a customer session that ends while a PayPal or Google Pay
+window is open. The inside of the payment frames and windows, of reCAPTCHA
+and of video players belongs to their vendors and was not evaluated.
 
 ## Other notes
 

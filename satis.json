@@ -1,7 +1,7 @@
 {
     "name": "magentofullstackdev/hyperion-composer-repository",
     "description": "Composer repository of the Hyperion theme and modules, published on GitHub Pages",
-    "homepage": "https://magentofullstackdev.github.io/hyperion",
+    "homepage": "https://repo.hyperionfront.dev",
     "repositories": [
         {
             "type": "path",

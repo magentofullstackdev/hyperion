@@ -119,7 +119,7 @@ class RouteGuardPlugin implements ResetAfterRequestInterface
             }
 
             $this->messageManager->addNoticeMessage(
-                __('Shipping to multiple addresses is not available in this store.')
+                (string) __('Shipping to multiple addresses is not available in this store.')
             );
             $url = $this->urlBuilder->getUrl('checkout/cart');
             $this->response->setRedirect($url);

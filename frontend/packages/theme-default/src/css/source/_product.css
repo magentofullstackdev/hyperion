@@ -128,6 +128,13 @@ hyperion-express-slot[placement="product"] > [data-hyperion-express-button] {
     position: relative;
 }
 
+/* A wallet SDK stacks its own frames (PayPal: 100 to 300, above the header's
+   30). Each box keeps that order to itself, in every placement, so a button
+   never paints over the header, a drawer or a dialog. */
+hyperion-express-slot > [data-hyperion-express-button] {
+    isolation: isolate;
+}
+
 hyperion-express-slot[placement="product"] > [data-hyperion-express-button] > [data-hyperion-express-skeleton] {
     position: absolute;
     inset: 0;

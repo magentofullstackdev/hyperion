@@ -28,6 +28,24 @@ function readCookieMessages() {
     return [];
 }
 
+// The messages announced since the last frame by every element of the page.
+// `announce()` replaces a write still waiting for its frame, so two elements
+// that connect in the same frame (the page messages and a second box of a
+// review page) would leave only the last one to the reader: each element
+// announces the whole batch instead, joined in the order they came, and the
+// batch starts again on the next frame.
+let batch = null;
+
+function announceMessages(boxes) {
+    if (!batch) {
+        batch = { texts: [], assertive: false };
+        requestAnimationFrame(() => { batch = null; });
+    }
+    batch.texts.push(...boxes.map((box) => box.textContent));
+    batch.assertive ||= boxes.some((box) => box.getAttribute('data-tone') === 'error');
+    announce(batch.texts.join(' '), { assertive: batch.assertive });
+}
+
 function clearCookie() {
     document.cookie = `${COOKIE}=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/`;
 }
@@ -64,7 +82,8 @@ function leavesThePage(event) {
  * together with its text is often silent. Their text is announced once
  * through the page's announcer regions (`lib/announce.js`), the messages
  * that arrive together as one announcement, assertive when one of them is
- * an error.
+ * an error. That holds across elements: two `<hyperion-messages>` of one
+ * page that announce in the same frame are joined in that order.
  *
  * Light DOM contract: the server prints the messages it holds as
  * `<div data-tone="...">` children; the element appends its own in the same
@@ -132,8 +151,6 @@ export class HyperionMessages extends LitElement {
         }
         const spoken = [...printed, ...added];
         if (spoken.length === 0) return;
-        announce(spoken.map((box) => box.textContent).join(' '), {
-            assertive: spoken.some((box) => box.getAttribute('data-tone') === 'error'),
-        });
+        announceMessages(spoken);
     }
 }

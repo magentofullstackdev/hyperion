@@ -43,6 +43,7 @@ class QuoteGuardPluginsTest extends TestCase
                 ['masked', 'guest@example.com', new \stdClass(), null],
             ],
             'graphql cart add' => [AddProductsToCartPlugin::class, 'beforeExecute', ['masked', []]],
+            'graphql reorder' => [AddProductsToCartPlugin::class, 'beforeExecute', ['000000001', '1']],
             'quote submit' => [QuoteSubmitPlugin::class, 'beforeSubmit', [new \stdClass(), []]],
             'PayPal one click cart and line items' => [
                 BraintreeExpressPlugin::class,
@@ -105,6 +106,7 @@ class QuoteGuardPluginsTest extends TestCase
             'GraphQL' => ['graphql', $common + [
                 'Magento\Quote\Model\Cart\AddProductsToCart' => AddProductsToCartPlugin::class,
                 'Magento\QuoteGraphQl\Model\Cart\AddProductsToCart' => AddProductsToCartPlugin::class,
+                'Magento\Sales\Model\Reorder\Reorder' => AddProductsToCartPlugin::class,
             ]],
         ];
     }

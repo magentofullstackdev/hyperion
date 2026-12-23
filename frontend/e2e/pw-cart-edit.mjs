@@ -12,6 +12,7 @@ import { createRequire } from 'node:module';
 import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 import { makeUrl, resolveUrlSuffix } from './lib/url-suffix.mjs';
+import { noEdge, NEVER_STORED } from './lib/edge-mode.mjs';
 
 const require = createRequire(import.meta.url);
 const { chromium } = require('@playwright/test');
@@ -129,7 +130,9 @@ try {
     await waitSwatches();
     const cacheControl = configureResponse?.headers()['cache-control'] ?? '';
     const verdict = configureResponse?.headers()['x-magento-cache-debug'] ?? '';
-    check('configure: page never cached (UNCACHEABLE, no public max-age)', configureResponse && configureResponse.status() === 200 && !/max-age=[1-9]/.test(cacheControl) && (verdict === '' || verdict === 'UNCACHEABLE'), `${configureResponse?.status()} ${cacheControl} ${verdict}`);
+    // The built-in cache has no UNCACHEABLE verdict: there a page that is not stored says MISS again when it is asked a second time.
+    const again = noEdge && configureResponse ? (await page.request.get(configureResponse.url())).headers()['x-magento-cache-debug'] ?? '' : verdict;
+    check('configure: page never cached (UNCACHEABLE, no public max-age)', configureResponse && configureResponse.status() === 200 && !/max-age=[1-9]/.test(cacheControl) && (verdict === '' || (verdict === NEVER_STORED && again === NEVER_STORED)), `${configureResponse?.status()} ${cacheControl} ${verdict}${noEdge ? ` then ${again}` : ''}`);
     let state = await configureState();
     const expectedPicks = Object.entries(chosen.picks).map(([attrId, p]) => `${attrId}=${p.optionId}`).sort();
     check('configure: product page with the form posting to updateItemOptions as a plain POST', state.url.includes('/checkout/cart/configure/') && state.action.includes(`/checkout/cart/updateItemOptions/id/${itemId}/`) && state.hxPost === false && state.item === itemId, JSON.stringify({ url: state.url, action: state.action, hxPost: state.hxPost, item: state.item }));

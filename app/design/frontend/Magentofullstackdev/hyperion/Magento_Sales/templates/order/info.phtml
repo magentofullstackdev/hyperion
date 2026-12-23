@@ -105,7 +105,7 @@ if (!$order->getIsVirtual()) {
                             <?php if ($row['label'] !== ''): ?>
                                 <dt class="text-xs font-medium text-muted"><?= $escaper->escapeHtml($row['label']) ?></dt>
                             <?php endif; ?>
-                            <dd class="text-secondary <?= $row['multiline'] ? 'whitespace-pre-line' : '' ?>"><?= $escaper->escapeHtml($row['value']) ?></dd>
+                            <dd class="text-secondary break-words <?= $row['multiline'] ? 'whitespace-pre-line' : '' ?>"><?= $escaper->escapeHtml($row['value']) ?></dd>
                         </div>
                     <?php endforeach; ?>
                 </dl>

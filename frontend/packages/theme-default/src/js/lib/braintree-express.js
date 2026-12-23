@@ -21,9 +21,6 @@
  *                                  review page (`result` as JSON) plus the form key
  *   productFormEntries(form)       the add to cart form as `[{ name, value }]`
  *                                  (jQuery's `serializeArray()`: no file inputs)
- *   oneClickLosesChoice(form, entries)
- *                                  whether `V1/paypal/oneClick` would drop a choice
- *                                  of the form (see below)
  */
 
 import { READ_TIMEOUT_MS, WRITE_TIMEOUT_MS } from './express-context.js';
@@ -206,7 +203,7 @@ async function send(url, path, init) {
     return body;
 }
 
-/** PayPal_Braintree's `oneClick` and `lineItems` answer a JSON string of an object: parse it again. */
+/** PayPal_Braintree's `lineItems` answers a JSON string of an object: parse it again. */
 export function parseLineItemsAnswer(answer) {
     let value = answer;
     if (typeof value === 'string') {
@@ -220,11 +217,6 @@ export function parseLineItemsAnswer(answer) {
         throw new RestError('the line items answer is not usable', 200, '');
     }
     return value;
-}
-
-/** Tell the page the visitor's cart changed (the header state follows `hyperion:cart-changed`). */
-export function cartChanged() {
-    document.dispatchEvent(new CustomEvent('hyperion:cart-changed'));
 }
 
 /** The id gateway endpoints take for a cart: the masked id, else the cart id. */
@@ -312,43 +304,6 @@ export function productFormEntries(form) {
         if (typeof value === 'string') entries.push({ name, value });
     }
     return entries;
-}
-
-/** The digits of a field name, the key `PayPalOneClick::transformFormData()` files a value under. */
-function digitsOf(name) {
-    return name.replace(/[^0-9+-]/g, '');
-}
-
-/**
- * Whether `V1/paypal/oneClick` would lose a choice of the form. Its
- * `transformFormData()` (PayPal_Braintree `Model/PayPalOneClick.php`) keeps
- * one value per bundle option (keyed by the digits of the field name), drops
- * every bundle option when the form sends no bundle quantity, keeps a custom
- * option as a flat key the cart never reads, and receives no file. Such a
- * form goes through the add to cart request instead.
- *
- * @param {HTMLFormElement} form
- * @param {Array<{ name: string, value: string }>} entries
- */
-export function oneClickLosesChoice(form, entries) {
-    const fileChosen = [...form.querySelectorAll('input[type="file"]')]
-        .some((input) => !input.disabled && input.files && input.files.length > 0);
-    if (fileChosen) return true;
-    const bundleKeys = new Set();
-    let bundleValues = 0;
-    let bundleQuantities = 0;
-    for (const { name, value } of entries) {
-        if (name.startsWith('options[') && value !== '') return true;
-        if (name.includes('bundle_option_qty')) {
-            bundleQuantities++;
-        } else if (name.includes('bundle_option')) {
-            const key = digitsOf(name);
-            if (bundleKeys.has(key)) return true;
-            bundleKeys.add(key);
-            bundleValues++;
-        }
-    }
-    return bundleValues > 0 && bundleQuantities === 0;
 }
 
 /** Core helper `replace-single-quote-character.js` without the entity: a string, or empty. */

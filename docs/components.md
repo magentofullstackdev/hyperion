@@ -426,13 +426,14 @@ One PayPal button per funding source of `options.fundings` (`paypal`,
 click        guest checkout refused (`options.requireLogin`): rejected
              with the sign-in sentence. Product page: the add to cart
              form is checked first (missing options are shown by the
-             form and reject the click before PayPal opens), then
-             `POST V1/paypal/oneClick` `{ method, productData }` makes
-             the product the cart; a form whose choice that request
-             would lose (a chosen file, a custom option, several values
-             of one bundle option) is added through the page's own add
-             to cart request instead. Elsewhere: the visitor's cart,
-             an empty one rejects the click.
+             form and reject the click before PayPal opens), then the
+             product is added through the page's own add to cart
+             request and the payment is for the cart, which keeps what
+             it held (PayPal_Braintree's `V1/paypal/oneClick` is not
+             used: it replaces the cart with the product, and a closed
+             PayPal window would leave the shopper with that cart).
+             Elsewhere: the visitor's cart, an empty one rejects the
+             click.
 createOrder  `POST V1/paypal/lineItems` `{ method, cartId }` (the masked
              id), then `createPayment()` as PayPal_Braintree builds it.
 approve      `tokenizePayment()`, then by default the review page
@@ -1669,7 +1670,8 @@ The boxes carry no live region role: a region that enters the page
 together with its text is often silent. Their text is announced once
 through the page's announcer regions (`lib/announce.js`), the messages
 that arrive together as one announcement, assertive when one of them is
-an error.
+an error. That holds across elements: two `<hyperion-messages>` of one
+page that announce in the same frame are joined in that order.
 
 Light DOM contract: the server prints the messages it holds as
 `<div data-tone="...">` children; the element appends its own in the same
@@ -2093,7 +2095,7 @@ four minutes (the server keeps one for five), once the tab is visible.
 | `conditional` | `boolean` | `false` | Login: also arm passkey autofill on the email field. |
 | `delete-url` | `string` | `''` | Manage: `passkey/account/delete`. |
 | `email-selector` | `string` | `''` | Login and conditional: the email field or fields to mark with the `webauthn` autofill token and, for the button, to read the email from (default: the login form's field). |
-| `labels` | `object` | `{}` | JSON object of the translated texts, filled by the templates: `cancelled`, `optionsError`, `verifyError`, `failed`, `conditionalError`, `signedIn` (sign-in); `unsupported`, `insecure`, `nameTooLong`, `nameInvalid`, `nameEmpty`, `registrationFailed`, `registered`, `registrationCancelled`, `alreadyRegistered`, `renamed`, `renameFailed`, `deleteQuestion` (with `%1`), `deleteConfirm`, `unnamed`, `deleted`, `deleteFailed`, `browser`, `namePattern` (with `%1` and `%2`) (manage). |
+| `labels` | `object` | `{}` | JSON object of the translated texts, filled by the templates: `canceled`, `optionsError`, `verifyError`, `failed`, `conditionalError`, `signedIn` (sign-in); `unsupported`, `insecure`, `nameTooLong`, `nameInvalid`, `nameEmpty`, `registrationFailed`, `registered`, `registrationCanceled`, `alreadyRegistered`, `renamed`, `renameFailed`, `deleteQuestion` (with `%1`), `deleteConfirm`, `unnamed`, `deleted`, `deleteFailed`, `browser`, `namePattern` (with `%1` and `%2`) (manage). |
 | `mode` | `string` | `''` | `login`, `conditional`, `enroll` or `manage` (see above). |
 | `options-url` | `string` | `''` | Login and conditional: `passkey/authentication/options`; manage: `passkey/registration/options`. |
 | `rename-url` | `string` | `''` | Manage: `passkey/account/rename`. |

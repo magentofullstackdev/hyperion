@@ -14,10 +14,8 @@ import {
     REPEAT_GAP_MS,
     braintreeClientToken,
     cartIdOf,
-    cartChanged,
     cartPath,
     digits,
-    oneClickLosesChoice,
     parseLineItemsAnswer,
     productFormEntries,
     regionIdOf,
@@ -249,13 +247,14 @@ function shippingMethodOf(optionId) {
  *   click        guest checkout refused (`options.requireLogin`): rejected
  *                with the sign-in sentence. Product page: the add to cart
  *                form is checked first (missing options are shown by the
- *                form and reject the click before PayPal opens), then
- *                `POST V1/paypal/oneClick` `{ method, productData }` makes
- *                the product the cart; a form whose choice that request
- *                would lose (a chosen file, a custom option, several values
- *                of one bundle option) is added through the page's own add
- *                to cart request instead. Elsewhere: the visitor's cart,
- *                an empty one rejects the click.
+ *                form and reject the click before PayPal opens), then the
+ *                product is added through the page's own add to cart
+ *                request and the payment is for the cart, which keeps what
+ *                it held (PayPal_Braintree's `V1/paypal/oneClick` is not
+ *                used: it replaces the cart with the product, and a closed
+ *                PayPal window would leave the shopper with that cart).
+ *                Elsewhere: the visitor's cart, an empty one rejects the
+ *                click.
  *   createOrder  `POST V1/paypal/lineItems` `{ method, cartId }` (the masked
  *                id), then `createPayment()` as PayPal_Braintree builds it.
  *   approve      `tokenizePayment()`, then by default the review page
@@ -469,7 +468,7 @@ export class HyperionBraintreePaypalExpress extends HyperionLightElement {
      * Everything that can be refused without the server is refused here,
      * before PayPal opens its window. The cart placements ask for the cart
      * (PayPal waits for the answer); the product page starts the request
-     * that makes the product the cart, and `createOrder` waits for it.
+     * that adds the product to the cart, and `createOrder` waits for it.
      */
     _onClick(actions) {
         this._failureShown = false;
@@ -497,7 +496,7 @@ export class HyperionBraintreePaypalExpress extends HyperionLightElement {
                     this._fail(this._t(PHRASES.emptyCart));
                     return actions.reject();
                 }
-                this._flow = Promise.resolve({ cart, lines: null, additionalData: null });
+                this._flow = Promise.resolve({ cart, additionalData: null });
                 return actions.resolve();
             },
             (error) => {
@@ -507,30 +506,20 @@ export class HyperionBraintreePaypalExpress extends HyperionLightElement {
         );
     }
 
-    /** The product as the cart: `oneClick`, or the page's add to cart request when that would lose a choice. */
+    /** The product joins the cart through the page's own add to cart request; the payment is for that cart. */
     async _productFlow(form) {
         const entries = productFormEntries(form);
         const additionalData = new URLSearchParams(entries.map(({ name, value }) => [name, value])).toString();
-        if (oneClickLosesChoice(form, entries)) {
-            const added = await this.context.addCurrentProductToCart();
-            if (!added?.ok) {
-                if (added?.message) throw this._fail(added.message);
-                // The refusal and its reason are on screen already.
-                this._failureShown = true;
-                throw new HandledError();
-            }
-            const cart = await this.context.getCart();
-            if (!cart) throw this._fail(this._t(PHRASES.emptyCart));
-            return { cart, lines: null, additionalData };
+        const added = await this.context.addCurrentProductToCart();
+        if (!added?.ok) {
+            if (added?.message) throw this._fail(added.message);
+            // The refusal and its reason are on screen already.
+            this._failureShown = true;
+            throw new HandledError();
         }
-        const answer = await rest(this.options, 'V1/paypal/oneClick', {
-            method: 'POST',
-            body: { method: PAYPAL_METHOD, productData: JSON.stringify(entries) },
-        });
-        const lines = parseLineItemsAnswer(answer);
-        // The visitor's cart is now this product: the header badge follows.
-        cartChanged();
-        return { cart: null, lines, additionalData };
+        const cart = await this.context.getCart();
+        if (!cart) throw this._fail(this._t(PHRASES.emptyCart));
+        return { cart, additionalData };
     }
 
     // createOrder -------------------------------------------------------------
@@ -539,13 +528,10 @@ export class HyperionBraintreePaypalExpress extends HyperionLightElement {
         try {
             if (!this._flow) throw new HandledError();
             const flow = await this._flow;
-            let lines = flow.lines;
-            if (lines === null) {
-                lines = parseLineItemsAnswer(await rest(this.options, 'V1/paypal/lineItems', {
-                    method: 'POST',
-                    body: { method: PAYPAL_METHOD, cartId: cartIdOf(flow.cart) },
-                }));
-            }
+            const lines = parseLineItemsAnswer(await rest(this.options, 'V1/paypal/lineItems', {
+                method: 'POST',
+                body: { method: PAYPAL_METHOD, cartId: cartIdOf(flow.cart) },
+            }));
             // A virtual cart has no shipping step: it always goes through the review page.
             const skipReview = Boolean(this.options.skipReview) && text(this.options.shippingCallbackUrl) !== ''
                 && flow.cart?.isVirtual !== true;

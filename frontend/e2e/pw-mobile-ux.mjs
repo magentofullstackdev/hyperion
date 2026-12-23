@@ -48,6 +48,9 @@
 //                  holds it, and each of the two store settings switches
 //                  its own width off; the checkout bar of the cart shows
 //                  while the summary's checkout link is off screen.
+//   sign-out       a signed in customer on a phone: the menu of the account
+//                  pages is a closed disclosure that offers Sign Out, and
+//                  the link ends the session.
 //
 // The cart-bound parts (the add bar, the cart bar) run as a guest and as
 // roni_cost@example.com (`--who guest|customer|both`, both by default: the
@@ -64,10 +67,11 @@
 // node e2e/pw-mobile-ux.mjs <baseUrl> <slotDir> [--only <block,...>] [--who guest|customer|both] [--shots <dir>]
 import { builtChunkPatterns, createHarness, sleep } from './lib/harness.mjs';
 import { settled } from './lib/quick-add.mjs';
+import { ORIGIN } from './lib/edge-mode.mjs';
 
-const PARTS = ['filter-drawer', 'sticky-atc', 'quick-add', 'tile-height', 'back-restore', 'header'];
+const PARTS = ['filter-drawer', 'sticky-atc', 'quick-add', 'tile-height', 'back-restore', 'header', 'sign-out'];
 const h = await createHarness({
-    usage: '<baseUrl> <slotDir> [--only filter-drawer,sticky-atc,quick-add,tile-height,back-restore,header] [--who guest|customer|both] [--shots <dir>]',
+    usage: '<baseUrl> <slotDir> [--only filter-drawer,sticky-atc,quick-add,tile-height,back-restore,header,sign-out] [--who guest|customer|both] [--shots <dir>]',
     parts: PARTS,
 });
 const { base, u, check, skip, newJourney, noProblems, shot, compose, withConfig, banVarnish, scopedOverrides } = h;
@@ -507,7 +511,7 @@ async function quickAdd() {
     // The tags are only readable at the origin: the edge strips them.
     let tags;
     try {
-        tags = compose('php-fpm', `curl -s -D - -o /dev/null -H "Host: ${new URL(base).host}" -H "X-Forwarded-Proto: https" -H "HX-Request: true" "http://web:8080${fragmentPath}" | grep -i "^X-Magento-Tags" || true`);
+        tags = compose('php-fpm', `curl -s -D - -o /dev/null -H "Host: ${new URL(base).host}" -H "X-Forwarded-Proto: https" -H "HX-Request: true" "${ORIGIN}${fragmentPath}" | grep -i "^X-Magento-Tags" || true`);
     } catch (e) {
         tags = `origin not reachable: ${String(e?.message ?? e).split('\n')[0]}`;
     }
@@ -1214,6 +1218,41 @@ async function cartBar(pass) {
     await j.close();
 }
 
+/**
+ * A signed in customer on a phone can sign out: the account menu of the header
+ * is a desktop control, so the way out is the menu of the account pages.
+ */
+async function signOutPhone() {
+    const label = 'sign out (phone)';
+    if (!PASSES.includes('customer')) {
+        skip(`${label}: the account pages offer Sign Out`, 'the customer pass is off (--who guest)');
+        return;
+    }
+    const j = await journeyFor('customer');
+    if (!j) return;
+    const { page } = j;
+    await page.goto(base + '/customer/account/', { waitUntil: 'networkidle' });
+    const headerMenu = await page.locator('#hyperion-account-menu').isVisible().catch(() => false);
+    const summary = page.locator('hyperion-account-nav details > summary');
+    if (!check(`${label}: the account page has its menu as a closed disclosure`, !headerMenu && await summary.isVisible().catch(() => false), `header menu shown: ${headerMenu}`)) {
+        await j.close();
+        return;
+    }
+    await summary.tap();
+    const link = page.locator('hyperion-account-nav details a[href*="customer/account/logout"]');
+    const size = await link.boundingBox().catch(() => null);
+    const offered = check(`${label}: the open menu offers Sign Out, at least 24 px high`,
+        !!size && size.height >= 24 && await link.isVisible(), JSON.stringify(size));
+    if (offered) {
+        await Promise.all([page.waitForURL(/customer\/account\/logoutSuccess/, { timeout: 20000 }), link.tap()]).catch(() => {});
+        check(`${label}: Sign Out leads to the signed out page`, /customer\/account\/logoutSuccess/.test(page.url()), page.url().replace(base, ''));
+        await page.goto(base + '/customer/account/', { waitUntil: 'domcontentloaded' });
+        check(`${label}: the session is over, the account page asks to sign in`, /customer\/account\/login/.test(page.url()), page.url().replace(base, ''));
+    }
+    noProblems(j, label);
+    await j.close();
+}
+
 await h.runScenarios({
     'filter-drawer': async () => {
         for (const [name, size] of PHONES) await filterDrawerPhone(`phone ${name}`, size);
@@ -1238,4 +1277,5 @@ await h.runScenarios({
         await headerSettings();
         for (const pass of PASSES) await cartBar(pass);
     },
+    'sign-out': signOutPhone,
 });

@@ -42,7 +42,9 @@ afterAll(() => {
     window.happyDOM.settings.disableJavaScriptEvaluation = evaluation;
 });
 
-afterEach(() => {
+afterEach(async () => {
+    // The messages announced in one frame are joined: the next test starts on a new frame.
+    await nextFrame();
     document.querySelectorAll('hyperion-messages, #hyperion-announce-polite, #hyperion-announce-assertive').forEach((element) => element.remove());
     document.cookie = 'form_key=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/';
     document.cookie = 'mage-messages=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/';
@@ -209,6 +211,43 @@ describe('<hyperion-messages>', () => {
             mountWith('<div data-tone="notice"> From the\n server. </div>');
             await nextFrame();
             expect(polite()).toBe('From the server. From the cookie.');
+        });
+
+        test('two elements that connect in the same task are both announced, in page order, once each', async () => {
+            setCookie([{ type: 'success', text: 'You added Bag to your cart.' }]);
+            const writes = [];
+            const record = () => {
+                for (const id of ['hyperion-announce-polite', 'hyperion-announce-assertive']) {
+                    const text = document.getElementById(id)?.textContent;
+                    if (text) writes.push(text);
+                }
+            };
+            const observer = new MutationObserver(record);
+            observer.observe(document.body, { childList: true, characterData: true, subtree: true });
+            document.body.insertAdjacentHTML('beforeend', '<hyperion-messages></hyperion-messages>'
+                + '<hyperion-messages><div data-tone="notice">Minimum order amount is $50.</div></hyperion-messages>');
+            await nextFrame();
+            await nextFrame();
+            observer.disconnect();
+            expect(polite()).toBe('You added Bag to your cart. Minimum order amount is $50.');
+            expect(assertive()).toBe('');
+            expect(writes).toEqual(['You added Bag to your cart. Minimum order amount is $50.']);
+        });
+
+        test('an error in one of two elements that connect together makes the joined announcement assertive', async () => {
+            document.body.insertAdjacentHTML('beforeend', '<hyperion-messages><div data-tone="success">Saved.</div></hyperion-messages>'
+                + '<hyperion-messages><div data-tone="error">Minimum order amount is $50.</div></hyperion-messages>');
+            await nextFrame();
+            expect(assertive()).toBe('Saved. Minimum order amount is $50.');
+            expect(polite()).toBe('');
+        });
+
+        test('messages of a later frame are announced alone', async () => {
+            mountWith('<div data-tone="success">First.</div>');
+            await nextFrame();
+            mountWith('<div data-tone="notice">Second.</div>');
+            await nextFrame();
+            expect(polite()).toBe('Second.');
         });
 
         test('a printed message that is a live region itself is left to the browser', async () => {

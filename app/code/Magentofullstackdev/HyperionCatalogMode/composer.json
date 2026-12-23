@@ -3,7 +3,7 @@
     "description": "Hyperion Catalog Mode: restrict purchasing to selected customer groups (hides every Add to Cart affordance and the mini-cart, blocks the cart and checkout routes)",
     "type": "magento2-module",
     "license": "MIT",
-    "version": "0.9.0-beta.9",
+    "version": "0.9.0-beta.10",
     "homepage": "https://hyperionfront.dev",
     "archive": {
         "exclude": ["/Test"]
@@ -26,6 +26,7 @@
         "magento/module-customer": "*",
         "magento/module-checkout": "*",
         "magento/module-quote": "*",
+        "magento/module-sales": "*",
         "magento/module-authorization": "*",
         "magento/module-store": "*",
         "magento/module-backend": "*",

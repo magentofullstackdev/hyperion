@@ -22,4 +22,10 @@
         <plugin name="hyperion_checkout_capture_order_extras"
                 type="Magentofullstackdev\HyperionCheckout\Plugin\Checkout\CaptureOrderExtras"/>
     </type>
+    <!-- The payment return marker lives in the checkout session. -->
+    <type name="Magentofullstackdev\HyperionCheckout\Model\Cart\PaymentReturnMarker">
+        <arguments>
+            <argument name="checkoutStorage" xsi:type="object">Magento\Checkout\Model\Session\Storage</argument>
+        </arguments>
+    </type>
 </config>

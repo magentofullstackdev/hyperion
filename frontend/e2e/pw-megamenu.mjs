@@ -29,6 +29,7 @@ import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { noEdge, ORIGIN, NO_EDGE_REASON } from './lib/edge-mode.mjs';
 
 const require = createRequire(import.meta.url);
 const { chromium } = require('@playwright/test');
@@ -74,7 +75,7 @@ const origin = async (p, esi) => {
     for (let i = 0; i < 4; i++) {
         const raw = execFileSync('docker', ['compose', '--project-directory', slotDir, 'exec', '-T', 'php-fpm', 'curl', '-s', '-i',
             '-H', `Host: ${new URL(base).host}`, '-H', 'X-Forwarded-Proto: https', '-H', 'X-Magento-Debug: 1',
-            ...(esi ? ['-H', 'Surrogate-Capability: varnish=ESI/1.0'] : []), `http://web:8080${p}`], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+            ...(esi ? ['-H', 'Surrogate-Capability: varnish=ESI/1.0'] : []), `${ORIGIN}${p}`], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
         const cut = raw.indexOf('\r\n\r\n');
         const lines = (cut < 0 ? raw : raw.slice(0, cut)).split('\r\n');
         const headers = {};
@@ -189,7 +190,7 @@ try {
     check('menu: the empty label is a span with a flyout of system links and a product', /<span class="[^"]*" data-hyperion-menu-label>Account<\/span>/.test(label) && /customer\/account\/login/.test(label) && /wishlist\//.test(label) && /joust-duffle-bag\.html/.test(label), label.length + ' chars');
     check('menu: the disabled item is not rendered', !/Hidden item/.test(html) && !/\/hidden"/.test(html));
     check('menu: public for an hour at the edge', /s-maxage=3600/.test(menu.headers['x-magento-cache-control'] || menu.headers['cache-control'] || ''), menu.headers['x-magento-cache-control']);
-    const tagsLine = compose('php-fpm', 'curl -s -D - -o /dev/null -H "Host: ' + new URL(base).host + '" -H "X-Forwarded-Proto: https" http://web:8080' + fragmentPath + ' | grep -i "^X-Magento-Tags"');
+    const tagsLine = compose('php-fpm', 'curl -s -D - -o /dev/null -H "Host: ' + new URL(base).host + '" -H "X-Forwarded-Proto: https" ' + ORIGIN + fragmentPath + ' | grep -i "^X-Magento-Tags"');
     check('menu: X-Magento-Tags carry the group, the categories, the product and the block', /hyperion_megamenu,/.test(tagsLine) && /hyperion_megamenu_g_\d+/.test(tagsLine) && /cat_c_\d+/.test(tagsLine) && /cat_p_\d+/.test(tagsLine) && /cms_b_\d+/.test(tagsLine), tagsLine.trim().slice(0, 160));
 
     // ---- Varnish purge on save: the badge changes through a model save, the next fetch is a MISS with the new text
@@ -356,11 +357,18 @@ try {
     magento('cache:clean block_html full_page >/dev/null'); ban(); await sleep(1000);
     const homeEsi = await origin('/', true);
     const includeOf = (html, id) => (html.match(new RegExp(`<span id="${id}"><esi:include src="([^"]+)"`)) || ['', ''])[1];
-    const desktopSrc = includeOf(homeEsi.body, 'hyperion-topmenu');
-    const mobileSrc = includeOf(homeEsi.body, 'hyperion-topmenu-mobile');
-    check('esi: under an ESI edge the page includes the desktop menu and the drawer menu as two fragments of their own',
-        homeEsi.status === 200 && /\/hyperion\/navigation\/menu\/$/.test(desktopSrc) && /\/hyperion\/navigation\/menu\/device\/mobile\/$/.test(mobileSrc),
-        `${homeEsi.status}, desktop "${desktopSrc}", drawer "${mobileSrc}"`);
+    // Without an edge nothing prints the includes: the two addresses are built as the page would print them.
+    const storePath = sql("SELECT value FROM core_config_data WHERE path = 'web/url/use_store' AND scope = 'default'") === '1'
+        ? `/${sql(`SELECT code FROM store WHERE store_id = ${Number(summary.store_id)}`)}/` : '/';
+    const desktopSrc = noEdge ? `${storePath}hyperion/navigation/menu/` : includeOf(homeEsi.body, 'hyperion-topmenu');
+    const mobileSrc = noEdge ? `${storePath}hyperion/navigation/menu/device/mobile/` : includeOf(homeEsi.body, 'hyperion-topmenu-mobile');
+    if (noEdge) {
+        console.log(`SKIP  esi: the two menu includes of a page: ${NO_EDGE_REASON}`);
+    } else {
+        check('esi: under an ESI edge the page includes the desktop menu and the drawer menu as two fragments of their own',
+            homeEsi.status === 200 && /\/hyperion\/navigation\/menu\/$/.test(desktopSrc) && /\/hyperion\/navigation\/menu\/device\/mobile\/$/.test(mobileSrc),
+            `${homeEsi.status}, desktop "${desktopSrc}", drawer "${mobileSrc}"`);
+    }
     // The store path of the default store view as printed: "/" or "/<code>/".
     const prefix = (mobileSrc.match(/^(.*\/)hyperion\/navigation\/menu\//) || ['', '/'])[1];
     if (!mobileSrc || !desktopSrc) {
@@ -415,12 +423,19 @@ try {
             || t === `cms_b_${promoBlock}` || t === 'cms_b_hyperion-megamenu-promo');
         const menEsi = menPath ? await origin(menPath, true) : { status: 0, tags: [], tagBytes: 0, body: '' };
         const menInline = menPath ? await origin(menPath, false) : { status: 0, tags: [], tagBytes: 0, body: '' };
-        check('page tags: a category page under an ESI edge carries no tag of the menu (group, linked product, promo block), only its own',
-            menPath !== '' && menEsi.status === 200 && (menEsi.body.match(/<esi:include/g) || []).length >= 2 && menEsi.tags.some((t) => /^cat_c_\d+$/.test(t)) && menuTags(menEsi.tags).length === 0,
-            `${menPath || 'no Men link'}: ${menEsi.tags.length} tags, ${menEsi.tagBytes} B; menu tags: ${menuTags(menEsi.tags).join(',') || 'none'}`);
-        check('page tags: without an ESI edge the menu renders inline and its tags stay on the page',
-            menInline.status === 200 && menInline.tags.includes(`hyperion_megamenu_g_${groupId}`) && menInline.tags.length > menEsi.tags.length,
-            `${menInline.tags.length} tags (${menInline.tagBytes} B) inline against ${menEsi.tags.length} (${menEsi.tagBytes} B) under ESI`);
+        if (noEdge) {
+            console.log(`SKIP  page tags: a category page under an ESI edge: ${NO_EDGE_REASON}`);
+            check('page tags: without an ESI edge the menu renders inline and its tags stay on the page',
+                menInline.status === 200 && menInline.tags.includes(`hyperion_megamenu_g_${groupId}`) && menInline.tags.includes(`cat_p_${linkedProduct}`),
+                `${menInline.tags.length} tags (${menInline.tagBytes} B) inline; menu tags: ${menuTags(menInline.tags).join(',') || 'none'}`);
+        } else {
+            check('page tags: a category page under an ESI edge carries no tag of the menu (group, linked product, promo block), only its own',
+                menPath !== '' && menEsi.status === 200 && (menEsi.body.match(/<esi:include/g) || []).length >= 2 && menEsi.tags.some((t) => /^cat_c_\d+$/.test(t)) && menuTags(menEsi.tags).length === 0,
+                `${menPath || 'no Men link'}: ${menEsi.tags.length} tags, ${menEsi.tagBytes} B; menu tags: ${menuTags(menEsi.tags).join(',') || 'none'}`);
+            check('page tags: without an ESI edge the menu renders inline and its tags stay on the page',
+                menInline.status === 200 && menInline.tags.includes(`hyperion_megamenu_g_${groupId}`) && menInline.tags.length > menEsi.tags.length,
+                `${menInline.tags.length} tags (${menInline.tagBytes} B) inline against ${menEsi.tags.length} (${menEsi.tagBytes} B) under ESI`);
+        }
 
         // ---- the live category name of an item without a title, per store view
         const defaultStore = Number(summary.store_id);
@@ -530,15 +545,20 @@ try {
             + (customerReady ? `, customer ${s.warmCustomer.join('/')} -> MISS ${s.customerMissed.length ? s.customerMissed.join(' ') : 'none'}` : '');
         const onlyFragments = (s) => s.warmPages >= 5 && s.warmFragments.every((v) => v === 'HIT') && s.fragmentsAfter.every((v) => v === 'MISS') && s.missed.length === 0
             && (!customerReady || (s.warmCustomer.every((v) => v === 'HIT') && s.customerMissed.length === 0));
+        // Without an edge the menu is inline: a change of the menu has to reach every page that prints it.
+        const everyPage = (s) => s.warmPages >= 5 && s.warmFragments.every((v) => v === 'HIT') && s.fragmentsAfter.every((v) => v === 'MISS') && s.missed.length === s.warmPages
+            && (!customerReady || (s.warmCustomer.every((v) => v === 'HIT') && s.customerMissed.length === s.warmCustomer.length));
+        const menuScope = noEdge ? everyPage : onlyFragments;
+        const menuScopeTitle = noEdge ? 'turns the two menu fragments and every page MISS (the menu is inline without an edge)' : 'turns the two menu fragments MISS and no cached page';
         const productSave = (sku) => phpAdmin(`$r = $om->get(\\Magento\\Catalog\\Api\\ProductRepositoryInterface::class); $r->save($r->get("${sku}", true, 0, true));`);
         const linkedSave = await purgeScope(() => productSave('24-MB01'));
-        check('purge scope: a save of the product linked in the menu turns the two menu fragments MISS and no cached page', onlyFragments(linkedSave), describeScope(linkedSave));
+        check(`purge scope: a save of the product linked in the menu ${menuScopeTitle}`, menuScope(linkedSave), describeScope(linkedSave));
         const roots = sql(`SELECT item_id FROM hyperion_megamenu_item WHERE group_id = ${groupId} AND parent_id = 0 ORDER BY position, item_id`).split('\n').filter(Boolean).map(Number);
         const moved = Number(summary.custom_item) || roots[roots.length - 1];
         const order = [moved, ...roots.filter((id) => id !== moved)];
         const builderMove = await purgeScope(() => phpAdmin(`$s = $om->get(\\Magentofullstackdev\\HyperionMegaMenu\\Model\\Admin\\ItemSaver::class); $s->move($s->load(${moved}), 0, [${order.join(',')}], 0);`));
         const movedFirst = sql(`SELECT item_id FROM hyperion_megamenu_item WHERE group_id = ${groupId} AND parent_id = 0 ORDER BY position, item_id LIMIT 1`);
-        check('purge scope: a move in the builder turns the two menu fragments MISS and no cached page', onlyFragments(builderMove) && movedFirst === String(moved), `${describeScope(builderMove)}, first root ${movedFirst} (moved ${moved})`);
+        check(`purge scope: a move in the builder ${menuScopeTitle}`, menuScope(builderMove) && movedFirst === String(moved), `${describeScope(builderMove)}, first root ${movedFirst} (moved ${moved})`);
         const unrelatedSave = await purgeScope(() => productSave('24-WG03'));
         check('purge scope: a save of a product outside the menu turns nothing MISS',
             unrelatedSave.warmPages >= 5 && unrelatedSave.fragmentsAfter.every((v) => v === 'HIT') && unrelatedSave.missed.length === 0 && unrelatedSave.customerMissed.length === 0, describeScope(unrelatedSave));

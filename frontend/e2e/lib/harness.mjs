@@ -15,6 +15,8 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { makeUrl, resolveUrlSuffix } from './url-suffix.mjs';
+// Loaded for its side effect too: it takes `--no-edge` out of the arguments before they are read below.
+import { noEdge } from './edge-mode.mjs';
 import { makeConfigSnapshot } from './config-snapshot.mjs';
 
 const require = createRequire(import.meta.url);
@@ -225,7 +227,7 @@ export async function createHarness({ usage, parts }) {
     };
 
     return {
-        args, base, u, slotDir, shotsDir, wants, valueOf,
+        args, base, u, slotDir, shotsDir, wants, valueOf, noEdge,
         check, expectEqual, skip, setScenario,
         compose, magento, sql, quote, configSnapshot, restoreConfig, describe, flushCaches, banVarnish, copyToPhp,
         onCleanup, withConfig, scopedOverrides, runCleanups,

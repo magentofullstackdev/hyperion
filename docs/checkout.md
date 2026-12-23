@@ -572,11 +572,12 @@ with PayPal Express of Magento, Braintree PayPal and Google Pay all active,
 raise the limit of the product page and of the mini-cart or the last one is
 left out.
 
-- On the product page the Braintree module makes the product the cart: what
-  the cart held before is replaced as soon as PayPal opens, as on the
-  module's own storefront. A product with custom options or a bundle with
-  several choices goes through the ordinary Add to Cart, because the
-  module's request would lose them.
+- On the product page a button adds the product through the ordinary Add to
+  Cart and pays for the cart, which keeps what it held: the PayPal button of
+  Braintree behaves like Google Pay and like PayPal Express of Magento. The
+  Braintree module's own one click request (`V1/paypal/oneClick`), which
+  replaces the cart with the product, is not used. A shopper who closes the
+  wallet's window keeps the cart, with the product in it.
 - The order is confirmed on the module's review page, drawn by the theme:
   address of the wallet, shipping method, agreements, totals, Place Order.
   It works without JavaScript.
@@ -585,13 +586,15 @@ left out.
   agreements, which only the review page can ask for.
 
 Sandbox record (2026-12-16, Magento 2.4.9, PayPal_Braintree 4.8.0, EU
-sandbox):
+sandbox; the three PayPal approvals and the closed window again on
+2026-12-22, with the product page button adding to the cart):
 
 | Flow | Result |
 |---|---|
 | PayPal, approved by a sandbox buyer in PayPal's window, from the cart (customer), a product page (guest) and above the checkout (guest) | review page, one order each |
 | PayPal from the mini-cart | the button renders; the approval was not run |
 | PayPal window closed by the shopper | a status line, the button works again, the checkout below places its order |
+| PayPal window closed by the shopper on a product page, with another product already in the cart | the cart holds both products, with its subtotal |
 | Google Pay, review page with the gateway's test nonce, as guest and customer, and without JavaScript | one order each |
 | Google Pay, payment in Google's own sheet | not verified: it needs a Google account with a card |
 | "Skip order review" | not verified: it needs a public address |
@@ -753,9 +756,15 @@ and the visitor starts with an empty cart. For such a visitor:
 - The order of a review page (PayPal Express, and the Braintree PayPal and
   Google Pay buttons) is the buyer's: a guest order with the name, email and
   address the wallet gave, not an order of the remembered customer
-  (`Model\Cart\RememberedOrder`). The Braintree review pages show nothing a
+  (`Model\Cart\RememberedOrder`). The review pages (PayPal Express and its
+  Payflow twin, the Braintree PayPal and Google Pay buttons) show nothing a
   customer left in an earlier payment, only what the visitor's own wallet
-  brought. A declined payment leaves the cart to the customer. Where the
+  brought in the same session: their review, shipping method and place order
+  actions run on such a cart only after that session's own return from
+  PayPal or wallet answer filled it, and lead to the cart otherwise
+  (`Plugin\Paypal\ExpressReviewGuard`, `Plugin\Braintree\WalletReviewGuard`,
+  `Model\Cart\ReviewAccess`). A declined payment leaves the cart to the
+  customer. Where the
   store takes no guest orders, the order is refused with the request to sign
   in.
 - Core's GraphQL endpoint (`/graphql`) treats the visitor as a guest: in the

@@ -317,7 +317,7 @@ function signInTarget(url) {
  * @attr section-url - Enroll: `customer/section/load` (the `sections` query parameter is added by the element).
  * @attr email-selector - Login and conditional: the email field or fields to mark with the `webauthn` autofill token and, for the button, to read the email from (default: the login form's field).
  * @attr conditional - Login: also arm passkey autofill on the email field.
- * @attr labels - JSON object of the translated texts, filled by the templates: `cancelled`, `optionsError`, `verifyError`, `failed`, `conditionalError`, `signedIn` (sign-in); `unsupported`, `insecure`, `nameTooLong`, `nameInvalid`, `nameEmpty`, `registrationFailed`, `registered`, `registrationCancelled`, `alreadyRegistered`, `renamed`, `renameFailed`, `deleteQuestion` (with `%1`), `deleteConfirm`, `unnamed`, `deleted`, `deleteFailed`, `browser`, `namePattern` (with `%1` and `%2`) (manage).
+ * @attr labels - JSON object of the translated texts, filled by the templates: `canceled`, `optionsError`, `verifyError`, `failed`, `conditionalError`, `signedIn` (sign-in); `unsupported`, `insecure`, `nameTooLong`, `nameInvalid`, `nameEmpty`, `registrationFailed`, `registered`, `registrationCanceled`, `alreadyRegistered`, `renamed`, `renameFailed`, `deleteQuestion` (with `%1`), `deleteConfirm`, `unnamed`, `deleted`, `deleteFailed`, `browser`, `namePattern` (with `%1` and `%2`) (manage).
  *
  * @fires hyperion-passkey-signed-in - Bubbles and is composed; no detail. Sent right before the page navigates after a passkey sign-in.
  * @fires hyperion:notify - Dispatched on the document with `detail: { tone: 'error', text }` when an element without its own alert line (the checkout's) has an error to show.
@@ -537,9 +537,9 @@ export class HyperionPasskey extends HyperionLightElement {
             try {
                 credential = await navigator.credentials.get(prepareRequestOptions(options));
             } catch (error) {
-                throw new PasskeyError(this._t(error?.name === 'NotAllowedError' ? 'cancelled' : 'optionsError'));
+                throw new PasskeyError(this._t(error?.name === 'NotAllowedError' ? 'canceled' : 'optionsError'));
             }
-            if (!credential) throw new PasskeyError(this._t('cancelled'));
+            if (!credential) throw new PasskeyError(this._t('canceled'));
             const reply = await postJson(this.verifyUrl, {
                 challengeToken: options.challengeToken,
                 credential: serializeAssertion(credential),
@@ -631,7 +631,7 @@ export class HyperionPasskey extends HyperionLightElement {
                 return navigator.credentials.get({ ...request, mediation: 'conditional', signal: controller.signal });
             })
             .then((credential) => {
-                if (!credential) throw new Error('cancelled');
+                if (!credential) throw new Error('canceled');
                 picked = true;
                 return postJson(this.verifyUrl, {
                     challengeToken,
@@ -768,11 +768,11 @@ export class HyperionPasskey extends HyperionLightElement {
             try {
                 credential = await navigator.credentials.create(prepareCreationOptions(options));
             } catch (error) {
-                if (error?.name === 'NotAllowedError') throw new PasskeyError(this._t('registrationCancelled'));
+                if (error?.name === 'NotAllowedError') throw new PasskeyError(this._t('registrationCanceled'));
                 if (error?.name === 'InvalidStateError') throw new PasskeyError(this._t('alreadyRegistered'));
                 throw new PasskeyError(fallback);
             }
-            if (!credential) throw new PasskeyError(this._t('registrationCancelled'));
+            if (!credential) throw new PasskeyError(this._t('registrationCanceled'));
             await postJson(this.verifyUrl, {
                 challengeToken: options.challengeToken,
                 credential: serializeAttestation(credential),

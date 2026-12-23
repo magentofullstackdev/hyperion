@@ -4,6 +4,8 @@
 # PHP-FPM image of the end-to-end CI stack: the PHP extensions Magento and
 # Mage-OS need, Composer, the MariaDB client (database dump and restore) and
 # curl (the e2e scripts read origin headers from inside this container).
+# phpredis is pinned: 6.4.0 turns on the phpser serializer by default, whose
+# headers the installer does not provide, and the build of the image fails.
 FROM php:8.5-fpm-trixie
 
 COPY --from=mlocati/php-extension-installer:2.9 /usr/bin/install-php-extensions /usr/local/bin/
@@ -13,7 +15,7 @@ RUN set -eux; \
     apt-get update; \
     apt-get install -y --no-install-recommends bash ca-certificates curl git gzip mariadb-client patch procps unzip; \
     rm -rf /var/lib/apt/lists/*; \
-    install-php-extensions bcmath exif ftp gd intl pdo_mysql redis soap sockets xsl zip imagick
+    install-php-extensions bcmath exif ftp gd intl pdo_mysql redis-6.3.0 soap sockets xsl zip imagick
 
 COPY php.ini /usr/local/etc/php/conf.d/zz-hyperion-ci.ini
 COPY www.conf /usr/local/etc/php-fpm.d/zz-hyperion-ci.conf

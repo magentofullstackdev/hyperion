@@ -42,6 +42,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { makeUrl, resolveUrlSuffix } from './lib/url-suffix.mjs';
 import { makeConfigSnapshot } from './lib/config-snapshot.mjs';
+import { noEdge, NO_EDGE_REASON } from './lib/edge-mode.mjs';
 
 const require = createRequire(import.meta.url);
 const { chromium } = require('@playwright/test');
@@ -460,7 +461,13 @@ try {
     await get(categoryPath);
     const adFirst = await get(categoryPath + '?gad_source=1&gbraid=0AAAAAC&srsltid=AfmBOop');
     const adSecond = await get(categoryPath + '?srsltid=AfmBOoq&gad_source=5&gbraid=0AAAAAD');
-    check('marketing parameters: a category URL with gad_source, gbraid and srsltid is a Varnish HIT whatever their values', adFirst.status === 200 && adSecond.status === 200 && adSecond.headers['x-magento-cache-debug'] === 'HIT', `${adFirst.headers['x-magento-cache-debug']} then ${adSecond.headers['x-magento-cache-debug']}`);
+    if (noEdge) {
+        // The VCL strips them from the cache key; the built-in cache keeps each value as an entry of its own.
+        console.log(`SKIP  marketing parameters: one cached page whatever their values: ${NO_EDGE_REASON} (${adFirst.headers['x-magento-cache-debug']} then ${adSecond.headers['x-magento-cache-debug']})`);
+        check('marketing parameters: a category URL with gad_source, gbraid and srsltid answers the page', adFirst.status === 200 && adSecond.status === 200, `${adFirst.status} then ${adSecond.status}`);
+    } else {
+        check('marketing parameters: a category URL with gad_source, gbraid and srsltid is a Varnish HIT whatever their values', adFirst.status === 200 && adSecond.status === 200 && adSecond.headers['x-magento-cache-debug'] === 'HIT', `${adFirst.headers['x-magento-cache-debug']} then ${adSecond.headers['x-magento-cache-debug']}`);
+    }
 
     // ---- filter guard
     const bogus = await get(categoryPath + '?filtro1=x&filtro2=y');

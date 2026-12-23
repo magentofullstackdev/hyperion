@@ -50,6 +50,7 @@ import { fileURLToPath } from 'node:url';
 import { makeUrl, resolveUrlSuffix } from './lib/url-suffix.mjs';
 import { makeConfigSnapshot } from './lib/config-snapshot.mjs';
 import { makeRunConfig } from './lib/run-config.mjs';
+import { noEdge, NEVER_STORED } from './lib/edge-mode.mjs';
 
 const require = createRequire(import.meta.url);
 const { chromium } = require('@playwright/test');
@@ -682,8 +683,11 @@ try {
                 check('guest invoice tab: the visible invoice comment is printed', await invoiceCommentShown(page, docs.invoice_comment), docs.invoice_comment);
             }
             // X-Magento-Debug asks the VCL for the cache verdict, which is stripped otherwise.
-            const verdict = (await j.ctx.request.get(base + url, { headers: { 'X-Magento-Debug': '1' } })).headers()['x-magento-cache-debug'] || '';
-            check(`guest ${name} tab: the page is never cached`, verdict === 'UNCACHEABLE', verdict || 'no verdict header');
+            // The built-in cache has no such verdict: there a page that is not stored says MISS again on the next request.
+            const verdictOf = async () => (await j.ctx.request.get(base + url, { headers: { 'X-Magento-Debug': '1' } })).headers()['x-magento-cache-debug'] || '';
+            const verdict = await verdictOf();
+            const again = noEdge ? await verdictOf() : verdict;
+            check(`guest ${name} tab: the page is never cached`, verdict === NEVER_STORED && again === NEVER_STORED, noEdge ? `${verdict || 'no verdict header'} then ${again || 'no verdict header'}` : verdict || 'no verdict header');
         }
         for (const [name, url, marker] of [
             ['order', `/sales/guest/print/order_id/${docs.order_id}/`, '[data-hyperion-order-view]'],

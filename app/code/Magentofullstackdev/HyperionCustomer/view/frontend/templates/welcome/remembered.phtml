@@ -22,11 +22,12 @@ $name = $session->getCustomerName();
 $isOob = (bool) $block->getData('oob');
 ?>
 <?php if ($isOob): ?><div id="hyperion-remembered-mobile" hx-swap-oob="innerHTML"><?php endif; ?>
-<div class="flex flex-wrap items-center justify-between gap-x-3 <?= $isOob ? 'px-3' : 'px-4' ?> py-2 border-b border-subtle"
-     data-hyperion-remembered>
-    <p class="text-sm font-semibold text-secondary break-words min-w-0">
+<?php // One paragraph: the greeting is the context a screen reader gives to the link when it is read alone. ?>
+<p class="flex flex-wrap items-center justify-between gap-x-3 <?= $isOob ? 'px-3' : 'px-4' ?> py-2 border-b border-subtle"
+   data-hyperion-remembered>
+    <span class="text-sm font-semibold text-secondary break-words min-w-0" data-hyperion-remembered-greeting>
         <?= $escaper->escapeHtml($name !== '' ? __('Welcome back, %1', $name) : __('Welcome back')) ?>
-    </p>
+    </span>
     <a href="<?= $escaper->escapeUrl($session->getNotYouUrl()) ?>"
        class="inline-flex items-center min-h-[44px] md:min-h-[24px] rounded-sm text-sm text-primary underline
               hover:text-primary-hover
@@ -34,5 +35,5 @@ $isOob = (bool) $block->getData('oob');
        data-hyperion-not-you>
         <?= $escaper->escapeHtml(__('Not you?')) ?>
     </a>
-</div>
+</p>
 <?php if ($isOob): ?></div><?php endif; ?>

@@ -3,7 +3,7 @@
 // Copyright (c) 2026 Sergiu Ro -- magentofullstackdev
 // Live check of Magento's Persistent Shopping Cart: what a visitor sees whom the cookie remembers, and what that
 // visitor must never see of the customer.
-// Usage: node e2e/pw-persistent.mjs <baseUrl> <slotDir> [--only remembered,cached,checkout,notyou,signedin,payments,braintree,guest,cartoff,inline] [--shots dir]
+// Usage: node e2e/pw-persistent.mjs <baseUrl> <slotDir> [--only remembered,cached,checkout,notyou,signedin,payments,express,braintree,guest,cartoff,inline] [--shots dir]
 // <slotDir> is the Magento install directory (docker compose project with the services php-fpm and db).
 //
 // "Remembered" below: a customer signed in with Remember Me ticked, then only the session cookie is dropped.
@@ -17,6 +17,8 @@
 //               signed in is kept
 //   payments    the guest gift message answers no customer id; the PayPal Express buttons and token request carry no
 //               customer (skipped when the method is not available). The token request needs PayPal's sandbox
+//   express     the PayPal Express review page: a payment the customer left on the cart (payer id and address)
+//               is not shown to the visitor, who is sent to the cart (skipped while PayPal Express is not active)
 //   braintree   the review page of a Braintree wallet: what the customer left there is not shown to the visitor, who
 //               pays with a wallet as a guest (skipped without PayPal_Braintree in sandbox mode)
 //   guest       a visitor who never signed in: the typed address survives a reload
@@ -33,7 +35,7 @@ import { fileURLToPath } from 'node:url';
 import { BRAINTREE_SETTINGS, braintreeMissing } from './lib/braintree-buttons.mjs';
 import { createHarness, sleep } from './lib/harness.mjs';
 
-const PARTS = ['remembered', 'cached', 'checkout', 'notyou', 'signedin', 'payments', 'braintree', 'guest', 'cartoff', 'inline'];
+const PARTS = ['remembered', 'cached', 'checkout', 'notyou', 'signedin', 'payments', 'express', 'braintree', 'guest', 'cartoff', 'inline'];
 const h = await createHarness({ usage: `<baseUrl> <slotDir> [--only ${PARTS.join(',')}] [--shots dir]`, parts: PARTS });
 const { base, u, check, expectEqual, skip, compose, sql, quote, copyToPhp, onCleanup, withConfig, newJourney, noProblems, shot, runScenarios } = h;
 
@@ -108,7 +110,8 @@ async function headerState(j) {
         const doc = new DOMParser().parseFromString(markup, 'text/html');
         const greeting = doc.querySelector('[data-hyperion-remembered]');
         return {
-            greeting: greeting?.querySelector('p')?.textContent.replace(/\s+/g, ' ').trim() ?? null,
+            greeting: greeting?.querySelector('[data-hyperion-remembered-greeting]')?.textContent.replace(/\s+/g, ' ').trim() ?? null,
+            sameParagraph: !!greeting && greeting.matches('p') && greeting.querySelector('[data-hyperion-not-you]')?.closest('p') === greeting,
             notYou: greeting?.querySelector('[data-hyperion-not-you]')?.getAttribute('href') ?? null,
             signIn: [...doc.querySelectorAll('a[href*="customer/account/login"]')].length > 0,
             signOut: [...doc.querySelectorAll('a[href*="customer/account/logout"], form[action*="customer/account/logout"]')].length > 0,
@@ -143,6 +146,16 @@ async function fillCheckout(page, a) {
 }
 const formValue = (page, name) => page.evaluate((n) => document.querySelector(`#hc-shipping-${n}`)?.value ?? null, name);
 const activeQuote = () => sql(`select entity_id from quote where customer_id = ${customerId} and is_active = 1 order by entity_id desc limit 1`);
+/** The customer picks the saved address in the checkout before leaving: the cart then holds the customer's address and email. */
+async function chooseSavedAddress(page) {
+    const book = (await restCall(page, 'GET', 'carts/mine')).body.customer.addresses[0];
+    const own = { ...restAddress({ ...CUSTOMER, lastname: 'Checker', city: book.city, region: book.region.region, region_id: book.region_id, region_code: book.region.region_code, postcode: book.postcode }), customer_address_id: book.id, email: CUSTOMER.email };
+    const saved = await restCall(page, 'POST', 'carts/mine/shipping-information', shippingBody(own));
+    check('the customer chose a saved address before leaving', saved.status === 200, `${saved.status}`);
+}
+/** A column of a row, as hex, so that any value survives the trip back ('NULL' for SQL NULL). */
+const sqlHex = (table, column, where) => sql(`select ifnull(hex(${column}), 'NULL') from ${table} where ${where} limit 1`);
+const fromHex = (hex) => (hex === 'NULL' ? 'NULL' : `unhex('${hex}')`);
 
 // ------------------------------------------------------------ scenarios
 await runScenarios({
@@ -172,6 +185,7 @@ await runScenarios({
         await j.page.goto(base + '/', { waitUntil: 'networkidle' });
         const state = await headerState(j);
         expectEqual('the account menu greets by the first name', state.greeting, `Welcome back, ${CUSTOMER.firstname}`);
+        check('"Not you?" sits in the paragraph of the greeting, which says whom it is about', state.sameParagraph);
         check('"Not you?" leads to the action that ends the remembered session', /\/persistent\/index\/unsetCookie\/?$/.test(state.notYou ?? ''), `${state.notYou}`);
         check('the menu still offers Sign In and no Sign Out', state.signIn && !state.signOut);
         expectEqual('the header state carries no other data of the customer', leaks(state.html), []);
@@ -205,12 +219,7 @@ await runScenarios({
     },
 
     checkout: async () => {
-        const j = await rememberedJourney(async ({ page }) => {
-            const book = (await restCall(page, 'GET', 'carts/mine')).body.customer.addresses[0];
-            const own = { ...restAddress({ ...CUSTOMER, lastname: 'Checker', city: book.city, region: book.region.region, region_id: book.region_id, region_code: book.region.region_code, postcode: book.postcode }), customer_address_id: book.id, email: CUSTOMER.email };
-            const saved = await restCall(page, 'POST', 'carts/mine/shipping-information', shippingBody(own));
-            check('the customer chose a saved address before leaving', saved.status === 200, `${saved.status}`);
-        });
+        const j = await rememberedJourney(({ page }) => chooseSavedAddress(page));
         const html = await (await j.ctx.request.get(base + '/checkout/')).text();
         expectEqual('the checkout page carries no data of the customer', leaks(html), []);
         await openCheckout(j);
@@ -314,6 +323,40 @@ await runScenarios({
         check('a signed-in customer still pays as that customer', /"token":"EC-|10736/.test(signedToken), signedToken.slice(0, 200));
         noProblems(j, 'payments');
         await s.close();
+        await j.close();
+    },
+
+    express: async () => {
+        const active = sql("select ifnull((select value from core_config_data where path = 'payment/paypal_express/active' and scope = 'default' and scope_id = 0), '0')");
+        if (active !== '1') return skip('PayPal Express review', 'payment/paypal_express/active is not 1 on this install');
+
+        // The customer returned from PayPal on this device and left: the cart holds the customer's address and a
+        // PayPal payer id, which is all core's review page asks for. The payment row is seeded the way PayPal's
+        // return leaves it, and put back as found.
+        const j = await rememberedJourney(({ page }) => chooseSavedAddress(page));
+        const quoteId = activeQuote();
+        check('the customer has a cart', quoteId !== '', quoteId === '' ? 'no active quote' : `quote ${quoteId}`);
+        const paymentId = sql(`select payment_id from quote_payment where quote_id = ${Number(quoteId)} limit 1`);
+        const seeded = JSON.stringify({ paypal_express_checkout_payer_id: `HYPERIONE2E${RUN}`, paypal_payer_id: `HYPERIONE2E${RUN}`, paypal_express_checkout_token: `EC-HYPERIONE2E${RUN}` });
+        if (paymentId === '') {
+            onCleanup('PayPal payment seeded on the customer\'s cart', () => sql(`delete from quote_payment where quote_id = ${Number(quoteId)} and method = 'paypal_express'`));
+            sql(`insert into quote_payment (quote_id, method, additional_information) values (${Number(quoteId)}, 'paypal_express', ${quote(seeded)})`);
+        } else {
+            const where = `payment_id = ${Number(paymentId)}`;
+            const method = sqlHex('quote_payment', 'method', where);
+            const info = sqlHex('quote_payment', 'additional_information', where);
+            onCleanup('PayPal payment seeded on the customer\'s cart', () => sql(`update quote_payment set method = ${fromHex(method)}, additional_information = ${fromHex(info)} where ${where}`));
+            sql(`update quote_payment set method = 'paypal_express', additional_information = ${quote(seeded)} where ${where}`);
+        }
+
+        const answer = await j.ctx.request.get(base + '/paypal/express/review/', { maxRedirects: 0 });
+        const body = await answer.text();
+        const location = answer.headers().location ?? '';
+        check('a remembered visitor who did not return from PayPal is sent to the cart', answer.status() === 302 && /\/checkout\/cart\/?$/.test(location.replace(/\?.*$/, '')), `${answer.status()} ${location.replace(base, '')}`);
+        expectEqual('the answer shows no address or email of the customer', leaks(body), []);
+        await j.page.goto(base + '/checkout/cart/', { waitUntil: 'load' });
+        expectEqual('the cart page it lands on shows none either', leaks(await j.page.content()), []);
+        noProblems(j, 'PayPal Express review');
         await j.close();
     },
 

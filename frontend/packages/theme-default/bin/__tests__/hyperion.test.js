@@ -455,10 +455,10 @@ describe('doctor', () => {
 
     test('nothing secret of env.php reaches the output', () => {
         installParent();
-        write({ 'app/etc/env.php': "<?php\nreturn ['MAGE_MODE' => 'production', 'db' => ['connection' => ['default' => ['password' => 'hunter2']]], 'session' => ['save' => 'redis', 'redis' => ['password' => 'hunter2', 'max_concurrency' => '6']]];\n" });
+        write({ 'app/etc/env.php': "<?php\nreturn ['MAGE_MODE' => 'production', 'db' => ['connection' => ['default' => ['password' => 'not-a-real-password']]], 'session' => ['save' => 'redis', 'redis' => ['password' => 'not-a-real-password', 'max_concurrency' => '6']]];\n" });
         const { stdout, stderr } = hyperion('doctor', '--json');
 
-        expect(stdout + stderr).not.toContain('hunter2');
+        expect(stdout + stderr).not.toContain('not-a-real-password');
     });
 
     test('a deployed VCL is compared by its revision', () => {

@@ -384,10 +384,47 @@
         <arguments>
             <argument name="userContext" xsi:type="object">Magentofullstackdev\HyperionCheckout\Model\Paypal\SignedInUserContext</argument>
         </arguments>
+        <!-- The queued copy of a failure this action also answers in its body: see the note above OnAuthorization. -->
+        <plugin name="hyperion_checkout_paypal_json_messages"
+                type="Magentofullstackdev\HyperionCheckout\Plugin\Paypal\ExpressJsonMessages"/>
     </type>
     <type name="Magento\Paypal\Model\Express\Checkout">
         <plugin name="hyperion_checkout_paypal_remembered_cart_privacy"
                 type="Magentofullstackdev\HyperionCheckout\Plugin\Paypal\RememberedCartPrivacy"/>
+        <plugin name="hyperion_checkout_paypal_return_marker"
+                type="Magentofullstackdev\HyperionCheckout\Plugin\Paypal\ExpressReturnMarker"/>
+    </type>
+    <!--
+        PayPal Express (optional module, targets by class name only): the two
+        JSON actions of the smart buttons report a failure in their body and
+        also queue it in the session, where it waited for the next page. The
+        storefront shows the body's sentence, so the queued copy is taken back.
+        The same plugin is declared on GetTokenData, in its node above.
+    -->
+    <type name="Magento\Paypal\Controller\Express\OnAuthorization">
+        <plugin name="hyperion_checkout_paypal_json_messages"
+                type="Magentofullstackdev\HyperionCheckout\Plugin\Paypal\ExpressJsonMessages"/>
+    </type>
+    <!--
+        The review, place order and shipping method actions of PayPal Express (and of its Payflow
+        twin, which extends the same abstract actions) on a remembered cart run only when this
+        session's own return from PayPal filled it.
+    -->
+    <type name="Magento\Paypal\Controller\Express\AbstractExpress\Review">
+        <plugin name="hyperion_checkout_paypal_review_guard"
+                type="Magentofullstackdev\HyperionCheckout\Plugin\Paypal\ExpressReviewGuard"/>
+    </type>
+    <type name="Magento\Paypal\Controller\Express\AbstractExpress\PlaceOrder">
+        <plugin name="hyperion_checkout_paypal_review_guard"
+                type="Magentofullstackdev\HyperionCheckout\Plugin\Paypal\ExpressReviewGuard"/>
+    </type>
+    <type name="Magento\Paypal\Controller\Express\AbstractExpress\SaveShippingMethod">
+        <plugin name="hyperion_checkout_paypal_review_guard"
+                type="Magentofullstackdev\HyperionCheckout\Plugin\Paypal\ExpressReviewGuard"/>
+    </type>
+    <type name="Magento\Paypal\Controller\Express\AbstractExpress\UpdateShippingMethods">
+        <plugin name="hyperion_checkout_paypal_review_guard"
+                type="Magentofullstackdev\HyperionCheckout\Plugin\Paypal\ExpressReviewGuard"/>
     </type>
     <!--
         Braintree (optional module, targets by class name only): client tokens
@@ -419,16 +456,6 @@
     <type name="PayPal\Braintree\Model\GooglePay\Helper\QuoteUpdater">
         <plugin name="hyperion_braintree_wallet_quote_privacy"
                 type="Magentofullstackdev\HyperionCheckout\Plugin\Braintree\WalletQuotePrivacy"/>
-    </type>
-    <type name="Magentofullstackdev\HyperionCheckout\Plugin\Braintree\WalletQuotePrivacy">
-        <arguments>
-            <argument name="checkoutStorage" xsi:type="object">Magento\Checkout\Model\Session\Storage</argument>
-        </arguments>
-    </type>
-    <type name="Magentofullstackdev\HyperionCheckout\Plugin\Braintree\WalletReviewGuard">
-        <arguments>
-            <argument name="checkoutStorage" xsi:type="object">Magento\Checkout\Model\Session\Storage</argument>
-        </arguments>
     </type>
     <type name="PayPal\Braintree\Controller\Paypal\Review">
         <plugin name="hyperion_braintree_wallet_review_guard"

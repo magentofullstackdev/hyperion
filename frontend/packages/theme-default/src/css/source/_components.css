@@ -552,6 +552,19 @@ hyperion-paypal-message {
     color: rgb(var(--color-on-inverted-muted));
 }
 
+/* The two links of the attribution show the focus like the links around
+   them. Without a rule the browser draws its own outline, which is dark, and
+   the band of the footer newsletter form is dark. */
+[data-hyperion-recaptcha-legal] a:focus-visible {
+    outline: 2px solid rgb(var(--color-primary));
+    outline-offset: 2px;
+    border-radius: 0.125rem;
+}
+
+.bg-inverted [data-hyperion-recaptcha-legal] a:focus-visible {
+    outline-color: rgb(var(--color-on-inverted));
+}
+
 /* In the footer newsletter form the attribution follows the field row with
    no element between them: 10px keep the two apart. */
 #newsletter-validate-detail [data-hyperion-recaptcha-legal] {

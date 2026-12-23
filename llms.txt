@@ -1,11 +1,11 @@
 # Hyperion
 
-> Magento 2 storefront theme and module suite built with Tailwind CSS 3.4, Lit 3 Web Components and HTMX 2 over Varnish ESI. No RequireJS, jQuery or Knockout. MIT. Version <!-- hyperion-version -->0.9.0-beta.9<!-- /hyperion-version --> (beta). Supported platforms and their tiers: see docs/compatibility.md (Magento Open Source and Mage-OS, PHP 8.3 to 8.5).
+> Magento 2 storefront theme and module suite built with Tailwind CSS 3.4, Lit 3 Web Components and HTMX 2 over Varnish ESI. No RequireJS, jQuery or Knockout. MIT. Version <!-- hyperion-version -->0.9.0-beta.10<!-- /hyperion-version --> (beta). Supported platforms and their tiers: see docs/compatibility.md (Magento Open Source and Mage-OS, PHP 8.3 to 8.5).
 
 Website: https://hyperionfront.dev
 Live demo: https://demo.hyperionfront.dev
 Repository: https://github.com/magentofullstackdev/hyperion
-Composer repository: https://magentofullstackdev.github.io/hyperion/
+Composer repository: https://repo.hyperionfront.dev/
 npm packages: @magentofullstackdev/hyperion-shared, @magentofullstackdev/hyperion-theme, @magentofullstackdev/hyperion-checkout
 
 ## Start here
@@ -18,6 +18,7 @@ npm packages: @magentofullstackdev/hyperion-shared, @magentofullstackdev/hyperio
 - [Analytics and consent](docs/analytics.md): GA4 / Google Ads or a Google Tag Manager container (`hyperion/gtm/*`), load policy, Consent Mode v2 and the cookie notice's Decline, the 14 GA4 events, the record markup and the `hyperion:gtag` event
 - [Upgrading](docs/upgrading.md): the steps between releases, the upgrade notes of the changelog, a Composer checksum error
 - [Known limitations](docs/known-limitations.md): what the beta does not cover
+- [Accessibility](docs/accessibility.md): the WCAG 2.2 Level AA claim (partially conforms), its scope, how it was evaluated, what a store must keep true, known gaps; [conformance report](docs/accessibility-conformance-report.md): the verdict per success criterion
 - [Compatibility](docs/compatibility.md): support policy (tiers), tested platforms with dates, PHP versions, test counts
 - [CHANGELOG](CHANGELOG.md): releases
 

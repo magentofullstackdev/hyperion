@@ -15,6 +15,8 @@
 //                 past the client's time limit while the request is held)
 //   session       401 on the customer cart routes, then a real sign-in
 //   unconfirmed   the order request and the cart read both fail
+//   refused       the store refuses the order with a sentence (a declined
+//                 payment): the message above the sections comes into view
 //   one-order     double click, Enter and a street edited right before the press
 //   not-placed    the order request never reaches the store
 //   placed        the order request reaches the store and its answer is lost
@@ -116,6 +118,9 @@ const check = (name, ok, detail = '') => {
 
 const browser = await chromium.launch({ headless: true, ...launchOptions() });
 
+/** The sentence of the refused order: plain words, as a payment gateway answers. */
+const REFUSAL = 'Your payment was declined by the test bank.';
+const ORDER_ROUTE = /\/payment-information(\?|$)/;
 const isOrderPost = (request) => request.method() === 'POST' && /\/payment-information(\?|$)/.test(request.url());
 const isShippingSave = (request) => request.method() === 'POST' && /\/shipping-information(\?|$)/.test(request.url());
 const isEstimate = (request) => request.method() === 'POST' && /\/estimate-shipping-methods(-by-address-id)?(\?|$)/.test(request.url());
@@ -644,6 +649,43 @@ async function notPlacedScenario(j, who) {
     check(`${title}: no raw error text was shown`, leaks.length === 0, leaks.join(' | '));
 }
 
+// The store refuses the order with a sentence of its own. Place Order is at the
+// end of the page and the message is above the sections: it has to come into view.
+async function refusedScenario(j, who) {
+    const { page } = j;
+    const title = `${who} order the store refuses`;
+    const leaksFrom = j.leaks.length;
+    const before = await snapshot(page);
+    const postsBefore = j.requests.filter(isOrderPost).length;
+    const refuse = (route) => (isOrderPost(route.request())
+        ? route.fulfill({ status: 400, contentType: 'application/json', body: JSON.stringify({ message: REFUSAL }) })
+        : route.fallback());
+    await page.route(ORDER_ROUTE, refuse);
+    await placeOrderButton(page).scrollIntoViewIfNeeded();
+    const above = await page.evaluate(() => window.scrollY > 0);
+    await placeOrderButton(page).click();
+    await page.waitForFunction((text) => (document.querySelector('[data-error-banner]')?.textContent ?? '').includes(text), REFUSAL, { timeout: 30000 }).catch(() => {});
+    // The scroll is animated.
+    await sleep(1500);
+    await shot(page, `${who}-refused`);
+    const banner = await page.evaluate(() => {
+        const box = document.querySelector('[data-error-banner]');
+        if (!box) return null;
+        const r = box.getBoundingClientRect();
+        const top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+        return { text: box.innerText.trim(), top: Math.round(r.top), bottom: Math.round(r.bottom), height: window.innerHeight, seen: r.top >= 0 && r.bottom <= window.innerHeight && box.contains(top) };
+    });
+    check(`${title}: the message above the sections holds the store's sentence and no order was placed`,
+        banner?.text.includes(REFUSAL) === true && !onSuccessPage(page.url()) && j.requests.filter(isOrderPost).length - postsBefore === 1, JSON.stringify(banner));
+    check(`${title}: the message is on the screen, not under the page header`, above && banner?.seen === true, `page scrolled before the press: ${above}; ${JSON.stringify(banner)}`);
+    await page.unroute(ORDER_ROUTE, refuse);
+    const after = await snapshot(page);
+    const changed = sameInput(before, after);
+    check(`${title}: the input is intact and Place Order is usable`, changed.length === 0 && await placeOrderUsable(page), `changed: ${changed.join(',') || 'nothing'}`);
+    const leaks = await leaksSince(j, leaksFrom);
+    check(`${title}: no raw error text was shown`, leaks.length === 0, leaks.join(' | '));
+}
+
 // The store places the order and the answer is lost on its way back.
 async function placedScenario(j, who) {
     const { page } = j;
@@ -756,12 +798,13 @@ async function actor(who) {
     await run(who, ['timeout'], () => readyJourney(who, account, { clock: true }), [
         ['timeout', (j) => timeoutScenario(j, who)],
     ]);
-    await run(who, [...(who === 'customer' ? ['session'] : []), 'offline', 'unavailable', 'rate-limit', 'unconfirmed', 'one-order'], () => readyJourney(who, account), [
+    await run(who, [...(who === 'customer' ? ['session'] : []), 'offline', 'unavailable', 'rate-limit', 'unconfirmed', 'refused', 'one-order'], () => readyJourney(who, account), [
         ['session', (j) => sessionScenario(j, account)],
         ['offline', (j) => offlineScenario(j, who)],
         ['unavailable', (j) => unavailableScenario(j, who)],
         ['rate-limit', (j) => rateLimitScenario(j, who)],
         ['unconfirmed', (j) => unconfirmedScenario(j, who)],
+        ['refused', (j) => refusedScenario(j, who)],
         ['one-order', (j) => oneOrderScenario(j, who)],
     ]);
     // From here on the customer has the address the first order saved.

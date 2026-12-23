@@ -14,8 +14,8 @@
 # byte, only the archives of a new release are built (see "Released archives").
 #
 # Usage: .github/scripts/build-satis.sh [homepage-url]
-#   The optional URL overrides "homepage" (the base of the dist archive URLs),
-#   for a local test server for instance.
+#   The optional URL overrides "homepage" (the base of the dist archive URLs
+#   and of the package metadata), for a local test server for instance.
 #   HYPERION_PUBLISHED_REPOSITORY=<url> reads the released archives from another
 #   address than the "homepage" of satis.json; set it to an empty value to build
 #   every archive (a repository that was never published).
@@ -141,6 +141,27 @@ else
     docker run --rm --user "$(id -u):$(id -g)" -v "$ROOT:/build" composer/satis \
         build "$WORK/satis.json" "$WORK/output" --no-interaction
 fi
+
+# Satis writes "metadata-url" as a path on the host of the homepage. Composer
+# resolves such a path against the host of the address the PROJECT names, also
+# when that address only redirects here: a project that still names an earlier
+# address of this repository would then ask its old host for the path of the
+# new one. With the whole address in "metadata-url" every address that
+# redirects to the homepage keeps working.
+home=$(jq -r '.homepage' "$WORK/satis.json")
+home=${home%/}
+jq --indent 4 --arg url "$home/p2/%package%.json" '."metadata-url" = $url' \
+    "$WORK/output/packages.json" > "$WORK/packages.json"
+mv "$WORK/packages.json" "$WORK/output/packages.json"
+echo "metadata-url: $home/p2/%package%.json"
+
+# A homepage without a path is a domain of its own: the site names it in a
+# CNAME file (GitHub Pages reads the file for a site published from a branch;
+# a site deployed by a workflow keeps the domain in its settings).
+case "$home" in
+    https://*/*) ;;
+    https://*) printf '%s\n' "${home#https://}" > "$WORK/output/CNAME" ;;
+esac
 
 # Worktrees are only needed during the build.
 for tag in $(git tag -l 'v*'); do

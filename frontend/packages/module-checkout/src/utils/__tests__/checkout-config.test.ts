@@ -2,7 +2,7 @@
 // Copyright (c) 2026 Sergiu Ro -- magentofullstackdev
 
 import { describe, it, expect } from 'vitest';
-import { normaliseCheckoutConfig, normalisePersistenceConfig, normaliseQuoteAddress } from '../checkout-config.js';
+import { normaliseCheckoutConfig, normalizePersistenceConfig, normaliseQuoteAddress } from '../checkout-config.js';
 import type { CheckoutConfig } from '../../types/config.js';
 
 function configWith(checkoutAgreements: unknown): CheckoutConfig {
@@ -54,19 +54,19 @@ describe('Remember Me of the login (persistenceConfig)', () => {
     });
 
     it('keeps the booleans core emits', () => {
-        expect(normalisePersistenceConfig({ isRememberMeCheckboxVisible: true, isRememberMeCheckboxChecked: true }))
+        expect(normalizePersistenceConfig({ isRememberMeCheckboxVisible: true, isRememberMeCheckboxChecked: true }))
             .toEqual({ isRememberMeCheckboxVisible: true, isRememberMeCheckboxChecked: true });
-        expect(normalisePersistenceConfig({ isRememberMeCheckboxVisible: false, isRememberMeCheckboxChecked: '' }))
+        expect(normalizePersistenceConfig({ isRememberMeCheckboxVisible: false, isRememberMeCheckboxChecked: '' }))
             .toEqual({ isRememberMeCheckboxVisible: false, isRememberMeCheckboxChecked: false });
-        expect(normalisePersistenceConfig({ isRememberMeCheckboxVisible: 'true', isRememberMeCheckboxChecked: '0' }))
+        expect(normalizePersistenceConfig({ isRememberMeCheckboxVisible: 'true', isRememberMeCheckboxChecked: '0' }))
             .toEqual({ isRememberMeCheckboxVisible: true, isRememberMeCheckboxChecked: false });
     });
 
     it('hides the checkbox when the store has no persistent cart (key absent or malformed)', () => {
         const off = { isRememberMeCheckboxVisible: false, isRememberMeCheckboxChecked: false };
         expect(normaliseCheckoutConfig(configWith(undefined)).persistenceConfig).toEqual(off);
-        expect(normalisePersistenceConfig(null)).toEqual(off);
-        expect(normalisePersistenceConfig('yes')).toEqual(off);
+        expect(normalizePersistenceConfig(null)).toEqual(off);
+        expect(normalizePersistenceConfig('yes')).toEqual(off);
     });
 });
 

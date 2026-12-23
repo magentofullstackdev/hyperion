@@ -16,7 +16,7 @@ import { FORBIDDEN_PALETTE_REGEX, HEX_COLOR_REGEX } from './helpers.js';
 const SOURCE = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), '..', 'passkey.js'), 'utf8');
 
 const LABELS = {
-    cancelled: 'Cancelled or no passkey here.',
+    canceled: 'Canceled or no passkey here.',
     optionsError: 'Unable to sign in with passkey.',
     verifyError: 'Verification failed.',
     failed: 'Sign-in failed.',
@@ -29,7 +29,7 @@ const LABELS = {
     nameEmpty: 'Empty name.',
     registrationFailed: 'Registration failed.',
     registered: 'Registered.',
-    registrationCancelled: 'Registration cancelled.',
+    registrationCanceled: 'Registration canceled.',
     alreadyRegistered: 'Already registered.',
     renamed: 'Renamed.',
     renameFailed: 'Rename failed.',
@@ -275,7 +275,7 @@ describe('hyperion-passkey -- sign-in button', () => {
         expect(button.getAttribute('aria-busy')).toBe('true');
         expect(button.hasAttribute('aria-disabled')).toBe(false);
         expect(button.disabled).toBe(false);
-        await vi.waitFor(() => expect(el.querySelector('[data-hyperion-passkey-alert]').textContent).toBe(LABELS.cancelled));
+        await vi.waitFor(() => expect(el.querySelector('[data-hyperion-passkey-alert]').textContent).toBe(LABELS.canceled));
         expect(button.hasAttribute('aria-busy')).toBe(false);
         expect(button.hasAttribute('aria-disabled')).toBe(false);
         expect(document.activeElement).toBe(button);
@@ -291,7 +291,7 @@ describe('hyperion-passkey -- sign-in button', () => {
         button.click();
         expect(callsTo('/authentication/options')).toHaveLength(1);
         release();
-        await vi.waitFor(() => expect(el.querySelector('[data-hyperion-passkey-alert]').textContent).toBe(LABELS.cancelled));
+        await vi.waitFor(() => expect(el.querySelector('[data-hyperion-passkey-alert]').textContent).toBe(LABELS.canceled));
     });
 
     test('a network failure shows a translated text, never the browser error', async () => {
@@ -591,6 +591,24 @@ describe('hyperion-passkey -- requests and theming', () => {
         expect(SOURCE).not.toMatch(FORBIDDEN_PALETTE_REGEX);
         expect(SOURCE).not.toMatch(HEX_COLOR_REGEX);
         expect(SOURCE).not.toMatch(/Sign in with Passkey|Passkey deleted|Delete "/);
+    });
+
+    test('every label the element reads is printed by a template, and every printed label is read', () => {
+        const templates = resolve(dirname(fileURLToPath(import.meta.url)),
+            '../../../../../../../app/design/frontend/Magentofullstackdev/hyperion/MageOS_PasskeyAuth/templates');
+        const printed = new Set();
+        for (const file of ['login/passkey-buttons.phtml', 'login/passkey-conditional.phtml', 'account/passkeys.phtml']) {
+            const source = readFileSync(resolve(templates, file), 'utf8');
+            for (const [, key] of source.matchAll(/^\s*'([A-Za-z]+)' => \(string\) __\(/gm)) printed.add(key);
+        }
+        const read = new Set();
+        for (const [, args] of SOURCE.matchAll(/this\._t\(([^)]*)\)/g)) {
+            for (const [, key] of args.matchAll(/'([a-z][A-Za-z]*)'/g)) read.add(key);
+        }
+        expect(read.size).toBeGreaterThan(20);
+        expect([...read].filter((key) => !printed.has(key))).toEqual([]);
+        expect([...printed].filter((key) => !read.has(key))).toEqual([]);
+        expect(Object.keys(LABELS).sort()).toEqual([...read].sort());
     });
 
     test('renders in light DOM', async () => {

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Sergiu Ro -- magentofullstackdev
 
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import enUS from '../../i18n/en_US.json' with { type: 'json' };
 import { createStore, setStoreForTests, type Store } from '../../store/index.js';
@@ -85,6 +85,88 @@ describe('<error-banner>', () => {
 
         expect(banner()?.textContent).toContain('Minimum order amount is 50.');
         expect(banner()?.querySelector('button')).toBeNull();
+    });
+
+    describe('a message that arrives off the screen', () => {
+        const scrollIntoView = vi.fn();
+        let top = 0;
+
+        beforeEach(() => {
+            scrollIntoView.mockClear();
+            top = 0;
+            // jsdom lays nothing out: the banner's box is what the test says it is.
+            vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+                const y = this.hasAttribute('data-error-banner') ? top : 0;
+                return { top: y, bottom: y + 60, left: 0, right: 300, width: 300, height: 60, x: 0, y, toJSON: () => ({}) } as DOMRect;
+            });
+            (HTMLElement.prototype as unknown as { scrollIntoView: unknown }).scrollIntoView = scrollIntoView;
+        });
+
+        afterEach(() => {
+            vi.restoreAllMocks();
+            delete (HTMLElement.prototype as unknown as { scrollIntoView?: unknown }).scrollIntoView;
+        });
+
+        it('is brought into view, and the focus stays where it was', async () => {
+            top = -900;
+            input.focus();
+
+            store.globalError.set('PayPal gateway has rejected request.');
+            await rendered();
+
+            expect(scrollIntoView).toHaveBeenCalledTimes(1);
+            expect(scrollIntoView.mock.contexts[0]).toBe(banner());
+            expect(scrollIntoView.mock.calls[0][0]).toMatchObject({ block: 'center' });
+            expect(document.activeElement).toBe(input);
+        });
+
+        it('moves at once for a shopper who asked for reduced motion', async () => {
+            vi.stubGlobal('matchMedia', (query: string) => ({ matches: query.includes('prefers-reduced-motion'), media: query }));
+            top = -900;
+            store.globalError.set('The payment was declined.');
+            await rendered();
+            vi.unstubAllGlobals();
+
+            expect(scrollIntoView.mock.calls[0][0]).toMatchObject({ behavior: 'auto' });
+        });
+
+        it('glides otherwise', async () => {
+            top = -900;
+            store.globalError.set('The payment was declined.');
+            await rendered();
+
+            expect(scrollIntoView.mock.calls[0][0]).toMatchObject({ behavior: 'smooth' });
+        });
+
+        it('is brought into view from under the page header and from below the screen too', async () => {
+            top = 20;
+            store.globalError.set('First');
+            await rendered();
+            top = window.innerHeight + 200;
+            store.globalError.set('Second');
+            await rendered();
+
+            expect(scrollIntoView).toHaveBeenCalledTimes(2);
+        });
+
+        it('scrolls nothing for a message the shopper can see, nor again for the same message', async () => {
+            top = 300;
+            store.globalError.set('The payment was declined.');
+            await rendered();
+            top = -900;
+            el.requestUpdate();
+            await rendered();
+
+            expect(scrollIntoView).not.toHaveBeenCalled();
+        });
+
+        it('scrolls nothing for the minimum order notice, which shows by itself', async () => {
+            top = -900;
+            store.minimumOrderError.set('Minimum order amount is 50.');
+            await rendered();
+
+            expect(scrollIntoView).not.toHaveBeenCalled();
+        });
     });
 
     it('does not repeat the failure of a section', async () => {

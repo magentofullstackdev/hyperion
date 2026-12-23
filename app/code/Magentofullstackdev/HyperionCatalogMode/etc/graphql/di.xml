@@ -6,7 +6,7 @@
 <!--
     Catalog mode for GraphQL, inert unless hyperion_catalog_mode/general/enforce_api is on
     (Model\ApiRestriction). Same checks as etc/webapi_rest/di.xml, plus the two cart
-    addition services of the GraphQL mutations. This area exists only when Magento_GraphQl
+    addition services of the GraphQL mutations and the reorder of reorderItems. This area exists only when Magento_GraphQl
     is installed; Magento_QuoteGraphQl is named by class only.
 -->
 <config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
@@ -40,6 +40,14 @@
                 type="Magentofullstackdev\HyperionCatalogMode\Plugin\Api\AddProductsToCartPlugin"/>
     </type>
     <type name="Magento\QuoteGraphQl\Model\Cart\AddProductsToCart">
+        <plugin name="hyperion_catalog_mode_api_guard"
+                type="Magentofullstackdev\HyperionCatalogMode\Plugin\Api\AddProductsToCartPlugin"/>
+    </type>
+    <!--
+        reorderItems fills the cart with Quote::addProduct() and the cart repository, past the
+        cart item repository and both services above. REST has no reorder route.
+    -->
+    <type name="Magento\Sales\Model\Reorder\Reorder">
         <plugin name="hyperion_catalog_mode_api_guard"
                 type="Magentofullstackdev\HyperionCatalogMode\Plugin\Api\AddProductsToCartPlugin"/>
     </type>

@@ -5,9 +5,9 @@ declare(strict_types=1);
 
 namespace Magentofullstackdev\HyperionCheckout\Plugin\Braintree;
 
-use Magento\Framework\Session\Storage;
 use Magento\Quote\Model\Quote;
 use Magento\Quote\Model\Quote\Address;
+use Magentofullstackdev\HyperionCheckout\Model\Cart\PaymentReturnMarker;
 use Magentofullstackdev\HyperionCheckout\Model\Cart\RememberedCart;
 use Magentofullstackdev\HyperionCheckout\Plugin\Paypal\RememberedCartPrivacy;
 
@@ -22,11 +22,14 @@ use Magentofullstackdev\HyperionCheckout\Plugin\Paypal\RememberedCartPrivacy;
  * stayed next to the buyer's address on the review page and in the order.
  * For such a cart every address loses those fields first
  * (`RememberedCartPrivacy::PERSONAL_FIELDS`), so the page shows only what
- * the wallet returned, and the checkout session records that the quote now
- * holds the buyer's data (`SESSION_KEY`, read by `WalletReviewGuard`). The
- * session is written through its storage (`Magento\Checkout\Model\Session\Storage`,
- * the shared instance of the checkout session, started by the review action
- * that calls the updater).
+ * the wallet returned.
+ *
+ * The session marker that lets the review pages show the cart
+ * (`PaymentReturnMarker::BRAINTREE_WALLET`, read by `WalletReviewGuard`) is
+ * cleared before the updater runs and written only after it returned: an
+ * updater that throws (a wallet answer it cannot read) has saved nothing, the
+ * stored quote still holds the customer's data, and no marker, not even one
+ * an earlier answer of the session left, covers it.
  *
  * Declared in `etc/frontend/di.xml`, by name, on
  * `PayPal\Braintree\Model\Paypal\Helper\QuoteUpdater` and
@@ -37,38 +40,41 @@ use Magentofullstackdev\HyperionCheckout\Plugin\Paypal\RememberedCartPrivacy;
  */
 class WalletQuotePrivacy
 {
-    /** Checkout session key: the id of the remembered quote a wallet filled in this session. */
-    public const SESSION_KEY = 'hyperion_wallet_quote_id';
-
     /**
-     * @param Storage $checkoutStorage
+     * @param PaymentReturnMarker $marker
      * @param RememberedCart $rememberedCart
      */
     public function __construct(
-        private readonly Storage $checkoutStorage,
+        private readonly PaymentReturnMarker $marker,
         private readonly RememberedCart $rememberedCart
     ) {
     }
 
     /**
+     * Withholds the customer's fields, runs the updater, then marks the cart.
+     *
      * @param object $subject
-     * @param mixed ...$arguments the nonce, the wallet's data, the quote last
-     * @return null
+     * @param callable $proceed
+     * @param mixed $arguments the nonce, the wallet's data, the quote last
+     * @return mixed
      * @SuppressWarnings(PHPMD.UnusedFormalParameter)
      */
-    public function beforeExecute(object $subject, mixed ...$arguments)
+    public function aroundExecute(object $subject, callable $proceed, mixed ...$arguments)
     {
+        $this->marker->forget(PaymentReturnMarker::BRAINTREE_WALLET);
         $quote = end($arguments);
-        if (!$quote instanceof Quote || !$this->rememberedCart->isRemembered($quote)) {
-            return null;
-        }
-        foreach ($quote->getAllAddresses() as $address) {
-            if ($address instanceof Address) {
-                $address->addData(array_fill_keys(RememberedCartPrivacy::PERSONAL_FIELDS, null));
+        if ($quote instanceof Quote && $this->rememberedCart->isRemembered($quote)) {
+            foreach ($quote->getAllAddresses() as $address) {
+                if ($address instanceof Address) {
+                    $address->addData(array_fill_keys(RememberedCartPrivacy::PERSONAL_FIELDS, null));
+                }
             }
         }
-        $this->checkoutStorage->setData(self::SESSION_KEY, (int) $quote->getId());
+        $result = $proceed(...$arguments);
+        if ($quote instanceof Quote) {
+            $this->marker->remember(PaymentReturnMarker::BRAINTREE_WALLET, $quote);
+        }
 
-        return null;
+        return $result;
     }
 }

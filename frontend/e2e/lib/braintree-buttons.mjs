@@ -27,7 +27,11 @@ export function braintreeMissing(sql) {
     const stored = (configPath) => String(sql(`select value from core_config_data where scope = 'default' and path = '${configPath}'`)).trim();
     if (String(sql("select count(*) from setup_module where module = 'PayPal_Braintree'")).trim() !== '1') return 'PayPal_Braintree is not installed';
     if (stored('payment/braintree/active') !== '1') return 'the card method of PayPal_Braintree is not active';
-    return stored('payment/braintree/environment') === 'sandbox' ? '' : 'PayPal_Braintree is not in sandbox mode';
+    if (stored('payment/braintree/environment') !== 'sandbox') return 'PayPal_Braintree is not in sandbox mode';
+    // The method can be active without credentials: then it shows nothing. The values are counted, never read.
+    const keys = ['merchant_id', 'public_key', 'private_key'].map((key) => `'payment/braintree/sandbox_${key}'`).join(', ');
+    const filled = String(sql(`select count(*) from core_config_data where scope = 'default' and path in (${keys}) and length(value) > 0`)).trim();
+    return filled === '3' ? '' : 'PayPal_Braintree has no sandbox credentials';
 }
 
 /**

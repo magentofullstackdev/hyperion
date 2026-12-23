@@ -12,12 +12,15 @@ use Magentofullstackdev\HyperionCatalogMode\Model\ApiRestriction;
  * Refuses a GraphQL cart addition for a user that may not purchase.
  *
  * Declared in `etc/graphql/di.xml` only, on `Magento\Quote\Model\Cart\AddProductsToCart`
- * (`addProductsToCart`) and, by class name since the module is optional,
- * `Magento\QuoteGraphQl\Model\Cart\AddProductsToCart` (the per type mutations such as
- * `addSimpleProductsToCart`).
+ * (`addProductsToCart`), on `Magento\Sales\Model\Reorder\Reorder` (`reorderItems`, which
+ * adds the items of an order with `Quote::addProduct()` and saves the cart through the
+ * repository, past every other cart addition check) and, by class name since the module
+ * is optional, `Magento\QuoteGraphQl\Model\Cart\AddProductsToCart` (the per type mutations
+ * such as `addSimpleProductsToCart`). The storefront reorder (`sales/order/reorder`) is
+ * refused by the route guard, and REST has no reorder route.
  *
- * The subject is typed `object`: one class serves both types of the pair, and a
- * target of an optional module is never named in PHP.
+ * The subject is typed `object`: one class serves the three types, and a target of an
+ * optional module is never named in PHP.
  */
 class AddProductsToCartPlugin
 {

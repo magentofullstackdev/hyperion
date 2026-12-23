@@ -35,7 +35,7 @@ Built and maintained by [Sergiu Ro](https://magentofullstack.dev).
 
 | | |
 |---|---|
-| Release | <!-- hyperion-version -->0.9.0-beta.9<!-- /hyperion-version -->, public beta |
+| Release | <!-- hyperion-version -->0.9.0-beta.10<!-- /hyperion-version -->, public beta |
 | Website | [hyperionfront.dev](https://hyperionfront.dev) |
 | Live demo | [demo.hyperionfront.dev](https://demo.hyperionfront.dev) |
 | License | [MIT](./LICENSE) |
@@ -64,12 +64,12 @@ candidate; each row shows the release and the date of its run.
 
 | Tier | Platform | PHP | Varnish | Mode | Release | Date | E2E suite |
 |---|---|---|---|---|---|---|---|
-| 1 | Magento Open Source 2.4.9 (clean install on Luma sample data) | 8.4 | 7.7 | developer | 0.9.0-beta.9 | 2026-12-08 | 89 / 89 |
+| 1 | Magento Open Source 2.4.9 (clean install on Luma sample data) | 8.4 | 7.7 | developer | 0.9.0-beta.10 | 2026-12-23 | 89 / 89 |
 | 1 | Magento Open Source 2.4.9, same install, JS, CSS and HTML minification on | 8.4 | 7.7 | production | 0.9.0-beta.9 | 2026-12-06 | 89 / 89 |
-| 1 | Mage-OS 4.0.0 (clean install on Luma sample data, OpenSearch 3.9, Valkey 8.1, MariaDB 12.3) | 8.5 | 7.7 | developer | 0.9.0-beta.9 | 2026-12-08 | 89 / 89 |
+| 1 | Mage-OS 4.2.0 (clean install on Luma sample data, OpenSearch 3.9, Valkey 8.1, MariaDB 12.3) | 8.5 | 7.7 | developer | 0.9.0-beta.10 | 2026-12-23 | 89 / 89 |
 | 1 | Magento Open Source 2.4.9 (clean install on Luma sample data, OpenSearch 3.9, Valkey 9, MariaDB 12.3) | 8.5 | 8 | developer and production | 0.9.0-beta.9 | 2026-12-09 | 89 / 89 |
-| 2 | Magento Open Source 2.4.8-p5 (clean install on Luma sample data)| 8.3 | 7.6 | developer | 0.9.0-beta.9 | 2026-12-08 | 89 / 89 |
-| 2 | Mage-OS 3.6.0 (clean install on Luma sample data, OpenSearch 3.9, Valkey)| 8.4 | 7.7 | developer | 0.9.0-beta.9 | 2026-12-08 | 89 / 89 |
+| 2 | Magento Open Source 2.4.8-p5 (clean install on Luma sample data)| 8.3 | 7.6 | developer | 0.9.0-beta.10 | 2026-12-23 | 89 / 89 |
+| 2 | Mage-OS 3.6.0 (clean install on Luma sample data, OpenSearch 3.9, Valkey)| 8.4 | 7.7 | developer | 0.9.0-beta.10 | 2026-12-23 | 89 / 89 |
 
 The Magento 2.4.9 / PHP 8.5 / Varnish 8 row installs from the published
 Composer repository, so its battery runs after a release is published.
@@ -84,7 +84,7 @@ PHPUnit notes: [Compatibility](./docs/compatibility.md).
 
 - PHP 8.3, 8.4 or 8.5 (`~8.3.0 || ~8.4.0 || ~8.5.0`), with `ext-gd`;
   `ext-imagick` is recommended for large catalogs.
-- Magento Open Source 2.4.8 or 2.4.9, or Mage-OS 3.6 or 4.0
+- Magento Open Source 2.4.8 or 2.4.9, or Mage-OS 3.6 or 4.x
   (`magento/framework ^103.0.8`). Older platforms keep resolving the last
   release that supported them, see
   [Compatibility](./docs/compatibility.md#previously-tested).
@@ -93,7 +93,8 @@ PHPUnit notes: [Compatibility](./docs/compatibility.md).
 - Varnish in front of Magento is strongly recommended: the desktop and
   phone menus are ESI fragments and public fragments are cached at the edge. Varnish 7.4 to 8.x tested; the VCL is `vcl 4.1` and uses only `std`; 6.0 LTS untested.
   Without Varnish the fragments render inline; the built-in full page cache
-  was not part of the test runs.
+  is tested and works, with the differences listed under
+  [Running without Varnish](./docs/varnish.md#running-without-varnish).
 - Node.js 22 only if you build a child theme or work on the theme sources.
   Merchants installing through Composer never need Node: the build outputs
   are committed.
@@ -106,11 +107,11 @@ The verified procedure, run from the Magento root (details and every option in
 <!-- hyperion-version -->
 
 ```bash
-composer config repositories.hyperion composer https://magentofullstackdev.github.io/hyperion/
+composer config repositories.hyperion composer https://repo.hyperionfront.dev/
 composer config minimum-stability beta      # beta release; prefer-stable keeps everything else stable
 composer config prefer-stable true
-composer require magentofullstackdev/theme-hyperion:^0.9.0-beta.9
-composer require magentofullstackdev/module-hyperion-sample-data:^0.9.0-beta.9   # optional, Luma sample data stores only
+composer require magentofullstackdev/theme-hyperion:^0.9.0-beta.10
+composer require magentofullstackdev/module-hyperion-sample-data:^0.9.0-beta.10   # optional, Luma sample data stores only
 bin/magento setup:upgrade
 bin/magento setup:di:compile
 bin/magento setup:static-content:deploy -f
@@ -276,6 +277,12 @@ dimmed while it loads; motion tokens in the shared package set it for the
 whole storefront and `prefers-reduced-motion` turns it off
 ([How the storefront behaves](./docs/storefront.md#motion)).
 
+**Accessibility**: partially conforms to WCAG 2.2 Level AA
+([what was evaluated, how, and the known gaps](./docs/accessibility.md); the
+[verdict per success criterion](./docs/accessibility-conformance-report.md)).
+A static check, axe-core, a keyboard walk of the purchase path and a reflow
+check run on every release.
+
 ## Known limitations
 
 The short version; the full list is in [Known limitations](./docs/known-limitations.md).
@@ -289,6 +296,8 @@ The short version; the full list is in [Known limitations](./docs/known-limitati
 - Saving a PayPal account through Braintree, a Google Pay payment, a card
   stored through Google Pay, Venmo and ACH Direct Debit are implemented but
   have no completed sandbox payment. Apple Pay is not available.
+- Accessibility: partially conforms to WCAG 2.2 Level AA; three success
+  criteria are not fully met ([Accessibility](./docs/accessibility.md#known-gaps)).
 - Third-party extensions with Knockout / RequireJS frontends need an adapter.
 - Adobe Commerce / B2B were not tested.
 
@@ -312,6 +321,7 @@ The short version; the full list is in [Known limitations](./docs/known-limitati
 - [PageBuilder](./docs/pagebuilder.md)
 - [Compatibility](./docs/compatibility.md)
 - [Known limitations](./docs/known-limitations.md)
+- [Accessibility](./docs/accessibility.md) and the [conformance report](./docs/accessibility-conformance-report.md)
 - [Development](./docs/development.md)
 - [Architecture](./ARCHITECTURE.md)
 - AI coding assistants: [CLAUDE.md](./CLAUDE.md), [AGENTS.md](./AGENTS.md), [llms.txt](./llms.txt)

@@ -1,0 +1,57 @@
+# SPDX-License-Identifier: MIT
+name: Accessibility problem
+description: A barrier for a keyboard, screen reader, magnifier, voice control or other assistive technology user
+labels: ["accessibility"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        What was evaluated and what is already known: [Accessibility](https://github.com/magentofullstackdev/hyperion/blob/main/docs/accessibility.md).
+        A problem inside a payment window, a reCAPTCHA challenge or a video player belongs to its vendor; a problem around it belongs here.
+  - type: input
+    id: page
+    attributes:
+      label: Page
+      description: The page type or the URL path (for example the product page, /checkout/), and whether you were signed in.
+    validations:
+      required: true
+  - type: input
+    id: assistive-technology
+    attributes:
+      label: Assistive technology and version
+      description: For example NVDA 2026.3, VoiceOver on iOS 26, keyboard only, 400% zoom, Windows contrast theme.
+    validations:
+      required: true
+  - type: input
+    id: browser
+    attributes:
+      label: Browser, operating system and their versions
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Hyperion version and platform
+      description: For example 0.9.0-beta.10 on Magento Open Source 2.4.9. Say if a child theme or a checkout extension is installed.
+    validations:
+      required: true
+  - type: textarea
+    id: happened
+    attributes:
+      label: What happened
+      description: The steps, and what the assistive technology said or did. Quote what was spoken when you can.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+    validations:
+      required: true
+  - type: input
+    id: criterion
+    attributes:
+      label: WCAG success criterion, if you know it
+      description: For example 2.4.3 Focus Order.
+    validations:
+      required: false

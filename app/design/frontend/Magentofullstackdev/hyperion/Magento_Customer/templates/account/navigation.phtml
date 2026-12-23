@@ -12,7 +12,10 @@
  * The "Sign Out" item lives in its own group at the bottom, separated
  * by a border divider, because it's an authentication action rather
  * than a navigation destination and should not be HTMX-enhanced -- the
- * component's internal filter drops non-account routes anyway.
+ * component's internal filter drops non-account routes anyway. It is
+ * always printed: core's account links hold no sign out entry, and below
+ * `lg` the header's account menu is not shown, so this is a phone's way
+ * out. A link another module adds for it replaces the default.
  *
  * Mobile (< lg): the card collapses into a top-docked <details>
  * accordion keyed to the current page's heading so the content area
@@ -56,6 +59,15 @@ foreach ($links as $link) {
         $navigationLinks[] = $link;
     }
 }
+
+// Core's account navigation has no sign out entry: without a supplied link
+// the customer URL model gives the address.
+/** @var \Magentofullstackdev\HyperionCustomer\ViewModel\CustomerData|null $customerData */
+$customerData = $viewModels->optional(\Magentofullstackdev\HyperionCustomer\ViewModel\CustomerData::class);
+$signOutUrl = $signOutLink
+    ? (string) $signOutLink->getHref()
+    : ($customerData?->getLogoutUrl() ?? $block->getUrl('customer/account/logout'));
+$signOutLabel = $signOutLink ? __($signOutLink->getLabel()) : __('Sign Out');
 
 // The current entry: a link the layout highlights, otherwise the link whose
 // href is the longest prefix of the request URL (the dashboard's href is a
@@ -114,18 +126,16 @@ $baseLinkClass = 'flex items-center justify-between gap-2 px-4 py-2.5 rounded-md
                 <?php endforeach; ?>
             </ul>
 
-            <?php if ($signOutLink): ?>
-                <div class="border-t border-subtle p-2">
-                    <a href="<?= $escaper->escapeUrl($signOutLink->getHref()) ?>"
-                       data-hyperion-nav-skip
-                       class="flex items-center gap-2 px-4 py-2.5 rounded-md text-sm
-                              text-muted hover:text-primary-strong hover:bg-primary/10
-                              focus:outline-none focus-visible:ring-2 focus-visible:ring-primary transition-colors">
-                        <?= /* @noEscape */ $icons->render('logout', 'w-4 h-4') ?>
-                        <span><?= $escaper->escapeHtml(__($signOutLink->getLabel())) ?></span>
-                    </a>
-                </div>
-            <?php endif; ?>
+            <div class="border-t border-subtle p-2">
+                <a href="<?= $escaper->escapeUrl($signOutUrl) ?>"
+                   data-hyperion-nav-skip
+                   class="flex items-center gap-2 px-4 py-2.5 rounded-md text-sm
+                          text-muted hover:text-primary-strong hover:bg-primary/10
+                          focus:outline-none focus-visible:ring-2 focus-visible:ring-primary transition-colors">
+                    <?= /* @noEscape */ $icons->render('logout', 'w-4 h-4') ?>
+                    <span><?= $escaper->escapeHtml($signOutLabel) ?></span>
+                </a>
+            </div>
         </div>
 
         <?php /* -- Mobile disclosure ---------------------------------- */ ?>
@@ -147,16 +157,16 @@ $baseLinkClass = 'flex items-center justify-between gap-2 px-4 py-2.5 rounded-md
                         </a>
                     </li>
                 <?php endforeach; ?>
-                <?php if ($signOutLink): ?>
-                    <li class="border-t border-subtle mt-2 pt-2">
-                        <a href="<?= $escaper->escapeUrl($signOutLink->getHref()) ?>"
-                           data-hyperion-nav-skip
-                           class="flex items-center gap-2 px-4 py-2.5 rounded-md text-sm text-muted
-                                  hover:text-primary-strong hover:bg-primary/10 transition-colors">
-                            <span><?= $escaper->escapeHtml(__($signOutLink->getLabel())) ?></span>
-                        </a>
-                    </li>
-                <?php endif; ?>
+                <li class="border-t border-subtle mt-2 pt-2">
+                    <a href="<?= $escaper->escapeUrl($signOutUrl) ?>"
+                       data-hyperion-nav-skip
+                       class="flex items-center gap-2 px-4 py-2.5 rounded-md text-sm text-muted
+                              hover:text-primary-strong hover:bg-primary/10
+                              focus:outline-none focus-visible:ring-2 focus-visible:ring-primary transition-colors">
+                        <?= /* @noEscape */ $icons->render('logout', 'w-4 h-4') ?>
+                        <span><?= $escaper->escapeHtml($signOutLabel) ?></span>
+                    </a>
+                </li>
             </ul>
         </details>
 

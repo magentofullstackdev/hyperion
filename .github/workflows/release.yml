@@ -172,19 +172,27 @@ jobs:
           VERSION: ${{ needs.verify.outputs.version }}
         run: |
           set -euo pipefail
-          # The built repository is served locally under the path of its homepage,
-          # so the dist URLs of the metadata resolve.
+          # The built repository is served locally under the path of its homepage
+          # (none when the homepage is a bare host), so the metadata and dist URLs resolve.
           home=$(jq -r .homepage satis.json)
-          prefix=${home#https://*/}
+          home=${home%/}
+          path=$(sed -E 's#^https?://[^/]+##' <<< "$home")
+          site="$RUNNER_TEMP/www$path"
+          served="http://127.0.0.1:8099$path"
           # A copy: the output itself is what Pages publishes, with the real addresses.
-          mkdir -p "$RUNNER_TEMP/www/$(dirname "$prefix")"
-          cp -a .satis/output "$RUNNER_TEMP/www/$prefix"
-          sed -e "s#${home%/}#http://127.0.0.1:8099/$prefix#g" -i "$RUNNER_TEMP/www/$prefix/packages.json" "$RUNNER_TEMP/www/$prefix"/p2/magentofullstackdev/*.json
+          mkdir -p "$(dirname "$site")"
+          cp -a .satis/output "$site"
+          sed -e "s#${home}#${served}#g" -i "$site/packages.json" "$site"/p2/magentofullstackdev/*.json
+          # The install below must read the copy only: no address of the published repository may be left.
+          if grep -l "$home" "$site/packages.json" "$site"/p2/magentofullstackdev/*.json; then
+            echo "the local copy still names $home" >&2
+            exit 1
+          fi
           php -S 127.0.0.1:8099 -t "$RUNNER_TEMP/www" > "$RUNNER_TEMP/php-server.log" 2>&1 &
           composer create-project --repository-url=https://repo.mage-os.org/ "mage-os/project-community-edition:4.2.*" "$RUNNER_TEMP/magento" --no-interaction --no-progress
           cd "$RUNNER_TEMP/magento"
           composer config secure-http false
-          composer config repositories.hyperion composer "http://127.0.0.1:8099/$prefix"
+          composer config repositories.hyperion composer "$served"
           composer config minimum-stability beta
           composer config prefer-stable true
           composer require "magentofullstackdev/theme-hyperion:$VERSION" --no-interaction --no-progress

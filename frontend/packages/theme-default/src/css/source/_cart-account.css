@@ -213,3 +213,27 @@ hyperion-coupon-form:defined > [data-hyperion-coupon-skeleton] {
         scroll-padding-block-end: calc(4.5rem + env(safe-area-inset-bottom, 0px));
     }
 }
+
+/* --- Express buttons above the checkout ------------------------------ */
+/* The slot is printed before the checkout, outside its grid (the checkout
+   hides the slot itself in pickup mode, so it takes no wrapper): it follows
+   the same container (72rem, 1rem at the sides) and, from lg, leaves the room
+   of the summary column (380px and the 2rem gap), so the buttons start and
+   end with the sections below. PayPal draws its button at most 750px wide
+   inside a frame as wide as its box and Google Pay fills its box: one cap for
+   every box keeps them the same width where the column is wider. */
+hyperion-express-slot[placement="checkout-top"] {
+    max-width: 72rem;
+    margin-inline: auto;
+    padding-inline: 1rem;
+}
+
+hyperion-express-slot[placement="checkout-top"] > [data-hyperion-express-button] {
+    max-width: 750px;
+}
+
+@media (min-width: 1024px) {
+    hyperion-express-slot[placement="checkout-top"] {
+        padding-inline-end: calc(380px + 3rem);
+    }
+}

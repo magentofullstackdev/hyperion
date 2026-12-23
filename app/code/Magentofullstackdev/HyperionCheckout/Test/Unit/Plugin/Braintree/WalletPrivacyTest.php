@@ -13,7 +13,9 @@ use Magento\Framework\Message\ManagerInterface;
 use Magento\Framework\Session\Storage;
 use Magento\Quote\Model\Quote;
 use Magento\Quote\Model\Quote\Address;
+use Magentofullstackdev\HyperionCheckout\Model\Cart\PaymentReturnMarker;
 use Magentofullstackdev\HyperionCheckout\Model\Cart\RememberedCart;
+use Magentofullstackdev\HyperionCheckout\Model\Cart\ReviewAccess;
 use Magentofullstackdev\HyperionCheckout\Plugin\Braintree\WalletQuotePrivacy;
 use Magentofullstackdev\HyperionCheckout\Plugin\Braintree\WalletReviewGuard;
 use Magentofullstackdev\HyperionCheckout\Plugin\Paypal\RememberedCartPrivacy;
@@ -28,23 +30,37 @@ use Psr\Log\LoggerInterface;
  *
  * @covers \Magentofullstackdev\HyperionCheckout\Plugin\Braintree\WalletQuotePrivacy
  * @covers \Magentofullstackdev\HyperionCheckout\Plugin\Braintree\WalletReviewGuard
+ * @covers \Magentofullstackdev\HyperionCheckout\Model\Cart\PaymentReturnMarker
+ * @covers \Magentofullstackdev\HyperionCheckout\Model\Cart\ReviewAccess
  */
 class WalletPrivacyTest extends TestCase
 {
+    private const KEY = PaymentReturnMarker::BRAINTREE_WALLET;
+
     public function testTheWalletAnswerReplacesEveryPersonalFieldOfARememberedCart(): void
     {
         $shipping = $this->address();
         $billing = $this->address();
-        $storage = $this->createMock(Storage::class);
-        $storage->expects(self::once())->method('setData')->with(WalletQuotePrivacy::SESSION_KEY, 42);
-        $plugin = new WalletQuotePrivacy($storage, $this->remembered(true));
+        $storage = new Storage('checkout');
+        $plugin = $this->privacy($storage, true);
+        $seen = [];
 
-        $result = $plugin->beforeExecute(new \stdClass(), 'nonce', ['email' => 'b@example.com'], $this->quote([
-            $shipping,
-            $billing,
-        ]));
+        $result = $plugin->aroundExecute(
+            new \stdClass(),
+            static function (mixed ...$arguments) use (&$seen, $storage, $shipping): string {
+                $seen = [$arguments, $storage->getData(self::KEY), $shipping->getData('company')];
+                return 'updated';
+            },
+            'nonce',
+            ['email' => 'b@example.com'],
+            $this->quote([$shipping, $billing])
+        );
 
-        self::assertNull($result, 'the arguments stay as they are');
+        self::assertSame('updated', $result);
+        self::assertSame('nonce', $seen[0][0], 'the arguments reach the updater as they are');
+        self::assertNull($seen[1], 'no marker while the updater runs');
+        self::assertNull($seen[2], 'the updater gets the addresses already withheld');
+        self::assertSame(42, $storage->getData(self::KEY), 'the marker once the updater returned');
         foreach ([$shipping, $billing] as $address) {
             foreach (RememberedCartPrivacy::PERSONAL_FIELDS as $field) {
                 self::assertNull($address->getData($field), $field);
@@ -53,35 +69,84 @@ class WalletPrivacyTest extends TestCase
         }
     }
 
+    /**
+     * @return array<string, array{\Throwable}>
+     */
+    public static function updaterFailureProvider(): array
+    {
+        return [
+            'an exception' => [new \InvalidArgumentException('The "nonce" and "details" fields do not exist.')],
+            'a type error' => [new \TypeError('Cannot access offset of type string on string')],
+        ];
+    }
+
+    #[DataProvider('updaterFailureProvider')]
+    public function testAnUpdaterThatThrowsLeavesNoMarkerNotEvenAnEarlierOne(\Throwable $failure): void
+    {
+        $storage = new Storage('checkout', [self::KEY => 42]);
+        $plugin = $this->privacy($storage, true);
+        $calls = 0;
+
+        try {
+            $plugin->aroundExecute(
+                new \stdClass(),
+                static function () use (&$calls, $failure): void {
+                    $calls++;
+                    throw $failure;
+                },
+                'nonce',
+                ['email' => 'b@example.com'],
+                $this->quote([$this->address()])
+            );
+            self::fail('the updater failure propagates');
+        } catch (\Throwable $e) {
+            self::assertSame($failure, $e);
+        }
+        self::assertSame(1, $calls);
+        self::assertNull($storage->getData(self::KEY));
+    }
+
     public function testTheGooglePayUpdaterArgumentsAreReadToo(): void
     {
         $address = $this->address();
-        $storage = $this->createMock(Storage::class);
-        $storage->expects(self::once())->method('setData');
-        $plugin = new WalletQuotePrivacy($storage, $this->remembered(true));
+        $storage = new Storage('checkout');
+        $plugin = $this->privacy($storage, true);
 
-        $plugin->beforeExecute(new \stdClass(), 'nonce', true, 'device', ['email' => 'b@example.com'], $this->quote([
-            $address,
-        ]));
+        $plugin->aroundExecute(
+            new \stdClass(),
+            static fn () => null,
+            'nonce',
+            true,
+            'device',
+            ['email' => 'b@example.com'],
+            $this->quote([$address])
+        );
 
         self::assertNull($address->getData('company'));
+        self::assertSame(42, $storage->getData(self::KEY));
     }
 
     public function testASignedInCustomerOrAGuestKeepsTheModuleFlow(): void
     {
         $address = $this->address();
-        $storage = $this->createMock(Storage::class);
-        $storage->expects(self::never())->method('setData');
-        $plugin = new WalletQuotePrivacy($storage, $this->remembered(false));
+        $storage = new Storage('checkout');
+        $plugin = $this->privacy($storage, false);
 
-        $plugin->beforeExecute(new \stdClass(), 'nonce', ['email' => 'b@example.com'], $this->quote([$address]));
+        $plugin->aroundExecute(
+            new \stdClass(),
+            static fn () => null,
+            'nonce',
+            ['email' => 'b@example.com'],
+            $this->quote([$address])
+        );
 
         self::assertSame('Customer Ltd', $address->getData('company'));
         self::assertSame('555-0100', $address->getData('telephone'));
+        self::assertNull($storage->getData(self::KEY), 'a cart that is not remembered needs no marker');
     }
 
     /**
-     * @return array<string, array{0: bool, 1: int, 2: string|null, 3: string, 4: bool}>
+     * @return array<string, array{0: bool, 1: int, 2: string|null, 3: string, 4: string, 5: bool}>
      */
     public static function guardProvider(): array
     {
@@ -89,15 +154,42 @@ class WalletPrivacyTest extends TestCase
         $googlePay = '{"nonce":"n","isNetworkTokenized":false,"details":{"email":"b@example.com"}}';
 
         return [
-            'a guest cart' => [false, 0, null, 'paypal', true],
-            'a remembered cart without the wallet answer' => [true, 0, null, 'paypal', false],
-            'a remembered cart with a stale marker of another quote' => [true, 41, null, 'paypal', false],
-            'a remembered cart this session\'s wallet filled' => [true, 42, null, 'paypal', true],
-            'the PayPal answer' => [true, 0, $paypal, 'paypal', true],
-            'an answer without details' => [true, 0, '{"nonce":"n"}', 'paypal', false],
-            'a broken answer' => [true, 0, '{nonce', 'paypal', false],
-            'the Google Pay answer' => [true, 0, $googlePay, 'googlepay', true],
-            'a Google Pay answer without the token flag' => [true, 0, $paypal, 'googlepay', false],
+            'a guest cart' => [false, 0, null, 'paypal', 'review', true],
+            'a remembered cart without the wallet answer' => [true, 0, null, 'paypal', 'review', false],
+            'a remembered cart with a stale marker of another quote' => [true, 41, null, 'paypal', 'review', false],
+            'a remembered cart this session\'s wallet filled' => [true, 42, null, 'paypal', 'review', true],
+            'the PayPal answer' => [true, 0, $paypal, 'paypal', 'review', true],
+            'an answer without details' => [true, 0, '{"nonce":"n"}', 'paypal', 'review', false],
+            'a broken answer' => [true, 0, '{nonce', 'paypal', 'review', false],
+            'the Google Pay answer' => [true, 0, $googlePay, 'googlepay', 'review', true],
+            'a Google Pay answer without the token flag' => [true, 0, $paypal, 'googlepay', 'review', false],
+            'a PayPal answer posted to place order' => [true, 0, $paypal, 'paypal', 'placeOrder', false],
+            'a PayPal answer posted to save the shipping method' => [
+                true,
+                0,
+                $paypal,
+                'paypal',
+                'saveShippingMethod',
+                false,
+            ],
+            'a Google Pay answer posted to place order' => [true, 0, $googlePay, 'googlepay', 'placeOrder', false],
+            'a Google Pay answer posted to save the shipping method' => [
+                true,
+                0,
+                $googlePay,
+                'googlepay',
+                'saveShippingMethod',
+                false,
+            ],
+            'place order on a remembered cart this session\'s wallet filled' => [
+                true,
+                42,
+                null,
+                'googlepay',
+                'placeOrder',
+                true,
+            ],
+            'place order on a guest cart' => [false, 0, null, 'paypal', 'placeOrder', true],
         ];
     }
 
@@ -107,11 +199,13 @@ class WalletPrivacyTest extends TestCase
         int $marker,
         ?string $result,
         string $controller,
+        string $action,
         bool $runs
     ): void {
         $request = $this->createStub(HttpRequest::class);
         $request->method('getPostValue')->willReturnMap([['result', null, $result]]);
         $request->method('getControllerName')->willReturn($controller);
+        $request->method('getActionName')->willReturn($action);
         $session = $this->createStub(CheckoutSession::class);
         $session->method('getQuote')->willReturn($this->quote([]));
         $redirect = $this->createMock(Redirect::class);
@@ -121,15 +215,16 @@ class WalletPrivacyTest extends TestCase
         $redirects->method('create')->willReturn($redirect);
         $messages = $this->createMock(ManagerInterface::class);
         $messages->expects($runs ? self::never() : self::once())->method('addErrorMessage');
-        $guard = new WalletReviewGuard(
-            $request,
+        $guard = new WalletReviewGuard($request, new ReviewAccess(
             $session,
-            new Storage('checkout', $marker > 0 ? [WalletQuotePrivacy::SESSION_KEY => $marker] : []),
-            $this->remembered($remembered),
+            new PaymentReturnMarker(
+                new Storage('checkout', $marker > 0 ? [self::KEY => $marker] : []),
+                $this->remembered($remembered)
+            ),
             $redirects,
             $messages,
             $this->createStub(LoggerInterface::class)
-        );
+        ));
         $calls = 0;
 
         $answer = $guard->aroundExecute(new \stdClass(), static function () use (&$calls): string {
@@ -151,15 +246,13 @@ class WalletPrivacyTest extends TestCase
         $redirect->method('setPath')->willReturnSelf();
         $redirects = $this->createStub(RedirectFactory::class);
         $redirects->method('create')->willReturn($redirect);
-        $guard = new WalletReviewGuard(
-            $this->createStub(HttpRequest::class),
+        $guard = new WalletReviewGuard($this->createStub(HttpRequest::class), new ReviewAccess(
             $session,
-            new Storage('checkout'),
-            $this->remembered(true),
+            new PaymentReturnMarker(new Storage('checkout'), $this->remembered(true)),
             $redirects,
             $this->createStub(ManagerInterface::class),
             $logger
-        );
+        ));
 
         $answer = $guard->aroundExecute(new \stdClass(), static fn (): string => 'page');
 
@@ -170,15 +263,13 @@ class WalletPrivacyTest extends TestCase
     {
         $session = $this->createStub(CheckoutSession::class);
         $session->method('getQuote')->willReturn($this->quote([]));
-        $guard = new WalletReviewGuard(
-            $this->createStub(HttpRequest::class),
+        $guard = new WalletReviewGuard($this->createStub(HttpRequest::class), new ReviewAccess(
             $session,
-            new Storage('checkout'),
-            $this->remembered(false),
+            new PaymentReturnMarker(new Storage('checkout'), $this->remembered(false)),
             $this->createStub(RedirectFactory::class),
             $this->createStub(ManagerInterface::class),
             $this->createStub(LoggerInterface::class)
-        );
+        ));
         $calls = 0;
 
         try {
@@ -191,6 +282,18 @@ class WalletPrivacyTest extends TestCase
             self::assertSame('action failed', $e->getMessage());
         }
         self::assertSame(1, $calls);
+    }
+
+    /**
+     * @param Storage $storage
+     * @param bool $remembered
+     * @return WalletQuotePrivacy
+     */
+    private function privacy(Storage $storage, bool $remembered): WalletQuotePrivacy
+    {
+        $rememberedCart = $this->remembered($remembered);
+
+        return new WalletQuotePrivacy(new PaymentReturnMarker($storage, $rememberedCart), $rememberedCart);
     }
 
     /**

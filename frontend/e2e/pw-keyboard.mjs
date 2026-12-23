@@ -71,6 +71,11 @@
 //                  (check / money order, only on an empty cart, never with
 //                  --skip-order); `sales/cancellation/enabled` is read with
 //                  <slotDir>, never written
+//   recaptcha-note the reCAPTCHA v3 attribution of the footer newsletter form
+//                  (needs <slotDir> and v3 keys: the newsletter reCAPTCHA is
+//                  switched on for the part and put back as found): Tab from the
+//                  email field reaches its two links, each with a focus
+//                  indicator that can be seen on the dark band
 //   consent        the cookie notice (needs <slotDir>: the cookie restriction
 //                  mode is switched on for the part and put back as found), on
 //                  the home page, a category and a product page in a fresh
@@ -135,7 +140,7 @@ const positional = args.filter((a, i) => !a.startsWith('--') && !VALUED.includes
 const base = (positional.find((a) => /^https?:\/\//.test(a)) ?? '').replace(/\/$/, '');
 const slotArg = positional.find((a) => !/^https?:\/\//.test(a)) ?? '';
 const slotDir = slotArg ? path.resolve(slotArg) : '';
-const PARTS = ['skip-link', 'walk', 'drawers', 'add-to-cart', 'filters', 'custom-option', 'cart', 'scroll-regions', 'wishlist', 'checkout', 'tooltips', 'consent'];
+const PARTS = ['skip-link', 'walk', 'drawers', 'add-to-cart', 'filters', 'custom-option', 'cart', 'scroll-regions', 'wishlist', 'checkout', 'tooltips', 'consent', 'recaptcha-note'];
 const only = option('--only') ? option('--only').split(',').map((p) => p.trim()).filter(Boolean) : PARTS;
 if (!/^https?:\/\//.test(base) || only.some((p) => !PARTS.includes(p)) || VALUED.some((name) => args.includes(name) && !option(name)) || (slotDir !== '' && !existsSync(slotDir))) {
     console.error(`usage: node ${process.argv[1].split('/').pop()} <baseUrl> [<slotDir>] [--skip-order] [--guest] [--only=${PARTS.join(',')}] [--coupon=<code>:<product path>] [--dump=<file>]`);
@@ -149,8 +154,8 @@ const dumpFile = option('--dump');
 const u = makeUrl(await resolveUrlSuffix(base));
 const launchOptions = process.env.PW_HOST_RESOLVER ? { args: [`--host-resolver-rules=${process.env.PW_HOST_RESOLVER}`] } : {};
 // The install's shell for the parts that read or switch a setting; the settings of the run only for the part that switches one.
-const shell = slotDir && (want('consent') || want('tooltips')) ? installShell(slotDir) : null;
-const runConfig = shell && want('consent') ? makeRunConfig(shell.sql, shell.flushCaches) : null;
+const shell = slotDir && (want('consent') || want('tooltips') || want('recaptcha-note')) ? installShell(slotDir) : null;
+const runConfig = shell && (want('consent') || want('recaptcha-note')) ? makeRunConfig(shell.sql, shell.flushCaches) : null;
 const DESKTOP = { viewport: { width: 1366, height: 900 } };
 const PHONE = { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true };
 // The order list below its table breakpoint: every row is a card.
@@ -662,6 +667,9 @@ async function partCart(s) {
     if (await gift.count()) {
         await gift.locator('summary').focus();
         if (!(await gift.evaluate((d) => d.open))) await page.keyboard.press('Enter');
+        // The sender is the shopper: a browser or an assistive tool can fill the field (WCAG 1.3.5).
+        const senderPurpose = await gift.locator('input[name="gift[sender]"]').getAttribute('autocomplete');
+        check('cart (desktop): the From field of a gift message is marked as the shopper\'s name', senderPurpose === 'name', `autocomplete="${senderPurpose}"`);
         const field = gift.locator('textarea, input[type="text"]').first();
         await field.focus();
         await page.keyboard.press('Control+A');
@@ -1452,6 +1460,53 @@ async function partConsent() {
     }
 }
 
+/**
+ * The reCAPTCHA v3 attribution under the footer newsletter form: its two links show the focus on the dark band.
+ * The batteries run with the newsletter reCAPTCHA cleared, so no other part sees the attribution there.
+ */
+async function partRecaptchaNote() {
+    const name = 'recaptcha note (desktop)';
+    if (!runConfig) {
+        skip('recaptcha note', 'needs the install directory');
+        return;
+    }
+    const keyed = settingRows(shell.sql, 'recaptcha_frontend/type_recaptcha_v3/public_key').some((row) => !['', 'NULL'].includes(row.slice(row.indexOf('=') + 1)));
+    if (!keyed) {
+        skip('recaptcha note', 'the install has no reCAPTCHA v3 keys: the attribution is not printed');
+        return;
+    }
+    const SETTING = 'recaptcha_frontend/type_for/newsletter';
+    const LINKS = '#newsletter-validate-detail [data-hyperion-recaptcha-legal] a';
+    try {
+        runConfig.set(SETTING, 'recaptcha_v3');
+        shell.flushCaches();
+        const s = await open('desktop');
+        await s.visit('/');
+        const { page } = s;
+        const links = await page.locator(LINKS).count();
+        if (!links) {
+            skip(`${name}: the links of the attribution show the focus`, 'the footer prints no newsletter form with the attribution');
+        } else {
+            await page.locator('#newsletter-validate-detail input[type="email"]').focus();
+            const seen = [];
+            for (let i = 0; i < links; i++) {
+                const f = await tabTo(page, (facts) => facts.matches, { match: LINKS, max: 4 });
+                if (f) seen.push(f);
+            }
+            const dim = seen.filter((f) => !showsFocus(f));
+            check(`${name}: Tab from the email field reaches the ${links} links of the attribution`, seen.length === links, `${seen.length} of ${links}`);
+            check(`${name}: each link shows a focus indicator that can be seen on the band`, seen.length > 0 && dim.length === 0,
+                dim.length ? dim.map((f) => `${stop(f)} (${unseen(f)})`).join(' | ') : seen.map(stop).join(' | '));
+        }
+        await finish(s, name);
+    } catch (e) {
+        check('recaptcha note: the newsletter reCAPTCHA was switched for the part and put back', false, String(e?.message ?? e).split('\n')[0]);
+    } finally {
+        runConfig.restore(SETTING);
+        shell.flushCaches();
+    }
+}
+
 // ------------------------------------------------------------------ run
 const started = Date.now();
 try {
@@ -1546,6 +1601,8 @@ try {
     }
     // Guest sessions with the cookie restriction mode on, last: no other part sees the notice.
     if (want('consent')) await partConsent();
+    // A guest session with the newsletter reCAPTCHA on, last for the same reason.
+    if (want('recaptcha-note')) await partRecaptchaNote();
 } catch (e) {
     check('script completed', false, String(e?.stack ?? e).split('\n').slice(0, 3).join(' '));
 } finally {

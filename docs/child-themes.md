@@ -328,7 +328,9 @@ fills, the gallery frames product pictures on white
 photos and CMS content keep their own colors, and the theme sets no
 `color-scheme`, so form controls and scrollbars stay light until you set it.
 The contrast pairs of the shipped tokens are checked by a unit test
-(`color-contrast.test.js`); a dark palette needs its own check.
+(`color-contrast.test.js`); a dark palette needs its own check. What a
+child theme must keep true for the accessibility claim of the parent is a
+checklist in [Accessibility](./accessibility.md#what-a-store-and-a-child-theme-must-keep-true).
 
 ### Forced colors
 
@@ -941,7 +943,7 @@ rely on what follows; it must not load a second htmx.
 
 All three are published as source (`src/`, `tailwind.config.ts`, README,
 LICENSE); a TypeScript-aware bundler such as Vite is required. Versions move
-together with the Composer packages (<!-- hyperion-version -->`0.9.0-beta.9`<!-- /hyperion-version -->).
+together with the Composer packages (<!-- hyperion-version -->`0.9.0-beta.10`<!-- /hyperion-version -->).
 
 | Package | Contents | Exports |
 |---|---|---|

@@ -390,7 +390,63 @@ default (about 5.5 KB of headers) because they no longer carry the menu tags.
 **Without Varnish** (the built-in cache, or no full page cache) the two
 menus render inline and their tags are on the page, as in core. The
 fragment routes keep the kernel's cache headers with the built-in cache and
-answer `private, no-store` with the full page cache off.
+answer `private, no-store` with the full page cache off. The next section
+lists everything that differs on the built-in cache.
+
+## Running without Varnish
+
+Varnish is the setup Hyperion is built and tested for. It also runs on
+Magento's built-in page cache (Stores > Configuration > Advanced > System >
+Full Page Cache > Caching Application: Built-in Cache), which a small store
+or a staging install may prefer. Every page and every flow works: the whole
+battery of [Compatibility](./compatibility.md#built-in-page-cache) passed on
+it. What is different, as measured on Magento Open Source 2.4.9:
+
+- **No ESI, so the menus are part of every page.** The desktop menu and the
+  drawer menu render inline, and their cache tags (the menu group, its
+  categories, a linked product, the promo block) are on every page instead
+  of on two fragments. A change of the menu, or a save of a category or
+  product the menu shows, therefore invalidates every cached page of the
+  store view, not two fragments. The block cache still keeps the menu HTML,
+  so a page that is rebuilt does not rebuild the menu.
+- **Each value of a marketing parameter is a cache entry of its own.** The
+  VCL removes the parameters listed under [The VCL](#the-vcl) from the cache
+  key; nothing does that in front of the built-in cache, and on Magento
+  2.4.9 two addresses that differ only in the value of `gclid`, `fbclid`,
+  `utm_source` or `srsltid` were stored twice (eleven parameters were
+  tried, all the same). A visitor who arrives from an ad
+  or a newsletter gets a page built for that click. The filter guard and the
+  rate limiter still ignore these parameters.
+- **The order of the query parameters does not matter** there either: the
+  built-in cache sorts them, as the VCL does.
+- **A hit is answered by PHP.** On the test install (developer mode, the
+  page cache in Redis, requests from the same machine) the first byte of a
+  cached home, category or product page came after 36 to 45 ms (the median
+  of 40 requests each), against 6 to 10 ms from Varnish. Lighthouse scored
+  the four pages of [Compatibility](./compatibility.md#built-in-page-cache)
+  within one point of the run behind Varnish. On a
+  hit Magento also starts a session and sends its cookie to a visitor who
+  had none (core's form key plugin runs before the page cache), so a crawler
+  without cookies starts a new session with every hit; behind Varnish a hit
+  reaches neither PHP nor the session storage.
+- **No grace.** While the backend is down Varnish keeps answering from its
+  cache for up to three days; the built-in cache is inside the backend.
+- **Response headers are the web server's.** The VCL removes `Server`,
+  `X-Powered-By` and the Hyperion markers (`X-Hyperion-Fragment`,
+  `X-Hyperion-Edge-Cache`, `X-Hyperion-Suggest-Cache`); without it they
+  reach the browser unless the web server or `expose_php` hides them.
+  `X-Magento-Tags` and the cache verdict are sent in developer mode only,
+  by Magento itself.
+- **What stays the same.** HTML is never stored by the browser (`no-store`,
+  set by Magento here and by the VCL there). The public fragments are
+  stored by the built-in cache for the lifetime they declare (checked on
+  the search suggestions, a listing fragment and the two menu addresses);
+  the header state request and every session page are not. The search
+  suggestions keep their two layers: the page cache, one entry per spelling
+  of the query, and the suggest cache behind it.
+
+The end-to-end scripts are told about such a store with
+`HYPERION_E2E_NO_EDGE=1` ([Development](./development.md#end-to-end-suite)).
 
 ## Crawlers
 

@@ -110,7 +110,7 @@ function flag(value: unknown): boolean {
 }
 
 /** Remember Me of the login as two booleans; both off when the key is absent or malformed. */
-export function normalisePersistenceConfig(raw: unknown): PersistenceConfig {
+export function normalizePersistenceConfig(raw: unknown): PersistenceConfig {
     const source = raw !== null && typeof raw === 'object' ? (raw as Record<string, unknown>) : {};
     return {
         isRememberMeCheckboxVisible: flag(source['isRememberMeCheckboxVisible']),
@@ -120,7 +120,7 @@ export function normalisePersistenceConfig(raw: unknown): PersistenceConfig {
 
 export function normaliseCheckoutConfig(config: CheckoutConfig): CheckoutConfig {
     if (config.hyperion && typeof config.hyperion === 'object') normaliseExtensionConfig(config.hyperion);
-    const persistenceConfig = normalisePersistenceConfig(config.persistenceConfig);
+    const persistenceConfig = normalizePersistenceConfig(config.persistenceConfig);
     const agreements = config.checkoutAgreements;
     if (!agreements || !Array.isArray(agreements.agreements)) {
         return { ...config, persistenceConfig };

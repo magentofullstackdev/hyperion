@@ -3,7 +3,7 @@
 
 // hyperion-braintree-paypal-express -- PayPal through Braintree in an express
 // slot: nothing before engagement, the client token by GraphQL, one SDK per
-// page in its own namespace, the exact oneClick / lineItems / review bodies,
+// page in its own namespace, the exact lineItems / review bodies,
 // the createPayment options, quiet cancel, teardown and retry.
 
 import { describe, test, expect, vi, beforeEach, afterEach } from 'vitest';
@@ -17,7 +17,7 @@ import {
     reviewResult,
 } from '../braintree-paypal-express.js';
 import { createExpressContext } from '../../lib/express-context.js';
-import { CLIENT_TOKEN_QUERY, oneClickLosesChoice, productFormEntries, resetBraintreeExpressForTests } from '../../lib/braintree-express.js';
+import { CLIENT_TOKEN_QUERY, resetBraintreeExpressForTests } from '../../lib/braintree-express.js';
 import { resetScripts } from '../../lib/paypal-sdk.js';
 import { resetBraintreeClientsForTests } from '@magentofullstackdev/hyperion-shared/payments/braintree/client';
 import { resetPaypalSdkParamsForTests } from '@magentofullstackdev/hyperion-shared/payments/paypal-sdk-params';
@@ -369,30 +369,22 @@ describe('hyperion-braintree-paypal-express', () => {
         expect(requestsTo('V1/paypal/oneClick')).toHaveLength(0);
     });
 
-    test('product: the click posts the form to oneClick with the vendor body and createOrder uses its answer', async () => {
+    test('product: the click adds the product through the page and pays for the cart, which keeps what it held', async () => {
         document.body.insertAdjacentHTML('beforeend', '<form id="product_addtocart_form" action="/checkout/cart/add/">'
             + '<input name="product" value="1"><input name="form_key" value="KEY123">'
             + '<input name="super_attribute[93]" data-hyperion-super value="49"><input name="qty" value="2"></form>');
-        await mount({ placement: 'product' });
+        const { context } = await mount({ placement: 'product' });
+        context.addCurrentProductToCart.mockResolvedValue({ ok: true });
         const [button] = sdk.buttons;
         expect(button.config.onClick({}, actions())).toBe('resolved');
         await expect(button.config.createOrder()).resolves.toBe('EC-TOKEN');
-        const [[url, init]] = requestsTo('V1/paypal/oneClick');
-        expect(url).toBe(`${REST}V1/paypal/oneClick`);
-        expect(JSON.parse(init.body)).toEqual({
-            method: 'braintree_paypal',
-            productData: JSON.stringify([
-                { name: 'product', value: '1' },
-                { name: 'form_key', value: 'KEY123' },
-                { name: 'super_attribute[93]', value: '49' },
-                { name: 'qty', value: '2' },
-            ]),
-        });
-        expect(requestsTo('V1/paypal/lineItems')).toHaveLength(0);
-        expect(sdk.checkout.createPayment.mock.calls[0][0].amount).toBe('99.00');
+        expect(context.addCurrentProductToCart).toHaveBeenCalledTimes(1);
+        // The gateway module's one click request replaces the cart with the product: never sent.
+        expect(requestsTo('V1/paypal/oneClick')).toHaveLength(0);
+        expect(JSON.parse(requestsTo('V1/paypal/lineItems')[0][1].body)).toEqual({ method: 'braintree_paypal', cartId: 'masked123' });
     });
 
-    test('product: a form whose choice oneClick would lose goes through the add to cart request', async () => {
+    test('product: a custom option goes the same way', async () => {
         document.body.insertAdjacentHTML('beforeend', '<form id="product_addtocart_form" action="/checkout/cart/add/">'
             + '<input name="product" value="7"><input name="options[3]" value="Engraved"></form>');
         const { context } = await mount({ placement: 'product' });
@@ -405,18 +397,42 @@ describe('hyperion-braintree-paypal-express', () => {
         expect(JSON.parse(requestsTo('V1/paypal/lineItems')[0][1].body)).toEqual({ method: 'braintree_paypal', cartId: 'masked123' });
     });
 
-    test('knows which choices oneClick drops', () => {
-        const form = document.createElement('form');
-        form.innerHTML = '<input name="product" value="1"><input name="bundle_option[1]" value="2">'
-            + '<input name="bundle_option_qty[1]" value="1">';
-        expect(oneClickLosesChoice(form, productFormEntries(form))).toBe(false);
-        form.innerHTML = '<input name="product" value="1"><input type="checkbox" name="bundle_option[1][]" value="2" checked>'
-            + '<input type="checkbox" name="bundle_option[1][]" value="3" checked><input name="bundle_option_qty[1]" value="1">';
-        expect(oneClickLosesChoice(form, productFormEntries(form))).toBe(true);
-        form.innerHTML = '<input name="product" value="1"><input type="checkbox" name="bundle_option[1][]" value="2" checked>';
-        expect(oneClickLosesChoice(form, productFormEntries(form))).toBe(true);
-        form.innerHTML = '<input name="product" value="1"><input name="options[4]" value="">';
-        expect(oneClickLosesChoice(form, productFormEntries(form))).toBe(false);
+    test('product: a refused add shows its reason and asks PayPal for nothing', async () => {
+        document.body.insertAdjacentHTML('beforeend', '<form id="product_addtocart_form" action="/checkout/cart/add/">'
+            + '<input name="product" value="1"><input name="qty" value="900"></form>');
+        const { context, events } = await mount({ placement: 'product' });
+        context.addCurrentProductToCart.mockResolvedValue({ ok: false, message: 'The requested qty is not available' });
+        const [button] = sdk.buttons;
+        expect(button.config.onClick({}, actions())).toBe('resolved');
+        await expect(button.config.createOrder()).rejects.toBeTruthy();
+        expect(events.filter((event) => event.name === 'error').map((event) => event.detail.message)).toEqual(['The requested qty is not available']);
+        expect(requestsTo('V1/paypal/lineItems')).toHaveLength(0);
+        expect(sdk.checkout.createPayment).not.toHaveBeenCalled();
+    });
+
+    test('product: a refused add whose reason the page already shows adds no second message', async () => {
+        document.body.insertAdjacentHTML('beforeend', '<form id="product_addtocart_form" action="/checkout/cart/add/">'
+            + '<input name="product" value="1"></form>');
+        const { context, events } = await mount({ placement: 'product' });
+        context.addCurrentProductToCart.mockResolvedValue({ ok: false });
+        const [button] = sdk.buttons;
+        expect(button.config.onClick({}, actions())).toBe('resolved');
+        await expect(button.config.createOrder()).rejects.toBeTruthy();
+        expect(events.filter((event) => event.name === 'error')).toHaveLength(0);
+        expect(requestsTo('V1/paypal/lineItems')).toHaveLength(0);
+    });
+
+    test('product: no cart after the add is refused with the empty cart sentence', async () => {
+        document.body.insertAdjacentHTML('beforeend', '<form id="product_addtocart_form" action="/checkout/cart/add/">'
+            + '<input name="product" value="1"></form>');
+        routes['hyperion/cart/summary'] = () => respond(200, 'null');
+        const { context, events } = await mount({ placement: 'product' });
+        context.addCurrentProductToCart.mockResolvedValue({ ok: true });
+        const [button] = sdk.buttons;
+        expect(button.config.onClick({}, actions())).toBe('resolved');
+        await expect(button.config.createOrder()).rejects.toBeTruthy();
+        expect(events.filter((event) => event.name === 'error').map((event) => event.detail.message)).toEqual([PHRASES.emptyCart]);
+        expect(requestsTo('V1/paypal/lineItems')).toHaveLength(0);
     });
 
     test('approval posts the review form PayPal_Braintree builds, with the form key', async () => {

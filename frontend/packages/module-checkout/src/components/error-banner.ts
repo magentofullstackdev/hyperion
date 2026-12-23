@@ -10,6 +10,12 @@
  * screen reader announces by itself, so it never takes the keyboard focus:
  * a message that arrives while the shopper types must not pull them out of
  * the field.
+ *
+ * The banner sits above the sections, and what fills it is pressed far below
+ * it (Place Order, a wallet button of the payment section). A new message
+ * that is not on the screen is therefore scrolled into view, so the shopper
+ * who looks at a closed payment window sees why nothing went on. The
+ * minimum order notice, which shows by itself, scrolls nothing.
  */
 import { LitElement, html, nothing } from 'lit';
 import { SignalWatcher } from '@lit-labs/signals';
@@ -18,8 +24,31 @@ import { getStore } from '../store/index.js';
 import { t } from '../utils/i18n.js';
 import './section-status.js';
 
+/** Room at the top of the screen the sticky page header may cover. */
+const HEADER_ROOM = 96;
+
 export class ErrorBanner extends SignalWatcher(LitElement) {
+    /** The refusal the banner showed last, so one message scrolls once. */
+    private _shown: string | null = null;
+
     public override createRenderRoot(): HTMLElement { return this; }
+
+    protected override updated(): void {
+        const message = getStore().globalError.get();
+        if (message === this._shown) return;
+        this._shown = message;
+        if (message !== null) this._reveal();
+    }
+
+    /** Scroll the banner into view when it is off the screen or under the page header. */
+    private _reveal(): void {
+        const box = this.querySelector<HTMLElement>('[data-error-banner]');
+        if (!box || typeof box.scrollIntoView !== 'function') return;
+        const rect = box.getBoundingClientRect();
+        if (rect.top >= HEADER_ROOM && rect.bottom <= window.innerHeight) return;
+        const calm = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        box.scrollIntoView({ block: 'center', behavior: calm ? 'auto' : 'smooth' });
+    }
 
     public override render(): unknown {
         const store = getStore();

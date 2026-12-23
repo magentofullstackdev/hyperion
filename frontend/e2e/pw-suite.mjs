@@ -13,6 +13,7 @@
 import { createRequire } from 'node:module';
 import { makeUrl, resolveUrlSuffix } from './lib/url-suffix.mjs';
 import { HEADER_STATE, componentState } from './lib/page-probes.mjs';
+import { noEdge, NO_EDGE_REASON } from './lib/edge-mode.mjs';
 const require = createRequire(import.meta.url);
 const { chromium } = require('@playwright/test');
 // PW_HOST_RESOLVER="MAP shop.example 10.0.0.4" resolves an install's host
@@ -183,8 +184,15 @@ async function selectSwatches(page) {
         for (const [name, path] of [['home', '/'], ['category', u('/women/tops-women.html')], ['product', u('/joust-duffle-bag.html')]]) {
             views.push({ name, ...(await visitCounted(j, path)) });
         }
-        check('guest without cookies: home, category and product pages make no header state request and set no session cookie',
-            views.every((v) => v.status === 200 && v.requests === 0 && v.sessionCookies.length === 0), JSON.stringify(views));
+        if (noEdge) {
+            // Magento starts a session on a hit of its built-in cache (the form key plugin of core runs before the page cache).
+            console.log(`SKIP  guest without cookies: no session cookie on a cached page: ${NO_EDGE_REASON}`);
+            check('guest without cookies: home, category and product pages make no header state request',
+                views.every((v) => v.status === 200 && v.requests === 0), JSON.stringify(views));
+        } else {
+            check('guest without cookies: home, category and product pages make no header state request and set no session cookie',
+                views.every((v) => v.status === 200 && v.requests === 0 && v.sessionCookies.length === 0), JSON.stringify(views));
+        }
     }
 
     await pageBasics(page, '/', 'home');

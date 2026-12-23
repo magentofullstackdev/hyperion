@@ -13,7 +13,7 @@ dates of the test runs are in [Compatibility](./compatibility.md).
 | Magento | Open Source 2.4.8 or 2.4.9, Mage-OS 3.6 or 4.x (`magento/framework ^103.0.8`). Tier 1: Magento 2.4.9 and Mage-OS 4.x (tested on 4.2.0); Tier 2: Magento 2.4.8 and Mage-OS 3.6 ([support policy](./compatibility.md#support-policy)). Older platforms keep the last release that supported them ([Previously tested](./compatibility.md#previously-tested)) |
 | Core modules | `Magento_PageBuilder`, `Magento_Swatches`, `Magento_Review`, `Magento_Wishlist`, `Magento_Cms`, `Magento_CatalogWidget`, `Magento_MessageQueue`, `Magento_Elasticsearch`, `Magento_AdvancedSearch`, `Magento_Backend`, `Magento_Ui`, `Magento_Widget` must be present (they are in every Open Source and Mage-OS install) |
 | Search engine | Elasticsearch or OpenSearch (the only engines Magento 2.4 supports): the search module queries the engine for the autocomplete and the relevance tuning |
-| Full page cache | Varnish recommended (all test runs used it). Varnish 7.4 to 8.x tested; the VCL is `vcl 4.1` and uses only `std`; 6.0 LTS untested. Without Varnish the ESI fragments render inline |
+| Full page cache | Varnish recommended. Varnish 7.4 to 8.x tested; the VCL is `vcl 4.1` and uses only `std`; 6.0 LTS untested. Without Varnish the ESI fragments render inline: Magento's built-in page cache is tested on Magento 2.4.9, see [Running without Varnish](./varnish.md#running-without-varnish) for what differs |
 | Cron | running (`bin/magento cron:run`): the image consumer `hyperion.image.convert` is started by cron |
 | Node.js | not needed for a Composer install |
 
@@ -28,7 +28,7 @@ Open Graph tags, see [Compatibility](./compatibility.md#mage-os-4-seo-module)).
 
 Hyperion is distributed through its own Composer repository, built by
 [Satis](https://github.com/composer/satis) from every release tag and served
-on GitHub Pages at `https://magentofullstackdev.github.io/hyperion/`. It only
+on GitHub Pages at `https://repo.hyperionfront.dev/`. It only
 contains the `magentofullstackdev/*` packages; Magento itself keeps coming
 from `repo.magento.com` or `repo.mage-os.org` as before. Run this once from
 the Magento root:
@@ -36,16 +36,16 @@ the Magento root:
 <!-- hyperion-version -->
 
 ```bash
-composer config repositories.hyperion composer https://magentofullstackdev.github.io/hyperion/
+composer config repositories.hyperion composer https://repo.hyperionfront.dev/
 composer config minimum-stability beta
 composer config prefer-stable true
-composer require magentofullstackdev/theme-hyperion:^0.9.0-beta.9
-composer require magentofullstackdev/module-hyperion-sample-data:^0.9.0-beta.9   # optional, see below
+composer require magentofullstackdev/theme-hyperion:^0.9.0-beta.10
+composer require magentofullstackdev/module-hyperion-sample-data:^0.9.0-beta.10   # optional, see below
 ```
 
 `minimum-stability beta` is needed while the release is a beta: the theme
-requires its modules at the exact version `0.9.0-beta.9`, and a stability
-flag on the root constraint (`^0.9.0-beta.9`) does not reach those
+requires its modules at the exact version `0.9.0-beta.10`, and a stability
+flag on the root constraint (`^0.9.0-beta.10`) does not reach those
 transitive requirements. `prefer-stable` keeps every other package on its
 stable release, and Magento projects already ship with it set. The step
 disappears with the first stable release.
@@ -407,6 +407,16 @@ releases were built again at that publication and got other checksums under
 the same URLs. `composer update --lock` writes the current checksums into
 the lock file without changing a version. From `0.9.0-beta.7` on a published
 archive is never built again.
+
+**Repository address.** Up to `0.9.0-beta.9` the Composer repository was
+`https://magentofullstackdev.github.io/hyperion/`. That address redirects to
+`https://repo.hyperionfront.dev/`, and Composer follows the redirect for the
+index, the package metadata and the archives, so a project that names the
+old address and a `composer.lock` with the old archive URLs keep working.
+Switch when convenient:
+`composer config repositories.hyperion composer https://repo.hyperionfront.dev/`;
+`composer update --lock` then writes the new archive URLs into the lock file
+(same archives, same checksums).
 
 A store that installed a build before the search and mega menu modules
 existed receives them with `composer update`: `setup:upgrade` enables

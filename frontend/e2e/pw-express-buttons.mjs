@@ -113,6 +113,41 @@ const pressPaypal = async (page, placement) => {
     await c.sleep(2000);
     await frame.contentFrame().locator('[data-funding-source="paypal"], .paypal-button').first().click({ timeout: 20000 });
 };
+/**
+ * Whether the open mini-cart drawer covers every express button of the product page it lies over.
+ * A wallet frame brings its own stacking order (PayPal: 100 to 300). The page behind the drawer is
+ * inert, which hit testing skips, so the proof is in the pixels: the drawer looks the same with the
+ * buttons there and with the buttons hidden.
+ */
+const drawerOverButtons = async (page) => {
+    await openMinicart(page);
+    await c.sleep(800);
+    const selector = `${slotOf('product')} [data-hyperion-express-button]`;
+    const regions = await page.evaluate((boxes) => {
+        const panel = document.querySelector('hyperion-mini-cart')?.shadowRoot?.querySelector('[part="panel"]')?.getBoundingClientRect();
+        if (!panel) return null;
+        return [...document.querySelectorAll(boxes)].map((box) => {
+            const r = box.getBoundingClientRect();
+            const left = Math.max(r.left, panel.left);
+            const right = Math.min(r.right, panel.right, innerWidth);
+            if (!(right - left > 8) || r.top < 0 || r.bottom > innerHeight) return null;
+            return { id: box.getAttribute('data-hyperion-express-button'), clip: { x: Math.ceil(left), y: Math.ceil(r.top), width: Math.floor(right - left) - 1, height: Math.floor(r.height) - 1 } };
+        }).filter(Boolean);
+    }, selector);
+    const hits = [];
+    if (regions) {
+        const shots = async () => { const out = []; for (const region of regions) out.push(await page.screenshot({ clip: region.clip })); return out; };
+        const withButtons = await shots();
+        // Opacity, not visibility: PayPal's frame sets its own visibility, which a hidden parent does not override.
+        await page.evaluate((boxes) => { for (const box of document.querySelectorAll(boxes)) box.style.opacity = '0'; }, selector);
+        const without = await shots();
+        await page.evaluate((boxes) => { for (const box of document.querySelectorAll(boxes)) box.style.opacity = ''; }, selector);
+        regions.forEach((region, index) => hits.push({ id: region.id, drawer: withButtons[index].equals(without[index]) }));
+    }
+    await page.keyboard.press('Escape');
+    await c.sleep(400);
+    return { panel: regions !== null, hits };
+};
 const restBodies = (j, name) => j.bodies.filter((b) => new RegExp(`/V1/paypal/${name}`).test(b.url)).map((b) => b.body);
 const cartWith = async (j, customer = null) => {
     if (customer) await c.signIn(j, customer);
@@ -232,6 +267,26 @@ await runScenarios({
                     })) : null;
                     check(`${size} ${placement}: the ${kind} button renders in its reserved box`, shown && size2.filled && size2.height === 45 && size2.button === 45, JSON.stringify(size2));
                 }
+                if (placement === 'checkout-top') {
+                    // PayPal caps its button at 750 px and Google's fills its box: both follow the slot, which follows the form column.
+                    const edge = (box) => (box ? { left: Math.round(box.x), width: Math.round(box.width) } : null);
+                    const drawn = await page.locator(`${boxOf(placement, 'paypal')} iframe`).first().contentFrame()
+                        .locator('[data-funding-source="paypal"], .paypal-button').first().boundingBox().catch(() => null);
+                    const boxes = {
+                        // What PayPal draws in its frame: the frame is as wide as its box, the button in it stops at 750 px.
+                        paypal: edge(drawn),
+                        google: edge(await page.locator(`${boxOf(placement, 'google')} .gpay-button, ${boxOf(placement, 'google')} button`).first().boundingBox().catch(() => null)),
+                        column: edge(await page.locator('[data-hyperion-checkout-sections]').first().boundingBox().catch(() => null)),
+                    };
+                    const same = !!boxes.paypal && !!boxes.google && Math.abs(boxes.paypal.width - boxes.google.width) <= 1 && Math.abs(boxes.paypal.left - boxes.google.left) <= 1;
+                    check(`${size} ${placement}: the PayPal and the Google Pay button have one width and one left edge`, same, JSON.stringify(boxes));
+                    check(`${size} ${placement}: the buttons start where the checkout sections start`, same && !!boxes.column && Math.abs(boxes.paypal.left - boxes.column.left) <= 1, JSON.stringify(boxes));
+                }
+                if (placement === 'product' && !phone) {
+                    const under = await drawerOverButtons(page);
+                    if (!under.panel || under.hits.length === 0) console.log(`NOTE  ${size} ${placement}: the open mini-cart does not lie over an express button at this width`);
+                    else check(`${size} ${placement}: the open mini-cart drawer lies over the express buttons, never under one`, under.hits.every((hit) => hit.drawer), JSON.stringify(under.hits));
+                }
                 await shot(page, `express-${size}-${placement}`);
             }
             check(`${size}: the PayPal SDK of Braintree keeps to its own namespace`, await page.evaluate(() => typeof window.hyperionBraintreePaypal === 'object'));
@@ -253,6 +308,8 @@ await runScenarios({
             check('configurable: missing options are refused with a message', message !== '', message);
             check('configurable: nothing was sent and no window stays open', restBodies(j, 'oneClick').length === 0 && (!opened || j.ctx.pages().length === 1), `${j.ctx.pages().length} pages`);
         }
+        // Something is in the cart already: the product page button must add to it, not replace it.
+        await c.addToCart(j, '/joust-duffle-bag.html');
         await page.goto(base + u(SIMPLE), { waitUntil: 'load' });
         if (check('simple: the PayPal button renders', await ready(page, 'product', 'paypal'))) {
             const opening = page.waitForEvent('popup', { timeout: 30000 });
@@ -260,13 +317,15 @@ await runScenarios({
             const popup = await opening.catch(() => null);
             check('simple: PayPal opens', popup !== null);
             await popup?.waitForURL(/paypal\.com\/.*(checkoutnow|signin|token=)/, { timeout: 45000 }).catch(() => {});
-            const [body] = restBodies(j, 'oneClick');
-            const fields = JSON.parse(body?.productData ?? '[]');
-            check('simple: the product form went out once, as the gateway module reads it', restBodies(j, 'oneClick').length === 1 && body?.method === 'braintree_paypal' && fields.some((f) => f.name === 'product' && f.value !== '') && fields.some((f) => f.name === 'qty'), fields.map((f) => f.name).join(', '));
             await popup?.close().catch(() => {});
             await c.quiet(j);
             const cart = await page.evaluate(async (root) => (await fetch(root + '/hyperion/cart/summary', { headers: { 'X-Requested-With': 'XMLHttpRequest' } })).json(), base);
-            expectEqual('simple: the cart is now this product', cart?.itemsCount, 1);
+            // The gateway module's one click request would make the product the whole cart and leave its totals unsaved.
+            check('simple: the product joined the cart through the page, the one click request of the gateway module was not sent', restBodies(j, 'oneClick').length === 0 && restBodies(j, 'lineItems').length === 1, `${restBodies(j, 'oneClick').length} one click, ${restBodies(j, 'lineItems').length} line items`);
+            expectEqual('simple: after the closed PayPal window the cart holds what it held and the product', cart?.itemsCount, 2);
+            const under = await drawerOverButtons(page);
+            check('simple: after the closed PayPal window the open mini-cart drawer lies over the express buttons', under.panel && under.hits.length > 0 && under.hits.every((hit) => hit.drawer), JSON.stringify(under.hits));
+            check('simple: after the closed PayPal window the cart has its subtotal', Number(cart?.display?.subtotal ?? 0) > 0 && Number(cart?.base?.subtotal ?? 0) > 0, JSON.stringify({ display: cart?.display, base: cart?.base }));
         }
         noProblems(j, 'product');
         await j.close();
