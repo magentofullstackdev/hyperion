@@ -6,6 +6,15 @@ All notable changes to Hyperion are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+**Checkout extension contract** ([Extending Hyperion](./docs/extensions.md#payment-renderers), `extensionApi` stays `1.0-beta`; every key is optional and an extension built for 0.9.0-beta.10 runs unchanged)
+- Payment entries take `fallback_route` (`element` and `redirect` entries): a store route of the module the shopper is sent to when the step after the order did not finish. It reaches the browser as `fallbackUrl`.
+- `redirect`, `redirect-before-order` and `form` entries take `description` (a line of plain text under the title of the row) and `logo` (a static image of the module, drawn in a box of 40 by 24 pixels). The server prints the same row before the application starts ([The row of a payment method](./docs/payment-renderers.md#the-row-of-a-payment-method)).
+- `HyperionCheckout\Api\PaymentMethodOptionsProviderInterface`: the class named by `options_provider` can answer per method code with a title, a description, a logo and options, so the rows of a family served by one `pattern` no longer read the same, and can withhold one code of the family with a `SkipExtensionException`. `ExtensionOptionsProviderInterface` is unchanged. The answers reach the browser as `methods` and `withheld` of the entry.
+- The sample payment module shows one of each: a redirect row with a description, a logo and a fallback route, and a family of three wallet codes served by one pattern whose provider titles two and withholds the third.
+- `docs/extensions.md` now says: that a `pattern` must also match the code a module is configured under when its other codes do not exist while the page is built; which amount a gateway charges and where the display amount is read; that the checkout shows and announces the messages of `hyperion-payment:invalid` and `hyperion-payment:error`, and that only `hyperion-payment:valid` opens Place Order again; how a module acts under the Hyperion theme only on a page of another module (handles added at `layout_load_before`); and that the handle `hyperion_checkout_index` and the selectors `[data-hyperion-product-view]` and `[data-hyperion-tile]` may be relied on.
+
 ### Changed
 
 - Development toolchain: `pnpm.overrides` raise `postcss-selector-parser` to 6.1.6, `parse5` to 8.1.1 and `semver` to 7.8.6 for three advisories; `pnpm audit` reports none. No change to the shipped assets.
@@ -14,6 +23,14 @@ All notable changes to Hyperion are documented here. The format follows
 
 ### Fixed
 
+- Checkout, order-first gateways: when the answer of the order request was lost and the checkout found the order by reading the cart, the shopper went to the success page: a `redirect` entry did not open its route and `afterPlaceOrder()` of a payment element was not called, so the shopper read "success" without having paid. The found order now continues like an answered one: the route is opened, the element of the request that was sent is asked `afterPlaceOrder()` with the id `0`.
+- Checkout: an `afterPlaceOrder()` that threw, gave no answer in 10 seconds, or answered an unknown action or a URL the checkout refuses ended on the success page. For an entry with such a step the shopper is now never sent to the success page, nor shown a link to it, unless the step finished: the checkout goes to the entry's `fallback_route`, or says "We received your order, but its payment is not complete yet.", asks the shopper not to order again and links back to the store. Methods without such a step are unchanged.
+- Checkout: a fatal `hyperion-payment:error` withdrew the selected row and lost its message, and the keyboard focus fell to the page. The message (a general sentence without one) is now shown and announced in the payment section until another method is chosen, and the focus moves to the first method that is left. No "did not report ready in time" line is logged after an element reported an error itself, and an error before `ready` ends the placeholder of the row at once. Braintree ACH Direct Debit, local payment methods and Venmo no longer show a technical text for such an error.
+- Checkout: a message a controller queued before a redirect to `/checkout/` (a declined or canceled payment of a gateway that restores the cart) was not shown there and appeared on the next page instead. The checkout shows and announces it once, for guests and customers; the document stays uncacheable.
+- Checkout: when the server offers several payment methods and the checkout has a row for one of them only (the others have no renderer or are not presentable), that offline method is chosen for the shopper, as when it is the only one offered.
+- Pickup points: a point whose `id` holds a control character, a lone surrogate, `<` or `>`, or whose country code is not two letters, is no longer offered: every choice of such a point failed at the save.
+- Checkout: two shipping extensions under the method list (the delivery day and the note for the courier) are 20 px apart, 12 px before, so the label of the second one no longer reads as a line of the first.
+- CI: the Mage-OS 3.6 leg accepts the two advisories published for `predis/predis` 2.x, which that platform requires; every other advisory still blocks.
 - `hyperion doctor` and the template contract: a comment removed from a `theme.xml` or a template no longer joins the text on its two sides into a tag or an attribute that is not there.
 
 ## [0.9.0-beta.10] - 2026-12-23

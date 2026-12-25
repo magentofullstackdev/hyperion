@@ -222,7 +222,7 @@ describe('<hc-payment-braintree-ach>', () => {
     it('retires the row when Braintree refuses the component', async () => {
         sdk.usBankAccountCreate.mockRejectedValue(new Error('ACH is not enabled'));
         mounted = mountBraintreeElement<PaymentBraintreeAch>('hc-payment-braintree-ach', 'braintree_ach_direct_debit', store);
-        await vi.waitFor(() => expect(mounted?.events.find((event) => event.type === 'error')?.detail).toMatchObject({ fatal: true }));
+        await vi.waitFor(() => expect(mounted?.events.find((event) => event.type === 'error')?.detail).toEqual({ message: '', fatal: true }));
     });
 
     it('tears the component down on disconnect, also when it arrives after', async () => {

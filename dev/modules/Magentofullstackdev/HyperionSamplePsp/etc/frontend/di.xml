@@ -58,11 +58,15 @@
                         <item name="no_totals" xsi:type="string" translate="true">The order total is not ready yet. Please try again.</item>
                     </item>
                 </item>
-                <!-- Hosted page after the order: no JavaScript. -->
+                <!-- Hosted page after the order: no JavaScript. The fallback route is where the
+                     checkout goes when the order exists and the redirect to that page fails. -->
                 <item name="hyperion_sample_redirect" xsi:type="array">
                     <item name="method" xsi:type="string">hyperion_sample_redirect</item>
                     <item name="type" xsi:type="string">redirect</item>
                     <item name="redirect_route" xsi:type="string">hyperionsample/redirect/start</item>
+                    <item name="fallback_route" xsi:type="string">hyperionsample/redirect/resume</item>
+                    <item name="description" xsi:type="string" translate="true">You finish the payment on the page of the sample gateway.</item>
+                    <item name="logo" xsi:type="string">Magentofullstackdev_HyperionSamplePsp::images/hosted-payment.svg</item>
                     <item name="sort_order" xsi:type="number">910</item>
                 </item>
                 <!-- Declarative field: no JavaScript. -->
@@ -79,6 +83,22 @@
                             <item name="required" xsi:type="boolean">true</item>
                             <item name="pattern" xsi:type="string">^[A-Z]{2}-[0-9]{4,8}$</item>
                             <item name="hint" xsi:type="string" translate="true">Two letters, a hyphen and 4 to 8 digits, as in AB-1234.</item>
+                            <item name="target" xsi:type="string">additional_data</item>
+                        </item>
+                    </item>
+                </item>
+                <!-- A family of methods, one entry: the provider says what each row shows and withholds one. -->
+                <item name="hyperion_sample_wallet" xsi:type="array">
+                    <item name="pattern" xsi:type="string">hyperion_sample_wallet_[a-z]+</item>
+                    <item name="type" xsi:type="string">form</item>
+                    <item name="sort_order" xsi:type="number">930</item>
+                    <item name="options_provider" xsi:type="string">Magentofullstackdev\HyperionSamplePsp\Model\Hyperion\WalletOptions</item>
+                    <item name="fields" xsi:type="array">
+                        <!-- A form has at least one field; the order does not need this one and the server drops it. -->
+                        <item name="wallet_note" xsi:type="array">
+                            <item name="label" xsi:type="string" translate="true">Sample wallet note (optional)</item>
+                            <item name="type" xsi:type="string">text</item>
+                            <item name="required" xsi:type="boolean">false</item>
                             <item name="target" xsi:type="string">additional_data</item>
                         </item>
                     </item>

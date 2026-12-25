@@ -152,7 +152,7 @@ describe('<hc-payment-braintree-venmo>', () => {
     it('retires the row in a browser Venmo does not support', async () => {
         sdk.venmo.isBrowserSupported.mockReturnValue(false);
         mounted = mountBraintreeElement<PaymentBraintreeVenmo>('hc-payment-braintree-venmo', 'braintree_venmo', store);
-        await vi.waitFor(() => expect(mounted?.events.find((event) => event.type === 'error')?.detail).toMatchObject({ fatal: true }));
+        await vi.waitFor(() => expect(mounted?.events.find((event) => event.type === 'error')?.detail).toEqual({ message: '', fatal: true }));
         expect(sdk.venmo.teardown).toHaveBeenCalled();
     });
 

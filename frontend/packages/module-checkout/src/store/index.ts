@@ -30,7 +30,7 @@ import type {
     SelectedShippingMethod,
     ShippingMethod,
 } from '../types/shipping.js';
-import type { EstimateState, OrderOutcomeState, OrderStep } from '../types/state.js';
+import type { EstimateState, OrderContinuation, OrderOutcomeState, OrderStep } from '../types/state.js';
 import type { Totals } from '../types/totals.js';
 
 export type DeliveryMode = 'ship' | 'pickup';
@@ -159,6 +159,8 @@ export interface Store {
     orderOutcome: Signal.State<OrderOutcomeState>;
     /** What the order attempt under way is doing; `idle` between attempts. */
     orderStep: Signal.State<OrderStep>;
+    /** Where the step of the payment method after the order stands; `open` is terminal. */
+    orderContinuation: Signal.State<OrderContinuation>;
     /** The order number learned from the quote after an order request lost its answer. */
     orderNumber: Signal.State<string | null>;
     /** The failed request each section shows next to its controls, null when none. */
@@ -237,6 +239,7 @@ export function createStore(): Store {
         orderPlaced: new Signal.State<boolean>(false),
         orderOutcome: new Signal.State<OrderOutcomeState>('none'),
         orderStep: new Signal.State<OrderStep>('idle'),
+        orderContinuation: new Signal.State<OrderContinuation>('none'),
         orderNumber: new Signal.State<string | null>(null),
         sectionStatus: new Signal.State<SectionStatusMap>({
             contact: null,

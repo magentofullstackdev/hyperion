@@ -221,5 +221,8 @@
     "Hyperion_Checkout::delivery_mode_ship": "Spedizione",
     "Hyperion_Checkout::delivery_mode_pickup": "Ritiro in negozio",
     "Hyperion_Checkout::delivery_mode_pickup_selected": "Ritiro in negozio selezionato. Cerca un negozio.",
-    "Hyperion_Checkout::billing_required_for_pickup": "Per il ritiro in negozio è necessario un indirizzo di fatturazione."
+    "Hyperion_Checkout::billing_required_for_pickup": "Per il ritiro in negozio è necessario un indirizzo di fatturazione.",
+    "Hyperion_Checkout::order_payment_open": "Abbiamo ricevuto il tuo ordine, ma il pagamento non è ancora stato completato.",
+    "Hyperion_Checkout::order_payment_open_next": "Non effettuare di nuovo l'ordine. Controlla la tua email per la conferma dell'ordine oppure contattaci per completare il pagamento.",
+    "Hyperion_Checkout::continue_shopping": "Continua gli acquisti"
 }

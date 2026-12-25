@@ -9,8 +9,7 @@
  * answers with `is_active` false was ordered, a customer's cart that is
  * gone or has another id was ordered, the same active quote was not.
  * `probeOrderOutcome()` reads it; `recoverFromOrderFailure()` acts on the
- * verdict (continue to the success page, release the latch with every
- * input kept, or keep asking while the answer cannot be had). No function
+ * verdict (hand the order on, release the latch with every input kept, or keep asking while the answer cannot be had). No function
  * of this module ever sends an order request.
  */
 import type { CheckoutError } from '../api/error-kinds.js';
@@ -95,11 +94,11 @@ export interface OrderRecoveryDeps {
     /** Reopened only on the `not-placed` verdict. */
     queue: Pick<WriteQueue, 'close' | 'reopen'>;
     /**
-     * Leaves for the success page. Called only for a verdict that arrives
-     * after `recoverFromOrderFailure()` resolved (a later read): the
-     * caller acts on the verdict the function resolves with.
+     * The order exists: takes the shopper on from here. Called only for a
+     * verdict that arrives after `recoverFromOrderFailure()` resolved (a
+     * later read): the caller acts on the verdict the function resolves with.
      */
-    navigateToSuccess: () => void;
+    onPlaced: () => void;
     /** A later read found the quote still active, after the latch was released. */
     onNotPlaced?: () => void;
     /** A read was refused because the customer session ended. */
@@ -142,7 +141,7 @@ function markPlaced(store: Store, result: OrderProbeResult): void {
  * times three seconds apart, before it counts as "no order". Resolves with
  * the verdict it reached:
  *   - `placed`, `gone`: the store is in its terminal state, the caller
- *     leaves for the success page (the server sends a session without an
+ *     takes the shopper on (the success page sends a session without an
  *     order on to the cart).
  *   - `not-placed`: the latch is released, the queue reopened, the `order`
  *     section says so; nothing the shopper entered was touched.
@@ -150,7 +149,7 @@ function markPlaced(store: Store, result: OrderProbeResult): void {
  *     `order` section offers "Check again", and the quote is read again
  *     every five seconds (twelve times) and when the connection comes
  *     back. Those later reads end in the same three ways, with
- *     `navigateToSuccess` / `onNotPlaced` called from here.
+ *     `onPlaced` / `onNotPlaced` called from here.
  */
 export async function recoverFromOrderFailure(
     error: CheckoutError,
@@ -198,7 +197,7 @@ export async function recoverFromOrderFailure(
             finished = true;
             stopWaiting();
             markPlaced(store, result);
-            if (later) deps.navigateToSuccess();
+            if (later) deps.onPlaced();
             return result.verdict;
         }
         store.orderStep.set('idle');
@@ -267,13 +266,15 @@ export async function recoverFromOrderFailure(
 export interface QuoteGoneDeps {
     store: Store;
     queue: Pick<WriteQueue, 'close'>;
-    navigateToSuccess: () => void;
+    /** The order exists: takes the shopper on from here. */
+    onPlaced: () => void;
 }
 
 /**
  * A request other than the order was answered "this cart does not exist".
  * The queue is closed and the quote read once: ordered (in another tab of
- * this session) leaves for the success page, anything else puts a blocking
+ * this session, or by a request of this page that never got its answer) is
+ * handed to `onPlaced`, anything else puts a blocking
  * notice with the way back to the cart in the `order` section. Nothing is
  * reloaded automatically.
  */
@@ -284,7 +285,7 @@ export async function handleQuoteGone(deps: QuoteGoneDeps): Promise<OrderProbeVe
     const result = await probeOrderOutcome(store);
     if (result.verdict === 'placed') {
         markPlaced(store, result);
-        deps.navigateToSuccess();
+        deps.onPlaced();
         return 'placed';
     }
     store.orderStep.set('idle');

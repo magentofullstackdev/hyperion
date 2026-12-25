@@ -67,6 +67,13 @@ class CheckoutSkeleton implements ArgumentInterface
 
     private const FREE_METHOD = 'free';
 
+    /** The renderer entries whose row the application draws with a description and a logo. */
+    private const DESCRIBED_ENTRY_TYPES = [
+        RendererPool::TYPE_REDIRECT,
+        RendererPool::TYPE_REDIRECT_BEFORE_ORDER,
+        RendererPool::TYPE_FORM,
+    ];
+
     /**
      * Time slots of a day the `delivery-date` kit lists as radio rows; above
      * it the kit draws a select (`SLOT_RADIO_LIMIT` of `kits/delivery-date.ts`).
@@ -335,10 +342,17 @@ class CheckoutSkeleton implements ArgumentInterface
      * is on: it then keeps the taller row of the diagnostic line, marked
      * `supported` false. Every served row has the same collapsed height
      * whatever renders it (a built-in element, a form, a redirect, a third
-     * party element): a row's body exists only once the method is selected.
+     * party element) apart from its description and logo: a row's body exists
+     * only once the method is selected.
+     *
+     * A method its entry lists in `withheld` has no row, not even a
+     * diagnostic one. The title is the one of `methods[code]` of the entry
+     * when it gives one; the description and the logo come from there, else
+     * from the entry, for the types whose row the application draws (null for
+     * an element, a stored token and a method nobody serves).
      *
      * @param array<string, mixed> $config
-     * @return array<int, array{title: string, supported: bool}>
+     * @return array<int, array{title: string, supported: bool, description: string|null, logoUrl: string|null}>
      */
     public function getPaymentRows(array $config): array
     {
@@ -346,10 +360,25 @@ class CheckoutSkeleton implements ArgumentInterface
         if ($methods === null) {
             return [];
         }
-        $blocked = $this->blockedPaymentMethods($config);
         $renderers = $this->paymentRenderers($config);
         $showUnsupported = $renderers === null
             || ($config['hyperion']['debug']['showUnsupportedPayments'] ?? false) === true;
+        return array_column($this->renderedPayments($config, $methods, $renderers, $showUnsupported), 'row');
+    }
+
+    /**
+     * The payment rows of a method list, each with the code of its method,
+     * by the rules of `getPaymentRows()`.
+     *
+     * @param array<string, mixed> $config
+     * @param array<mixed> $methods
+     * @param array<mixed>|null $renderers
+     * @param bool $showUnsupported
+     * @return list<array{code: string, row: array{title: string, supported: bool, description: string|null, logoUrl: string|null}}>
+     */
+    private function renderedPayments(array $config, array $methods, ?array $renderers, bool $showUnsupported): array
+    {
+        $blocked = $this->blockedPaymentMethods($config);
         $vault = $this->vaultTokenCounts($config);
         $tokenRows = [];
         $rows = [];
@@ -359,21 +388,32 @@ class CheckoutSkeleton implements ArgumentInterface
             if ($code === '' || in_array($code, $blocked, true) || !$this->isPresentable($config, $code)) {
                 continue;
             }
-            $served = $this->isServed($renderers, $code);
+            $entry = $this->servingEntry($renderers, $code);
+            if ($this->isWithheld($entry, $code)) {
+                continue;
+            }
+            $served = $entry !== null;
             if (isset($vault[$code])) {
                 $tokens = $served ? $vault[$code] : 0;
                 for ($i = 0; $i < $tokens; $i++) {
-                    $tokenRows[] = ['title' => (string) ($method['title'] ?? ''), 'supported' => true];
+                    $tokenRows[] = ['code' => $code, 'row' => [
+                        'title' => (string) ($method['title'] ?? ''),
+                        'supported' => true,
+                        'description' => null,
+                        'logoUrl' => null,
+                    ]];
                 }
                 continue;
             }
             if (!$served && !$showUnsupported) {
                 continue;
             }
-            $row = [
-                'title' => (string) ($method['title'] ?? ''),
+            $row = ['code' => $code, 'row' => [
+                'title' => $this->rowText($entry, $code, 'title') ?? (string) ($method['title'] ?? ''),
                 'supported' => $served,
-            ];
+                'description' => $this->rowText($entry, $code, 'description'),
+                'logoUrl' => $this->rowText($entry, $code, 'logoUrl'),
+            ]];
             if ($code === self::FREE_METHOD) {
                 $free = $row;
             }
@@ -1862,7 +1902,7 @@ class CheckoutSkeleton implements ArgumentInterface
      *     methods it cannot render (`hyperion.debug.showUnsupportedPayments`).
      *     The application selects a method at boot from the initial state
      *     of a physical quote (`hyperion.initial.paymentMethods`): `free` at
-     *     a zero grand total, or the only offered method when an offline
+     *     a zero grand total, or the method of the only row when an offline
      *     renderer of the bundle serves it. A method put back from the
      *     shopper's draft of the tab is not known here, and is not preloaded.
      *   - `address-fields`: the renderer of the address fields the store
@@ -1899,32 +1939,18 @@ class CheckoutSkeleton implements ArgumentInterface
         if (!is_array($methods) || $this->isVirtual()) {
             return false;
         }
-        $offered = [];
-        foreach ($methods as $method) {
-            $code = is_array($method) ? (string) ($method['code'] ?? '') : '';
-            if ($code !== '' && $this->isPresentable($config, $code)) {
-                $offered[] = $code;
-            }
+        $renderers = $config['hyperion']['paymentRenderers'] ?? null;
+        $renderers = is_array($renderers) ? $renderers : null;
+        $rows = $this->renderedPayments($config, $methods, $renderers, false);
+        if (count($rows) !== 1) {
+            return false;
         }
+        $code = $rows[0]['code'];
         $grandTotal = $config['totalsData']['grand_total'] ?? null;
-        $zeroTotal = is_numeric($grandTotal) && abs((float) $grandTotal) < 0.005;
-        if ($zeroTotal && in_array(self::FREE_METHOD, $offered, true)) {
+        if ($code === self::FREE_METHOD && is_numeric($grandTotal) && abs((float) $grandTotal) < 0.005) {
             return true;
         }
-        if (count($offered) !== 1) {
-            return false;
-        }
-        $renderers = $config['hyperion']['paymentRenderers'] ?? null;
-        if (!is_array($renderers)) {
-            return false;
-        }
-        try {
-            $entry = RendererPool::matchEmitted($renderers, $offered[0]);
-        } catch (\Throwable $e) {
-            $this->logger->error('CheckoutSkeleton::preselectsPaymentMethod -- ' . $e->getMessage());
-            return false;
-        }
-        return is_array($entry) && ($entry['builtin'] ?? null) === 'offline';
+        return ($this->servingEntry($renderers, $code)['builtin'] ?? null) === 'offline';
     }
 
     /**
@@ -2135,22 +2161,64 @@ class CheckoutSkeleton implements ArgumentInterface
     }
 
     /**
-     * Whether a renderer entry serves the method.
+     * The renderer entry that serves the method, null when none does. For a
+     * page without a renderer list (or one that cannot be read) a first-party
+     * method is served by an entry that says nothing.
      *
      * @param array<mixed>|null $renderers
      * @param string $code
-     * @return bool
+     * @return array<string, mixed>|null
      */
-    private function isServed(?array $renderers, string $code): bool
+    private function servingEntry(?array $renderers, string $code): ?array
     {
         if ($renderers !== null) {
             try {
-                return RendererPool::matchEmitted($renderers, $code) !== null;
+                return RendererPool::matchEmitted($renderers, $code);
             } catch (\Throwable $e) {
-                $this->logger->error('CheckoutSkeleton::isServed -- ' . $e->getMessage());
+                $this->logger->error('CheckoutSkeleton::servingEntry -- ' . $e->getMessage());
             }
         }
-        return in_array($code, self::SUPPORTED_PAYMENT_METHODS, true);
+        return in_array($code, self::SUPPORTED_PAYMENT_METHODS, true) ? [] : null;
+    }
+
+    /**
+     * Whether the entry that serves the method withholds it from this page.
+     *
+     * @param array<string, mixed>|null $entry
+     * @param string $code
+     * @return bool
+     */
+    private function isWithheld(?array $entry, string $code): bool
+    {
+        $withheld = $entry['withheld'] ?? null;
+        return is_array($withheld) && in_array($code, $withheld, true);
+    }
+
+    /**
+     * A text of the row of a method: what its entry says for the code, else,
+     * for the description and the logo, for all its codes. An element draws
+     * its own row and has a title only.
+     *
+     * @param array<string, mixed>|null $entry
+     * @param string $code
+     * @param string $key `title`, `description` or `logoUrl`
+     * @return string|null
+     */
+    private function rowText(?array $entry, string $code, string $key): ?string
+    {
+        $texts = [$entry['methods'][$code][$key] ?? null];
+        if ($key !== 'title') {
+            if (!in_array($entry['type'] ?? null, self::DESCRIBED_ENTRY_TYPES, true)) {
+                return null;
+            }
+            $texts[] = $entry[$key] ?? null;
+        }
+        foreach ($texts as $text) {
+            if (is_string($text) && $text !== '') {
+                return $text;
+            }
+        }
+        return null;
     }
 
     /**

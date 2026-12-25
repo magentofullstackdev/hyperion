@@ -252,13 +252,14 @@ export class PaymentBraintreeVenmo extends LitElement {
         if (instance.hasTokenizationResult?.() === true) this._authorize(instance, usage);
     }
 
-    /** The method cannot work on this page: the row is retired. */
+    /** The method cannot work on this page: the row is retired and the checkout tells the shopper. */
     private _giveUp(reason: string): void {
         this._status = 'error';
+        console.error(`[hyperion-checkout] Braintree Venmo is not available: ${reason}`);
         this.dispatchEvent(new CustomEvent('hyperion-payment:error', {
             bubbles: true,
             composed: true,
-            detail: { message: reason, fatal: true },
+            detail: { message: '', fatal: true },
         }));
     }
 

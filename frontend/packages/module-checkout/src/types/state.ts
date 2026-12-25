@@ -102,3 +102,12 @@ export type OrderOutcomeState = 'none' | 'placing' | 'placed' | 'unknown';
  * the quote is read to learn what became of a request that lost its answer.
  */
 export type OrderStep = 'idle' | 'preparing' | 'payment' | 'submitting' | 'confirming';
+
+/**
+ * The step of the payment method after the order (`afterPlaceOrder()`, the
+ * route of a `redirect` entry): `none` without one, `running` from its call
+ * until the browser leaves, `open` when it did not finish and its entry
+ * names no other page: the order exists, its payment is not complete, and
+ * the shopper stays on a page that says so.
+ */
+export type OrderContinuation = 'none' | 'running' | 'open';

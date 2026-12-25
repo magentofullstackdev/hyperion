@@ -283,8 +283,14 @@ locked for processing"), the cart itself tells what happened:
    the cart: a guest cart that answers as no longer active was ordered; a
    customer's cart that is gone, or replaced by a new one, was ordered; the
    same active cart was not.
-2. **Ordered:** the shopper goes to the success page, with no second click
-   and no second order request.
+2. **Ordered:** the shopper continues as after an answered request, with
+   no second click and no second order request: to the success page for a
+   method that is complete once the order exists, to the gateway's page for
+   a method that redirects, to the step of its payment element for a
+   method that has one. When that step cannot finish, the shopper is sent
+   to the page the payment module names for it, or reads "We received your
+   order, but its payment is not complete yet." with a link back to the
+   store; the success page is shown only for a finished payment step.
 3. **Not ordered:** "We could not reach the store. Your order was not
    placed. Please try again." appears above Place Order, the button opens
    again and every field is as it was. After a timeout, a proxy error or a

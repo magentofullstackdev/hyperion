@@ -137,7 +137,7 @@ describe('the server placeholders of the shipping kits (checkout.phtml)', () => 
 
     it('lays the placeholders out like the kit elements: the node has no box of its own, the part keeps the margin and the spacing of the host', () => {
         const part = renderKitSkeleton([SCENARIOS[4]!.row, SCENARIOS[0]!.row])!;
-        expect([...part.classList].sort()).toEqual(['mt-4', 'space-y-3']);
+        expect([...part.classList].sort()).toEqual(['mt-4', 'space-y-5']);
         const nodes = [...part.children];
         expect(nodes.map((n) => n.getAttribute('data-hyperion-skeleton-extension'))).toEqual([DATE, NOTE]);
         for (const node of nodes) {

@@ -17,6 +17,9 @@
  * method is never offered, and neither is a Braintree method without a
  * client token.
  *
+ * A code the provider of its renderer entry withheld for the quote
+ * (`withheld` of the entry) is not offered.
+ *
  * While the order is collected in store, the methods the in-store pickup
  * entry lists (`blockedPaymentMethods`: wallets whose own return path would
  * write a shipping address over the store's) are not offered either
@@ -24,6 +27,7 @@
  */
 import { Signal } from 'signal-polyfill';
 
+import { isWithheld } from '../components/payment-host/entries.js';
 import type { PaymentMethodConfig } from '../types/payment.js';
 import type { Totals } from '../types/totals.js';
 
@@ -70,9 +74,9 @@ export function offeredPaymentMethods(
     totals: Pick<Totals, 'grand_total'> | null
 ): readonly PaymentMethodConfig[] {
     const byMode = deliveryModeHiddenMethods.get();
-    const visible = hiddenCodes.size === 0 && byMode.length === 0
-        ? methods
-        : methods.filter((m) => !hiddenCodes.has(m.code) && !byMode.includes(m.code));
+    const isHidden = ({ code }: PaymentMethodConfig): boolean =>
+        hiddenCodes.has(code) || byMode.includes(code) || isWithheld(code);
+    const visible = methods.some(isHidden) ? methods.filter((m) => !isHidden(m)) : methods;
     if (totals === null || !isZeroAmount(totals.grand_total)) return visible;
     const free = visible.find((m) => m.code === FREE_PAYMENT_METHOD);
     return free === undefined ? visible : [free];

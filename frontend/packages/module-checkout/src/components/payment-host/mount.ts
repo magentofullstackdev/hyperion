@@ -9,7 +9,7 @@
  *
  * Creating an element: `context` (one `PaymentContext` per element, its
  * order and payment calls bound to the row), `options` (the entry's
- * options), `method`, `config` (`checkoutConfig.payment[code]`, frozen) and
+ * options, those of the method code over them), `method`, `config` (`checkoutConfig.payment[code]`, frozen) and
  * `token` (stored token rows) are assigned inside a try block BEFORE the
  * element is connected; a throw leaves the row with an inline error and a
  * Retry. The bundle's own renderers (`builtin` entries and the generic
@@ -23,8 +23,11 @@
  *     complete or not (Place Order follows it);
  *   - `hyperion-payment:busy`: the element works; every `busy: true`
  *     restarts the time limit of the call it is in;
- *   - `hyperion-payment:error`: a message in the payment section; `fatal`
- *     retires the row for the page lifetime;
+ *   - `hyperion-payment:error`: a message for the shopper. `fatal` retires
+ *     the row for the page lifetime: the message (a general sentence without
+ *     one) stands in the payment section until another method is chosen, and
+ *     the focus the row held moves to the next method. An error before
+ *     `ready` ends the wait: the row shows its inline error with Retry;
  *   - `hyperion-payment:request-place-order`: an element that owns Place
  *     Order asks for the order.
  * `ownsPlaceOrder` of the element is read after connection and after each
@@ -42,23 +45,25 @@ import { CALL_TIMEOUTS, callExtension, callExtensionSync } from '../../extension
 import { checkoutSnapshots, createPaymentContext } from '../../extension/context.js';
 import { loadExtensionElement, registerBuiltinModule, type ExtensionElementDescriptor } from '../../extension/loader.js';
 import { plainMessage } from '../../extension/public-error.js';
+import { watchValue } from '../../extension/watch.js';
 import { discardDrafts } from '../../store/drafts.js';
 import { billingFollowsShipping, effectiveShippingAddress } from '../../extension/address-override.js';
 import { flowActions } from '../../store/flow-actions.js';
 import { getStore } from '../../store/index.js';
-import { failureMessage } from '../../store/section-status.js';
+import { clearFailure, failureMessage, reportFailure } from '../../store/section-status.js';
 import type { RecaptchaAction } from '../../types/captcha.js';
 import type { CheckoutConfig } from '../../types/config.js';
+import { t } from '../../utils/i18n.js';
 import type { FirstPartyPaymentContext, FirstPartyServices } from '../payment-renderers/first-party.js';
-import { forgetHosted, hostedElement, registerHosted } from './element-registry.js';
-import { matchEntry, type PaymentEntry } from './entries.js';
+import { forgetHosted, hostedElement, registerHosted, type HostedElement } from './element-registry.js';
+import { isWithheld, matchEntry, type PaymentEntry } from './entries.js';
 import { builtinId, elementTagOf } from './tags.js';
-import { selectedRowKey } from './payment-rows.js';
+import { selectedRowKey, titledMethod } from './payment-rows.js';
 import { paymentPipelineFor, placeOrderForRow } from './pipeline.js';
 import { EMPTY_ROW, entryState, patchEntry, patchRow, rowState } from './row-state.js';
 import '../payment-renderers/payment-offline.js';
 
-export { notifyOrderNotPlaced, placeOrderForRow, placeOrderFromButton } from './pipeline.js';
+export { continueRecoveredOrder, noteOrderAnswer, notifyOrderNotPlaced, placeOrderForRow, placeOrderFromButton } from './pipeline.js';
 export {
     invalidFieldsOf,
     renderErrorSummary,
@@ -128,8 +133,9 @@ function builtinOptions(entry: PaymentEntry): Record<string, unknown> {
     return {};
 }
 
-function optionsOf(entry: PaymentEntry): Readonly<Record<string, unknown>> {
-    return Object.freeze({ ...(entry.options ?? {}), ...builtinOptions(entry) });
+/** The options of the row of one method code: the entry's, then the code's own, then what a generic entry declares. */
+function optionsOf(entry: PaymentEntry, code: string): Readonly<Record<string, unknown>> {
+    return Object.freeze({ ...entry.options, ...entry.methods?.[code]?.options, ...builtinOptions(entry) });
 }
 
 function configOf(code: string): Readonly<Record<string, unknown>> {
@@ -144,7 +150,7 @@ const loads = new Map<string, Promise<void>>();
 function offeredCodesOf(entry: PaymentEntry): string[] {
     return getStore().availablePaymentMethods.get()
         .map((method) => method.code)
-        .filter((code) => matchEntry(code)?.id === entry.id);
+        .filter((code) => matchEntry(code)?.id === entry.id && !isWithheld(code));
 }
 
 /** Load the module of an entry once; its static answers are kept in the entry state. */
@@ -211,10 +217,11 @@ export function checkUsable(entry: PaymentEntry, code: string): void {
     const ctor = (tag === null ? undefined : customElements.get(tag)) as unknown as HostedElementClass | undefined;
     if (typeof ctor?.canMakePayment !== 'function') return;
     const method = getStore().availablePaymentMethods.get().find((candidate) => candidate.code === code);
+    const { title } = titledMethod(entry, method ?? { code, title: code });
     const args = {
-        method: Object.freeze({ code, title: method?.title ?? code }) as PaymentMethodInfo,
+        method: Object.freeze({ code, title }) as PaymentMethodInfo,
         config: configOf(code),
-        options: optionsOf(entry),
+        options: optionsOf(entry, code),
         snapshot: checkoutSnapshots().snapshot() as CheckoutSnapshot,
     };
     void callExtension('canMakePayment', () => ctor.canMakePayment?.(args), CALL_TIMEOUTS.canMakePayment)
@@ -300,7 +307,7 @@ export function elementFor(row: RowDescriptor): HTMLElement | null {
                 firstParty: { value: firstPartyServices(), enumerable: true },
             }))
             : context;
-        element.options = optionsOf(row.entry);
+        element.options = optionsOf(row.entry, row.method.code);
         element.method = Object.freeze({ code: row.method.code, title: row.method.title });
         element.config = configOf(row.method.code);
         element.token = row.token === null ? null : Object.freeze({ ...row.token });
@@ -320,6 +327,84 @@ export function elementFor(row: RowDescriptor): HTMLElement | null {
         }, READY_TIMEOUT_MS));
     }
     return element;
+}
+
+function stopReadyTimer(rowKey: string): void {
+    const timer = readyTimers.get(rowKey);
+    if (timer !== undefined) clearTimeout(timer);
+    readyTimers.delete(rowKey);
+}
+
+/** How many turns the list gets to render without a withdrawn row. */
+const WITHDRAWAL_TURNS = 20;
+
+/**
+ * The focus of a row that is about to leave the list, or that nothing holds
+ * once it left: the first method that can still be chosen (focused, not
+ * chosen), else the message that says why none is left. A focus the shopper
+ * has elsewhere stays there. The page scrolls only for a focus the row held.
+ */
+async function moveFocusFromRow(row: HTMLElement): Promise<void> {
+    const held = row.contains(document.activeElement);
+    const list = row.closest('payment-method-list');
+    for (let turn = 0; turn < WITHDRAWAL_TURNS; turn += 1) {
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        if (row.isConnected) continue;
+        const active = document.activeElement;
+        if (active !== null && active !== document.body && active.isConnected) return;
+        const target = list?.querySelector<HTMLElement>('input[name="payment_method"]:not(:disabled)')
+            ?? document.querySelector<HTMLElement>('hc-section-status[section="payment"] [data-section-status]');
+        if (target !== null) {
+            target.focus({ preventScroll: !held });
+            return;
+        }
+    }
+}
+
+let stopWithdrawalWatch: (() => void) | null = null;
+
+/**
+ * Say in the payment section that the selected method was withdrawn. The
+ * next choice of a method takes the message away, whether or not that
+ * method is saved on the quote when it is chosen.
+ */
+function reportWithdrawal(message: string): void {
+    const store = getStore();
+    stopWithdrawalWatch?.();
+    reportFailure('payment', { kind: 'unavailable', message }, { source: 'action' });
+    const shown = store.sectionStatus.get().payment;
+    stopWithdrawalWatch = watchValue(() => store.selectedPaymentMethod.get(), (code) => {
+        if (code === null) return;
+        stopWithdrawalWatch?.();
+        stopWithdrawalWatch = null;
+        if (store.sectionStatus.get().payment === shown) clearFailure('payment');
+    });
+}
+
+/** The element reported an error: `fatal` withdraws its row. */
+function onElementError(hosted: HostedElement, detail: Record<string, unknown>): void {
+    const { rowKey, entry, element } = hosted;
+    const store = getStore();
+    const message = plainMessage(detail['message']);
+    const state = rowState(rowKey);
+    stopReadyTimer(rowKey);
+    if (detail['fatal'] !== true) {
+        if (entry.awaitsReady && !state.ready) patchRow(rowKey, { failure: 'not-ready' });
+        if (message !== null) store.globalError.set(message);
+        return;
+    }
+    if (state.fatal) return;
+    console.error(`[hyperion-checkout] the payment element of "${entry.id}" gave up: ${message ?? ''}`);
+    // Asked first: a withdrawn token no longer counts as the selected one of its method.
+    const wasSelected = selectedRowKey(store.selectedPaymentMethod.get()) === rowKey;
+    const row = element.closest<HTMLElement>('payment-method-row');
+    patchRow(rowKey, { fatal: true });
+    if (!wasSelected) return;
+    store.selectedPaymentMethod.set(null);
+    const shown = message ?? t('Hyperion_Checkout::payment_method_gone');
+    if (store.globalError.get() === shown) store.globalError.set(null);
+    reportWithdrawal(shown);
+    if (row !== null) void moveFocusFromRow(row);
 }
 
 function readOwnership(rowKey: string, element: PaymentElement): void {
@@ -351,19 +436,9 @@ function onEvent(rowKey: string, event: Event): void {
             }
             break;
         }
-        case 'hyperion-payment:error': {
-            const message = plainMessage(detail['message']);
-            if (detail['fatal'] === true) {
-                console.error(`[hyperion-checkout] the payment element of "${hosted.entry.id}" gave up: ${message ?? ''}`);
-                patchRow(rowKey, { fatal: true });
-                const store = getStore();
-                const selected = store.selectedPaymentMethod.get();
-                if (selected !== null && selectedRowKey(selected) === rowKey) store.selectedPaymentMethod.set(null);
-            } else if (message !== null) {
-                getStore().globalError.set(message);
-            }
+        case 'hyperion-payment:error':
+            onElementError(hosted, detail);
             break;
-        }
         case 'hyperion-payment:request-place-order':
             void placeOrderForRow(rowKey, null);
             break;
@@ -394,13 +469,13 @@ export function retryRow(rowKey: string): void {
     const hosted = hostedElement(rowKey);
     hosted?.element.remove();
     forgetHosted(rowKey);
-    const timer = readyTimers.get(rowKey);
-    if (timer !== undefined) clearTimeout(timer);
-    readyTimers.delete(rowKey);
+    stopReadyTimer(rowKey);
     patchRow(rowKey, EMPTY_ROW);
 }
 
 export function resetMountForTests(): void {
+    stopWithdrawalWatch?.();
+    stopWithdrawalWatch = null;
     loads.clear();
     usableAsked.clear();
     for (const timer of readyTimers.values()) clearTimeout(timer);

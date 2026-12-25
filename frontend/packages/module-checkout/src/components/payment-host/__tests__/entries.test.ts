@@ -135,3 +135,64 @@ describe('unsupported methods', () => {
         expect(reconcilePaymentSelection(null, [{ code: 'braintree', title: 'Card' }], TOTALS)).toBeNull();
     });
 });
+
+describe('the only method with a row', () => {
+    const CHECKMO = { code: 'checkmo', title: 'Check' };
+    const TRANSFER = { code: 'banktransfer', title: 'Bank transfer' };
+
+    beforeEach(() => {
+        resetPaymentRowsForTests();
+        install(paymentRenderers as unknown as PaymentEntry[]);
+    });
+
+    afterEach(() => {
+        resetPaymentRowsForTests();
+        setCheckoutConfig(null as unknown as CheckoutConfig);
+    });
+
+    it('is selected when the server also offers a method without an entry', () => {
+        expect(reconcilePaymentSelection(null, [CHECKMO, { code: 'vendor_unknown', title: 'Unknown' }], TOTALS)).toBe('checkmo');
+    });
+
+    it('is selected when the other methods failed to load, gave up or cannot pay', () => {
+        const others = ['braintree', 'braintree_paypal', 'braintree_googlepay'].map((code) => ({ code, title: code }));
+        expect(reconcilePaymentSelection(null, [CHECKMO, ...others], TOTALS)).toBeNull();
+        patchEntry('braintree_card', { load: 'load-failed' });
+        patchRow('braintree_paypal', { fatal: true });
+        patchEntry(matchEntry('braintree_googlepay')!.id, { load: 'ready', usable: { braintree_googlepay: false } });
+        expect(reconcilePaymentSelection(null, [CHECKMO, ...others], TOTALS)).toBe('checkmo');
+    });
+
+    it('is selected beside a withheld code, which is never selected itself', () => {
+        install([
+            entry({ id: 'vendor', method: null, pattern: 'vendor_.*', withheld: ['vendor_a'] }),
+            ...(paymentRenderers as unknown as PaymentEntry[]),
+        ]);
+        const methods = [CHECKMO, { code: 'vendor_a', title: 'A' }];
+        expect(reconcilePaymentSelection(null, methods, TOTALS)).toBe('checkmo');
+        expect(reconcilePaymentSelection('vendor_a', methods, TOTALS)).toBe('checkmo');
+        expect(reconcilePaymentSelection('vendor_a', [...methods, TRANSFER], TOTALS)).toBeNull();
+    });
+
+    it('is selected beside a vault method without tokens, and left to the shopper beside a stored token', () => {
+        const methods = [{ code: 'braintree_cc_vault', title: 'Stored cards' }, CHECKMO];
+        const withVault = (vault: Record<string, unknown>): void => setCheckoutConfig({
+            hyperion: { paymentRenderers }, vault: { braintree_cc_vault: {} }, payment: { vault },
+        } as unknown as CheckoutConfig);
+        withVault({});
+        expect(reconcilePaymentSelection(null, methods, TOTALS)).toBe('checkmo');
+        withVault({ braintree_cc_vault_0: { config: { code: 'braintree_cc_vault', publicHash: 'hash-1', details: {} } } });
+        expect(reconcilePaymentSelection(null, methods, TOTALS)).toBeNull();
+    });
+
+    it('is left to the shopper when two methods have a row, or when it is not an offline method', () => {
+        const unknown = { code: 'vendor_unknown', title: 'Unknown' };
+        expect(reconcilePaymentSelection(null, [CHECKMO, TRANSFER, unknown], TOTALS)).toBeNull();
+        expect(reconcilePaymentSelection(null, [{ code: 'purchaseorder', title: 'PO' }, unknown], TOTALS)).toBeNull();
+    });
+
+    it('is free at a zero total whatever else is offered', () => {
+        const zero = { grand_total: '0.0000' } as unknown as Totals;
+        expect(reconcilePaymentSelection('checkmo', [CHECKMO, TRANSFER, { code: 'free', title: 'Free' }], zero)).toBe('free');
+    });
+});

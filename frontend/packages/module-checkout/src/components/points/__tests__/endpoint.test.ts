@@ -91,8 +91,23 @@ describe('parsePoint', () => {
         ['a city made only of angle brackets', { ...VALID, address: { ...VALID.address, city: '<>' } }],
         ['a postcode made only of control characters', { ...VALID, address: { ...VALID.address, postcode: '\u0000\u0007\u001b' } }],
         ['street lines that are empty once cleaned', { ...VALID, address: { ...VALID.address, street: ['<>', ' \u0001 '] } }],
+        ['an id that holds a tag', { ...VALID, id: 'IT<script>1</script>' }],
+        ['an id that holds one angle bracket', { ...VALID, id: 'IT>12345' }],
+        ['an id that holds a control character', { ...VALID, id: 'IT\u000012345' }],
+        ['an id that holds a line break inside', { ...VALID, id: 'IT\n12345' }],
+        ['an id that holds a lone surrogate', { ...VALID, id: 'IT\ud83d12345' }],
+        ['a country name instead of its code', { ...VALID, address: { ...VALID.address, country_id: 'Italy' } }],
+        ['a three letter country code', { ...VALID, address: { ...VALID.address, country_id: 'ITA' } }],
+        ['a country code with a digit', { ...VALID, address: { ...VALID.address, country_id: 'I1' } }],
+        ['a country code that holds a lone surrogate', { ...VALID, address: { ...VALID.address, country_id: 'I\ud83d' } }],
     ])('drops a point with %s', (_name, raw) => {
         expect(parsePoint(raw)).toBeNull();
+    });
+
+    it('keeps the id and the country code as answered when the store can read them back', () => {
+        const parsed = parsePoint({ ...VALID, id: 'it/12 345_\u00e9-#7', address: { ...VALID.address, country_id: 'it' } });
+        expect(parsed?.id).toBe('it/12 345_\u00e9-#7');
+        expect(parsed?.address.country_id).toBe('it');
     });
 
     it('keeps the text of an address that holds text once cleaned, as answered', () => {

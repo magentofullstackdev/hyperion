@@ -1294,8 +1294,10 @@ export class ShippingExtensionHost extends SignalWatcher(LitElement) {
         // An element is drawn in the update that follows its load, and renders
         // in a microtask once connected: the placeholder leaves in the same
         // turn, before the browser paints a frame.
+        // 20px between two extensions: the label of the next one reads as its
+        // own field, not as a line of the control above it.
         return html`
-            <div class="space-y-3 ${spacing}" data-shipping-extensions=${this.placement}>
+            <div class="space-y-5 ${spacing}" data-shipping-extensions=${this.placement}>
                 ${repeat(shown, (item) => item.key, ({ instance, placeholder }) => placeholder !== null
                     ? html`${placeholder}`
                     : instance.status === 'ready' && instance.element !== null

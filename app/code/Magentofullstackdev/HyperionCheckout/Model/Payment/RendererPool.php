@@ -5,6 +5,8 @@ declare(strict_types=1);
 
 namespace Magentofullstackdev\HyperionCheckout\Model\Payment;
 
+use Magentofullstackdev\HyperionCheckout\Api\ExtensionOptionsProviderInterface;
+use Magentofullstackdev\HyperionCheckout\Api\PaymentMethodOptionsProviderInterface;
 use Magentofullstackdev\HyperionCheckout\Api\SkipExtensionException;
 use Magentofullstackdev\HyperionCheckout\Model\Extension\EntryRules;
 use Magentofullstackdev\HyperionCheckout\Model\Extension\InvalidEntryException;
@@ -38,6 +40,26 @@ use Magento\Quote\Api\Data\CartInterface;
  * `select`), `required`, `pattern`, `options` (select only), `target`
  * (`additional_data` or `po_number`), `sort_order`. Labels, hints and option
  * labels are translated when the configuration is built.
+ *
+ * An `element` or `redirect` entry may name a `fallback_route`, a route path
+ * of the declaring module emitted as the absolute URL `fallbackUrl` (null
+ * without one). The checkout sends the shopper there when the order is placed
+ * but its continuation (`redirect_route`, `redirect_config_path` or
+ * `afterPlaceOrder()` of the element) throws, gives no answer in time or
+ * answers something the checkout cannot follow. The other types have no such
+ * continuation: the key is an invalid optional value there.
+ *
+ * A `redirect`, `redirect-before-order` or `form` entry may give its row a
+ * `description` (plain text, `translate="true"`, translated when the
+ * configuration is built) and a `logo` (a view file id of an image,
+ * `Vendor_Module::images/name.svg`, emitted as `logoUrl`). An element draws
+ * its own row: both are invalid optional values there.
+ *
+ * The `options_provider` may implement `ExtensionOptionsProviderInterface`
+ * (the options of the entry), `PaymentMethodOptionsProviderInterface` (title,
+ * description, logo and options of each method code the entry serves), or
+ * both. What it gives per code is emitted as `methods`, keyed by code; the
+ * codes it withholds are listed in `withheld` and have no row.
  *
  * Matching: an entry whose `method` equals the code wins; otherwise the
  * `pattern` entry that matches the WHOLE code (as the browser matches it)
@@ -75,8 +97,11 @@ class RendererPool
         'method', 'pattern', 'type', 'tag', 'module', 'builtin', 'internal', 'api_version',
         'owns_place_order', 'eager', 'awaits_ready', 'saves_on_selection', 'sort_order',
         'options', 'options_provider', 'phrases', 'redirect_hosts', 'redirect_route',
-        'redirect_config_path', 'fields',
+        'redirect_config_path', 'fallback_route', 'description', 'logo', 'fields',
     ];
+
+    /** What an options provider may say about one method code. */
+    private const METHOD_KEYS = ['title', 'description', 'logo', 'options'];
 
     private const FIELD_KEYS = ['label', 'hint', 'type', 'required', 'pattern', 'options', 'target', 'sort_order'];
     private const FIELD_TYPES = ['text', 'tel', 'date', 'select'];
@@ -115,7 +140,8 @@ class RendererPool
      * internal, api_version, owns_place_order, eager, awaits_ready,
      * saves_on_selection, sort_order, options, options_provider, phrases
      * (English sources), redirect_hosts, redirect_route,
-     * redirect_config_path, fields.
+     * redirect_config_path, fallback_route, description (English source),
+     * logo, fields.
      *
      * @return array<string, array<string, mixed>> item name => entry
      */
@@ -227,7 +253,8 @@ class RendererPool
      *
      * An entry whose module URL cannot be resolved or is served from a
      * foreign origin, or whose options provider fails, is dropped for this
-     * render and logged.
+     * render and logged. A provider that fails for one method code withholds
+     * that code only.
      *
      * @param CartInterface|null $quote The quote the options providers read; null drops entries that need one.
      * @param string[] $methodCodes
@@ -238,8 +265,8 @@ class RendererPool
         $used = [];
         foreach ($methodCodes as $code) {
             $entry = $this->match((string)$code);
-            if ($entry !== null) {
-                $used[$entry['id']] = true;
+            if ($entry !== null && !in_array((string)$code, $used[$entry['id']] ?? [], true)) {
+                $used[$entry['id']][] = (string)$code;
             }
         }
 
@@ -249,7 +276,7 @@ class RendererPool
             if (!isset($used[$id])) {
                 continue;
             }
-            $exported = $this->export($entry, $quote, $origins);
+            $exported = $this->export($entry, $used[$id], $quote, $origins);
             if ($exported !== null) {
                 $renderers[] = $exported;
             }
@@ -259,11 +286,12 @@ class RendererPool
 
     /**
      * @param array<string, mixed> $entry
+     * @param list<string> $codes the method codes the entry serves on this page
      * @param CartInterface|null $quote
      * @param array<string, true> $origins
      * @return array<string, mixed>|null
      */
-    private function export(array $entry, ?CartInterface $quote, array &$origins): ?array
+    private function export(array $entry, array $codes, ?CartInterface $quote, array &$origins): ?array
     {
         $moduleUrl = null;
         if ($entry['module'] !== null) {
@@ -292,12 +320,15 @@ class RendererPool
             return null;
         }
 
+        $methods = ['methods' => [], 'withheld' => []];
+        if ($entry['options_provider'] !== null && $quote !== null) {
+            $methods = $this->provideMethods($entry, $codes, $quote, $origins);
+        }
+
         $redirect = null;
         if ($entry['type'] === self::TYPE_REDIRECT || $entry['type'] === self::TYPE_REDIRECT_BEFORE_ORDER) {
             $redirect = [
-                'route' => $entry['redirect_route'] !== null
-                    ? (string)$this->urlBuilder->getUrl($entry['redirect_route'], ['_secure' => true])
-                    : null,
+                'route' => $this->routeUrl($entry['redirect_route']),
                 'configPath' => $entry['redirect_config_path'],
             ];
         }
@@ -343,8 +374,26 @@ class RendererPool
             'phrases' => $phrases === [] ? new \stdClass() : $phrases,
             'redirectHosts' => $entry['redirect_hosts'],
             'redirect' => $redirect,
+            'fallbackUrl' => $this->routeUrl($entry['fallback_route']),
+            'description' => $entry['description'] !== null ? (string)__($entry['description']) : null,
+            'logoUrl' => $entry['logo'] !== null
+                ? $this->resolveLogoUrl($entry['id'], 'logo', $entry['logo'], $origins)
+                : null,
+            'methods' => $methods['methods'] === [] ? new \stdClass() : $methods['methods'],
+            'withheld' => $methods['withheld'],
             'fields' => $fields,
         ];
+    }
+
+    /**
+     * The absolute, secure URL of a route path, null without one.
+     *
+     * @param string|null $route
+     * @return string|null
+     */
+    private function routeUrl(?string $route): ?string
+    {
+        return $route === null ? null : (string)$this->urlBuilder->getUrl($route, ['_secure' => true]);
     }
 
     /**
@@ -384,7 +433,8 @@ class RendererPool
             return null;
         }
         try {
-            return $this->rules->resolveOptions($class, [], $quote);
+            $provider = $this->rules->paymentOptionsProvider($class);
+            return $provider instanceof ExtensionOptionsProviderInterface ? $provider->getOptions($quote) : [];
         } catch (SkipExtensionException $e) {
             return null;
         } catch (InvalidEntryException $e) {
@@ -398,6 +448,167 @@ class RendererPool
             ));
             return null;
         }
+    }
+
+    /**
+     * What the options provider says about each method code of the entry.
+     *
+     * @param array<string, mixed> $entry
+     * @param list<string> $codes
+     * @param CartInterface $quote
+     * @param array<string, true> $origins
+     * @return array{methods: array<string, array<string, mixed>>, withheld: list<string>}
+     */
+    private function provideMethods(array $entry, array $codes, CartInterface $quote, array &$origins): array
+    {
+        $methods = [];
+        $withheld = [];
+        $provider = $this->rules->paymentOptionsProvider($entry['options_provider']);
+        if (!$provider instanceof PaymentMethodOptionsProviderInterface) {
+            return ['methods' => $methods, 'withheld' => $withheld];
+        }
+        foreach ($codes as $code) {
+            try {
+                $given = $provider->getMethodOptions($quote, $code);
+            } catch (SkipExtensionException $e) {
+                $withheld[] = $code;
+                continue;
+            } catch (\Throwable $e) {
+                $this->log->error(sprintf(
+                    'Hyperion checkout: payment renderer "%s": the method "%s" is withheld: its options provider'
+                    . ' failed (%s).',
+                    $entry['id'],
+                    $code,
+                    $e->getMessage()
+                ));
+                $withheld[] = $code;
+                continue;
+            }
+            $method = $this->exportMethod($entry, $code, $given, $origins);
+            if ($method !== []) {
+                $methods[$code] = $method;
+            }
+        }
+        return ['methods' => $methods, 'withheld' => $withheld];
+    }
+
+    /**
+     * The valid keys a provider gave for one method code, as the browser
+     * receives them.
+     *
+     * @param array<string, mixed> $entry
+     * @param string $code
+     * @param array<mixed> $given
+     * @param array<string, true> $origins
+     * @return array<string, mixed>
+     */
+    private function exportMethod(array $entry, string $code, array $given, array &$origins): array
+    {
+        $id = $entry['id'];
+        $this->rules->ignoreUnknownKeys(
+            EntryRules::POOL_PAYMENT,
+            $id,
+            $given,
+            self::METHOD_KEYS,
+            'method "' . $code . '"'
+        );
+        $method = [];
+        foreach (['title', 'description', 'logo'] as $key) {
+            $value = $given[$key] ?? null;
+            if ($value === null || $value === '') {
+                continue;
+            }
+            $name = 'methods.' . $code . '.' . $key;
+            if ($key !== 'title' && $entry['type'] === self::TYPE_ELEMENT) {
+                $this->log->notice(sprintf(
+                    'Hyperion checkout: payment renderer "%s": "%s" is ignored, an element draws its own row.',
+                    $id,
+                    $name
+                ));
+                continue;
+            }
+            $text = is_string($value) || $value instanceof \Stringable ? (string)$value : null;
+            if ($text === null || preg_match('//u', $text) !== 1) {
+                $this->rules->invalidOptional(EntryRules::POOL_PAYMENT, $id, $name, 'not a text in UTF-8');
+                continue;
+            }
+            if (trim($text) === '') {
+                continue;
+            }
+            if ($key !== 'logo') {
+                $method[$key] = $text;
+                continue;
+            }
+            $url = $this->resolveLogoUrl($id, $name, $text, $origins);
+            if ($url !== null) {
+                $method['logoUrl'] = $url;
+            }
+        }
+        $options = $this->methodOptions($id, $code, $given['options'] ?? null);
+        if ($options !== null) {
+            $method['options'] = $options === [] ? new \stdClass() : $options;
+        }
+        return $method;
+    }
+
+    /**
+     * The options of one method code; null when none are given or they cannot be printed.
+     *
+     * @param string $id
+     * @param string $code
+     * @param mixed $options
+     * @return array<mixed>|null
+     */
+    private function methodOptions(string $id, string $code, mixed $options): ?array
+    {
+        if ($options === null) {
+            return null;
+        }
+        $name = 'methods.' . $code . '.options';
+        if (!is_array($options)) {
+            $this->rules->invalidOptional(EntryRules::POOL_PAYMENT, $id, $name, 'not an array');
+            return null;
+        }
+        try {
+            json_encode($options, JSON_THROW_ON_ERROR);
+        } catch (\JsonException $e) {
+            $this->rules->invalidOptional(
+                EntryRules::POOL_PAYMENT,
+                $id,
+                $name,
+                'not JSON serializable: ' . $e->getMessage()
+            );
+            return null;
+        }
+        return $options;
+    }
+
+    /**
+     * The URL of a logo; null, with one error line, for a file id that is no
+     * image, does not resolve or is served from a foreign origin.
+     *
+     * @param string $id
+     * @param string $key the key the logo was given in, for the log line
+     * @param string $fileId
+     * @param array<string, true> $origins
+     * @return string|null
+     */
+    private function resolveLogoUrl(string $id, string $key, string $fileId, array &$origins): ?string
+    {
+        $origin = null;
+        try {
+            if (!$this->rules->isImageId($fileId)) {
+                throw new InvalidEntryException('not a view file id like Vendor_Module::images/name.svg');
+            }
+            $url = $this->rules->imageUrl($fileId, $origin);
+        } catch (InvalidEntryException $e) {
+            $this->rules->invalidOptional(EntryRules::POOL_PAYMENT, $id, $key, $e->getMessage());
+            return null;
+        }
+        if ($origin !== null) {
+            $origins[$origin] = true;
+        }
+        return $url;
     }
 
     /**
@@ -549,8 +760,70 @@ class RendererPool
             'redirect_hosts' => $this->hosts($id, $item),
             'redirect_route' => $route,
             'redirect_config_path' => $configPath,
+            'fallback_route' => $this->fallbackRoute($id, $item, $type),
+            'description' => $this->rowText($id, $item, 'description', $type),
+            'logo' => $this->rowText($id, $item, 'logo', $type),
             'fields' => $fields,
         ];
+    }
+
+    /**
+     * The `description` or the `logo` file id of an entry; null without one,
+     * for a value that is not a string and for an element, which draws its
+     * own row.
+     *
+     * @param string $id
+     * @param array<mixed> $item
+     * @param string $key
+     * @param string $type
+     * @return string|null
+     */
+    private function rowText(string $id, array $item, string $key, string $type): ?string
+    {
+        $value = $item[$key] ?? null;
+        if ($value === null || (is_string($value) && trim($value) === '')) {
+            return null;
+        }
+        if ($type === self::TYPE_ELEMENT || !is_string($value)) {
+            $this->rules->invalidOptional(
+                EntryRules::POOL_PAYMENT,
+                $id,
+                $key,
+                $type === self::TYPE_ELEMENT ? 'an element draws its own row' : 'not a string'
+            );
+            return null;
+        }
+        return trim($value);
+    }
+
+    /**
+     * The route the shopper goes to when the continuation of a placed order
+     * fails; null without one, for an invalid path and for a type that has
+     * no continuation after the order.
+     *
+     * @param string $id
+     * @param array<mixed> $item
+     * @param string $type
+     * @return string|null
+     */
+    private function fallbackRoute(string $id, array $item, string $type): ?string
+    {
+        $value = $item['fallback_route'] ?? null;
+        if ($value === null || (is_string($value) && trim($value) === '')) {
+            return null;
+        }
+        $route = $this->optionalString($item, 'fallback_route');
+        $reason = null;
+        if ($type !== self::TYPE_ELEMENT && $type !== self::TYPE_REDIRECT) {
+            $reason = sprintf('a %s entry has no continuation after the order', $type);
+        } elseif ($route === null || !preg_match(self::ROUTE_PATTERN, $route)) {
+            $reason = 'not a route path';
+        }
+        if ($reason !== null) {
+            $this->rules->invalidOptional(EntryRules::POOL_PAYMENT, $id, 'fallback_route', $reason);
+            return null;
+        }
+        return $route;
     }
 
     /**

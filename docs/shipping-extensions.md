@@ -183,7 +183,10 @@ street lines, the city, the postcode and the region each go out on one line,
 without control characters, `<` and `>`, and cut to what Magento accepts and
 the quote stores (255 characters for the name, for the street lines together
 and for the region, 100 for the city, 20 for the postcode); the country code
-and the point's `id` are sent as the endpoint answered them. The list, the
+and the point's `id` are sent as the endpoint answered them. The `id` is
+the carrier's identity of the point, so it is never cleaned: a point whose
+`id` holds a control character, a lone surrogate, `<` or `>`, or whose
+country code is not two letters, is not offered. The list, the
 card and the order summary show the point as the endpoint answered it. A point whose street, city or postcode is empty after
 this cleaning is not offered (it is dropped like a point without them).
 With `payload` `object`, the `name` and `type` of the payload are cleaned

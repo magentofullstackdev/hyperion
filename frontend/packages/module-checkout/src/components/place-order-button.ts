@@ -26,8 +26,9 @@
  * focuses it, and the keyboard focus moves to the first invalid field (or
  * to the hint).
  *
- * Once the order exists the button gives way to a status line with a link
- * to the success page, for the moment the browser takes to leave. The
+ * Once the order exists the button gives way to a status line, for the
+ * moment the browser takes to leave: with a link to the success page, or
+ * without it while the payment method still has its own step to finish. The
  * error summary and that line come with the payment host chunk
  * (`payment-host/row-view.ts`), which every press loads.
  */
@@ -95,7 +96,11 @@ export class PlaceOrderButton extends SignalWatcher(LitElement) {
         // The status line of a placed order is in the page, empty, as soon
         // as the host is there, and only its text changes.
         const placed = store.orderOutcome.get() === 'placed' && host !== null;
-        const placedLine = host?.renderOrderPlaced(decideRedirectTarget(getCheckoutConfig().defaultSuccessPageUrl ?? ''), placed) ?? nothing;
+        const placedLine = host?.renderOrderPlaced(
+            decideRedirectTarget(getCheckoutConfig().defaultSuccessPageUrl ?? ''),
+            placed,
+            store.orderContinuation.get()
+        ) ?? nothing;
         return html`${placed ? nothing : this._renderButton()}${placedLine}`;
     }
 

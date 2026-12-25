@@ -45,7 +45,7 @@ describe('recovery', () => {
     let deps: {
         store: Store;
         queue: { close: Mock<() => void>; reopen: Mock<() => void> };
-        navigateToSuccess: Mock<() => void>;
+        onPlaced: Mock<() => void>;
         onNotPlaced: Mock<() => void>;
         onSessionExpired: Mock<() => void>;
     };
@@ -64,7 +64,7 @@ describe('recovery', () => {
         deps = {
             store,
             queue: { close: vi.fn<() => void>(), reopen: vi.fn<() => void>() },
-            navigateToSuccess: vi.fn<() => void>(),
+            onPlaced: vi.fn<() => void>(),
             onNotPlaced: vi.fn<() => void>(),
             onSessionExpired: vi.fn<() => void>(),
         };
@@ -155,7 +155,7 @@ describe('recovery', () => {
             expect(store.isPlacingOrder.get()).toBe(true);
             expect(store.orderNumber.get()).toBe('000000205');
             expect(discardDrafts).toHaveBeenCalledTimes(1);
-            expect(deps.navigateToSuccess).not.toHaveBeenCalled();
+            expect(deps.onPlaced).not.toHaveBeenCalled();
             expect(deps.queue.reopen).not.toHaveBeenCalled();
             expect(store.sectionStatus.get().order).toBeNull();
         });
@@ -282,7 +282,7 @@ describe('recovery', () => {
                 expect(store.orderOutcome.get()).toBe('placed');
                 expect(store.orderNumber.get()).toBe('000000206');
                 expect(discardDrafts).toHaveBeenCalledTimes(1);
-                expect(deps.navigateToSuccess).toHaveBeenCalledTimes(1);
+                expect(deps.onPlaced).toHaveBeenCalledTimes(1);
                 // Terminal: no further read.
                 await vi.advanceTimersByTimeAsync(10 * RECHECK_DELAY_MS);
                 expect(cart.getGuestCartState).toHaveBeenCalledTimes(2);
@@ -310,7 +310,7 @@ describe('recovery', () => {
                 await vi.advanceTimersByTimeAsync(0);
 
                 expect(cart.getGuestCartState).toHaveBeenCalledTimes(2);
-                expect(deps.navigateToSuccess).toHaveBeenCalledTimes(1);
+                expect(deps.onPlaced).toHaveBeenCalledTimes(1);
                 // The listener is gone with the recovery.
                 window.dispatchEvent(new Event('online'));
                 await vi.advanceTimersByTimeAsync(0);
@@ -333,7 +333,7 @@ describe('recovery', () => {
 
                 answer({ id: 5, is_active: false });
                 await vi.advanceTimersByTimeAsync(0);
-                expect(deps.navigateToSuccess).toHaveBeenCalledTimes(1);
+                expect(deps.onPlaced).toHaveBeenCalledTimes(1);
             });
 
             it('"Check again" that still cannot read keeps the state and takes the confirming state down', async () => {
@@ -377,7 +377,7 @@ describe('recovery', () => {
             expect(cart.getGuestCartState).toHaveBeenCalledTimes(1);
             expect(store.orderPlaced.get()).toBe(true);
             expect(discardDrafts).toHaveBeenCalledTimes(1);
-            expect(deps.navigateToSuccess).toHaveBeenCalledTimes(1);
+            expect(deps.onPlaced).toHaveBeenCalledTimes(1);
         });
 
         it('otherwise shows the blocking notice in the order section and reloads nothing', async () => {
@@ -390,7 +390,7 @@ describe('recovery', () => {
             expect(status?.message).toBe('Your cart has changed or expired.');
             expect(status?.retry).toBeUndefined();
             expect(store.quoteGone.get()).toBe(true);
-            expect(deps.navigateToSuccess).not.toHaveBeenCalled();
+            expect(deps.onPlaced).not.toHaveBeenCalled();
             expect(deps.queue.close).toHaveBeenCalledTimes(1);
             await vi.advanceTimersByTimeAsync(60000);
             expect(cart.getGuestCartState).toHaveBeenCalledTimes(1);

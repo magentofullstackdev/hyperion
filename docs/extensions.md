@@ -149,7 +149,7 @@ These rules are shared by every pool above (`Model\Extension\EntryRules`).
 | `hyperion-payment:ready` of an `awaits_ready` element | 15 s | the row shows "This payment method could not be loaded." with "Try again" |
 | `validate()` of a payment, slot or shipping element | 5 s | the order does not start |
 | `getPaymentData()` | 120 s, restarted by every `hyperion-payment:busy` report, never past 15 minutes | the order does not start, the message is shown |
-| `afterPlaceOrder()` | 10 s | the shopper continues on the success page (the order exists) |
+| `afterPlaceOrder()` | 10 s | the step counts as not finished: the shopper is sent to the entry's `fallback_route`, or reads that the order was received and its payment is not complete; never the success page |
 
 Every failure is logged once in the browser console with the entry id, the
 tag, the module URL and both API versions. A failed import is forgotten, so
@@ -274,11 +274,13 @@ serves a payment method code. From the sample payment module
 
 | Key | Meaning |
 |---|---|
-| `method` or `pattern` | the exact method code, or a pattern for the whole code. An exact `method` wins over any pattern; among patterns the lowest `sort_order` wins (then the item name). A shadowed entry is logged once. |
+| `method` or `pattern` | the exact method code, or a pattern for the whole code. An exact `method` wins over any pattern; among patterns the lowest `sort_order` wins (then the item name). A shadowed entry is logged once. Only an entry that serves a method active when the page is built is sent to the browser: a module whose codes are created per cart, after that moment, writes a `pattern` that also matches the code it is configured under. |
 | `type` | `element` (your custom element), `redirect` (order first, then the browser goes to a page of your module), `redirect-before-order` (your page first: Place Order saves the method and billing address, the order is created by your controller), `form` (declared fields, no JavaScript) |
 | `tag`, `module` | `element` only: the tag and the module that defines it |
 | `redirect_route` or `redirect_config_path` | `redirect`: exactly one; a store route (`vendor/redirect/start`) or a dot path into the checkout configuration (`payment.vendor_psp.redirectUrl`). `redirect-before-order` needs a route. |
 | `redirect_hosts` | bare lower-case host names the shopper may be sent to besides the store |
+| `fallback_route` | `element` and `redirect`: a store route of your module (`vendor/redirect/resume`) the shopper is sent to when the step after the order did not finish, see [The order pipeline](#the-order-pipeline). Written and checked like `redirect_route`. |
+| `description`, `logo` | `redirect`, `redirect-before-order` and `form`: a line of plain text under the title of the row (translated when the page is built) and a static image of your module (`Vendor_Module::images/logo.svg`) drawn in a box of 40 by 24 pixels at the end of the row. No markup and no script: a widget needs an `element` entry. |
 | `fields` | `form`: one item per field, see below |
 | `owns_place_order` | the element completes the order with a control of its own; the checkout's Place Order button is not rendered while it is selected |
 | `eager` | the module is imported as soon as the method is offered, and `canMakePayment()` of the element class may hide the row |
@@ -309,6 +311,39 @@ with `options`), `required`, `pattern`, `hint` (the expected format,
 </item>
 ```
 
+An entry that serves several codes through `pattern` can answer per
+code. The class named by `options_provider` implements
+`HyperionCheckout\Api\PaymentMethodOptionsProviderInterface` (alone, or
+next to `ExtensionOptionsProviderInterface`, whose `getOptions()` stays
+entry wide):
+
+```php
+public function getMethodOptions(CartInterface $quote, string $methodCode): array
+{
+    if ($methodCode === 'vendor_wallet_gamma') {
+        throw new SkipExtensionException(); // no row for this code, the others stay
+    }
+    return [
+        'title' => (string)__('Vendor Wallet Alpha'),
+        'description' => (string)__('Pay with the Alpha app.'),
+        'logo' => 'Vendor_Module::images/alpha.svg',
+        'options' => ['issuer' => 'alpha'],
+    ];
+}
+```
+
+It is asked once for every offered code the entry serves. Every key is
+optional: `title` replaces the method title of the row, `description` and
+`logo` are those of the table above for that code, `options` are merged
+over the entry's options for the element or form of that row. A
+`SkipExtensionException` withholds that one code: the checkout shows no row
+for it, as for a method its module marks as not presentable. The browser
+receives the answers as `methods` and `withheld` of the entry. The provider
+is asked when the page is built, for the methods active on the store view,
+and not again when the address or the total changes inside the checkout:
+decide on what the quote holds at that moment. How the row draws the three
+values: [The row of a payment method](./payment-renderers.md#the-row-of-a-payment-method).
+
 The browser receives the winning entry of each active method as
 `checkoutConfig.hyperion.paymentRenderers` (`PaymentRendererConfig`).
 Hyperion's own entries (offline methods, purchase order, Braintree,
@@ -331,7 +366,7 @@ to another method and back keeps its state. Members (all optional except
 | `validate()` | every order attempt, once the gates are open, first of all the elements asked (then the shipping extension and slot elements), before `getPaymentData()` | show what is missing, return a boolean (or a promise of one); `false`, a throw or no answer within 5 s stops the order |
 | `getPaymentData(signal)` | Place Order, on the settled quote | tokenize, run 3D Secure; return `PaymentData` (`method`, `po_number`, `additional_data`, `extension_attributes`; `agreement_ids` is refused). A rejection aborts the order and its message is shown. |
 | `placeOrder({ signal, data })` | instead of the order request | the order is created elsewhere; resolve a `PlaceOrderOutcome` (`placed`, `redirect`, `canceled`, `failed`) |
-| `afterPlaceOrder(order)` | the order request was answered | where to continue: `success` (default), `redirect`, `post` (an auto-submitted form), `reload`. `order.orderId` is the order's entity id, or `0` when the server's answer carried no positive id (a plugin of the order request may answer `0`, `"0"`, an empty string or null): the checkout counts the order as placed and the method still runs. Treat an id that is not positive as unknown and let the page you redirect to find the order in the checkout session (`getLastRealOrder()`), or the quote when the module creates the order on the shopper's return; never skip the redirect because of it. The method is not called when the checkout learned of the order only by reading the quote after a lost answer: the shopper then continues on the success page. |
+| `afterPlaceOrder(order)` | the order exists: its request was answered, or the answer was lost and the checkout found the order by reading the cart (`order.orderId` is then `0`) | where to continue: `success` (default), `redirect`, `post` (an auto-submitted form), `reload`. `order.orderId` is the order's entity id, or `0` when the server's answer carried no positive id (a plugin of the order request may answer `0`, `"0"`, an empty string or null): the checkout counts the order as placed and the method still runs. Treat an id that is not positive as unknown and let the page you redirect to find the order in the checkout session (`getLastRealOrder()`), or the quote when the module creates the order on the shopper's return; never skip the redirect because of it. The method is not called when the checkout learned of the order only by reading the quote after a lost answer: the shopper then continues on the success page. |
 | `orderFailed(error)` | the order request failed | drop single use state (a nonce) |
 | `ownsPlaceOrder` | after connection and after every event | overrides the entry's `owns_place_order` |
 
@@ -340,6 +375,21 @@ Events, dispatched by the element with `bubbles: true, composed: true`:
 (`{ busy, label }`, a heartbeat that keeps a long step alive), `:error`
 (`{ message, fatal }`; `fatal` retires the row) and `:request-place-order`
 (an element that owns Place Order asks for the order).
+
+The checkout shows and announces the messages of these events itself; an
+element does not call `context.setError()` for them:
+
+- `:invalid` closes Place Order and its message is the hint under the
+  button. Only `:valid` opens it again: report `:valid` as soon as the
+  shopper completed what was missing, not at the next press.
+- `:error` without `fatal` shows its message above the checkout. Before
+  `:ready` it also ends the wait of an `awaits_ready` row at once: the row
+  shows its inline error with "Try again".
+- `:error` with `fatal` withdraws the row for the life of the page. When
+  the row was the selected one, its message (a general sentence without
+  one) stands in the payment section as an alert until the shopper chooses
+  another method, and the keyboard focus moves to the first method that is
+  left. Write the message for the shopper: it is shown as given.
 
 The `PaymentContext` gives the element `snapshot()` / `subscribe()` (a
 frozen view of the checkout: effective addresses, the selected methods,
@@ -389,7 +439,11 @@ if (!customElements.get('sample-psp-card')) customElements.define('sample-psp-ca
 
 Charge the BASE amount (`snapshot().totals.base`): it is what Magento
 records and what a gateway is asked for; the display amounts may be in
-another currency.
+another currency. A gateway that charges the currency the shopper sees
+(its server side builds the payment from the order's display amounts)
+reads `snapshot().totals.display` for whatever it shows or sends from the
+browser, so both sides name the same amount; which of the two a gateway
+charges is decided by its Magento module, not by the checkout.
 
 ### The order pipeline
 
@@ -420,6 +474,24 @@ element asked for it, or an element called `context.placeOrder(data)`:
    order on the shopper's return from the gateway: the checkout continues
    with the entry's redirect and treats the cart as handed over.
 
+The same step runs when the answer of the order request is lost and the
+checkout finds the order by reading the cart: a `redirect` entry opens its
+route, an element is asked `afterPlaceOrder()` with `orderId` 0, by the
+element of the request that was sent, whatever is selected by then.
+
+For an entry with such a step (every `redirect` entry, and an element that
+defines `afterPlaceOrder()`), the shopper is never sent to the success
+page, nor shown a link to it, unless the step finished: it answered
+`success` or nothing, `reload`, or a `redirect` or `post` whose URL the
+checkout accepts. A throw, no answer within the limit, an unknown answer
+or a refused URL is a step that did not finish. The checkout then goes to
+the entry's `fallback_route`, a page of your module that finds the order
+in the checkout session and resumes or explains the payment; without one
+the shopper reads "We received your order, but its payment is not complete
+yet.", is asked not to order again, and gets a link back to the store.
+Entries without such a step (the offline methods, a `form` entry) go to
+the success page as before.
+
 An element never writes to the quote on its own: it goes through
 `context.savePaymentInformation()` or `context.placeOrder()`, which use the
 checkout's write queue. When an element's own `placeOrder()` times out, the
@@ -437,6 +509,22 @@ of a `redirect` entry finds the order as the checkout session's last order
 cancels the order and gives the cart back with `restoreQuote()`. The sample
 payment module does both (`Observer/CardDataAssignObserver.php`,
 `Controller/Redirect/ReturnAction.php`).
+
+### Messages on the checkout page
+
+A controller of your module that sends the shopper back to the checkout
+(a declined or canceled payment whose cart was restored) adds its message
+to the message manager before the redirect, as on any other page:
+
+```php
+$this->messageManager->addErrorMessage(__('The payment was declined. Choose another payment method.'));
+return $this->resultRedirectFactory->create()->setPath('checkout');
+```
+
+The checkout shows the message above its sections and announces it, once:
+a reload does not repeat it and it is not carried to the next page. The
+four kinds (error, warning, notice, success) are shown. The checkout
+document itself is never cached.
 
 ### Stored payment methods (vault)
 
@@ -1166,6 +1254,37 @@ where `etc/frontend/di.xml` is not loaded.
     </arguments>
 </type>
 ```
+
+A module that adapts a page of ANOTHER module for Hyperion (the pages of a
+payment extension, a block it adds to the product page) keeps that layout
+out of every other theme with handles of its own: an observer of
+`layout_load_before` asks `ThemeScope::isHyperionActive()` and adds a
+handle for the full action name of the request, and the layout files of
+the module are written for those handles only, never for the page's own
+handle. The event is dispatched right before the handles are loaded, so
+the added handle is read after the page's own.
+
+```php
+public function execute(Observer $observer): void
+{
+    $handle = self::HANDLES[(string)$observer->getData('full_action_name')] ?? null;
+    if ($handle !== null && $this->themeScope->isHyperionActive()) {
+        $observer->getData('layout')->getUpdate()->addHandle($handle);
+    }
+}
+```
+
+The list must cover every action whose layout loads the page you adapt: a
+block that the extension prints on the product page and on the cart needs
+both action names. Keep the list honest with a unit test that scans the
+layout files of the extension for the blocks you adapt and fails when a
+handle that declares one has no entry in the list.
+
+The handle `hyperion_checkout_index` (the Lit checkout, added the same way
+by `HyperionCheckout`) and the selectors `[data-hyperion-product-view]`
+(the section of the product page that holds the gallery, the title, the
+price and the add to cart form) and `[data-hyperion-tile]` (a product tile
+printed by the theme's tile template) are names an extension may rely on.
 
 ## Styling an element
 

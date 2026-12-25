@@ -15,9 +15,11 @@ import enUS from '../../../i18n/en_US.json' with { type: 'json' };
 import { setCheckoutConfig } from '../../../bootstrap-config.js';
 import { resetFlowSelectorsForTests, initFlowSelectors } from '../../../store/flow-selectors.js';
 import { createStore, setStoreForTests, type Store } from '../../../store/index.js';
+import { reportFailure } from '../../../store/section-status.js';
 import type { CheckoutConfig } from '../../../types/config.js';
 import { setActiveCatalogForTests, t } from '../../../utils/i18n.js';
 import '../../payment-method-list.js';
+import '../../section-status.js';
 import type { PaymentMethodList } from '../../payment-method-list.js';
 import { selectedOwnsPlaceOrder } from '../../place-order-button.js';
 import { hostedElement, resetHostedForTests } from '../element-registry.js';
@@ -230,5 +232,160 @@ describe('<payment-method-row> as the host of a payment element', () => {
         expect(list.querySelector('#hc-pay-vendor_psp')).toBeNull();
         expect(list.querySelector('#hc-pay-checkmo')).not.toBeNull();
         expect(hostedElement('vendor_psp')).not.toBeNull();
+    });
+
+    describe('an error of the element', () => {
+        let field: HTMLInputElement;
+        let status: HTMLElement;
+        let logged: ReturnType<typeof vi.spyOn>;
+
+        beforeEach(() => {
+            logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+            field = document.createElement('input');
+            status = document.createElement('hc-section-status');
+            status.setAttribute('section', 'payment');
+            document.body.prepend(field);
+            document.body.append(status);
+        });
+
+        const box = (): HTMLElement | null => status.querySelector('[data-section-status]');
+
+        /** Fields of the element take the focus, as the hosted fields of a gateway do. */
+        function focusInside(): void {
+            const input = document.createElement('input');
+            element().appendChild(input);
+            input.focus();
+            expect(document.activeElement).toBe(input);
+        }
+
+        async function withdraw(detail: Record<string, unknown> = { message: 'The gateway is down.' }): Promise<void> {
+            element().emit('error', { ...detail, fatal: true });
+            await settle(list);
+            await vi.waitFor(() => expect(list.querySelector('#hc-pay-vendor_psp')).toBeNull());
+            await new Promise((resolve) => setTimeout(resolve, 20));
+        }
+
+        it('that is fatal is announced in the payment section, once', async () => {
+            await withdraw();
+            expect(box()?.getAttribute('role')).toBe('alert');
+            expect(box()?.textContent?.trim()).toBe('The gateway is down.');
+            expect(store.globalError.get()).toBeNull();
+        });
+
+        it('that is fatal and was already given to setError() is shown in one place', async () => {
+            element().context.setError('The gateway is down.');
+            expect(store.globalError.get()).toBe('The gateway is down.');
+            await withdraw();
+            expect(box()?.textContent?.trim()).toBe('The gateway is down.');
+            expect(store.globalError.get()).toBeNull();
+        });
+
+        it.each([[{}], [{ message: '' }], [{ message: 42 }]])('that is fatal without a usable message (%o) shows a general sentence', async (detail) => {
+            await withdraw(detail);
+            expect(box()?.textContent?.trim()).toBe(t('Hyperion_Checkout::payment_method_gone'));
+        });
+
+        it('that is fatal leaves its message until another method is chosen', async () => {
+            await withdraw();
+            store.selectedPaymentMethod.set('checkmo');
+            await settle(list);
+            expect(store.sectionStatus.get().payment).toBeNull();
+            expect(box()).toBeNull();
+        });
+
+        it('that is fatal does not take away a later failure of the section with its own message', async () => {
+            await withdraw();
+            reportFailure('payment', { kind: 'network', message: 'The methods could not be read.' }, { source: 'background' });
+            store.selectedPaymentMethod.set('checkmo');
+            await settle(list);
+            expect(store.sectionStatus.get().payment?.message).toBe('The methods could not be read.');
+        });
+
+        it('that is fatal in a row that is not the selected one withdraws it without a message', async () => {
+            const kept = element();
+            store.selectedPaymentMethod.set('checkmo');
+            await settle(list);
+            field.focus();
+            kept.emit('error', { message: 'The gateway is down.', fatal: true });
+            await settle(list);
+            expect(list.querySelector('#hc-pay-vendor_psp')).toBeNull();
+            expect(store.selectedPaymentMethod.get()).toBe('checkmo');
+            expect(store.sectionStatus.get().payment).toBeNull();
+            expect(document.activeElement).toBe(field);
+        });
+
+        it('that withdraws a stored token leaves nothing selected, never the next token', async () => {
+            const token = (publicHash: string): unknown => ({ config: { code: 'vendor_vault', publicHash, details: {} } });
+            setCheckoutConfig({
+                ...(guestFixture as unknown as CheckoutConfig),
+                payment: { vault: { vendor_vault_0: token('hash-1'), vendor_vault_1: token('hash-2') } },
+                hyperion: { paymentRenderers: [...paymentRenderers, ENTRY, { ...ENTRY, id: 'vendor_vault', method: 'vendor_vault' }] },
+            } as unknown as CheckoutConfig);
+            store.availablePaymentMethods.set([{ code: 'checkmo', title: 'Check' }, { code: 'vendor_vault', title: 'Stored card' }]);
+            store.selectedPaymentMethod.set('vendor_vault');
+            await vi.waitFor(() => expect(hostedElement('hash-1')?.element.isConnected).toBe(true));
+            await settle(list);
+
+            element().emit('error', { message: 'The card was removed.', fatal: true });
+            await settle(list);
+            expect(store.selectedPaymentMethod.get()).toBeNull();
+            expect(box()?.textContent?.trim()).toBe('The card was removed.');
+            expect(list.querySelector('#hc-pay-vendor_vault_0')).toBeNull();
+            expect(list.querySelector<HTMLInputElement>('#hc-pay-vendor_vault_1')?.checked).toBe(false);
+        });
+
+        it('that withdraws the row with the focus inside moves the focus to the first method left, not chosen', async () => {
+            focusInside();
+            await withdraw();
+            const radio = list.querySelector<HTMLInputElement>('#hc-pay-checkmo');
+            expect(document.activeElement).toBe(radio);
+            expect(radio?.checked).toBe(false);
+            expect(store.selectedPaymentMethod.get()).toBeNull();
+        });
+
+        it('that withdraws the only row moves the focus to the message', async () => {
+            store.availablePaymentMethods.set([{ code: 'vendor_psp', title: 'Vendor card' }]);
+            await settle(list);
+            focusInside();
+            await withdraw();
+            expect(document.activeElement).toBe(box());
+        });
+
+        it('that withdraws the row leaves a focus that is somewhere else alone', async () => {
+            field.focus();
+            await withdraw();
+            expect(document.activeElement).toBe(field);
+        });
+
+        it('before ready, not fatal: the row offers Retry at once and the message is shown', async () => {
+            element().emit('error', { message: 'The fields could not be drawn.' });
+            await settle(list);
+            expect(list.querySelector('[data-payment-skeleton]')).toBeNull();
+            expect(list.querySelector('[data-payment-load-error] button')?.textContent?.trim()).toBe(t('Hyperion_Checkout::payment_retry'));
+            expect(rowState('vendor_psp').failure).toBe('not-ready');
+            expect(store.globalError.get()).toBe('The fields could not be drawn.');
+        });
+
+        it('after ready, not fatal: the element stays on screen', async () => {
+            element().emit('ready');
+            element().emit('error', { message: 'The wallet is busy.' });
+            await settle(list);
+            expect(rowState('vendor_psp').failure).toBeNull();
+            expect(list.querySelector('[data-payment-load-error]')).toBeNull();
+        });
+
+        it.each([[true], [false]])('before ready (fatal: %s) leaves no late "did not report ready" behind', async (fatal) => {
+            vi.useFakeTimers();
+            resetHostedForTests();
+            resetMountForTests();
+            resetPaymentRowsForTests();
+            list.remove();
+            list = document.createElement('payment-method-list') as PaymentMethodList;
+            document.body.appendChild(list);
+            await vi.waitFor(() => expect(list.querySelector('vendor-psp-card')).not.toBeNull());
+            element().emit('error', { message: 'The gateway is down.', fatal });
+            await vi.advanceTimersByTimeAsync(READY_TIMEOUT_MS + 1);
+            expect(logged.mock.calls.flat().join(' ')).not.toContain('did not report ready in time');
+        });
     });
 });

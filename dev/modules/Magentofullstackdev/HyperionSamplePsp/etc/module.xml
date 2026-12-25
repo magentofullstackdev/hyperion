@@ -16,7 +16,8 @@
     Methods: hyperion_sample_card (hosted field, fake 3D Secure, saved
     cards through hyperion_sample_card_vault), hyperion_sample_redirect
     (hosted page after the order), hyperion_sample_form (declarative
-    field) and an express button. Everything is inert until
+    field), a family of wallets one entry serves by its pattern
+    (hyperion_sample_wallet_alpha, _beta, _gamma) and an express button. Everything is inert until
     hyperion_sample/general/enabled and the method's own active flag are 1.
 
     Development and test aid: it lives under dev/modules/, is never part of

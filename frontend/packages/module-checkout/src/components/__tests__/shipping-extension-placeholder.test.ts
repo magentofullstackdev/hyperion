@@ -204,6 +204,16 @@ describe('the placeholders of the server skeleton for the shipping extensions', 
         expect(host.querySelector('[data-hyperion-skeleton-part]')).toBeNull();
     });
 
+    it('keeps two extensions 20px apart, in the application and in the server placeholders alike', async () => {
+        const part = serverSkeleton([NOTE_ROW]);
+        const { entry } = slowNote();
+        startShippingExtensions([entry]);
+        const host = await renderHost();
+        const wrapper = host.querySelector('[data-shipping-extensions="after-methods"]')!;
+        expect([...wrapper.classList]).toContain('space-y-5');
+        expect([...part.classList].filter((name) => name.startsWith('space-y-'))).toEqual(['space-y-5']);
+    });
+
     it('swaps the node for the element in one turn: no frame holds neither or both', async () => {
         serverSkeleton([NOTE_ROW]);
         const node = skeletonNode('hyperion_delivery_note')!;

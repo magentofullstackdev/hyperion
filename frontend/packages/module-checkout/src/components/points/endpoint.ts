@@ -152,12 +152,27 @@ function hoursOf(raw: unknown): PickupOpeningHours[] | null {
     return out;
 }
 
-/** A point of the answer in the shape the components draw; null when a required field is missing. */
+/**
+ * What a point id may not hold. The id goes back to the store as answered,
+ * with the shipping save: a control character or an angle bracket is refused
+ * there, and a lone surrogate makes the request body unreadable. The id is
+ * the carrier's identity of the point, so such a point is dropped, never
+ * given a cleaned id.
+ */
+const UNSAFE_ID = /[\p{Cc}\p{Cs}<>]/u;
+/** A country code as the store saves it: two letters. */
+const COUNTRY_CODE = /^[A-Za-z]{2}$/;
+
+/**
+ * A point of the answer in the shape the components draw; null when a
+ * required field is missing, or when the id or the country code could not
+ * be sent back to the store.
+ */
 export function parsePoint(raw: unknown): PickupPoint | null {
     if (!isRecord(raw)) return null;
     const id = text(raw.id);
     const name = text(raw.name);
-    if (id === null || id.length > MAX_ID_LENGTH || name === null || !isRecord(raw.address)) return null;
+    if (id === null || id.length > MAX_ID_LENGTH || UNSAFE_ID.test(id) || name === null || !isRecord(raw.address)) return null;
     const source = raw.address;
     const streetSource = typeof source.street === 'string' ? [source.street] : source.street;
     const street = Array.isArray(streetSource)
@@ -166,7 +181,7 @@ export function parsePoint(raw: unknown): PickupPoint | null {
     const city = text(source.city);
     const postcode = text(source.postcode);
     const country = text(source.country_id);
-    if (city === null || postcode === null || country === null) return null;
+    if (city === null || postcode === null || country === null || !COUNTRY_CODE.test(country)) return null;
     // The address the parcel would go to: a field empty once cleaned would be
     // refused by the checkout's completeness rule after the point was chosen.
     if (!street.some((line) => addressText(line, MAX_ADDRESS_TEXT) !== '')

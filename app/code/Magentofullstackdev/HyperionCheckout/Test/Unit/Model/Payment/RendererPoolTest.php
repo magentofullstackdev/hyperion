@@ -339,6 +339,8 @@ class RendererPoolTest extends RendererPoolTestCase
                     'ownsPlaceOrder' => false, 'eager' => false, 'awaitsReady' => false,
                     'savesOnSelection' => true, 'sortOrder' => 0, 'options' => new \stdClass(),
                     'phrases' => new \stdClass(), 'redirectHosts' => [], 'redirect' => null,
+                    'fallbackUrl' => null, 'description' => null, 'logoUrl' => null,
+                    'methods' => new \stdClass(), 'withheld' => [],
                     'fields' => [[
                         'name' => 'dob', 'label' => 'Date of birth', 'hint' => null, 'type' => 'date',
                         'required' => true,
@@ -352,6 +354,8 @@ class RendererPoolTest extends RendererPoolTestCase
                     'savesOnSelection' => true, 'sortOrder' => 0, 'options' => new \stdClass(),
                     'phrases' => new \stdClass(), 'redirectHosts' => ['pay.vendor-psp.example'],
                     'redirect' => ['route' => 'https://shop.test/vendorpsp/checkout/redirect/', 'configPath' => null],
+                    'fallbackUrl' => null, 'description' => null, 'logoUrl' => null,
+                    'methods' => new \stdClass(), 'withheld' => [],
                     'fields' => [],
                 ],
                 [
@@ -361,12 +365,121 @@ class RendererPoolTest extends RendererPoolTestCase
                     'builtin' => null, 'apiVersion' => '1', 'ownsPlaceOrder' => false, 'eager' => false,
                     'awaitsReady' => true, 'savesOnSelection' => true, 'sortOrder' => 10,
                     'options' => ['brand' => 'Vendor PSP'], 'phrases' => ['Card number' => 'Card number'],
-                    'redirectHosts' => ['3ds.vendor-psp.example'], 'redirect' => null, 'fields' => [],
+                    'redirectHosts' => ['3ds.vendor-psp.example'], 'redirect' => null, 'fallbackUrl' => null,
+                    'description' => null, 'logoUrl' => null,
+                    'methods' => new \stdClass(), 'withheld' => [],
+                    'fields' => [],
                 ],
             ]),
             (string)json_encode($config['renderers'])
         );
         self::assertSame(['https://cdn.test'], $config['staticOrigins']);
+    }
+
+    /**
+     * @return array<string, array{0: array<string, mixed>}>
+     */
+    public static function continuedEntryProvider(): array
+    {
+        return [
+            'an element entry' => [self::VALID_ELEMENT],
+            'a redirect entry with a route' => [
+                ['method' => 'vendor_psp_card', 'type' => 'redirect', 'redirect_route' => 'psp/checkout/redirect'],
+            ],
+            'a redirect entry with a config path' => [
+                ['method' => 'vendor_psp_card', 'type' => 'redirect', 'redirect_config_path' => 'payment.psp.url'],
+            ],
+        ];
+    }
+
+    /**
+     * @param array<string, mixed> $item
+     */
+    #[DataProvider('continuedEntryProvider')]
+    public function testTheFallbackRouteIsEmittedAsASecureUrl(array $item): void
+    {
+        $pool = $this->pool(['entry' => ['fallback_route' => 'psp/checkout/resume'] + $item]);
+
+        self::assertSame('psp/checkout/resume', $pool->getEntries()['entry']['fallback_route']);
+        self::assertSame(
+            'https://shop.test/psp/checkout/resume/',
+            $pool->getRendererConfig(null, ['vendor_psp_card'])['renderers'][0]['fallbackUrl']
+        );
+        self::assertSame([], $this->logged);
+    }
+
+    public function testAnEntryWithoutTheOptionalKeysEmitsTheirDefaults(): void
+    {
+        $pool = $this->pool(['entry' => self::VALID_ELEMENT]);
+        $emitted = $pool->getRendererConfig(null, ['vendor_psp_card'])['renderers'][0];
+
+        self::assertNull($pool->getEntries()['entry']['fallback_route']);
+        self::assertSame(
+            json_encode([
+                'id' => 'entry',
+                'method' => 'vendor_psp_card',
+                'pattern' => null,
+                'type' => 'element',
+                'tag' => 'vendor-psp-card',
+                'moduleUrl' => 'https://cdn.test/static/frontend/Vendor/theme/en_US/Vendor_Psp/js/hyperion/card.js',
+                'builtin' => null,
+                'apiVersion' => '1',
+                'ownsPlaceOrder' => false,
+                'eager' => false,
+                'awaitsReady' => false,
+                'savesOnSelection' => true,
+                'sortOrder' => 0,
+                'options' => new \stdClass(),
+                'phrases' => new \stdClass(),
+                'redirectHosts' => [],
+                'redirect' => null,
+                'fallbackUrl' => null,
+                'description' => null,
+                'logoUrl' => null,
+                'methods' => new \stdClass(),
+                'withheld' => [],
+                'fields' => [],
+            ]),
+            json_encode($emitted)
+        );
+        self::assertSame([], $this->logged);
+    }
+
+    /**
+     * @return array<string, array{0: array<string, mixed>}>
+     */
+    public static function refusedFallbackRouteProvider(): array
+    {
+        $form = ['method' => 'vendor_psp_card', 'type' => 'form', 'fields' => ['dob' => ['label' => 'Date of birth']]];
+        return [
+            'a URL' => [['fallback_route' => 'https://pay.test/resume'] + self::VALID_ELEMENT],
+            'a path with a query' => [['fallback_route' => 'psp/checkout/resume?order=1'] + self::VALID_ELEMENT],
+            'a value that is not a string' => [['fallback_route' => ['psp/checkout/resume']] + self::VALID_ELEMENT],
+            'a route on a form entry' => [['fallback_route' => 'psp/checkout/resume'] + $form],
+            'a route on an entry that redirects before the order' => [[
+                'method' => 'vendor_psp_card',
+                'type' => 'redirect-before-order',
+                'redirect_route' => 'psp/checkout/start',
+                'fallback_route' => 'psp/checkout/resume',
+            ]],
+        ];
+    }
+
+    /**
+     * @param array<string, mixed> $item
+     */
+    #[DataProvider('refusedFallbackRouteProvider')]
+    public function testARefusedFallbackRouteDropsTheKeyNotTheEntryAndIsLoggedOnce(array $item): void
+    {
+        $pool = $this->pool(['entry' => $item]);
+        $config = $pool->getRendererConfig(null, ['vendor_psp_card']);
+        $pool->getRendererConfig(null, ['vendor_psp_card']);
+
+        self::assertSame(['entry'], array_column($config['renderers'], 'id'));
+        self::assertNull($pool->getEntries()['entry']['fallback_route']);
+        self::assertNull($config['renderers'][0]['fallbackUrl']);
+        self::assertCount(1, $this->logged);
+        self::assertStringContainsString('"fallback_route" is invalid', $this->loggedAt('error')[0]);
     }
 
     public function testEmitsTheFirstPartyEntriesWhenEveryFirstPartyMethodIsActive(): void

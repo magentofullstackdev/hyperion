@@ -291,7 +291,7 @@ describe('<hc-payment-braintree-lpm>', () => {
     it('retires the row when Braintree refuses the local payment component', async () => {
         sdk.localPaymentCreate.mockRejectedValue(new Error('not enabled'));
         mounted = mountBraintreeElement<PaymentBraintreeLpm>('hc-payment-braintree-lpm', 'braintree_local_payment', store);
-        await vi.waitFor(() => expect(mounted?.events.find((event) => event.type === 'error')?.detail).toMatchObject({ fatal: true }));
+        await vi.waitFor(() => expect(mounted?.events.find((event) => event.type === 'error')?.detail).toEqual({ message: '', fatal: true }));
     });
 
     it('tears the instance down on disconnect, also when it arrives after', async () => {

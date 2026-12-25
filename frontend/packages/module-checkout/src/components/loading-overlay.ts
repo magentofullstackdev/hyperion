@@ -11,6 +11,12 @@
  * show it only when they take longer than a moment, so a press on a
  * settled checkout does not flash it.
  *
+ * When the step of the payment method after the order did not finish and
+ * its entry names no other page (`orderContinuation` is `open`), the box
+ * stays: without the spinner, with what the shopper has to know (the order
+ * was received, its payment is not complete, do not order again) and one
+ * link to the store's home. It never offers the success page.
+ *
  * Never shown during the payment method's own step between the saves and
  * the order request (`orderStep` is `payment`): a card tokenization, a 3D
  * Secure challenge or a wallet sheet happens on this page and must stay
@@ -27,7 +33,9 @@
 import { LitElement, html, nothing } from 'lit';
 import { SignalWatcher } from '@lit-labs/signals';
 
+import { getCheckoutConfig } from '../bootstrap-config.js';
 import { getStore } from '../store/index.js';
+import { deriveBaseUrl } from '../utils/base-url.js';
 import { t } from '../utils/i18n.js';
 import './section-status.js';
 import './session-expired-dialog.js';
@@ -69,8 +77,14 @@ export class LoadingOverlay extends SignalWatcher(LitElement) {
         return store.isPlacingOrder.get() && outcome === 'none';
     }
 
+    /** The order exists and the step of its payment method did not finish. */
+    private _paymentOpen(): boolean {
+        return getStore().orderContinuation.get() === 'open';
+    }
+
     private _text(): string {
         const store = getStore();
+        if (this._paymentOpen()) return t('Hyperion_Checkout::order_payment_open');
         const number = store.orderNumber.get();
         if (store.orderOutcome.get() === 'placed' && number !== null) {
             return t('Hyperion_Checkout::order_received_number', { number });
@@ -85,20 +99,34 @@ export class LoadingOverlay extends SignalWatcher(LitElement) {
             return nothing;
         }
         const text = this._text();
-        this._openingText ??= text;
+        const open = this._paymentOpen();
+        const next = open ? t('Hyperion_Checkout::order_payment_open_next') : '';
+        const said = open ? `${text} ${next}` : text;
+        this._openingText ??= said;
         return html`
             <div data-loading-overlay
                  class="fixed inset-0 z-50 bg-brand/60 flex items-center justify-center">
                 <div role="dialog"
                      aria-modal="true"
                      aria-labelledby="hc-order-overlay-text"
+                     aria-describedby=${open ? 'hc-order-overlay-next' : nothing}
                      tabindex="-1"
                      data-loading-overlay-box
+                     data-order-payment-open=${open ? '' : nothing}
                      class="bg-surface rounded-md p-6 shadow-lg max-w-sm text-center space-y-3 focus:outline-none">
-                    <span class="inline-block w-10 h-10 rounded-full border-4 border-accent border-t-transparent animate-spin"
-                          aria-hidden="true"></span>
+                    ${open
+                        ? nothing
+                        : html`<span class="inline-block w-10 h-10 rounded-full border-4 border-accent border-t-transparent animate-spin"
+                                     aria-hidden="true"></span>`}
                     <p id="hc-order-overlay-text" class="text-sm font-medium text-brand">${text}</p>
-                    <p class="sr-only" role="status" data-loading-overlay-status>${text === this._openingText ? '' : text}</p>
+                    <p class="sr-only" role="status" data-loading-overlay-status>${said === this._openingText ? '' : said}</p>
+                    ${open
+                        ? html`<p id="hc-order-overlay-next" class="text-sm text-brand">${next}</p>
+                              <a href=${`${deriveBaseUrl(getCheckoutConfig(), window.location.origin)}/`}
+                                 class="inline-flex min-h-6 items-center rounded text-sm font-medium text-accent underline focus:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2">
+                                  ${t('Hyperion_Checkout::continue_shopping')}
+                              </a>`
+                        : nothing}
                 </div>
             </div>
         `;
@@ -118,6 +146,7 @@ export class LoadingOverlay extends SignalWatcher(LitElement) {
         }
 
         const visible = this._visible();
+        if (visible && this._shown && this._paymentOpen()) this._takeLostFocus();
         if (visible === this._shown) return;
         this._shown = visible;
         if (visible) {
@@ -154,6 +183,14 @@ export class LoadingOverlay extends SignalWatcher(LitElement) {
         }
         // The dialog of an ended session keeps the focus it took.
         if (active?.closest(EXEMPT_TAG) == null) {
+            this.querySelector<HTMLElement>('[data-loading-overlay-box]')?.focus({ preventScroll: true });
+        }
+    }
+
+    /** A window the payment method opened took the focus and left with it: back to the box. */
+    private _takeLostFocus(): void {
+        const active = document.activeElement;
+        if (active === null || active === document.body) {
             this.querySelector<HTMLElement>('[data-loading-overlay-box]')?.focus({ preventScroll: true });
         }
     }

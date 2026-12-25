@@ -14,8 +14,9 @@
  * absolute URL the server built from a route of the store), or the string
  * at `redirect.configPath` in the checkout configuration (a dot path, such
  * as `payment.vendor_psp.redirectUrl`). The checkout follows it under its
- * host rule (same origin, or a host of the entry's `redirectHosts`); without
- * a usable URL the shopper continues on the success page.
+ * host rule (same origin, or a host of the entry's `redirectHosts`). Without
+ * a URL the call throws: the order exists but is not paid, so the shopper
+ * continues on the entry's `fallbackUrl`, or reads that the payment is open.
  */
 import { LitElement, html, nothing } from 'lit';
 
@@ -87,10 +88,7 @@ export class PaymentRedirect extends LitElement {
         const redirect = redirectOf(this.options);
         const url = redirect?.route
             ?? (redirect?.configPath ? valueAt(firstPartyOf(this.context)?.config() ?? null, redirect.configPath) : null);
-        if (url === null) {
-            console.error(`[hyperion-checkout] the payment method "${this.method.code}" names no redirect URL; continuing on the success page`);
-            return { action: 'success' };
-        }
+        if (url === null) throw new Error(`the payment method "${this.method.code}" names no redirect URL`);
         return { action: 'redirect', url };
     }
 }

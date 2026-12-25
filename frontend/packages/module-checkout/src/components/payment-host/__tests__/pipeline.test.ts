@@ -24,12 +24,16 @@ import type { CheckoutConfig } from '../../../types/config.js';
 import { setActiveCatalogForTests, t } from '../../../utils/i18n.js';
 import { navigateTo } from '../../../utils/navigate.js';
 import { CALL_TIMEOUTS } from '../../../extension/call.js';
+import { publicError } from '../../../extension/public-error.js';
 import { renderSlotElements } from '../../../extension/slot-render.js';
+import { reportFailure } from '../../../store/section-status.js';
 import { validationRequests } from '../../../store/validation-request.js';
 import { shippingExtensionView, type ShippingExtensionView } from '../../shipping-extension-view.js';
 import { registerHosted, resetHostedForTests } from '../element-registry.js';
 import type { PaymentEntry } from '../entries.js';
 import {
+    continueRecoveredOrder,
+    noteOrderAnswer,
     notifyOrderNotPlaced,
     paymentPipelineFor,
     placeOrderForRow,
@@ -57,10 +61,10 @@ let store: Store;
 let calls: string[];
 
 /** A payment element double, hosted for the row `vendor_psp`. */
-function host(element: Partial<PaymentElement>): { element: PaymentElement; beats: Set<() => void> } {
+function host(element: Partial<PaymentElement>, entry: PaymentEntry = VENDOR): { element: PaymentElement; beats: Set<() => void> } {
     const beats = new Set<() => void>();
     const hosted = element as PaymentElement;
-    registerHosted({ rowKey: 'vendor_psp', code: 'vendor_psp', entry: VENDOR, element: hosted, beats });
+    registerHosted({ rowKey: 'vendor_psp', code: 'vendor_psp', entry, element: hosted, beats });
     return { element: hosted, beats };
 }
 
@@ -288,30 +292,76 @@ describe('the order pipeline', () => {
     });
 
     describe('after the order', () => {
-        it('a failing afterPlaceOrder continues on the success page, never suggesting the order failed', async () => {
-            host({ afterPlaceOrder: () => Promise.reject(new Error('3DS crashed')) });
+        it('an element without a step after the order continues on the success page, also after a lost answer', async () => {
+            host({});
+            await runOrder(null, null);
+            flow.submitOrder.mockResolvedValue('placed-unconfirmed');
             const result = await runOrder(null, null);
-            expect(navigateTo).toHaveBeenCalledWith(SUCCESS);
-            expect(store.globalError.get()).toBeNull();
-            expect(result).toEqual({ status: 'done', outcome: { status: 'placed', orderId: 100001 } });
+            expect(vi.mocked(navigateTo).mock.calls).toEqual([[SUCCESS], [SUCCESS]]);
+            expect(store.orderContinuation.get()).toBe('none');
+            expect(result).toEqual({ status: 'done', outcome: { status: 'placed' } });
         });
 
-        it('an afterPlaceOrder that does not answer in time continues on the success page', async () => {
-            vi.useFakeTimers();
-            host({ afterPlaceOrder: () => new Promise(() => undefined) });
-            const running = runOrder(null, null);
-            await vi.advanceTimersByTimeAsync(10001);
-            await running;
-            expect(navigateTo).toHaveBeenCalledWith(SUCCESS);
-        });
-
-        it('an order of unknown number (confirmed by the quote) skips afterPlaceOrder', async () => {
-            const afterPlaceOrder = vi.fn();
+        it('an order the quote confirmed after a lost answer runs afterPlaceOrder with the id 0 and follows its redirect', async () => {
+            const afterPlaceOrder = vi.fn(async () => ({ action: 'redirect' as const, url: 'https://pay.vendor-psp.example/finish' }));
             host({ afterPlaceOrder });
             flow.submitOrder.mockResolvedValue('placed-unconfirmed');
-            await runOrder(null, null);
-            expect(afterPlaceOrder).not.toHaveBeenCalled();
-            expect(navigateTo).toHaveBeenCalledWith(SUCCESS);
+            const result = await runOrder(null, null);
+            expect(afterPlaceOrder).toHaveBeenCalledWith({ orderId: 0, successUrl: SUCCESS });
+            expect(vi.mocked(navigateTo).mock.calls).toEqual([['https://pay.vendor-psp.example/finish']]);
+            expect(result).toEqual({ status: 'done', outcome: { status: 'placed' } });
+        });
+
+        it('while the step after the order runs, the checkout says so', async () => {
+            let answer: (value: unknown) => void = () => undefined;
+            host({ afterPlaceOrder: () => new Promise((resolve) => { answer = resolve as typeof answer; }) });
+            const running = runOrder(null, null);
+            await vi.waitFor(() => expect(store.orderContinuation.get()).toBe('running'));
+            expect(navigateTo).not.toHaveBeenCalled();
+            answer(undefined);
+            await running;
+            expect(vi.mocked(navigateTo).mock.calls).toEqual([[SUCCESS]]);
+            expect(store.orderContinuation.get()).toBe('running');
+        });
+
+        describe.each<[string, () => unknown]>([
+            ['throws', () => { throw new Error('3DS crashed'); }],
+            ['rejects', () => Promise.reject(new Error('3DS crashed'))],
+            ['never answers', () => new Promise(() => undefined)],
+            ['redirects to a host its entry does not list', () => ({ action: 'redirect', url: 'https://evil.example/' })],
+            ['redirects without a URL', () => ({ action: 'redirect' })],
+            ['posts to a host its entry does not list', () => ({ action: 'post', url: 'https://evil.example/', fields: {} })],
+            ['posts without fields', () => ({ action: 'post', url: 'https://pay.vendor-psp.example/post' })],
+            ['answers an unknown action', () => ({ action: 'teleport' })],
+            ['answers something that is no outcome', () => 'done'],
+        ])('a step after the order that %s', (_label, afterPlaceOrder) => {
+            async function run(fallbackUrl?: string | null): Promise<unknown> {
+                vi.useFakeTimers();
+                host({ afterPlaceOrder: afterPlaceOrder as never }, { ...VENDOR, ...(fallbackUrl === undefined ? {} : { fallbackUrl }) });
+                const running = runOrder(null, null);
+                await vi.advanceTimersByTimeAsync(CALL_TIMEOUTS.afterPlaceOrder + 1);
+                return running;
+            }
+
+            it('goes to the fallback URL of the entry, never to the success page', async () => {
+                const result = await run(`${ORIGIN}/vendorpsp/checkout/resume/`);
+                expect(vi.mocked(navigateTo).mock.calls).toEqual([[`${ORIGIN}/vendorpsp/checkout/resume/`]]);
+                expect(store.orderContinuation.get()).toBe('running');
+                expect(result).toEqual({ status: 'done', outcome: { status: 'placed', orderId: 100001 } });
+            });
+
+            it.each([
+                ['no fallback URL', undefined],
+                ['a null one', null],
+                ['one of another origin', 'https://evil.example/resume/'],
+            ])('stays on the page with the payment open when the entry has %s', async (_case, fallbackUrl) => {
+                const result = await run(fallbackUrl);
+                expect(navigateTo).not.toHaveBeenCalled();
+                expect(store.orderContinuation.get()).toBe('open');
+                expect(store.globalError.get()).toBeNull();
+                expect(flow.cancelOrder).not.toHaveBeenCalled();
+                expect(result).toEqual({ status: 'done', outcome: { status: 'placed', orderId: 100001 } });
+            });
         });
 
         it.each([
@@ -597,12 +647,123 @@ describe('the order pipeline', () => {
         expect(store.globalError.get()).toBe(t('Hyperion_Checkout::unexpected_error'));
     });
 
+    describe('an order the quote reports while its answer is missing', () => {
+        const FINISH = { action: 'redirect' as const, url: '/vendor/finish' };
+
+        /** An order request of `element` that ends without an id, `kind` being what became of it. */
+        async function attemptEnding(kind: Parameters<typeof noteOrderAnswer>[0], element: Partial<PaymentElement>): Promise<void> {
+            resetHostedForTests();
+            host(element);
+            flow.submitOrder.mockImplementationOnce(async () => { noteOrderAnswer(kind); return null; });
+            await runOrder(null, null);
+        }
+
+        it.each(['quote-gone', 'session-expired', 'rate-limited', 'blocked', 'captcha', 'cart-locked'] as const)(
+            'a later request that ended with "%s" keeps the first one on record',
+            async (kind) => {
+                const first = vi.fn(async () => FINISH);
+                const second = vi.fn(async () => FINISH);
+                await attemptEnding('order-unknown', { afterPlaceOrder: first });
+                await attemptEnding(kind, { afterPlaceOrder: second });
+                expect(continueRecoveredOrder()).toBe(true);
+                await vi.waitFor(() => expect(navigateTo).toHaveBeenCalledTimes(1));
+                expect(first).toHaveBeenCalledWith({ orderId: 0, successUrl: SUCCESS });
+                expect(second).not.toHaveBeenCalled();
+            }
+        );
+
+        it('an order found at once behind a cart an earlier request held is continued by the element of that request', async () => {
+            const first = vi.fn(async () => FINISH);
+            const second = vi.fn(async () => FINISH);
+            await attemptEnding('order-unknown', { afterPlaceOrder: first });
+            resetHostedForTests();
+            host({ afterPlaceOrder: second });
+            flow.submitOrder.mockImplementation(async () => { noteOrderAnswer('cart-locked'); return 'placed-unconfirmed'; });
+            await runOrder(null, null);
+            expect(first).toHaveBeenCalledTimes(1);
+            expect(second).not.toHaveBeenCalled();
+        });
+
+        it.each(['validation', 'stock', 'unexpected'] as const)('a later request the store refused with "%s" ends the record', async (kind) => {
+            await attemptEnding('order-unknown', { afterPlaceOrder: vi.fn() });
+            await attemptEnding(kind, { afterPlaceOrder: vi.fn() });
+            expect(continueRecoveredOrder()).toBe(false);
+        });
+
+        it('while the element places the order itself, that element continues it, once', async () => {
+            let answer: (value: unknown) => void = () => undefined;
+            const afterPlaceOrder = vi.fn(async () => FINISH);
+            host({ placeOrder: () => new Promise((resolve) => { answer = resolve as typeof answer; }), afterPlaceOrder });
+            const running = runOrder(null, null);
+            await vi.waitFor(() => expect(calls).toEqual(['prepare']));
+            await new Promise((resolve) => setTimeout(resolve, 0));
+
+            expect(continueRecoveredOrder()).toBe(true);
+            answer({ status: 'placed', orderId: 7 });
+            expect(await running).toEqual({ status: 'done', outcome: { status: 'placed' } });
+            expect(afterPlaceOrder).toHaveBeenCalledTimes(1);
+            expect(vi.mocked(navigateTo).mock.calls).toEqual([[`${ORIGIN}/vendor/finish`]]);
+        });
+
+        it('while the order request is out, its element continues it, once', async () => {
+            let answer: (id: number) => void = () => undefined;
+            const afterPlaceOrder = vi.fn(async () => FINISH);
+            host({ afterPlaceOrder });
+            flow.submitOrder.mockImplementation(() => new Promise((resolve) => { answer = resolve; }));
+            const running = runOrder(null, null);
+            await vi.waitFor(() => expect(flow.submitOrder).toHaveBeenCalled());
+
+            expect(continueRecoveredOrder()).toBe(true);
+            answer(91);
+            await running;
+            expect(afterPlaceOrder).toHaveBeenCalledTimes(1);
+            expect(vi.mocked(navigateTo).mock.calls).toEqual([[`${ORIGIN}/vendor/finish`]]);
+        });
+
+        it('an own order request of the element that found no network is on record too', async () => {
+            const afterPlaceOrder = vi.fn(async () => FINISH);
+            host({ placeOrder: () => Promise.reject(publicError('network', 'The store cannot be reached.')), afterPlaceOrder });
+            await runOrder(null, null);
+            expect(continueRecoveredOrder()).toBe(true);
+            await vi.waitFor(() => expect(navigateTo).toHaveBeenCalledWith(`${ORIGIN}/vendor/finish`));
+        });
+
+        it('an order whose step already runs or did not finish is not sent to the success page by a later report', async () => {
+            const afterPlaceOrder = vi.fn(() => { throw new Error('boom'); });
+            host({ afterPlaceOrder });
+            await runOrder(null, null);
+            expect(store.orderContinuation.get()).toBe('open');
+            expect(continueRecoveredOrder()).toBe(true);
+            expect(afterPlaceOrder).toHaveBeenCalledTimes(1);
+            expect(navigateTo).not.toHaveBeenCalled();
+        });
+
+        it('an order found while the payment data is collected sends no second one', async () => {
+            host({ getPaymentData: async () => { store.orderPlaced.set(true); return {}; } });
+            expect(await runOrder(null, null)).toEqual({ status: 'done', outcome: { status: 'placed' } });
+            expect(flow.submitOrder).not.toHaveBeenCalled();
+            expect(navigateTo).not.toHaveBeenCalled();
+        });
+    });
+
     describe('an element whose own order does not answer in time', () => {
         function stalled(): { orderFailed: ReturnType<typeof vi.fn> } {
             const orderFailed = vi.fn();
             host({ placeOrder: () => new Promise(() => undefined), orderFailed });
             return { orderFailed };
         }
+
+        it('an order the quote finds goes on with the step after the order', async () => {
+            vi.useFakeTimers();
+            const afterPlaceOrder = vi.fn(async () => ({ action: 'redirect' as const, url: '/vendor/finish' }));
+            host({ placeOrder: () => new Promise(() => undefined), afterPlaceOrder });
+            flow.resolveLostOrder.mockResolvedValue('placed-unconfirmed');
+            const pending = runOrder(null, null);
+            await vi.advanceTimersByTimeAsync(CALL_TIMEOUTS.paymentData + 1);
+            await pending;
+            expect(afterPlaceOrder).toHaveBeenCalledWith({ orderId: 0, successUrl: SUCCESS });
+            expect(vi.mocked(navigateTo).mock.calls).toEqual([[`${ORIGIN}/vendor/finish`]]);
+        });
 
         it('asks the quote, and an order it finds continues on the success page', async () => {
             vi.useFakeTimers();
@@ -676,6 +837,15 @@ describe('the order pipeline', () => {
             expect(store.globalError.get()).toBe('The wallet is not available.');
             pipeline.setError(null);
             expect(store.globalError.get()).toBeNull();
+        });
+
+        it('does not repeat in the banner a sentence the payment section already shows', () => {
+            reportFailure('payment', { kind: 'unavailable', message: 'The gateway is down.' }, { source: 'action' });
+            const pipeline = paymentPipelineFor('vendor_psp', VENDOR);
+            pipeline.setError('The gateway is down.');
+            expect(store.globalError.get()).toBeNull();
+            pipeline.setError('Try again in a minute.');
+            expect(store.globalError.get()).toBe('Try again in a minute.');
         });
     });
 });

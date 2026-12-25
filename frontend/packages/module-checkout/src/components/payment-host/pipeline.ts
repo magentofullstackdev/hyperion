@@ -28,20 +28,26 @@
  *      request of the flow actions with the data.
  *   5. No order: `orderFailed()` of the element (once per attempt, also
  *      when the quote says so later), the latch is given back.
- *   6. The order exists: the latch stays closed, `afterPlaceOrder()` of the
- *      element (10 s) says where to continue, `navigateAfterOrder()` goes
- *      there; a failure or a timeout of that call continues on the success
- *      page, because the order exists.
+ *   6. The order exists: the latch stays closed. An element without
+ *      `afterPlaceOrder()` continues on the success page. With it, that call
+ *      (10 s, `busy` restarts the limit) says where to continue and
+ *      `navigateAfterOrder()` goes there. The same runs, with the order id
+ *      0, for an order whose answer was lost and that the quote confirmed,
+ *      at once, on a later read or once the quote is gone: the element of
+ *      the request that got no answer continues it, whatever is selected by
+ *      then (`noteOrderAnswer()`, `continueRecoveredOrder()`). A step that
+ *      did not finish (a throw, no answer in time, a refused URL, an unknown
+ *      answer) never ends on the success page: the browser goes to the
+ *      entry's `fallbackUrl`, else the page says that the order was received
+ *      and its payment is open (`orderContinuation` of the store).
  *
  * `paymentPipelineFor()` is what the context of one element gets
  * (`PaymentPipeline` of `extension/context.ts`).
  */
 import type {
-    AfterOrderOutcome,
     CheckoutError,
     CheckoutSlotElement,
     PaymentData,
-    PaymentElement,
     PlaceOrderOutcome,
 } from '../../../extension-api.js';
 import { getCheckoutConfig } from '../../bootstrap-config.js';
@@ -56,8 +62,10 @@ import { placeOrderBlockerMessage } from '../../store/place-order-hint.js';
 import { failureMessage } from '../../store/section-status.js';
 import { requestValidation } from '../../store/validation-request.js';
 import { navigateAfterOrder, resolveAllowedUrl } from '../../utils/after-order.js';
+import type { CheckoutErrorKind } from '../../types/errors.js';
 import { t } from '../../utils/i18n.js';
 import { navigateTo } from '../../utils/navigate.js';
+import { resolveSameOriginUrl } from '../../utils/safe-redirect.js';
 import { shippingExtensionView } from '../shipping-extension-view.js';
 import { heartbeatOf, hostedElement, type HostedElement } from './element-registry.js';
 import { matchEntry, type PaymentEntry } from './entries.js';
@@ -70,12 +78,46 @@ export type PipelineResult =
     | { readonly status: 'done'; readonly outcome: PlaceOrderOutcome };
 
 /** The attempt whose element hears `orderFailed()`; each attempt tells it once. */
-let attempt: { id: number; element: PaymentElement | null; told: boolean } = { id: 0, element: null, told: true };
+let attempt: { id: number; hosted: HostedElement | null; told: boolean } = { id: 0, hosted: null, told: true };
+
+/**
+ * The element of the last order request that was sent and got no usable
+ * answer. The store may place that order long after the quote was read as
+ * still active, so the record outlives the attempt: only an order, or a
+ * later order request the store answered, ends it.
+ */
+let unanswered: HostedElement | null = null;
+
+/** The element of the order request that is out now: the order may exist before it is answered. */
+let ordering: HostedElement | null = null;
+
+/** Refusals given before the store looked at the cart: they tell nothing about an earlier request. */
+const CART_UNREAD: ReadonlySet<CheckoutErrorKind> = new Set<CheckoutErrorKind>([
+    'quote-gone', 'session-expired', 'rate-limited', 'blocked', 'captcha',
+]);
+
+/** The order request of the current attempt ended without an order id. */
+export function noteOrderAnswer(kind: CheckoutErrorKind): void {
+    ordering = null;
+    if (kind === 'order-unknown') {
+        unanswered = attempt.hosted;
+    } else if (kind === 'cart-locked') {
+        // An earlier request holds the cart: its element stays on record.
+        unanswered ??= attempt.hosted;
+    } else if (!CART_UNREAD.has(kind)) {
+        unanswered = null;
+    }
+}
+
+/** The order was handed to the step of its payment method; nothing starts that step twice. */
+function isHandedOn(): boolean {
+    return getStore().orderContinuation.get() !== 'none';
+}
 
 function tellOrderFailed(error: CheckoutError): void {
     if (attempt.told) return;
     attempt.told = true;
-    const element = attempt.element;
+    const element = attempt.hosted?.element;
     if (element?.orderFailed === undefined) return;
     callExtensionSync('orderFailed', () => element.orderFailed?.(error), undefined);
 }
@@ -107,6 +149,11 @@ export function cleanPaymentData(value: unknown): PaymentData {
         ...(additional ? { additional_data: additional } : {}),
         ...(extension ? { extension_attributes: extension } : {}),
     };
+}
+
+/** Show `message` in the banner, unless the payment section already shows the same sentence. */
+function showMessage(message: string | null): void {
+    getStore().globalError.set(message !== null && failureMessage('payment') === message ? null : message);
 }
 
 /** The message of what keeps the order back, for a caller that is not the Place Order button. */
@@ -210,27 +257,59 @@ function placedOrderId(answer: unknown): number {
 
 /**
  * The order exists: where to continue. `orderId` null means the quote
- * confirmed an order whose answer was lost: no `afterPlaceOrder()` then,
- * the success page.
+ * confirmed an order whose answer was lost; the element of that request
+ * continues it like any other, with the id 0. The step of an element after the order that did
+ * not finish never leads to the success page, which would call the order
+ * complete.
  */
-async function afterPlaced(hosted: HostedElement | null, orderId: number | null): Promise<PlaceOrderOutcome> {
-    const element = hosted?.element ?? null;
-    const entry = hosted?.entry ?? null;
-    let outcome: AfterOrderOutcome | void = undefined;
-    if (element?.afterPlaceOrder && orderId !== null) {
-        try {
-            outcome = await callExtension(
-                'afterPlaceOrder',
-                () => element.afterPlaceOrder?.({ orderId, successUrl: successUrl() }),
-                CALL_TIMEOUTS.afterPlaceOrder,
-                { heartbeat: heartbeatOf(hosted?.rowKey ?? '') }
-            );
-        } catch {
-            outcome = undefined;
-        }
+async function afterPlaced(current: HostedElement | null, orderId: number | null): Promise<PlaceOrderOutcome> {
+    const outcome: PlaceOrderOutcome = orderId === null || orderId === 0 ? { status: 'placed' } : { status: 'placed', orderId };
+    if (isHandedOn()) return outcome;
+    const hosted = orderId === null ? unanswered ?? current : current;
+    unanswered = null;
+    if (hosted === null || typeof hosted.element.afterPlaceOrder !== 'function') {
+        navigateAfterOrder(undefined, null, successUrl());
+        return outcome;
     }
-    navigateAfterOrder(outcome, entry, successUrl());
-    return orderId === null || orderId === 0 ? { status: 'placed' } : { status: 'placed', orderId };
+    const { element, entry, rowKey } = hosted;
+    const store = getStore();
+    store.orderContinuation.set('running');
+    let finished = false;
+    try {
+        const answer: unknown = await callExtension(
+            'afterPlaceOrder',
+            () => element.afterPlaceOrder?.({ orderId: orderId ?? 0, successUrl: successUrl() }),
+            CALL_TIMEOUTS.afterPlaceOrder,
+            { heartbeat: heartbeatOf(rowKey) }
+        );
+        finished = callExtensionSync('the answer of afterPlaceOrder', () => navigateAfterOrder(answer, entry, successUrl()), false);
+    } catch {
+        // `callExtension()` logged why; the line below names the entry.
+    }
+    if (finished) return outcome;
+    console.error(`[hyperion-checkout] the payment element of "${entry.id}" did not finish its step after the order`);
+    const fallback = typeof entry.fallbackUrl === 'string' && entry.fallbackUrl !== '' ? resolveSameOriginUrl(entry.fallbackUrl) : null;
+    if (fallback !== null) {
+        navigateTo(fallback);
+    } else {
+        store.orderContinuation.set('open');
+    }
+    return outcome;
+}
+
+/**
+ * The quote says an order exists whose answer this page never got. The
+ * element of the request that may have placed it continues, whatever is
+ * selected now; an element that can no longer do its step did not finish it.
+ * False when no request of this page is open: the order was placed elsewhere.
+ */
+export function continueRecoveredOrder(): boolean {
+    if (isHandedOn()) return true;
+    const hosted = ordering ?? unanswered;
+    if (hosted === null) return false;
+    unanswered = null;
+    void afterPlaced(hosted, null);
+    return true;
 }
 
 function failed(message: string | null): PlaceOrderOutcome {
@@ -240,7 +319,7 @@ function failed(message: string | null): PlaceOrderOutcome {
 /**
  * The element's own `placeOrder()` did not answer in time: its request may
  * still create the order, so the quote decides, as for a lost answer of the
- * checkout's own order request. Placed: the success page. Not placed: the
+ * checkout's own order request. Placed: the element continues it. Not placed: the
  * latch is given back. Not known yet: the latch holds ("Check again").
  */
 async function lostElementOrder(hosted: HostedElement): Promise<PlaceOrderOutcome> {
@@ -340,7 +419,7 @@ async function runPrepared(rowKey: string | null, handed: PaymentData | null): P
     const key = rowKey ?? selectedRowKey(code);
     const hosted = await elementOf(key, code);
     const element = hosted?.element ?? null;
-    attempt = { id: attempt.id + 1, element, told: false };
+    attempt = { id: attempt.id + 1, hosted, told: false };
     // A method a renderer serves is never ordered without its element:
     // no validation, no payment data, no order of its own.
     if (hosted === null && matchEntry(code) !== null) {
@@ -396,19 +475,23 @@ async function runPrepared(rowKey: string | null, handed: PaymentData | null): P
                 const message = controller.signal.aborted
                     ? t('Hyperion_Checkout::payment_method_gone')
                     : (err as Error).message || t('Hyperion_Checkout::unexpected_error');
-                store.globalError.set(message);
+                showMessage(message);
                 return { status: 'done', outcome: failed(message) };
             }
         }
         if (controller.signal.aborted) {
             flow.cancelOrder();
             const message = t('Hyperion_Checkout::payment_method_gone');
-            store.globalError.set(message);
+            showMessage(message);
             return { status: 'done', outcome: failed(message) };
         }
 
+        // The quote was found ordered meanwhile, and the browser is on its way.
+        if (store.orderPlaced.get()) return { status: 'done', outcome: { status: 'placed' } };
+
         if (hosted !== null && element?.placeOrder) {
             let answer: unknown;
+            ordering = hosted;
             try {
                 answer = await callExtension(
                     'placeOrder',
@@ -417,17 +500,23 @@ async function runPrepared(rowKey: string | null, handed: PaymentData | null): P
                     { heartbeat }
                 );
             } catch (err) {
+                if (isHandedOn()) return { status: 'done', outcome: { status: 'placed' } };
+                if ((err as CheckoutError).kind === 'network') unanswered = hosted;
                 if ((err as CheckoutError).kind === 'timeout') return { status: 'done', outcome: await lostElementOrder(hosted) };
                 flow.cancelOrder();
                 const message = (err as Error).message || t('Hyperion_Checkout::unexpected_error');
                 store.globalError.set(message);
                 tellOrderFailed(err as CheckoutError);
                 return { status: 'done', outcome: failed(message) };
+            } finally {
+                ordering = null;
             }
+            if (isHandedOn()) return { status: 'done', outcome: { status: 'placed' } };
             return { status: 'done', outcome: await settleElementOutcome(hosted, answer) };
         }
 
-        const orderId: unknown = await flow.submitOrder(payment);
+        ordering = hosted;
+        const orderId: unknown = await flow.submitOrder(payment).finally(() => { ordering = null; });
         if (orderId === 'placed-unconfirmed') return { status: 'done', outcome: await afterPlaced(hosted, null) };
         // Null is a refusal, unless the request itself succeeded with an empty answer.
         if (orderId === null && store.orderOutcome.get() !== 'placed') {
@@ -500,12 +589,12 @@ export function paymentPipelineFor(rowKey: string, _entry: PaymentEntry): Paymen
             }
         },
         refreshTotals: () => flowActions().refreshPaymentInformation(),
-        setError: (message: string | null) => {
-            getStore().globalError.set(message === null ? null : plainMessage(message));
-        },
+        setError: (message: string | null) => showMessage(message === null ? null : plainMessage(message)),
     };
 }
 
 export function resetPipelineForTests(): void {
-    attempt = { id: 0, element: null, told: true };
+    attempt = { id: 0, hosted: null, told: true };
+    unanswered = null;
+    ordering = null;
 }

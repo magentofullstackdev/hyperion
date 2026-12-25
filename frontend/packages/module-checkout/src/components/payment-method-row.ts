@@ -10,6 +10,13 @@
  * the row takes its title from the entry's element class
  * (`describeToken()`) or from the token details; the method title before.
  *
+ * A `redirect`, `redirect-before-order` or `form` entry may give its row a
+ * line of plain text under the title (the description of the radio button,
+ * whose name stays the title) and a logo at the end of the label, those of
+ * the method code first. The logo is a decoration in a fixed box: its URL
+ * must be on an origin the store's files come from, any other is left out.
+ * `checkout.phtml` prints the same boxes in its placeholder rows.
+ *
  * The selected row shows the element of its entry in its body: created once
  * per row (`payment-host/mount.ts`), with its properties set before it is
  * connected, and kept when the row is deselected, so a gateway that holds
@@ -33,8 +40,21 @@ import { property } from 'lit/decorators.js';
 import { SignalWatcher } from '@lit-labs/signals';
 
 import { loadEntry, loadPaymentHost, paymentHostNow } from './payment-host/host.js';
+import { allowedStaticUrl } from '../extension/origin.js';
 import type { PaymentRow, UnsupportedRow } from './payment-host/payment-rows.js';
 import { rowKeyOf } from './payment-host/row-state.js';
+
+const refusedLogos = new Set<string>();
+
+function logoSource(url: string | null | undefined): string | null {
+    if (!url) return null;
+    const allowed = allowedStaticUrl(url);
+    if (allowed === null && !refusedLogos.has(url)) {
+        refusedLogos.add(url);
+        console.warn(`[hyperion-checkout] the logo ${url} of a payment method is not on an allowed origin`);
+    }
+    return allowed && allowed.href;
+}
 
 export class PaymentMethodRow extends SignalWatcher(LitElement) {
     @property({ attribute: false }) public row: PaymentRow | null = null;
@@ -54,6 +74,11 @@ export class PaymentMethodRow extends SignalWatcher(LitElement) {
         const m = row.method;
         const id = row.token ? `hc-pay-${row.token.key}` : `hc-pay-${m.code}`;
         const title = row.token && host !== null ? host.tokenTitle(row) : m.title;
+        const entry = row.entry;
+        const own = entry.methods?.[m.code];
+        const plain = row.token !== null || entry.type === 'element';
+        const description = plain ? null : own?.description || entry.description;
+        const logo = plain ? null : logoSource(own?.logoUrl || entry.logoUrl);
         return html`
             <div class="rounded-md border ${this.selected ? 'border-accent bg-accent/5' : 'border-subtle bg-surface'}">
                 <label for=${id}
@@ -65,11 +90,15 @@ export class PaymentMethodRow extends SignalWatcher(LitElement) {
                         class="mt-0.5 h-4 w-4 text-accent focus:ring-2 focus:ring-accent"
                         .checked=${this.selected}
                         ?disabled=${row.pending}
+                        aria-labelledby=${description ? `${id}-title` : nothing}
+                        aria-describedby=${description ? `${id}-description` : nothing}
                         @change=${this._onSelect}
                     />
-                    <span class="text-sm">
-                        <span class="font-medium text-brand">${title}</span>
+                    <span class=${description || logo ? 'min-w-0 flex-1 break-words text-sm' : 'text-sm'}>
+                        <span id=${description ? `${id}-title` : nothing} class="font-medium text-brand">${title}</span>
+                        ${description ? html`<span id="${id}-description" class="block text-secondary">${description}</span>` : nothing}
                     </span>
+                    ${logo ? html`<img src=${logo} alt="" width="40" height="24" class="-my-0.5 h-6 w-10 shrink-0 object-contain">` : nothing}
                 </label>
                 ${this.selected && host !== null ? host.renderRowBody(row, this._onRetryRow) : nothing}
             </div>

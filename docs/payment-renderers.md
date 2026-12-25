@@ -1,8 +1,9 @@
 # Payment extensions outside the checkout
 
 How a payment module adds a "save a card" action to the stored payment
-methods page, how many express buttons each placement shows, and the hint
-of a payment form field. The payment renderers of the checkout itself, the
+methods page, how many express buttons each placement shows, the hint
+of a payment form field, and the description and logo of a payment row. The
+payment renderers of the checkout itself, the
 express button entries and the rules every pool shares are in
 [Extending Hyperion](./extensions.md); this page builds on them.
 
@@ -223,3 +224,41 @@ It is translated when the page renders and reaches the browser as
 ignored with an error line; a field with a `pattern` and no `hint` is
 logged once as a notice, because the shopper then gets no suggestion of
 the format the pattern expects.
+
+## The row of a payment method
+
+A `redirect`, `redirect-before-order` or `form` entry has no element of
+its own to say what the method is. Its row can carry a line of text and a
+logo, from the entry ([Payment renderers](./extensions.md#payment-renderers))
+or, for an entry that serves several codes through `pattern`, per method
+code from its provider:
+
+```xml
+<item name="vendor_hosted" xsi:type="array">
+    <item name="method" xsi:type="string">vendor_hosted</item>
+    <item name="type" xsi:type="string">redirect</item>
+    <item name="redirect_route" xsi:type="string">vendor/redirect/start</item>
+    <item name="fallback_route" xsi:type="string">vendor/redirect/resume</item>
+    <item name="description" xsi:type="string" translate="true">You finish the payment on the page of the gateway.</item>
+    <item name="logo" xsi:type="string">Vendor_Module::images/hosted.svg</item>
+</item>
+```
+
+- The description is plain text, printed under the title, and wraps
+  freely. It is the description of the row's radio (`aria-describedby`);
+  the name of the radio stays the title. Markup in it is shown as text.
+- The logo is a static file of your module (`svg`, `png`, `webp`, `jpg`,
+  `jpeg` or `gif`), served from the store's static origin. It is drawn as
+  decoration (`alt=""`: the title names the method) inside a fixed box of
+  40 by 24 pixels at the end of the row, scaled to fit, so a row keeps its
+  height whatever the file is. A file id that cannot be resolved is ignored
+  with one log line.
+- The server prints the same row before the application starts, so a
+  description or a logo moves nothing when the checkout takes over.
+- On an `element` entry both keys are ignored with a log line: the element
+  draws what it needs in the body of its row. A per-code `title` and
+  per-code `options` apply to every type.
+
+Both reach the browser as `description` and `logoUrl` of the entry, and
+per code inside `methods`.
+

@@ -131,6 +131,9 @@ abstract class RendererPoolTestCase extends TestCase
         $assets->method('getUrlWithParams')->willReturnCallback(
             static function (string $fileId): string {
                 [$module, $path] = explode('::', $fileId, 2);
+                if (str_starts_with($module, 'Broken_')) {
+                    throw new \RuntimeException('the asset does not resolve');
+                }
                 $host = str_starts_with($module, 'Foreign_') ? 'https://evil.test' : 'https://cdn.test';
                 return $host . '/static/frontend/Vendor/theme/en_US/' . $module . '/' . $path;
             }
@@ -146,7 +149,8 @@ abstract class RendererPoolTestCase extends TestCase
         $storeManager->method('getStore')->willReturn($store);
         $url = $this->createStub(UrlInterface::class);
         $url->method('getUrl')->willReturnCallback(
-            static fn(string $route = ''): string => 'https://shop.test/' . $route . '/'
+            static fn(string $route = '', array $params = []): string =>
+                (($params['_secure'] ?? false) ? 'https' : 'http') . '://shop.test/' . $route . '/'
         );
         $log = $this->logOnce();
 

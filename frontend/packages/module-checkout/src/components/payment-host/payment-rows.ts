@@ -14,6 +14,10 @@
  * diagnostic rows of a store that asks for them
  * (`hyperion.debug.showUnsupportedPayments`).
  *
+ * The method of a row has the title its entry gives the code
+ * (`methods[code].title`), else its own; a row of a stored token is named
+ * by the token.
+ *
  * Stored payment tokens (Magento_Vault):
  *   - the vault METHOD (`braintree_cc_vault`, ...) is a regular entry of the
  *     available payment methods, for guests too;
@@ -142,6 +146,12 @@ export function selectedRowKey(code: string | null): string | null {
     return token === null ? null : rowKeyOf(code, token);
 }
 
+/** The method with the title its entry gives the code. */
+export function titledMethod(entry: PaymentEntry, method: PaymentMethodConfig): PaymentMethodConfig {
+    const title = entry.methods?.[method.code]?.title;
+    return title ? { ...method, title } : method;
+}
+
 /** Rows of the payment step: tokens first, then the methods; unsupported methods are left out. */
 export function buildPaymentRows(methods: readonly PaymentMethodConfig[]): PaymentRow[] {
     const tokenRows: PaymentRow[] = [];
@@ -158,7 +168,7 @@ export function buildPaymentRows(methods: readonly PaymentMethodConfig[]): Payme
             }
             continue;
         }
-        methodRows.push({ method, token: null, entry, pending });
+        methodRows.push({ method: titledMethod(entry, method), token: null, entry, pending });
     }
     return [...tokenRows, ...methodRows];
 }

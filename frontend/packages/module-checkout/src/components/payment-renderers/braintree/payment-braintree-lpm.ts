@@ -313,10 +313,11 @@ export class PaymentBraintreeLpm extends SignalWatcher(LitElement) {
         } catch (err) {
             if (stale()) return;
             this._status = 'error';
+            console.error(`[hyperion-checkout] Braintree local payments are not available: ${describeFailure(err)}`);
             this.dispatchEvent(new CustomEvent('hyperion-payment:error', {
                 bubbles: true,
                 composed: true,
-                detail: { message: `Braintree local payments are not available: ${describeFailure(err)}`, fatal: true },
+                detail: { message: '', fatal: true },
             }));
         }
     }

@@ -21,6 +21,25 @@
 //                card in the alert line and reloads the page when the card was added
 //   redirect     guest, hosted page method: the order is placed, the browser lands on the fake hosted page, Pay
 //                ends on the success page; Cancel returns to the cart with a message and the quote restored
+//   lost-answer  guest and customer: the order request reaches the store and its answer is dropped on the way back;
+//                the checkout finds the order by reading the quote and hands it to the entry's continuation: a
+//                redirect entry opens its route (Pay then ends on the success page), an element is asked
+//                afterPlaceOrder() with the id 0
+//   continuation guest and customer: afterPlaceOrder() of the element throws, or never answers: the shopper is not
+//                sent to the success page and reads that the order was received and its payment is still open;
+//                a redirect entry whose continuation fails sends the shopper to its fallback route
+//   fatal        guest and customer: a fatal hyperion-payment:error withdraws the row, its message is shown and
+//                announced in the payment section, the focus stays in the section and an order with another
+//                method still goes through; guest: an error before ready leaves the skeleton at once and no
+//                "not ready in time" line is logged after it; one press places the order once the element is
+//                valid again after a failed validate()
+//   message      guest and customer: a session message queued by a controller that redirects to the checkout is
+//                shown and announced there once, gone after a reload and not carried to the cart; the checkout
+//                document is never served from the page cache
+//   presentation guest (desktop and phone) and customer: a redirect row shows the description and the logo of its
+//                entry; the rows of a family served by one pattern show the title, description and logo their
+//                provider answers per method code; a code the provider withholds has no row; a reload of the
+//                checkout with those rows shifts nothing; an order with a method of the family goes through
 //   form         guest, declarative form method: the required field blocks Place Order and gets the focus, the
 //                value reaches the order payment
 //   express      the express button on the product page and the cart, with its reserved height; its module is
@@ -54,6 +73,13 @@ const METHOD = {
     redirect: 'hyperion_sample_redirect',
     form: 'hyperion_sample_form',
 };
+// The family one pattern entry serves, switched on by the part that shows its rows only.
+const WALLET = {
+    alpha: 'hyperion_sample_wallet_alpha',
+    beta: 'hyperion_sample_wallet_beta',
+    gamma: 'hyperion_sample_wallet_gamma',
+};
+const WALLET_TITLES = { alpha: 'Sample Wallet Alpha', beta: 'Sample Wallet Beta' };
 const CONFIG = {
     sampleEnabled: 'hyperion_sample/general/enabled',
     cardActive: `payment/${METHOD.card}/active`,
@@ -65,12 +91,17 @@ const CONFIG = {
     catalogMode: 'hyperion_catalog_mode/general/enabled',
     catalogModeGroups: 'hyperion_catalog_mode/general/allowed_customer_groups',
 };
-const TAG = { card: 'sample-psp-card', express: 'sample-psp-express' };
+const TAG = { card: 'sample-psp-card', express: 'sample-psp-express', redirect: 'hc-payment-redirect' };
+const OFFLINE_METHOD = 'checkmo';
+const READY_LIMIT_MS = 15000;
+const NOT_READY_LOG = 'did not report ready in time';
 const EXPRESS_ENTRY_ID = 'hyperion_sample_express';
 const ROUTES = {
     hostedField: '/hyperionsample/hosted/field',
     challenge: '/hyperionsample/threeds/challenge',
     redirectStart: '/hyperionsample/redirect/start',
+    redirectResume: '/hyperionsample/redirect/resume',
+    redirectBack: '/hyperionsample/redirect/back',
     expressStart: '/hyperionsample/express/start',
     hostedPage: /\/hyperionsample\/(redirect|express)\//,
 };
@@ -82,6 +113,15 @@ const BUTTONS = { approve: /approve/i, decline: /decline/i };
 const MESSAGES = {
     declined: 'The card verification was declined.',
     redirectCanceled: 'The sample payment was canceled. Your cart was restored.',
+    back: {
+        error: 'The sample payment was declined. Choose another payment method.',
+        warning: 'The sample payment is still being checked.',
+        notice: 'The sample payment page was closed.',
+        success: 'The sample payment method was changed.',
+    },
+    fatal: 'The sample gateway is closed for maintenance.',
+    early: 'The sample gateway did not answer.',
+    incomplete: 'The sample card needs one more step.',
 };
 const DEBUG_PARAM = 'hyperion_debug_payments=1';
 const CLI = 'hyperion:checkout:payments';
@@ -114,6 +154,13 @@ const SEL = {
     expressSlot: (placement) => `hyperion-express-slot[placement="${placement}"]`,
     expressBox: (id) => `[data-hyperion-express-button="${id}"]`,
     messages: 'hyperion-messages',
+    announcers: '#hyperion-announce-polite, #hyperion-announce-assertive',
+    paymentSection: 'checkout-payment',
+    paymentAnnounced: 'checkout-payment [role="alert"], checkout-payment [role="status"]',
+    loadError: '[data-payment-load-error]',
+    overlayBox: '[data-loading-overlay-box]',
+    paymentOpen: '[data-order-payment-open]',
+    successLinks: 'a[href*="/checkout/onepage/success"]',
     cartItems: '#hyperion-cart-items',
     addToCartForm: '#product_addtocart_form',
 };
@@ -126,7 +173,7 @@ const PRODUCTS = {
 };
 const MICHIGAN = { firstname: 'Payment', lastname: 'Checker', country: 'US', street: '1 Gateway Street', postcode: '49628', city: 'Calder', region: 'Michigan', telephone: '5552293326' };
 const ADMIN = { user: 'hyperion_e2e_payments', password: 'E2e' + Math.random().toString(36).slice(2, 10) + 'Aa1' };
-const PARTS = ['card', 'currency', 'threeds', 'vault', 'vault-add', 'redirect', 'form', 'express', 'cls', 'unsupported', 'italian', 'inactive'];
+const PARTS = ['card', 'currency', 'threeds', 'vault', 'vault-add', 'redirect', 'lost-answer', 'continuation', 'fatal', 'message', 'presentation', 'form', 'express', 'cls', 'unsupported', 'italian', 'inactive'];
 
 // ---------------------------------------------------------------- run setup
 const h = await createHarness({ usage: `<baseUrl> <slotDir> [--only ${PARTS.join(',')}] [--shots dir]`, parts: PARTS });
@@ -135,7 +182,12 @@ requireDevModules(h.slotDir, DEV_MODULES);
 const RUN = Date.now();
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const orders = [];
-const email = (tag) => `e2e.payment-api.${tag.replace(/[^a-z0-9]+/gi, '-')}.${RUN}@example.com`;
+const email = (tag) => {
+    const local = `e2e.payment-api.${tag.replace(/[^a-z0-9]+/gi, '-')}.${RUN}`;
+    // The store refuses an address whose local part is longer than 64 characters.
+    if (local.length > 64) throw new Error(`the tag "${tag}" makes an email address the store refuses`);
+    return `${local}@example.com`;
+};
 
 // Runs in every page before its scripts: the payment and express events with their target, and the moment the
 // sample card row first appears.
@@ -275,6 +327,84 @@ async function selectPayment(j, code) {
     await j.page.waitForSelector(SEL.payment(code), { timeout: 40000 });
     await j.page.check(SEL.payment(code));
     await j.settled(1200);
+}
+/** The checkout of a guest (typed address) or of the sample customer (saved address), rates listed; answers the email of the order. */
+async function atPayment(j, who, productPath, tag) {
+    if (who === 'guest') return guestCheckout(j, productPath, MICHIGAN, tag);
+    await login(j.page);
+    await addToCart(j.page, productPath);
+    await openCheckout(j);
+    check(`${tag}: rates for the default saved address`, await waitForRates(j.page));
+    await j.settled();
+    return CUSTOMER.email;
+}
+const ordersAfter = (mail, id) => Number(sql(`select count(*) from sales_order where customer_email = ${quote(mail)} and entity_id > ${Number(id)}`));
+const isOrderPost = (request) => request.method() === 'POST' && /\/payment-information(\?|$)/.test(request.url()) && !/set-payment-information/.test(request.url());
+/** The first order request reaches the store and its answer is dropped on the way back. */
+async function loseOrderAnswer(page) {
+    const state = { lost: 0 };
+    await page.route((url) => /\/rest\//.test(url.toString()), async (route) => {
+        if (!isOrderPost(route.request()) || state.lost++ > 0) return route.fallback();
+        await route.fetch({ timeout: 120000 }).catch(() => {});
+        return route.abort('connectionreset');
+    });
+    return state;
+}
+/** Where the shopper is once the order attempt settled: the module's hosted page, the success page, the "payment still open" state, the cart, or nowhere new. */
+async function landing(page, timeout = 90000) {
+    const deadline = Date.now() + timeout;
+    while (Date.now() < deadline) {
+        const url = new URL(page.url());
+        if (ROUTES.hostedPage.test(url.pathname)) return 'hosted';
+        if (url.pathname.includes('/checkout/onepage/success')) return 'success';
+        if (/\/checkout\/cart\/?$/.test(url.pathname)) return 'cart';
+        if (await page.locator(SEL.paymentOpen).count().catch(() => 0)) return 'open';
+        await sleep(250);
+    }
+    return 'none';
+}
+/**
+ * Replaces afterPlaceOrder() of an element class for this page: `record` answers the success page, `throw` throws,
+ * `hang` never answers. The order it was called with is kept in the tab's session storage, which outlives the navigation.
+ */
+const replaceContinuation = (page, tag, mode) => page.evaluate(async ([name, how]) => {
+    await customElements.whenDefined(name);
+    customElements.get(name).prototype.afterPlaceOrder = function afterPlaceOrder(order) {
+        sessionStorage.setItem('e2e-after-order', JSON.stringify(order ?? null));
+        if (how === 'throw') throw new Error('the sample continuation failed');
+        if (how === 'hang') return new Promise(() => {});
+        return { action: 'success' };
+    };
+}, [tag, mode]);
+const continuationCall = (page) => page.evaluate(() => JSON.parse(sessionStorage.getItem('e2e-after-order') ?? 'null')).catch(() => null);
+const dispatchFromElement = (page, tag, name, detail) => page.evaluate(([t, n, d]) => {
+    const element = document.querySelector(t);
+    if (element === null) return false;
+    element.dispatchEvent(new CustomEvent(n, { bubbles: true, composed: true, detail: d }));
+    return true;
+}, [tag, name, detail]);
+/** The focused element, through open shadow roots, and whether it sits in the payment section or the order overlay. */
+const focusPlace = (page) => page.evaluate(([section, overlay]) => {
+    let active = document.activeElement;
+    while (active?.shadowRoot?.activeElement) active = active.shadowRoot.activeElement;
+    const lost = active === null || active === document.body || active === document.documentElement;
+    return {
+        lost,
+        inPayment: !lost && active.closest(section) !== null,
+        inOverlay: !lost && active.closest(overlay) !== null,
+        what: lost ? 'body' : `${active.localName}${active.id ? `#${active.id}` : ''}${active.getAttribute('role') ? `[role=${active.getAttribute('role')}]` : ''}`,
+    };
+}, [SEL.paymentSection, SEL.overlayBox]);
+const cardReady = async (j) => {
+    await selectPayment(j, METHOD.card);
+    return j.page.waitForFunction(() => (window.__e2eEvents ?? []).some((e) => e.name === 'hyperion-payment:ready'), null, { timeout: 30000 }).then(() => true, () => false);
+};
+/** An order with an offline method, which also leaves the customer's cart empty; null when the method is not offered. */
+async function offlineOrder(j, mail, label) {
+    if (!(await offeredRows(j.page)).includes(OFFLINE_METHOD)) return null;
+    await selectPayment(j, OFFLINE_METHOD);
+    await waitForGate(j.page);
+    return placeAndWait(j, mail, label);
 }
 const sampleRequests = (j, mark = { requests: 0 }) => j.requestsSince(mark).filter((r) => r.url.includes(`/${MODULE_PATH}/`));
 
@@ -557,6 +687,369 @@ scenarios.redirect = async () => {
                 expectEqual('cancel: the order is canceled', after?.state ?? null, 'canceled');
             }
             h.noProblems(j, outcome);
+        } finally { await j.close(); }
+    }
+};
+
+scenarios['lost-answer'] = async () => {
+    sampleOn();
+    for (const who of ['guest', 'customer']) {
+        // A redirect entry: the order found by reading the quote still opens the entry's route.
+        {
+            const j = await journey();
+            const { page } = j;
+            const tag = `${who} lost answer, redirect`;
+            try {
+                const mail = await atPayment(j, who, PRODUCTS.redirectPay, tag);
+                await selectPayment(j, METHOD.redirect);
+                check(`${tag}: Place Order usable with the redirect method`, await waitForGate(page), await text(page, SEL.placeOrderHint));
+                const before = lastOrder(mail)?.id ?? 0;
+                const answer = await loseOrderAnswer(page);
+                await page.locator(SEL.placeOrder).click();
+                const where = await landing(page);
+                await j.settled(1500);
+                const order = lastOrder(mail);
+                const placed = order !== null && order.id > before;
+                if (placed) orders.push(`${order.increment} (${tag}, ${mail})`);
+                check(`${tag}: the store placed exactly one order and its answer was lost`, answer.lost === 1 && ordersAfter(mail, before) === 1 && order?.method === METHOD.redirect,
+                    `${answer.lost} answers dropped, ${ordersAfter(mail, before)} new orders, ${JSON.stringify(order ?? null).slice(0, 160)}`);
+                check(`${tag}: the shopper is sent to the entry's route, not to the success page`, where === 'hosted', `${where}: ${page.url().replace(base, '')}`);
+                if (where === 'hosted') {
+                    await page.locator(SEL.hostedPay).first().click().catch(() => {});
+                    await page.waitForURL((url) => url.toString().includes('/checkout/onepage/success'), { timeout: 60000 }).catch(() => {});
+                    check(`${tag}: Pay on the hosted page ends on the success page`, page.url().includes('/checkout/onepage/success'), page.url().replace(base, ''));
+                    expectEqual(`${tag}: the order is invoiced and processing`, lastOrder(mail)?.state ?? null, 'processing');
+                }
+                h.noProblems(j, tag);
+            } finally { await j.close(); }
+        }
+        // An element with afterPlaceOrder(): it is asked for the order found by reading the quote.
+        {
+            const j = await journey();
+            const { page } = j;
+            const tag = `${who} lost answer, element`;
+            try {
+                const mail = await atPayment(j, who, PRODUCTS.card, tag);
+                await payByCard(j, mail, tag, { slowModule: false });
+                await replaceContinuation(page, TAG.card, 'record');
+                const before = lastOrder(mail)?.id ?? 0;
+                const answer = await loseOrderAnswer(page);
+                await page.locator(SEL.placeOrder).click();
+                const where = await landing(page);
+                await j.settled(1500);
+                const order = lastOrder(mail);
+                if (order !== null && order.id > before) orders.push(`${order.increment} (${tag}, ${mail})`);
+                check(`${tag}: the store placed exactly one order and its answer was lost`, answer.lost === 1 && ordersAfter(mail, before) === 1 && order?.method === METHOD.card,
+                    `${answer.lost} answers dropped, ${ordersAfter(mail, before)} new orders, ${JSON.stringify(order ?? null).slice(0, 160)}`);
+                const call = await continuationCall(page);
+                check(`${tag}: afterPlaceOrder() of the element is called, with an id that is not positive and the success page address`,
+                    call !== null && !(Number(call.orderId) > 0) && String(call.successUrl ?? '').includes('/checkout/onepage/success'), JSON.stringify(call));
+                check(`${tag}: the answer "success" of the element ends on the success page`, where === 'success', `${where}: ${page.url().replace(base, '')}`);
+                h.noProblems(j, tag);
+            } finally { await j.close(); }
+        }
+    }
+};
+
+scenarios.continuation = async () => {
+    sampleOn();
+    for (const who of ['guest', 'customer']) {
+        for (const mode of ['throw', 'hang']) {
+            const j = await journey();
+            const { page } = j;
+            const tag = `${who}, afterPlaceOrder() ${mode === 'throw' ? 'throws' : 'never answers'}`;
+            try {
+                const mail = await atPayment(j, who, mode === 'throw' ? PRODUCTS.approve : PRODUCTS.decline, `${who} step ${mode}`);
+                await payByCard(j, mail, tag, { slowModule: false });
+                await replaceContinuation(page, TAG.card, mode);
+                const before = lastOrder(mail)?.id ?? 0;
+                await page.locator(SEL.placeOrder).click();
+                const where = await landing(page, 60000);
+                await j.settled(2000);
+                const order = lastOrder(mail);
+                if (order !== null && order.id > before) orders.push(`${order.increment} (${tag}, ${mail})`);
+                check(`${tag}: the order exists and the element was asked to continue`, ordersAfter(mail, before) === 1 && await continuationCall(page) !== null, `${ordersAfter(mail, before)} new orders, call ${JSON.stringify(await continuationCall(page))}`);
+                check(`${tag}: the shopper is not sent to the success page`, where === 'open' && !page.url().includes('/checkout/onepage/success'), `${where}: ${page.url().replace(base, '')}`);
+                if (where === 'open') {
+                    const state = await page.evaluate(([box, links]) => {
+                        const node = document.querySelector(box);
+                        const shown = (element) => element.checkVisibility?.() !== false;
+                        return {
+                            words: (node?.innerText ?? '').replace(/\s+/g, ' ').trim(),
+                            ownLinks: [...(node?.querySelectorAll('a[href]') ?? [])].map((a) => a.getAttribute('href')),
+                            successLinks: [...document.querySelectorAll(links)].filter(shown).length,
+                            spinner: node?.querySelector('.animate-spin') !== null,
+                        };
+                    }, [SEL.paymentOpen, SEL.successLinks]);
+                    check(`${tag}: the page says the order was received and its payment is not complete, without the word success`,
+                        /received/i.test(state.words) && /payment/i.test(state.words) && !/success|redirecting/i.test(state.words), state.words.slice(0, 200));
+                    check(`${tag}: no link to the success page is shown, and the state offers a way on`, state.successLinks === 0 && state.ownLinks.length > 0 && !state.spinner, JSON.stringify(state).slice(0, 300));
+                    const focus = await focusPlace(page);
+                    check(`${tag}: the focus is in the box that says so`, focus.inOverlay, focus.what);
+                }
+                h.noProblems(j, tag);
+            } finally { await j.close(); }
+        }
+        // The entry names a fallback route: a failed continuation goes there.
+        {
+            const j = await journey();
+            const { page } = j;
+            const tag = `${who}, a redirect entry whose continuation fails`;
+            try {
+                const mail = await atPayment(j, who, PRODUCTS.redirectCancel, `${who} step fallback`);
+                const entry = rendererFor(await hyperionConfig(page), METHOD.redirect);
+                check(`${tag}: the entry carries its fallback address`, typeof entry?.fallbackUrl === 'string' && entry.fallbackUrl.includes(ROUTES.redirectResume), JSON.stringify(entry?.fallbackUrl ?? null));
+                await selectPayment(j, METHOD.redirect);
+                await waitForGate(page);
+                await replaceContinuation(page, TAG.redirect, 'throw');
+                const before = lastOrder(mail)?.id ?? 0;
+                const mark = j.mark();
+                await page.locator(SEL.placeOrder).click();
+                const where = await landing(page, 60000);
+                await j.settled(1500);
+                const order = lastOrder(mail);
+                if (order !== null && order.id > before) orders.push(`${order.increment} (${tag}, ${mail})`);
+                const asked = j.requestsSince(mark).some((r) => r.url.includes(ROUTES.redirectResume));
+                check(`${tag}: the shopper is sent to the fallback route and from there to the hosted page`, ordersAfter(mail, before) === 1 && asked && where === 'hosted', `${where}: ${page.url().replace(base, '')}, fallback requested ${asked}`);
+                if (where === 'hosted') {
+                    await page.locator(SEL.hostedCancel).first().click().catch(() => {});
+                    await page.waitForURL((url) => /\/checkout\/cart\/?$/.test(url.pathname), { timeout: 60000 }).catch(() => {});
+                    expectEqual(`${tag}: Cancel on the hosted page cancels the order`, lastOrder(mail)?.state ?? null, 'canceled');
+                    // The restored cart of the customer is emptied again by an offline order.
+                    if (who === 'customer') {
+                        await openCheckout(j);
+                        await waitForRates(page);
+                        await j.settled();
+                        const plain = await offlineOrder(j, mail, `${tag}, cart emptied`);
+                        if (plain === null) console.log(`note: ${OFFLINE_METHOD} is not offered, the restored line stays in the cart of ${mail}`);
+                    }
+                }
+                h.noProblems(j, tag);
+            } finally { await j.close(); }
+        }
+    }
+};
+
+scenarios.fatal = async () => {
+    sampleOn();
+    for (const who of ['guest', 'customer']) {
+        const j = await journey();
+        const { page } = j;
+        const tag = `${who}, fatal error`;
+        try {
+            const mail = await atPayment(j, who, PRODUCTS.vaultFirst, tag);
+            check(`${tag}: the card element is ready`, await cardReady(j));
+            await page.focus(SEL.payment(METHOD.card));
+            await dispatchFromElement(page, TAG.card, 'hyperion-payment:error', { fatal: true, message: MESSAGES.fatal });
+            await j.settled(800);
+            check(`${tag}: the row is withdrawn`, await page.locator(SEL.payment(METHOD.card)).count() === 0, (await offeredRows(page)).join(', '));
+            const shown = await page.evaluate(([section, live, words]) => ({
+                inSection: (document.querySelector(section)?.innerText ?? '').includes(words),
+                announced: [...document.querySelectorAll(live)].some((e) => e.textContent.includes(words)),
+            }), [SEL.paymentSection, SEL.paymentAnnounced, MESSAGES.fatal]);
+            check(`${tag}: its message is shown in the payment section, in a region a screen reader announces`, shown.inSection && shown.announced, JSON.stringify(shown));
+            const focus = await focusPlace(page);
+            check(`${tag}: the focus stays in the payment section, never on the body`, focus.inPayment, focus.what);
+            const plain = await offlineOrder(j, mail, `${tag}, another method`);
+            if (plain === null) skip(`${tag}: an order with another method`, `${OFFLINE_METHOD} is not offered`);
+            else check(`${tag}: an order with another method goes through`, plain.order !== null && plain.onSuccess, await visibleErrors(page));
+            h.noProblems(j, tag);
+        } finally { await j.close(); }
+    }
+    // Before ready: the hosted field is held back, so the element exists and has not reported ready.
+    for (const fatal of [false, true]) {
+        const j = await journey();
+        const { page } = j;
+        const tag = `guest, ${fatal ? 'fatal ' : ''}error before ready`;
+        const lines = [];
+        page.on('console', (message) => lines.push(message.text()));
+        try {
+            await guestCheckout(j, PRODUCTS.vaultSecond, MICHIGAN, fatal ? 'guest early fatal' : 'guest early error');
+            await page.route((url) => url.toString().includes(ROUTES.hostedField), async (route) => { await sleep(READY_LIMIT_MS + 10000); await route.continue().catch(() => {}); });
+            await page.check(SEL.payment(METHOD.card));
+            const row = SEL.paymentRow(METHOD.card);
+            await page.waitForSelector(`${row} ${TAG.card}`, { state: 'attached', timeout: 20000 }).catch(() => {});
+            const waiting = await page.locator(`${row} ${SEL.rowSkeleton}`).count() > 0 && !(await events(page)).some((e) => e.name === 'hyperion-payment:ready');
+            check(`${tag}: the row shows its skeleton and the element has not reported ready`, waiting);
+            const sent = Date.now();
+            await dispatchFromElement(page, TAG.card, 'hyperion-payment:error', { fatal, message: MESSAGES.early });
+            await page.waitForFunction((s) => document.querySelector(s) === null, SEL.rowSkeleton, { timeout: 3000 }).catch(() => {});
+            const skeletons = await page.locator(SEL.rowSkeleton).count();
+            check(`${tag}: the skeleton leaves at once`, skeletons === 0 && Date.now() - sent < 3500, `${skeletons} skeleton nodes ${Date.now() - sent} ms after the error`);
+            const words = await page.evaluate(() => document.querySelector('checkout-app')?.innerText ?? '');
+            check(`${tag}: the message is shown`, words.includes(MESSAGES.early), (await visibleErrors(page)).slice(0, 160));
+            if (fatal) {
+                check(`${tag}: the row is withdrawn`, await page.locator(SEL.payment(METHOD.card)).count() === 0);
+            } else {
+                check(`${tag}: the row offers to try again`, await page.locator(`${row} ${SEL.loadError} button`).count() === 1);
+            }
+            await sleep(Math.max(0, READY_LIMIT_MS + 2000 - (Date.now() - sent)));
+            const late = lines.filter((line) => line.includes(NOT_READY_LOG));
+            check(`${tag}: no "${NOT_READY_LOG}" line is logged after the element reported the error itself`, late.length === 0, late.join(' | ').slice(0, 200));
+            h.noProblems(j, tag);
+        } finally { await j.close(); }
+    }
+    // A failed validate(): how many presses the order needs once the element is valid again.
+    {
+        const j = await journey();
+        const { page } = j;
+        const tag = 'guest, failed validate()';
+        try {
+            const mail = await guestCheckout(j, PRODUCTS.form, MICHIGAN, tag);
+            await payByCard(j, mail, tag, { slowModule: false });
+            await page.evaluate(([name, words]) => {
+                const element = document.querySelector(name);
+                const validate = element.validate?.bind(element);
+                element.validate = () => {
+                    window.__e2eValidations = (window.__e2eValidations ?? 0) + 1;
+                    if (window.__e2eValidations === 1) {
+                        element.dispatchEvent(new CustomEvent('hyperion-payment:invalid', { bubbles: true, composed: true, detail: { message: words } }));
+                        return false;
+                    }
+                    return validate ? validate() : true;
+                };
+            }, [TAG.card, MESSAGES.incomplete]);
+            const mark = j.mark();
+            await page.locator(SEL.placeOrder).click();
+            await page.waitForSelector(SEL.placeOrderHint, { timeout: 10000 }).catch(() => {});
+            await j.settled(800);
+            check(`${tag}: the first press is held and no order request is sent`, orderRequests(j, mark).length === 0 && orderCount(mail) === 0 && await waitForGate(page, false, 3000), `${orderRequests(j, mark).length} order requests, hint: ${await text(page, SEL.placeOrderHint)}`);
+            await dispatchFromElement(page, TAG.card, 'hyperion-payment:valid', {});
+            check(`${tag}: Place Order opens again once the element reports valid`, await waitForGate(page, true, 10000), await text(page, SEL.placeOrderHint));
+            const result = await placeAndWait(j, mail, tag);
+            check(`${tag}: one press places the order once the element is valid again`, result.order !== null && result.requests.length === 1, `${result.requests.length} order requests, validate() called ${await page.evaluate(() => window.__e2eValidations).catch(() => 'n/a')} times, ${await visibleErrors(page)}`);
+            h.noProblems(j, tag);
+        } finally { await j.close(); }
+    }
+};
+
+scenarios.message = async () => {
+    sampleOn();
+    const cacheVerdict = async (page) => (await (await page.request.get(base + '/checkout/', { headers: { 'X-Magento-Debug': '1' }, maxRedirects: 0 })).headersArray())
+        .filter((header) => /^x-magento-cache-debug$/i.test(header.name)).map((header) => header.value).join(',') || 'no verdict';
+    const shownMessages = (page) => page.evaluate((s) => [...document.querySelectorAll(`${s} [data-tone]`)].map((e) => ({ tone: e.getAttribute('data-tone'), words: e.textContent.replace(/\s+/g, ' ').trim() })), SEL.messages);
+    for (const who of ['guest', 'customer']) {
+        for (const kind of who === 'guest' ? ['error', 'warning', 'notice', 'success'] : ['error']) {
+            const j = await journey();
+            const { page } = j;
+            const tag = `${who}, ${kind} message`;
+            const words = MESSAGES.back[kind];
+            try {
+                if (who === 'customer') await login(page);
+                await addToCart(page, PRODUCTS.unsupported);
+                await page.goto(`${base}${ROUTES.redirectBack}${kind === 'error' ? '' : `?kind=${kind}`}`, { waitUntil: 'load' });
+                const mounted = await page.waitForSelector(SEL.placeOrder, { timeout: 40000 }).then(() => true, () => false);
+                check(`${tag}: the controller redirects to the checkout, which opens`, mounted && /\/checkout\/?$/.test(new URL(page.url()).pathname), page.url().replace(base, ''));
+                const announced = await page.waitForFunction(([regions, text]) => [...document.querySelectorAll(regions)].some((e) => e.textContent.includes(text)), [SEL.announcers, words], { timeout: 8000 }).then(() => true, () => false);
+                const first = await shownMessages(page);
+                check(`${tag}: the message is shown on the checkout page, once`, first.filter((m) => m.words.includes(words)).length === 1 && first.find((m) => m.words.includes(words))?.tone === kind, JSON.stringify(first).slice(0, 240));
+                check(`${tag}: the message is announced`, announced, await page.evaluate((s) => [...document.querySelectorAll(s)].map((e) => e.textContent.trim()).join(' | '), SEL.announcers));
+                await page.reload({ waitUntil: 'load' });
+                await page.waitForSelector(SEL.placeOrder, { timeout: 40000 }).catch(() => {});
+                await j.settled(1500);
+                check(`${tag}: a reload does not repeat it`, !(await shownMessages(page)).some((m) => m.words.includes(words)), JSON.stringify(await shownMessages(page)).slice(0, 200));
+                await page.goto(`${base}/checkout/cart/`, { waitUntil: 'load' });
+                await j.settled(1500);
+                check(`${tag}: it is not carried to the next page`, !(await shownMessages(page)).some((m) => m.words.includes(words)), JSON.stringify(await shownMessages(page)).slice(0, 200));
+                if (h.noEdge) {
+                    skip(`${tag}: the checkout document is never served from the page cache`, 'no edge cache in front of this store');
+                } else {
+                    await cacheVerdict(page);
+                    const verdict = await cacheVerdict(page);
+                    check(`${tag}: the checkout document is never served from the page cache`, !/HIT/i.test(verdict), verdict);
+                }
+                if (who === 'customer') {
+                    await openCheckout(j);
+                    await waitForRates(page);
+                    await j.settled();
+                    const plain = await offlineOrder(j, CUSTOMER.email, `${tag}, cart emptied`);
+                    if (plain === null) console.log(`note: ${OFFLINE_METHOD} is not offered, the line stays in the cart of ${CUSTOMER.email}`);
+                    else check(`${tag}: an order goes through afterwards`, plain.order !== null && plain.onSuccess, await visibleErrors(page));
+                }
+                h.noProblems(j, tag);
+            } finally { await j.close(); }
+        }
+    }
+};
+
+scenarios.presentation = async () => {
+    sampleOn(Object.fromEntries([WALLET.alpha, WALLET.beta, WALLET.gamma].map((code) => [`payment/${code}/active`, '1'])));
+    const observeShifts = () => {
+        window.__shifts = [];
+        new PerformanceObserver((list) => {
+            for (const e of list.getEntries()) {
+                if (!e.hadRecentInput) window.__shifts.push({ value: e.value, sources: (e.sources || []).slice(0, 3).map((s) => (s.node?.localName ?? s.node?.parentElement?.localName ?? '?') + (s.node?.id ? '#' + s.node.id : '')) });
+            }
+        }).observe({ type: 'layout-shift', buffered: true });
+    };
+    /** What a row shows: title, description (and whether the radio is described by it), the logo and its box. */
+    const rowFacts = (page, code) => page.evaluate(async ([radio]) => {
+        const input = document.querySelector(radio);
+        const label = input?.closest('label') ?? null;
+        if (label === null) return null;
+        const byIds = (ids) => (ids ?? '').split(/\s+/).filter(Boolean).map((id) => document.getElementById(id)?.textContent.replace(/\s+/g, ' ').trim() ?? '').join(' ');
+        const image = label.querySelector('img');
+        if (image !== null && !image.complete) await new Promise((resolve) => { image.addEventListener('load', resolve, { once: true }); image.addEventListener('error', resolve, { once: true }); setTimeout(resolve, 8000); });
+        const box = image?.getBoundingClientRect();
+        return {
+            words: label.innerText.replace(/\s+/g, ' ').trim(),
+            name: byIds(input.getAttribute('aria-labelledby')),
+            described: byIds(input.getAttribute('aria-describedby')),
+            logo: image === null ? null : { loaded: image.naturalWidth > 0, alt: image.getAttribute('alt'), width: Math.round(box.width), height: Math.round(box.height), src: image.currentSrc },
+        };
+    }, [SEL.payment(code)]);
+    for (const [who, phone, pay] of [['guest', false, WALLET.alpha], ['guest', true, METHOD.redirect], ['customer', false, WALLET.beta]]) {
+        const j = await journey({ phone, ...(phone ? { viewport: { width: 320, height: 568 } } : {}), initScripts: [observeShifts] });
+        const { page } = j;
+        const tag = `${who}${phone ? ' on a phone 320 px wide' : ''}, row presentation`;
+        try {
+            const mail = await atPayment(j, who, PRODUCTS.italian, `${who}${phone ? ' phone' : ''} rows`);
+            const config = await hyperionConfig(page);
+            const redirect = rendererFor(config, METHOD.redirect);
+            const family = rendererFor(config, WALLET.alpha);
+            check(`${tag}: the redirect entry carries a description and the address of a logo`, typeof redirect?.description === 'string' && redirect.description !== '' && /\.svg(\?|$)/.test(redirect?.logoUrl ?? ''),
+                JSON.stringify({ description: redirect?.description, logoUrl: redirect?.logoUrl }).slice(0, 260));
+            check(`${tag}: one entry serves the family by pattern, with an answer per code and the withheld code`,
+                family?.pattern !== null && family?.methods?.[WALLET.alpha]?.title === WALLET_TITLES.alpha && family?.methods?.[WALLET.beta]?.title === WALLET_TITLES.beta && (family?.withheld ?? []).includes(WALLET.gamma),
+                JSON.stringify({ pattern: family?.pattern, methods: family?.methods, withheld: family?.withheld }).slice(0, 400));
+            await page.waitForSelector(SEL.payment(WALLET.alpha), { timeout: 40000 }).catch(() => {});
+            const rows = await offeredRows(page);
+            check(`${tag}: the two served codes of the family have a row, the withheld one has none`, rows.includes(WALLET.alpha) && rows.includes(WALLET.beta) && !rows.includes(WALLET.gamma)
+                && await page.locator(`[data-payment-unsupported]:has-text("${WALLET.gamma}")`).count() === 0, rows.join(', '));
+            const alpha = await rowFacts(page, WALLET.alpha);
+            const beta = await rowFacts(page, WALLET.beta);
+            const hosted = await rowFacts(page, METHOD.redirect);
+            check(`${tag}: the rows of the family read differently: each shows the title of its code`, alpha?.name === WALLET_TITLES.alpha && beta?.name === WALLET_TITLES.beta, JSON.stringify([alpha?.name, beta?.name]));
+            check(`${tag}: each shows the description of its code, tied to its radio`, alpha?.described === family?.methods?.[WALLET.alpha]?.description && beta?.described === family?.methods?.[WALLET.beta]?.description
+                && alpha.described !== beta.described && alpha.words.includes(alpha.described), JSON.stringify([alpha?.described, beta?.described]));
+            check(`${tag}: the code with a logo shows it in its box of 40 by 24, as decoration; the code without one shows none`,
+                alpha?.logo?.loaded === true && alpha.logo.alt === '' && alpha.logo.width === 40 && alpha.logo.height === 24 && beta?.logo === null, JSON.stringify([alpha?.logo, beta?.logo]).slice(0, 300));
+            check(`${tag}: the redirect row shows the description and the logo of its entry`, hosted?.described === redirect?.description && hosted?.logo?.loaded === true && hosted.logo.width === 40 && hosted.logo.height === 24,
+                JSON.stringify(hosted).slice(0, 300));
+            // The rows are in the first frame of a reload: the server prints them, the application takes over.
+            await page.reload({ waitUntil: 'load' });
+            await page.waitForSelector(SEL.payment(WALLET.alpha), { timeout: 40000 }).catch(() => {});
+            await sleep(4000);
+            const shifts = await page.evaluate(() => window.__shifts ?? []);
+            const cls = shifts.reduce((a, shift) => a + shift.value, 0);
+            check(`${tag}: a reload of the checkout with these rows shifts nothing`, cls === 0 && (await offeredRows(page)).includes(WALLET.alpha), cls === 0 ? '' : `${cls.toFixed(4)}: ${shifts.map((shift) => shift.sources.join('|')).join('; ')}`.slice(0, 300));
+            await j.settled();
+            await selectPayment(j, pay);
+            check(`${tag}: Place Order usable with ${pay}`, await waitForGate(page), await text(page, SEL.placeOrderHint));
+            if (pay === METHOD.redirect) {
+                const before = lastOrder(mail)?.id ?? 0;
+                await page.locator(SEL.placeOrder).click();
+                const where = await landing(page);
+                if (where === 'hosted') await page.locator(SEL.hostedPay).first().click().catch(() => {});
+                await page.waitForURL((url) => url.toString().includes('/checkout/onepage/success'), { timeout: 60000 }).catch(() => {});
+                const order = lastOrder(mail);
+                if (order !== null && order.id > before) orders.push(`${order.increment} (${tag}, ${mail})`);
+                check(`${tag}: an order with the redirect method goes through`, order !== null && order.id > before && order.method === pay && page.url().includes('/checkout/onepage/success'), `${where}: ${page.url().replace(base, '')}`);
+            } else {
+                const result = await placeAndWait(j, mail, tag);
+                check(`${tag}: an order with ${pay} goes through and is recorded with that code`, result.order !== null && result.onSuccess && result.order.method === pay, `${JSON.stringify(result.order ?? null).slice(0, 160)} ${await visibleErrors(page)}`);
+            }
+            h.noProblems(j, tag);
         } finally { await j.close(); }
     }
 };

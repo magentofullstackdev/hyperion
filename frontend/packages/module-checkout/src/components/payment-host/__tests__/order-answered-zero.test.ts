@@ -2,42 +2,35 @@
 // Copyright (c) 2026 Sergiu Ro -- magentofullstackdev
 
 /**
- * A payment module that creates the order when the shopper returns from the
- * gateway answers the order request with the id 0. The whole way is real
- * here, from the pipeline through the flow actions and the REST client to
- * the `redirect` element; only the server and the navigation are doubles.
+ * The order of a hosted page gateway continues on the gateway however the
+ * checkout learned of it. A payment module that creates the order when the
+ * shopper returns answers the order request with the id 0; an answer that
+ * got lost leaves the quote to tell, at once or on a later read. The whole
+ * way is real here, from the pipeline through the flow actions and the REST
+ * client to the `redirect` element; only the server and the navigation are
+ * doubles.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../../../utils/navigate.js', () => ({ navigateTo: vi.fn() }));
 
-import { configureApiClient, resetApiClientForTests } from '../../../api/client.js';
-import { setCheckoutConfig } from '../../../bootstrap-config.js';
 import paymentRenderers from '../../../fixtures/payment-renderers.json' with { type: 'json' };
-import enUS from '../../../i18n/en_US.json' with { type: 'json' };
-import { initFlowActions, resetFlowActionsForTests } from '../../../store/flow-actions.js';
-import { resetFlowSelectorsForTests } from '../../../store/flow-selectors.js';
-import { createStore, setStoreForTests, type Store } from '../../../store/index.js';
-import { stopOrderRecovery } from '../../../store/recovery.js';
-import { expectedAgreements } from '../../../store/selectors.js';
-import type { CheckoutConfig } from '../../../types/config.js';
-import type { ShippingMethod } from '../../../types/shipping.js';
-import type { Totals } from '../../../types/totals.js';
-import { setActiveCatalogForTests, t } from '../../../utils/i18n.js';
+import type { Store } from '../../../store/index.js';
+import { CALL_TIMEOUTS } from '../../../extension/call.js';
+import { RECHECK_DELAY_MS } from '../../../store/recovery.js';
+import { t } from '../../../utils/i18n.js';
 import { navigateTo } from '../../../utils/navigate.js';
 import '../../payment-renderers/payment-redirect.js';
 import type { PaymentRedirect } from '../../payment-renderers/payment-redirect.js';
 import { createMockContext, mountPaymentElement } from '../../payment-renderers/__tests__/mock-context.js';
-import { registerHosted, resetHostedForTests } from '../element-registry.js';
 import type { PaymentEntry } from '../entries.js';
-import { placeOrderFromButton, resetPipelineForTests } from '../pipeline.js';
-import { patchEntry, patchRow, resetPaymentRowsForTests } from '../row-state.js';
+import { loadPaymentHost } from '../host.js';
+import '../importer.js';
+import { placeOrderFromButton } from '../pipeline.js';
+import { closeOrderPage, gone, hostElement, json, lost, refused, openOrderPage, ORIGIN, SHOPPERS, SUCCESS, type Answer } from './order-page.js';
 
-const ORIGIN = window.location.origin;
-const SUCCESS = `${ORIGIN}/checkout/onepage/success/`;
 const ROUTE = `${ORIGIN}/vendorpsp/redirect/start/`;
 const CODE = 'vendor_hosted';
-const FLATRATE = { carrier_code: 'flatrate', method_code: 'flatrate' };
 
 const ENTRY: PaymentEntry = {
     ...(paymentRenderers[0] as unknown as PaymentEntry),
@@ -51,103 +44,45 @@ const ENTRY: PaymentEntry = {
     redirect: { route: ROUTE, configPath: null },
 } as unknown as PaymentEntry;
 
-/** The two kinds of shopper: where the order goes, and what the quote answers while it is active. */
-const SHOPPERS = [
-    { shopper: 'guest', guest: true, cart: 'guest-carts/masked-1', active: { id: 464, is_active: true } },
-    { shopper: 'customer', guest: false, cart: 'carts/mine', active: { id: 465, is_active: true } },
-] as const;
+const OTHER = 'vendor_other';
+const OTHER_ROUTE = `${ORIGIN}/vendorother/redirect/start/`;
+const OTHER_ENTRY: PaymentEntry = { ...ENTRY, id: OTHER, method: OTHER, redirect: { route: OTHER_ROUTE, configPath: null } };
 
-type Answer = () => Promise<Response>;
-const json = (body: unknown): Answer => async () => new Response(JSON.stringify(body), {
-    status: 200,
-    headers: { 'Content-Type': 'application/json' },
-});
-const lost: Answer = async () => { throw new TypeError('Failed to fetch'); };
-
-describe('an order request answered with the id 0', () => {
+describe('the order of a redirect entry', () => {
     let store: Store;
+    let element: PaymentRedirect;
+    let otherAfterPlaceOrder: ReturnType<typeof vi.spyOn>;
     let afterPlaceOrder: ReturnType<typeof vi.spyOn>;
-    /** The requests sent, as `METHOD path`. */
     let requests: string[];
-    /** What the server answers, by `METHOD path`; a request without an answer fails the test. */
     let server: Record<string, Answer>;
 
-    beforeEach(() => {
-        setActiveCatalogForTests(enUS);
-        setCheckoutConfig({
-            defaultSuccessPageUrl: SUCCESS,
-            hyperion: { enabled: true, paymentRenderers: [ENTRY] },
-        } as unknown as CheckoutConfig);
-        resetFlowSelectorsForTests();
-        resetFlowActionsForTests();
-        requests = [];
-        server = {};
-        configureApiClient({
-            baseUrl: ORIGIN,
-            storeCode: 'default',
-            readFormKey: () => '',
-            fetch: (async (input: RequestInfo | URL, init?: RequestInit) => {
-                const request = `${init?.method ?? 'GET'} ${String(input).replace(`${ORIGIN}/rest/default/V1/`, '')}`;
-                requests.push(request);
-                const answer = server[request];
-                if (answer === undefined) throw new Error(`no answer prepared for ${request}`);
-                return answer();
-            }) as typeof fetch,
-        });
-
-        // A quote the server confirmed: Place Order has nothing left to save.
-        store = createStore();
-        setStoreForTests(store);
-        store.maskedQuoteId.set('masked-1');
-        store.quoteId.set('465' as never);
-        store.email.set('ok@example.com');
-        store.shippingAddress.set({
-            country_id: 'US',
-            city: 'Calder',
-            firstname: 'Veronica',
-            lastname: 'Costello',
-            telephone: '555',
-            postcode: '49628',
-            street: ['6146 Honey Bluff Parkway'],
-        });
-        store.billingSameAsShipping.set(true);
-        store.availableShippingMethods.set([{
-            ...FLATRATE, carrier_title: 'Flat Rate', method_title: 'Fixed', amount: 5, base_amount: 5,
-            available: true, error_message: '', price_excl_tax: 5, price_incl_tax: 5,
-        } as ShippingMethod]);
-        store.selectedShippingMethod.set(FLATRATE);
-        store.appliedShippingMethod.set(FLATRATE);
-        store.availablePaymentMethods.set([{ code: CODE, title: 'Pay on the gateway page' }]);
-        store.selectedPaymentMethod.set(CODE);
-        store.totals.set({ grand_total: '57.00', base_grand_total: '57.00', items: [], total_segments: [] } as unknown as Totals);
-        expectedAgreements.set([]);
-        initFlowActions();
-
-        const { element } = mountPaymentElement<PaymentRedirect>('hc-payment-redirect', {
+    function hostRedirect(entry: PaymentEntry): PaymentRedirect {
+        const { element: hosted } = mountPaymentElement<PaymentRedirect>('hc-payment-redirect', {
             context: createMockContext().context,
-            method: { code: CODE, title: 'Pay on the gateway page' },
-            options: { redirect: { route: ROUTE, configPath: null } },
+            method: { code: entry.id, title: entry.id },
+            options: { redirect: entry.redirect },
         });
+        hostElement(entry, hosted);
+        return hosted;
+    }
+
+    beforeEach(async () => {
+        // The page has the payment host before the first press.
+        await loadPaymentHost();
+        ({ store, requests, server } = openOrderPage(ENTRY, [OTHER_ENTRY]));
+        element = hostRedirect(ENTRY);
         afterPlaceOrder = vi.spyOn(element, 'afterPlaceOrder');
-        registerHosted({ rowKey: CODE, code: CODE, entry: ENTRY, element, beats: new Set() });
-        patchEntry(CODE, { load: 'ready' });
-        patchRow(CODE, { ready: true });
+        otherAfterPlaceOrder = vi.spyOn(hostRedirect(OTHER_ENTRY), 'afterPlaceOrder');
         vi.mocked(navigateTo).mockClear();
     });
 
     afterEach(() => {
-        stopOrderRecovery();
-        resetHostedForTests();
-        resetPaymentRowsForTests();
-        resetPipelineForTests();
-        resetFlowActionsForTests();
-        resetApiClientForTests();
-        setStoreForTests(null);
-        document.body.innerHTML = '';
+        closeOrderPage();
+        vi.useRealTimers();
         vi.restoreAllMocks();
     });
 
-    describe.each(SHOPPERS)('$shopper', ({ guest, cart, active }) => {
+    describe.each(SHOPPERS)('$shopper', ({ guest, cart, active, ordered }) => {
         const order = `POST ${cart}/payment-information`;
 
         beforeEach(() => { store.isGuest.set(guest); });
@@ -155,7 +90,7 @@ describe('an order request answered with the id 0', () => {
         it.each([
             ['the number 0', 0],
             ['the string "0"', '0'],
-        ])('%s: the redirect entry sends the browser to its route, and the order counts as placed without an id', async (_label, answer) => {
+        ])('answered with %s: the browser goes to the route, and the order counts as placed without an id', async (_label, answer) => {
             server[order] = json(answer);
 
             const result = await placeOrderFromButton();
@@ -187,6 +122,123 @@ describe('an order request answered with the id 0', () => {
             server[order] = json(0);
             expect(await placeOrderFromButton()).toEqual({ status: 'done', outcome: { status: 'placed' } });
             expect(vi.mocked(navigateTo).mock.calls).toEqual([[ROUTE]]);
+        });
+
+        it('a lost answer whose order the quote confirms opens the route', async () => {
+            server[order] = lost;
+            server[`GET ${cart}`] = json(ordered);
+
+            const result = await placeOrderFromButton();
+
+            expect(result).toEqual({ status: 'done', outcome: { status: 'placed' } });
+            expect(requests).toEqual([order, `GET ${cart}`]);
+            expect(vi.mocked(navigateTo).mock.calls).toEqual([[ROUTE]]);
+        });
+
+        it('a quote that confirms the order only on a later read opens the route too', async () => {
+            vi.useFakeTimers();
+            server[order] = lost;
+            server[`GET ${cart}`] = lost;
+            await placeOrderFromButton();
+            expect(store.orderOutcome.get()).toBe('unknown');
+            expect(navigateTo).not.toHaveBeenCalled();
+
+            server[`GET ${cart}`] = json(ordered);
+            await vi.advanceTimersByTimeAsync(RECHECK_DELAY_MS);
+
+            expect(store.orderOutcome.get()).toBe('placed');
+            expect(afterPlaceOrder).toHaveBeenCalledTimes(1);
+            expect(afterPlaceOrder).toHaveBeenCalledWith({ orderId: 0, successUrl: SUCCESS });
+            expect(vi.mocked(navigateTo).mock.calls).toEqual([[ROUTE]]);
+        });
+
+        it('a later read after another method was selected still opens the route: the order belongs to the request that was sent', async () => {
+            vi.useFakeTimers();
+            server[order] = lost;
+            server[`GET ${cart}`] = lost;
+            await placeOrderFromButton();
+            store.selectedPaymentMethod.set(OTHER);
+
+            server[`GET ${cart}`] = json(ordered);
+            await vi.advanceTimersByTimeAsync(RECHECK_DELAY_MS);
+
+            expect(afterPlaceOrder).toHaveBeenCalledTimes(1);
+            expect(otherAfterPlaceOrder).not.toHaveBeenCalled();
+            expect(vi.mocked(navigateTo).mock.calls).toEqual([[ROUTE]]);
+        });
+
+        it('a later read whose element left the page and cannot finish ends with the payment open, never on the success page', async () => {
+            vi.useFakeTimers();
+            vi.spyOn(console, 'error').mockImplementation(() => undefined);
+            server[order] = lost;
+            server[`GET ${cart}`] = lost;
+            await placeOrderFromButton();
+            element.remove();
+            afterPlaceOrder.mockImplementation(() => new Promise(() => undefined));
+
+            server[`GET ${cart}`] = json(ordered);
+            await vi.advanceTimersByTimeAsync(RECHECK_DELAY_MS + CALL_TIMEOUTS.afterPlaceOrder + 1);
+
+            expect(navigateTo).not.toHaveBeenCalled();
+            expect(store.orderContinuation.get()).toBe('open');
+        });
+
+        describe('once the quote is gone', () => {
+            /** The first order request loses its answer and the quote is read as still active. */
+            async function firstAttemptJudgedNotPlaced(): Promise<void> {
+                server[order] = lost;
+                server[`GET ${cart}`] = json(active);
+                await placeOrderFromButton();
+                expect(store.orderOutcome.get()).toBe('none');
+                expect(navigateTo).not.toHaveBeenCalled();
+            }
+
+            /** The next press, with the other method; the store completed the first order meanwhile. */
+            async function secondPress(answer: Answer, read: Answer = json(ordered)): Promise<void> {
+                store.selectedPaymentMethod.set(OTHER);
+                server[order] = answer;
+                server[`GET ${cart}`] = read;
+                await placeOrderFromButton();
+                await new Promise((resolve) => setTimeout(resolve, 0));
+            }
+
+            it('a second press with another method continues the order of the first one, with the id 0', async () => {
+                await firstAttemptJudgedNotPlaced();
+                await secondPress(gone);
+
+                expect(store.orderOutcome.get()).toBe('placed');
+                expect(afterPlaceOrder).toHaveBeenCalledTimes(1);
+                expect(afterPlaceOrder).toHaveBeenCalledWith({ orderId: 0, successUrl: SUCCESS });
+                expect(otherAfterPlaceOrder).not.toHaveBeenCalled();
+                expect(vi.mocked(navigateTo).mock.calls).toEqual([[ROUTE]]);
+            });
+
+            it('without an earlier attempt the order was placed elsewhere: the success page', async () => {
+                await secondPress(gone);
+
+                expect(afterPlaceOrder).not.toHaveBeenCalled();
+                expect(otherAfterPlaceOrder).not.toHaveBeenCalled();
+                expect(vi.mocked(navigateTo).mock.calls).toEqual([[SUCCESS]]);
+            });
+
+            it('a second order request the store refused ends the record of the first one', async () => {
+                await firstAttemptJudgedNotPlaced();
+                await secondPress(refused);
+                expect(store.globalError.get()).toBe('The card was declined.');
+                await secondPress(gone);
+
+                expect(afterPlaceOrder).not.toHaveBeenCalled();
+                expect(vi.mocked(navigateTo).mock.calls).toEqual([[SUCCESS]]);
+            });
+
+            it('a second order request the store placed continues with its own element only', async () => {
+                await firstAttemptJudgedNotPlaced();
+                await secondPress(json(100002));
+
+                expect(afterPlaceOrder).not.toHaveBeenCalled();
+                expect(otherAfterPlaceOrder).toHaveBeenCalledWith({ orderId: 100002, successUrl: SUCCESS });
+                expect(vi.mocked(navigateTo).mock.calls).toEqual([[OTHER_ROUTE]]);
+            });
         });
     });
 });

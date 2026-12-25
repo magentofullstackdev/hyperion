@@ -424,3 +424,6 @@ Qty,Antall
 "Your session has expired. Please sign in again.","Økten din er utløpt. Logg inn på nytt."
 "Something went wrong with your request. Please try again later.","Noe gikk galt med forespørselen. Prøv igjen senere."
 "There are no shipping methods available for the selected address.","Ingen leveringsmåter er tilgjengelige for den valgte adressen."
+"We received your order, but its payment is not complete yet.","Vi har mottatt bestillingen din, men betalingen er ikke fullført ennå."
+"Please do not place the order again. Check your email for the order confirmation, or contact us to complete the payment.","Ikke send bestillingen på nytt. Se etter ordrebekreftelsen i e-posten din, eller kontakt oss for å fullføre betalingen."
+"Continue shopping","Fortsett å handle"

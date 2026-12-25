@@ -101,8 +101,8 @@ import { FREE_PAYMENT_METHOD, isZeroAmount, offeredPaymentMethods } from '../uti
 import { decideRedirectTarget } from '../utils/safe-redirect.js';
 import { EMAIL_SHAPE } from '../validation/rules.js';
 import { isPreselectable, savesOnSelection as entrySavesOnSelection } from '../components/payment-host/entries.js';
-import { notifyOrderNotPlaced } from '../components/payment-host/host.js';
-import { unsupportedReason } from '../components/payment-host/payment-rows.js';
+import { continueRecoveredOrder, noteOrderAnswer, notifyOrderNotPlaced } from '../components/payment-host/host.js';
+import { buildPaymentRows, unsupportedReason } from '../components/payment-host/payment-rows.js';
 import { billingFollowsShipping, effectiveShippingAddress } from '../extension/address-override.js';
 import { emitCheckoutEvent } from '../extension/events.js';
 import { applyFilters } from '../extension/filters.js';
@@ -487,6 +487,14 @@ export function createFlowActions(): FlowActions {
         navigateTo(decideRedirectTarget(getCheckoutConfig().defaultSuccessPageUrl));
     };
 
+    /**
+     * The quote says the order exists. The step of its payment method after
+     * the order comes first, the success page only without one.
+     */
+    const continuePlacedOrder = (): void => {
+        if (!continueRecoveredOrder()) navigateToSuccess();
+    };
+
     function expireSession(): void {
         halted = true;
         handleSessionExpired({ store, queue });
@@ -495,7 +503,7 @@ export function createFlowActions(): FlowActions {
     function loseQuote(): void {
         if (halted) return;
         halted = true;
-        void handleQuoteGone({ store, queue, navigateToSuccess });
+        void handleQuoteGone({ store, queue, onPlaced: continuePlacedOrder });
     }
 
     /**
@@ -643,6 +651,8 @@ export function createFlowActions(): FlowActions {
             // A shipping save that went through says nothing about rates
             // that could not be read: that failure stays on screen.
             if (write.key === 'shipping' && store.estimateState.get() === 'error' && !isPickupMode(store)) return;
+            // The save of a method that was withdrawn meanwhile leaves the reason on screen.
+            if (write.key === 'payment-method' && store.selectedPaymentMethod.get() === null) return;
             succeeded(write.section);
         },
         onSettleFailure: (error, retry) => {
@@ -1455,6 +1465,8 @@ export function createFlowActions(): FlowActions {
 
     function releaseOrder(): void {
         prepared = false;
+        // An order that exists keeps the latch, whatever the attempt still says.
+        if (store.orderPlaced.get()) return;
         store.orderOutcome.set('none');
         store.orderStep.set('idle');
         store.isPlacingOrder.set(false);
@@ -1481,10 +1493,11 @@ export function createFlowActions(): FlowActions {
      * decides, see `recoverFromOrderFailure()`: this function then resolves
      * with what the quote said by the time the first reads were made, and
      * a verdict that arrives later (the quote could not be read at first)
-     * leaves for the success page, or releases the latch, from there.
+     * hands the order to the payment host, or releases the latch, from there.
      */
     async function resolveOrderFailure(error: unknown): Promise<PlaceOrderOutcome> {
         const failure = classifyError(error, { path: cartPath('payment-information'), method: 'POST' });
+        noteOrderAnswer(failure.kind);
         if (failure.kind !== 'order-unknown' && failure.kind !== 'cart-locked') {
             releaseOrder();
             if (handledGlobally(failure)) return null;
@@ -1512,7 +1525,7 @@ export function createFlowActions(): FlowActions {
         const verdict = await recoverFromOrderFailure(failure, {
             store,
             queue,
-            navigateToSuccess,
+            onPlaced: continuePlacedOrder,
             onNotPlaced: notifyOrderNotPlaced,
             onSessionExpired: expireSession,
         });
@@ -1522,6 +1535,7 @@ export function createFlowActions(): FlowActions {
     function resolveLostOrder(cause: 'network' | 'unavailable' = 'network'): Promise<PlaceOrderOutcome> {
         if (halted || store.orderPlaced.get() || store.orderOutcome.get() === 'unknown') return Promise.resolve(null);
         store.isPlacingOrder.set(true);
+        noteOrderAnswer('order-unknown');
         return recoverOrder({ kind: 'order-unknown', message: '', underlyingKind: cause });
     }
 
@@ -1718,10 +1732,12 @@ export function reportPaymentStep(code: string | null): void {
  * The payment method to keep selected after the list changed: `free` at a
  * zero grand total (it is the only method offered then, see
  * `offeredPaymentMethods()`), the selection while the
- * list still offers it and a renderer serves it, the only offered method
- * when it is an offline method of the bundle. Otherwise nothing: the shopper chooses, and a gateway is
- * never selected for them (its SDK loads on selection). Exported for the
- * unit tests.
+ * list still offers it and a renderer serves it, the only method with a
+ * row when it is an offline method of the bundle (the shopper sees no other:
+ * a method without a renderer and a vault method without tokens have no
+ * row). Otherwise nothing: the shopper chooses, and a gateway is never
+ * selected for them (its SDK loads on selection). Exported for the unit
+ * tests.
  */
 export function reconcilePaymentSelection(
     selected: string | null,
@@ -1735,8 +1751,8 @@ export function reconcilePaymentSelection(
     if (selected !== null && offer.some((m) => m.code === selected) && unsupportedReason(selected) === null) {
         return selected;
     }
-    const only = offer.length === 1 ? offer[0] : undefined;
-    return only !== undefined && isPreselectable(only.code) ? only.code : null;
+    const [only, another] = buildPaymentRows(offer);
+    return only !== undefined && another === undefined && isPreselectable(only.method.code) ? only.method.code : null;
 }
 
 function shifted(value: unknown, delta: number): string {

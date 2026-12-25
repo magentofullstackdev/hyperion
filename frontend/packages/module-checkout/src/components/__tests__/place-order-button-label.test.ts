@@ -134,6 +134,24 @@ describe('<place-order-button> label, hook and latch', () => {
         expect(status?.querySelector('a')?.getAttribute('href')).toContain('/checkout/onepage/success');
     });
 
+    it.each([
+        ['none', 'Your order was placed, redirecting...', 1],
+        ['running', 'Your order was placed, redirecting...', 0],
+        ['open', 'We received your order, but its payment is not complete yet.', 0],
+    ] as const)('the placed line while the step of the payment method is "%s"', async (continuation, sentence, links) => {
+        await loadPaymentHost();
+        await settle();
+        const line = el.querySelector('p[role="status"]');
+        store.orderOutcome.set('placed');
+        store.orderContinuation.set(continuation);
+        await el.updateComplete;
+        const status = el.querySelector('[data-order-placed]');
+        expect(status).toBe(line);
+        expect(status?.textContent).toContain(sentence);
+        expect(status?.querySelectorAll('a')).toHaveLength(links);
+        expect(el.innerHTML.includes('onepage/success')).toBe(links === 1);
+    });
+
     it.each(['placing', 'unknown'] as const)('ignores a press once the attempt is "%s"', async (outcome) => {
         store.orderOutcome.set(outcome);
         await settle();

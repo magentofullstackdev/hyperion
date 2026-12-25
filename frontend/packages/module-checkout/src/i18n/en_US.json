@@ -221,5 +221,8 @@
     "Hyperion_Checkout::delivery_mode_ship": "Ship it",
     "Hyperion_Checkout::delivery_mode_pickup": "Pick up in store",
     "Hyperion_Checkout::delivery_mode_pickup_selected": "Pick up in store selected. Search for a store.",
-    "Hyperion_Checkout::billing_required_for_pickup": "A billing address is required when you collect in store."
+    "Hyperion_Checkout::billing_required_for_pickup": "A billing address is required when you collect in store.",
+    "Hyperion_Checkout::order_payment_open": "We received your order, but its payment is not complete yet.",
+    "Hyperion_Checkout::order_payment_open_next": "Please do not place the order again. Check your email for the order confirmation, or contact us to complete the payment.",
+    "Hyperion_Checkout::continue_shopping": "Continue shopping"
 }

@@ -235,10 +235,12 @@ export type AfterOrderOutcome =
 
 /**
  * The order `afterPlaceOrder()` continues. `orderId` is the entity id the
- * server answered, or 0 when the answer carried no positive id (0, "0", an
- * empty string, null): the order exists either way. Treat a non-positive id
- * as unknown and find the order from the session (the last real order id of
- * the checkout session), never skip the redirect because of it.
+ * server answered, or 0 when the checkout does not know it: the answer
+ * carried no positive id (0, "0", an empty string, null), or the answer was
+ * lost and the checkout learned of the order by reading the quote. The order
+ * exists either way. Treat a non-positive id as unknown and find the order
+ * from the session (the last real order id of the checkout session), never
+ * skip the redirect because of it.
  */
 export interface PlacedOrder { readonly orderId: number; readonly successUrl: string }
 
@@ -290,7 +292,15 @@ export interface PaymentElement extends HTMLElement {
     getPaymentData?(signal: AbortSignal): PaymentData | Promise<PaymentData>;
     /** Replaces the order POST (the order is created elsewhere). */
     placeOrder?(args: { signal: AbortSignal; data: PaymentData }): Promise<PlaceOrderOutcome>;
-    /** The order exists. May run long (3DS after order) while it reports busy. */
+    /**
+     * The order exists: finish its payment and say where to continue. Called
+     * for every placed order, also for one the checkout learned of by reading
+     * the quote (`orderId` 0). May run long (3DS after order) while it reports
+     * busy. A throw, no answer in time, a URL the checkout refuses or an
+     * unknown action means the step did not finish: the shopper goes to the
+     * `fallbackUrl` of the entry, or reads that the order was received and its
+     * payment is not complete; never to the success page.
+     */
     afterPlaceOrder?(order: PlacedOrder): AfterOrderOutcome | void | Promise<AfterOrderOutcome | void>;
     /** The order request failed: drop single use state. */
     orderFailed?(error: CheckoutError): void;
@@ -301,6 +311,13 @@ export interface PaymentEvents {
     'hyperion-payment:valid': CustomEvent<Record<string, never>>;
     'hyperion-payment:invalid': CustomEvent<{ message?: string }>;
     'hyperion-payment:busy': CustomEvent<{ busy: boolean; label?: string }>;
+    /**
+     * `message` is shown to the shopper (plain text, translated). `fatal`
+     * withdraws the method for the page lifetime and keeps the message in the
+     * payment section until another method is chosen; an empty message shows a
+     * general sentence. Before `ready`, an error that is not fatal ends the
+     * wait of an entry that awaits it: the row offers Retry.
+     */
     'hyperion-payment:error': CustomEvent<{ message: string; fatal?: boolean }>;
     'hyperion-payment:request-place-order': CustomEvent<Record<string, never>>;
 }
@@ -693,7 +710,40 @@ export interface PaymentRendererConfig {
     readonly phrases: Readonly<Record<string, string>>;   // English source => translation
     readonly redirectHosts: readonly string[];
     readonly redirect: { readonly route: string | null; readonly configPath: string | null } | null;
+    /**
+     * Same-origin URL the shopper continues on when the order exists and the
+     * step after it did not finish (`afterPlaceOrder()`, the redirect of a
+     * `redirect` entry). Null or absent: the checkout says that the order was
+     * received and its payment is not complete.
+     */
+    readonly fallbackUrl?: string | null;
+    /**
+     * Plain text under the title of the row, translated. Used by the types
+     * `redirect`, `redirect-before-order` and `form`; an `element` entry
+     * draws what it needs itself.
+     */
+    readonly description?: string | null;
+    /**
+     * Absolute URL of a static image at the end of the row, on the page's
+     * origin or one of `staticOrigins` (any other is left out). A decoration
+     * in a box of 40 x 24 CSS pixels; same types as `description`.
+     */
+    readonly logoUrl?: string | null;
+    /** What the provider of the entry says for one method code; each part wins over the entry's. */
+    readonly methods?: Readonly<Record<string, PaymentMethodPresentation>>;
+    /** Codes the provider withheld for this quote: they have no row and cannot be selected. */
+    readonly withheld?: readonly string[];
     readonly fields: readonly PaymentFormField[];         // type "form"
+}
+
+/** The row and the options of one method code of a payment renderer entry. */
+export interface PaymentMethodPresentation {
+    /** Title of the row instead of the method's own; also `method.title` of the element. */
+    readonly title?: string;
+    readonly description?: string;
+    readonly logoUrl?: string;
+    /** Merged over `options` of the entry for the element of this code. */
+    readonly options?: Readonly<Record<string, unknown>>;
 }
 
 export interface PaymentFormField {

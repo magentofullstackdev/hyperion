@@ -23,6 +23,7 @@ import { peekCheckoutConfig } from '../../bootstrap-config.js';
 import { getStore } from '../../store/index.js';
 import type { PrepareOrderBlockReason } from '../../store/flow-actions.js';
 import type { RecaptchaAction } from '../../types/captcha.js';
+import type { CheckoutErrorKind } from '../../types/errors.js';
 import type { PaymentMethodConfig } from '../../types/payment.js';
 import { matchEntry, type PaymentEntry } from './entries.js';
 import { entryState } from './row-state.js';
@@ -172,6 +173,25 @@ export async function placeOrderFromButton(): Promise<ButtonPlaceOrderResult> {
  */
 export function notifyOrderNotPlaced(): void {
     loaded.get()?.notifyOrderNotPlaced();
+}
+
+/**
+ * What became of an order request without an order id: the payment host
+ * remembers the element of a request that lost its answer, because the
+ * store may still place that order.
+ */
+export function noteOrderAnswer(kind: CheckoutErrorKind): void {
+    loaded.get()?.noteOrderAnswer(kind);
+}
+
+/**
+ * The quote says an order exists whose answer this page never got: the
+ * element of that request continues it like any placed order. False when no
+ * request of this page can have placed it (the caller leaves for the
+ * success page).
+ */
+export function continueRecoveredOrder(): boolean {
+    return loaded.get()?.continueRecoveredOrder() ?? false;
 }
 
 /**

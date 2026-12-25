@@ -3,8 +3,10 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { setCheckoutConfig } from '../../bootstrap-config.js';
 import enUS from '../../i18n/en_US.json' with { type: 'json' };
 import { createStore, setStoreForTests, type Store } from '../../store/index.js';
+import type { CheckoutConfig } from '../../types/config.js';
 import { setActiveCatalogForTests } from '../../utils/i18n.js';
 import '../loading-overlay.js';
 import { OVERLAY_PREPARE_DELAY_MS, type LoadingOverlay } from '../loading-overlay.js';
@@ -249,5 +251,64 @@ describe('<loading-overlay>', () => {
         store.isPlacingOrder.set(true);
         await rendered();
         expect(overlay()).not.toBeNull();
+    });
+
+    describe('when the payment method did not finish its step after the order', () => {
+        const box = (): HTMLElement => overlay()?.querySelector('[role="dialog"]') as HTMLElement;
+
+        beforeEach(async () => {
+            setCheckoutConfig({ hyperion: { baseUrl: `${window.location.origin}/shop/` } } as unknown as CheckoutConfig);
+            field.focus();
+            store.isPlacingOrder.set(true);
+            store.orderOutcome.set('placed');
+            store.orderContinuation.set('running');
+            await rendered();
+        });
+
+        async function open(): Promise<void> {
+            store.orderContinuation.set('open');
+            await rendered();
+        }
+
+        it('the same box stays, focused and without the spinner, and says the payment is open', async () => {
+            const before = box();
+            expect(before.querySelector('.animate-spin')).not.toBeNull();
+            expect(before.hasAttribute('data-order-payment-open')).toBe(false);
+
+            await open();
+            expect(box()).toBe(before);
+            expect(document.activeElement).toBe(before);
+            expect(before.hasAttribute('data-order-payment-open')).toBe(true);
+            expect(before.querySelector('.animate-spin')).toBeNull();
+            expect(document.getElementById(before.getAttribute('aria-labelledby') ?? '')?.textContent)
+                .toBe('We received your order, but its payment is not complete yet.');
+            expect(document.getElementById(before.getAttribute('aria-describedby') ?? '')?.textContent)
+                .toBe('Please do not place the order again. Check your email for the order confirmation, or contact us to complete the payment.');
+            expect(content.hasAttribute('inert')).toBe(true);
+        });
+
+        it('announces the whole text in the status line that was there', async () => {
+            const line = box().querySelector('[role="status"]');
+            expect(line?.textContent).toBe('');
+            await open();
+            expect(box().querySelector('[role="status"]')).toBe(line);
+            expect(line?.textContent).toContain('its payment is not complete yet. Please do not place the order again.');
+        });
+
+        it('offers one link, to the home of the store, and never the success page', async () => {
+            await open();
+            const links = Array.from(box().querySelectorAll('a'));
+            expect(links.map((link) => [link.textContent?.trim(), link.href]))
+                .toEqual([['Continue shopping', `${window.location.origin}/shop/`]]);
+            expect(box().textContent).not.toMatch(/success|redirecting|was placed/i);
+            expect(box().innerHTML).not.toContain('onepage/success');
+        });
+
+        it('takes back a focus the window of the payment method left behind', async () => {
+            box().blur();
+            expect(document.activeElement).toBe(document.body);
+            await open();
+            expect(document.activeElement).toBe(box());
+        });
     });
 });

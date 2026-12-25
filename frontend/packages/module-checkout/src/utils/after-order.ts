@@ -8,10 +8,10 @@
  *
  * The host rule: a URL of the renderer's gateway is followed when it is
  * same-origin, or `https:` on a host its entry lists (`redirectHosts`, bare
- * lower case host names). After the order, a URL that breaks the rule
- * continues on the success page, because the order exists.
+ * lower case host names). After the order, a URL that breaks the rule is
+ * not followed and the outcome counts as not carried out: the caller
+ * decides where the shopper goes then, never the success page.
  */
-import type { AfterOrderOutcome } from '../../extension-api.js';
 import { navigateTo } from './navigate.js';
 import { decideRedirectTarget, resolveSameOriginUrl } from './safe-redirect.js';
 
@@ -39,7 +39,6 @@ export function resolveAllowedUrl(targetUrl: unknown, hosts: readonly string[] =
     return null;
 }
 
-
 /** Leave the page with a form POST built with DOM calls. */
 function postTo(url: string, fields: Readonly<Record<string, string>>): void {
     const form = document.createElement('form');
@@ -63,39 +62,43 @@ function postTo(url: string, fields: Readonly<Record<string, string>>): void {
 }
 
 /**
- * Carry out what a payment renderer answered once the order exists.
+ * Carry out what a payment renderer answered once the order exists
+ * (`AfterOrderOutcome` of the extension API, untrusted).
  * `success` (or nothing): the success page; `redirect` and `post`: the
- * renderer's URL under the host rule, else the success page; `reload`: the
- * page again (the payment failed and the module restored the quote).
+ * renderer's URL under the host rule; `reload`: the page again (the payment
+ * failed and the module restored the quote). True when the browser is on
+ * its way; false, with nothing done, for a refused or missing URL and for
+ * an answer that is none of these.
  */
 export function navigateAfterOrder(
-    outcome: AfterOrderOutcome | void | null | undefined,
+    outcome: unknown,
     entry: { readonly redirectHosts?: readonly string[] } | null,
     successUrl: string
-): void {
-    const success = decideRedirectTarget(successUrl);
+): boolean {
+    const answer = (outcome ?? { action: 'success' }) as { action?: unknown; url?: unknown; fields?: unknown };
+    const action = answer.action;
     const hosts = entry?.redirectHosts ?? [];
-    const action = outcome && typeof outcome === 'object' ? (outcome as { action?: unknown }).action : 'success';
+    if (action === 'success') {
+        navigateTo(decideRedirectTarget(successUrl));
+        return true;
+    }
     if (action === 'reload') {
         window.location.reload();
-        return;
+        return true;
     }
     if (action === 'redirect') {
-        navigateTo(resolveAllowedUrl((outcome as { url?: unknown }).url, hosts) ?? success);
-        return;
+        const target = resolveAllowedUrl(answer.url, hosts);
+        if (target === null) return false;
+        navigateTo(target);
+        return true;
     }
     if (action === 'post') {
-        const target = resolveAllowedUrl((outcome as { url?: unknown }).url, hosts);
-        const fields = (outcome as { fields?: unknown }).fields;
-        if (target !== null && fields && typeof fields === 'object') {
-            postTo(target, fields as Record<string, string>);
-            return;
-        }
-        navigateTo(success);
-        return;
+        const target = resolveAllowedUrl(answer.url, hosts);
+        const fields = answer.fields;
+        if (target === null || !fields || typeof fields !== 'object') return false;
+        postTo(target, fields as Record<string, string>);
+        return true;
     }
-    if (action !== 'success') {
-        console.error('[hyperion-checkout] a payment renderer answered an unknown action after the order; continuing on the success page');
-    }
-    navigateTo(success);
+    console.error('[hyperion-checkout] a payment renderer answered an unknown action after the order');
+    return false;
 }

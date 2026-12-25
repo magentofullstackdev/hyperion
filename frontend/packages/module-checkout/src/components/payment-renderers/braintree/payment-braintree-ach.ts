@@ -436,10 +436,11 @@ export class PaymentBraintreeAch extends SignalWatcher(LitElement) {
             if (stale()) return;
             // The SDK is there and refuses the component (ACH not enabled for the merchant): the method cannot work on this page.
             this._status = 'error';
+            console.error(`[hyperion-checkout] Braintree ACH is not available: ${describeFailure(err)}`);
             this.dispatchEvent(new CustomEvent('hyperion-payment:error', {
                 bubbles: true,
                 composed: true,
-                detail: { message: `Braintree ACH is not available: ${describeFailure(err)}`, fatal: true },
+                detail: { message: '', fatal: true },
             }));
         }
     }

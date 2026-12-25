@@ -464,8 +464,8 @@ $addressCard = $isVirtual ? 'payment' : 'shipping';
                                         <?php endforeach; ?>
                                     </div>
                                     <?php if ($shippingKitRows !== []): ?>
-                                        <?php /* The kits, 16px under the list, in the order of the application (kits/delivery-note.ts, kits/delivery-date.ts). */ ?>
-                                        <div class="mt-4 space-y-3" data-hyperion-skeleton-part="shipping-extensions" aria-hidden="true">
+                                        <?php /* The kits, 16px under the list and 20px apart, in the order of the application (kits/delivery-note.ts, kits/delivery-date.ts). */ ?>
+                                        <div class="mt-4 space-y-5" data-hyperion-skeleton-part="shipping-extensions" aria-hidden="true">
                                             <?php foreach ($shippingKitRows as $kitRow): ?>
                                                 <div class="contents" aria-hidden="true"
                                                      data-hyperion-skeleton-extension="<?= $escaper->escapeHtmlAttr($kitRow['id']) ?>"
@@ -539,16 +539,22 @@ $addressCard = $isVirtual ? 'payment' : 'shipping';
                                     <?php if ($paymentRows !== []): ?>
                                         <div class="space-y-2">
                                             <?php foreach ($paymentRows as $paymentRow): ?>
-                                                <?php /* A row: 12px padding, the title line (it wraps like the real one) and, for a method without a renderer, the 16px note. */ ?>
+                                                <?php /* A row: 12px padding, the title line (it wraps like the real one) and, for a method without a renderer, the 16px note. The description of a method is printed in the same transparent ink, so it wraps like the real one; its logo leaves an empty box of 40 by 24px that adds nothing to the title line. */ ?>
                                                 <div class="rounded-md border border-subtle bg-surface" data-hyperion-skeleton-payment-row>
                                                     <div class="flex items-start gap-3 p-3">
                                                         <span class="mt-0.5 block h-4 w-4 rounded-full border border-subtle"></span>
-                                                        <span class="text-sm text-transparent select-none">
+                                                        <span class="<?= $escaper->escapeHtmlAttr(($paymentRow['description'] ?? '') !== '' || ($paymentRow['logoUrl'] ?? '') !== '' ? 'min-w-0 flex-1 break-words text-sm' : 'text-sm') ?> text-transparent select-none">
                                                             <span class="font-medium"><?= $escaper->escapeHtml($paymentRow['title']) ?></span>
                                                             <?php if (!$paymentRow['supported']): ?>
                                                                 <span class="block text-xs"><?= $escaper->escapeHtml(__('Not supported by this checkout yet')) ?></span>
                                                             <?php endif; ?>
+                                                            <?php if (($paymentRow['description'] ?? '') !== ''): ?>
+                                                                <span class="block"><?= $escaper->escapeHtml($paymentRow['description']) ?></span>
+                                                            <?php endif; ?>
                                                         </span>
+                                                        <?php if (($paymentRow['logoUrl'] ?? '') !== ''): ?>
+                                                            <span class="-my-0.5 block h-6 w-10 shrink-0"></span>
+                                                        <?php endif; ?>
                                                     </div>
                                                 </div>
                                             <?php endforeach; ?>

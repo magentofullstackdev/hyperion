@@ -36,6 +36,14 @@ export function matchEntry(code: string): PaymentEntry | null {
 }
 
 /**
+ * Whether the entry that serves the method withheld it for this quote: the
+ * checkout then treats it as a method the server does not offer.
+ */
+export function isWithheld(code: string): boolean {
+    return matchEntry(code)?.withheld?.includes(code) === true;
+}
+
+/**
  * Whether the method is written to the quote when it is selected: false
  * only when its entry says so.
  */
@@ -45,7 +53,7 @@ export function savesOnSelection(code: string): boolean {
 
 /**
  * Whether the checkout may select the method for the shopper when it is
- * the only one offered: an offline method of the bundle, which needs
+ * the only one with a row: an offline method of the bundle, which needs
  * nothing from the shopper. A gateway is never selected for them.
  */
 export function isPreselectable(code: string): boolean {

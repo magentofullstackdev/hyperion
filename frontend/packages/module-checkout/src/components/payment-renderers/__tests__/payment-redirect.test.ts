@@ -54,14 +54,16 @@ describe('<hc-payment-redirect>', () => {
         expect(el.afterPlaceOrder()).toEqual({ action: 'redirect', url: 'https://pay.vendor-psp.example/ideal' });
     });
 
-    it('continues on the success page when the path holds no string', () => {
-        vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    it.each<[string, unknown]>([
+        ['the path holds no string', { route: null, configPath: 'payment.vendor_ideal.redirectUrl' }],
+        ['the entry names neither a route nor a path', null],
+    ])('throws when %s: the order is not paid, so it never answers the success page', (_label, redirect) => {
         const el = mount(
-            { redirect: { route: null, configPath: 'payment.vendor_ideal.redirectUrl' } },
+            { redirect },
             {},
             { payment: { vendor_ideal: { redirectUrl: 42 } } }
         );
-        expect(el.afterPlaceOrder()).toEqual({ action: 'success' });
+        expect(() => el.afterPlaceOrder()).toThrow('vendor_ideal');
     });
 
     it('walks a dot path through plain objects only', () => {

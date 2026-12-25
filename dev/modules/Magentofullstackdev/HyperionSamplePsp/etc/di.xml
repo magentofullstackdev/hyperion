@@ -159,4 +159,99 @@
             <argument name="valueHandlerPool" xsi:type="object">HyperionSampleFormValueHandlerPool</argument>
         </arguments>
     </virtualType>
+
+    <!-- A family of wallets: nothing happens at order time. One renderer entry serves them all. -->
+    <virtualType name="HyperionSampleWalletAlphaConfig" type="Magento\Payment\Gateway\Config\Config">
+        <arguments>
+            <argument name="methodCode" xsi:type="const">Magentofullstackdev\HyperionSamplePsp\Model\Config::WALLET_ALPHA</argument>
+        </arguments>
+    </virtualType>
+    <virtualType name="HyperionSampleWalletAlphaConfigValueHandler" type="Magento\Payment\Gateway\Config\ConfigValueHandler">
+        <arguments>
+            <argument name="configInterface" xsi:type="object">HyperionSampleWalletAlphaConfig</argument>
+        </arguments>
+    </virtualType>
+    <virtualType name="HyperionSampleWalletAlphaActiveValueHandler" type="Magentofullstackdev\HyperionSamplePsp\Gateway\Config\ActiveValueHandler">
+        <arguments>
+            <argument name="gatewayConfig" xsi:type="object">HyperionSampleWalletAlphaConfig</argument>
+        </arguments>
+    </virtualType>
+    <virtualType name="HyperionSampleWalletAlphaValueHandlerPool" type="Magento\Payment\Gateway\Config\ValueHandlerPool">
+        <arguments>
+            <argument name="handlers" xsi:type="array">
+                <item name="default" xsi:type="string">HyperionSampleWalletAlphaConfigValueHandler</item>
+                <item name="active" xsi:type="string">HyperionSampleWalletAlphaActiveValueHandler</item>
+            </argument>
+        </arguments>
+    </virtualType>
+    <virtualType name="HyperionSampleWalletAlphaFacade" type="Magento\Payment\Model\Method\Adapter">
+        <arguments>
+            <argument name="code" xsi:type="const">Magentofullstackdev\HyperionSamplePsp\Model\Config::WALLET_ALPHA</argument>
+            <argument name="formBlockType" xsi:type="string">Magento\Payment\Block\Form</argument>
+            <argument name="infoBlockType" xsi:type="string">Magento\Payment\Block\Info</argument>
+            <argument name="valueHandlerPool" xsi:type="object">HyperionSampleWalletAlphaValueHandlerPool</argument>
+        </arguments>
+    </virtualType>
+    <virtualType name="HyperionSampleWalletBetaConfig" type="Magento\Payment\Gateway\Config\Config">
+        <arguments>
+            <argument name="methodCode" xsi:type="const">Magentofullstackdev\HyperionSamplePsp\Model\Config::WALLET_BETA</argument>
+        </arguments>
+    </virtualType>
+    <virtualType name="HyperionSampleWalletBetaConfigValueHandler" type="Magento\Payment\Gateway\Config\ConfigValueHandler">
+        <arguments>
+            <argument name="configInterface" xsi:type="object">HyperionSampleWalletBetaConfig</argument>
+        </arguments>
+    </virtualType>
+    <virtualType name="HyperionSampleWalletBetaActiveValueHandler" type="Magentofullstackdev\HyperionSamplePsp\Gateway\Config\ActiveValueHandler">
+        <arguments>
+            <argument name="gatewayConfig" xsi:type="object">HyperionSampleWalletBetaConfig</argument>
+        </arguments>
+    </virtualType>
+    <virtualType name="HyperionSampleWalletBetaValueHandlerPool" type="Magento\Payment\Gateway\Config\ValueHandlerPool">
+        <arguments>
+            <argument name="handlers" xsi:type="array">
+                <item name="default" xsi:type="string">HyperionSampleWalletBetaConfigValueHandler</item>
+                <item name="active" xsi:type="string">HyperionSampleWalletBetaActiveValueHandler</item>
+            </argument>
+        </arguments>
+    </virtualType>
+    <virtualType name="HyperionSampleWalletBetaFacade" type="Magento\Payment\Model\Method\Adapter">
+        <arguments>
+            <argument name="code" xsi:type="const">Magentofullstackdev\HyperionSamplePsp\Model\Config::WALLET_BETA</argument>
+            <argument name="formBlockType" xsi:type="string">Magento\Payment\Block\Form</argument>
+            <argument name="infoBlockType" xsi:type="string">Magento\Payment\Block\Info</argument>
+            <argument name="valueHandlerPool" xsi:type="object">HyperionSampleWalletBetaValueHandlerPool</argument>
+        </arguments>
+    </virtualType>
+    <virtualType name="HyperionSampleWalletGammaConfig" type="Magento\Payment\Gateway\Config\Config">
+        <arguments>
+            <argument name="methodCode" xsi:type="const">Magentofullstackdev\HyperionSamplePsp\Model\Config::WALLET_GAMMA</argument>
+        </arguments>
+    </virtualType>
+    <virtualType name="HyperionSampleWalletGammaConfigValueHandler" type="Magento\Payment\Gateway\Config\ConfigValueHandler">
+        <arguments>
+            <argument name="configInterface" xsi:type="object">HyperionSampleWalletGammaConfig</argument>
+        </arguments>
+    </virtualType>
+    <virtualType name="HyperionSampleWalletGammaActiveValueHandler" type="Magentofullstackdev\HyperionSamplePsp\Gateway\Config\ActiveValueHandler">
+        <arguments>
+            <argument name="gatewayConfig" xsi:type="object">HyperionSampleWalletGammaConfig</argument>
+        </arguments>
+    </virtualType>
+    <virtualType name="HyperionSampleWalletGammaValueHandlerPool" type="Magento\Payment\Gateway\Config\ValueHandlerPool">
+        <arguments>
+            <argument name="handlers" xsi:type="array">
+                <item name="default" xsi:type="string">HyperionSampleWalletGammaConfigValueHandler</item>
+                <item name="active" xsi:type="string">HyperionSampleWalletGammaActiveValueHandler</item>
+            </argument>
+        </arguments>
+    </virtualType>
+    <virtualType name="HyperionSampleWalletGammaFacade" type="Magento\Payment\Model\Method\Adapter">
+        <arguments>
+            <argument name="code" xsi:type="const">Magentofullstackdev\HyperionSamplePsp\Model\Config::WALLET_GAMMA</argument>
+            <argument name="formBlockType" xsi:type="string">Magento\Payment\Block\Form</argument>
+            <argument name="infoBlockType" xsi:type="string">Magento\Payment\Block\Info</argument>
+            <argument name="valueHandlerPool" xsi:type="object">HyperionSampleWalletGammaValueHandlerPool</argument>
+        </arguments>
+    </virtualType>
 </config>

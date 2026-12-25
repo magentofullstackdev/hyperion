@@ -17,6 +17,8 @@
       4. Put the checkout stylesheet and the module preloads in the head
          through `head.additional`, the block the page root prints inside
          <head>.
+      5. Bring back the page messages, which core removes from its
+         checkout page.
 
     Block / container names verified against:
       vendor/magento/module-checkout/view/frontend/layout/checkout_index_index.xml
@@ -43,6 +45,13 @@
 
         <!-- Suppress the default page H1 (the Lit app renders its own). -->
         <referenceBlock name="page.main.title" remove="true"/>
+
+        <!-- Core's checkout_index_index.xml removes this container because its
+             Knockout checkout prints the messages itself. Here the theme's
+             <hyperion-messages> shows them above the checkout: a message a
+             controller queues before it redirects to the checkout arrives in
+             the `mage-messages` cookie, is shown once and leaves the cookie. -->
+        <referenceContainer name="page.messages" remove="false"/>
 
         <!-- The stylesheet and the chunk preloads belong in <head>, so they
              start before the body arrives. `head.additional` is the one

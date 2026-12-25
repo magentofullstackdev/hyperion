@@ -18,6 +18,9 @@ class Config
     public const CARD_VAULT = 'hyperion_sample_card_vault';
     public const REDIRECT = 'hyperion_sample_redirect';
     public const FORM = 'hyperion_sample_form';
+    public const WALLET_ALPHA = 'hyperion_sample_wallet_alpha';
+    public const WALLET_BETA = 'hyperion_sample_wallet_beta';
+    public const WALLET_GAMMA = 'hyperion_sample_wallet_gamma';
 
     public const XML_PATH_ENABLED = 'hyperion_sample/general/enabled';
     public const XML_PATH_EXPRESS_ENABLED = 'hyperion_sample/express/enabled';

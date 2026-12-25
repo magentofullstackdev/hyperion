@@ -28,6 +28,7 @@
  */
 import { peekCheckoutConfig } from '../bootstrap-config.js';
 import { apiVersionLogLine, apiVersionProblem } from './api-version.js';
+import { allowedStaticUrl, setPageOriginForTests } from './origin.js';
 import { EXTENSION_API } from './version.js';
 
 export type ExtensionLoadState = 'ready' | 'load-failed' | 'timeout' | 'version-mismatch';
@@ -72,19 +73,10 @@ const RESERVED_TAG_PREFIXES: readonly string[] = [
     'summary-', 'place-', 'coupon-', 'loading-', 'error-',
 ];
 
-/** The page's origin; replaced in the unit tests. */
-let pageOrigin = (): string => window.location.origin;
-
 /** The checkout's version of the extension API, as the server stated it (`hyperion.extensionApi`). */
 export function extensionApiVersion(): string {
     const stated = peekCheckoutConfig()?.hyperion?.extensionApi;
     return typeof stated === 'string' && stated !== '' ? stated : EXTENSION_API;
-}
-
-/** The origins other than the page's that may serve modules (`hyperion.staticOrigins`). */
-function staticOrigins(): readonly string[] {
-    const listed = peekCheckoutConfig()?.hyperion?.staticOrigins;
-    return Array.isArray(listed) ? listed.filter((origin) => typeof origin === 'string') : [];
 }
 
 const builtins = new Map<string, () => Promise<unknown>>();
@@ -102,19 +94,8 @@ export function isAllowedExtensionTag(tag: unknown, internal = false): tag is st
     return internal || !RESERVED_TAG_PREFIXES.some((prefix) => tag.startsWith(prefix));
 }
 
-/** The absolute URL of `moduleUrl` when it may be imported, null otherwise. */
-export function allowedModuleUrl(moduleUrl: unknown): URL | null {
-    if (typeof moduleUrl !== 'string' || moduleUrl.trim() === '') return null;
-    let url: URL;
-    try {
-        url = new URL(moduleUrl, `${pageOrigin()}/`);
-    } catch {
-        return null;
-    }
-    if (url.protocol !== 'https:' && url.protocol !== 'http:') return null;
-    if (url.origin === pageOrigin()) return url;
-    return staticOrigins().includes(url.origin) ? url : null;
-}
+/** The absolute URL of a module when it may be imported, null otherwise. */
+export const allowedModuleUrl = allowedStaticUrl;
 
 function describe(descriptor: ExtensionModuleDescriptor & { tag?: string }, declared?: unknown): string {
     return [
@@ -149,7 +130,7 @@ export function resetExtensionLoaderForTests(origin: (() => string) | null = nul
     builtins.clear();
     inFlight.clear();
     failures.clear();
-    pageOrigin = origin ?? ((): string => window.location.origin);
+    setPageOriginForTests(origin);
 }
 
 /**

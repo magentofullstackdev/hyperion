@@ -17,10 +17,11 @@ import { ifDefined } from 'lit/directives/if-defined.js';
 import type { VaultTokenInfo } from '../../../extension-api.js';
 import { peekCheckoutConfig } from '../../bootstrap-config.js';
 import type { PaymentMethodConfig } from '../../types/payment.js';
+import type { OrderContinuation } from '../../types/state.js';
 import { translateSource } from '../../extension/context.js';
 import { t } from '../../utils/i18n.js';
 import { focusMethodAfterRetry, liveLine } from '../payment-renderers/live-line.js';
-import { matchEntry } from './entries.js';
+import { isWithheld, matchEntry } from './entries.js';
 import { unsupportedReason, type PaymentRow, type UnsupportedRow } from './payment-rows.js';
 import { entryState, rowKeyOf, rowState } from './row-state.js';
 
@@ -109,12 +110,13 @@ export function renderUnsupportedRow(row: UnsupportedRow, onRetry: () => void): 
  * working renderer, with the reason. Called with the server's list as it
  * came, before the offer filters it: a method its gateway also marks as not
  * presentable (`payment.<code>.isVisible`) is still named, as the command
- * line report and the admin message name it.
+ * line report and the admin message name it. A code its entry withheld for
+ * the quote is not: nothing is wrong with it.
  */
 export function unsupportedRows(methods: readonly PaymentMethodConfig[]): UnsupportedRow[] {
     const out: UnsupportedRow[] = [];
     for (const method of methods) {
-        const reason = unsupportedReason(method.code);
+        const reason = isWithheld(method.code) ? null : unsupportedReason(method.code);
         if (reason !== null) out.push({ method, reason, entry: matchEntry(method.code) });
     }
     return out;
@@ -236,16 +238,25 @@ export function renderErrorSummary(invalid: ReadonlyArray<{ id: string; label: s
     </ul>`;
 }
 
+/** The text of the placed order line; the success page is offered only when the payment method has no step left. */
+function orderPlacedText(successUrl: string, continuation: OrderContinuation): unknown {
+    if (continuation === 'open') return t('Hyperion_Checkout::order_payment_open');
+    if (continuation === 'running') return t('Hyperion_Checkout::order_placed_redirecting');
+    return html`${t('Hyperion_Checkout::order_placed_redirecting')}
+        <a class="text-accent hover:underline" href=${successUrl}>${t('Hyperion_Checkout::order_placed_continue')}</a>`;
+}
+
 /**
  * The status line of the Place Order area: empty until the order exists,
- * then the sentence with a link to the success page. The Place Order
- * button renders it from the moment the host is there, so the line is in
- * the page before its text arrives and a screen reader announces it.
+ * then the sentence with a link to the success page. While the payment
+ * method does its own step after the order there is no link, and when that
+ * step did not finish the line says that the payment is open. The Place
+ * Order button renders it from the moment the host is there, so the line is
+ * in the page before its text arrives and a screen reader announces it.
  */
-export function renderOrderPlaced(successUrl: string, placed = true): unknown {
+export function renderOrderPlaced(successUrl: string, placed = true, continuation: OrderContinuation = 'none'): unknown {
     return html`<p class=${placed ? 'text-sm text-muted' : 'sr-only'} role="status" data-order-placed=${ifDefined(placed ? '' : undefined)}>${placed
-        ? html`${t('Hyperion_Checkout::order_placed_redirecting')}
-        <a class="text-accent hover:underline" href=${successUrl}>${t('Hyperion_Checkout::order_placed_continue')}</a>`
+        ? orderPlacedText(successUrl, continuation)
         : nothing}</p>`;
 }
 

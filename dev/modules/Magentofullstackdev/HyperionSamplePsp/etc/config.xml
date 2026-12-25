@@ -63,6 +63,40 @@
                 <allowspecific>0</allowspecific>
                 <sort_order>920</sort_order>
             </hyperion_sample_form>
+            <!-- One title for the family: the options provider of the entry names each wallet. -->
+            <hyperion_sample_wallet_alpha>
+                <active>0</active>
+                <model>HyperionSampleWalletAlphaFacade</model>
+                <title>Sample Wallet</title>
+                <order_status>pending</order_status>
+                <is_gateway>0</is_gateway>
+                <can_use_checkout>1</can_use_checkout>
+                <can_use_internal>0</can_use_internal>
+                <allowspecific>0</allowspecific>
+                <sort_order>930</sort_order>
+            </hyperion_sample_wallet_alpha>
+            <hyperion_sample_wallet_beta>
+                <active>0</active>
+                <model>HyperionSampleWalletBetaFacade</model>
+                <title>Sample Wallet</title>
+                <order_status>pending</order_status>
+                <is_gateway>0</is_gateway>
+                <can_use_checkout>1</can_use_checkout>
+                <can_use_internal>0</can_use_internal>
+                <allowspecific>0</allowspecific>
+                <sort_order>931</sort_order>
+            </hyperion_sample_wallet_beta>
+            <hyperion_sample_wallet_gamma>
+                <active>0</active>
+                <model>HyperionSampleWalletGammaFacade</model>
+                <title>Sample Wallet</title>
+                <order_status>pending</order_status>
+                <is_gateway>0</is_gateway>
+                <can_use_checkout>1</can_use_checkout>
+                <can_use_internal>0</can_use_internal>
+                <allowspecific>0</allowspecific>
+                <sort_order>932</sort_order>
+            </hyperion_sample_wallet_gamma>
         </payment>
     </default>
 </config>

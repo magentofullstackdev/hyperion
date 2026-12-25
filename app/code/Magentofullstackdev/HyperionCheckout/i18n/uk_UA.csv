@@ -424,3 +424,6 @@ Qty,К-сть
 "Your session has expired. Please sign in again.","Сеанс завершився. Увійдіть ще раз."
 "Something went wrong with your request. Please try again later.","Під час обробки запиту сталася помилка. Спробуйте пізніше."
 "There are no shipping methods available for the selected address.","Для вибраної адреси немає доступних способів доставки."
+"We received your order, but its payment is not complete yet.","Ми отримали ваше замовлення, але його оплату ще не завершено."
+"Please do not place the order again. Check your email for the order confirmation, or contact us to complete the payment.","Не оформлюйте замовлення повторно. Перевірте, чи надійшло підтвердження замовлення на вашу електронну пошту, або зв'яжіться з нами, щоб завершити оплату."
+"Continue shopping","Продовжити покупки"

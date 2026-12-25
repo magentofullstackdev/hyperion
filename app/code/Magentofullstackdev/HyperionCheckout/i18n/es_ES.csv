@@ -424,3 +424,6 @@ Qty,Cant.
 "Your session has expired. Please sign in again.","Su sesión ha caducado. Inicie sesión de nuevo."
 "Something went wrong with your request. Please try again later.","Se ha producido un problema con su solicitud. Inténtelo de nuevo más tarde."
 "There are no shipping methods available for the selected address.","No hay métodos de envío disponibles para la dirección seleccionada."
+"We received your order, but its payment is not complete yet.","Hemos recibido su pedido, pero el pago aún no se ha completado."
+"Please do not place the order again. Check your email for the order confirmation, or contact us to complete the payment.","No vuelva a realizar el pedido. Busque la confirmación del pedido en su correo electrónico o póngase en contacto con nosotros para completar el pago."
+"Continue shopping","Seguir comprando"

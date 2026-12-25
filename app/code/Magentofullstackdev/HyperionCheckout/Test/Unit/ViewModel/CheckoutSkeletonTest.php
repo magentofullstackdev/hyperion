@@ -168,6 +168,18 @@ class CheckoutSkeletonTest extends TestCase
         self::assertFalse($this->skeleton([])->hasSaveInAddressBook());
     }
 
+    /**
+     * @return array{title: string, supported: bool, description: string|null, logoUrl: string|null}
+     */
+    private static function paymentRow(
+        string $title,
+        bool $supported,
+        ?string $description = null,
+        ?string $logoUrl = null
+    ): array {
+        return ['title' => $title, 'supported' => $supported, 'description' => $description, 'logoUrl' => $logoUrl];
+    }
+
     public function testThePaymentRowsAreTheMethodsThePageStartsWith(): void
     {
         $skeleton = $this->skeleton([]);
@@ -197,12 +209,12 @@ class CheckoutSkeletonTest extends TestCase
 
         self::assertSame(
             [
-                ['title' => 'Stored Cards', 'supported' => true],
-                ['title' => 'Stored Cards', 'supported' => true],
-                ['title' => 'Check / Money order', 'supported' => true],
-                ['title' => 'Credit Card', 'supported' => true],
-                ['title' => 'Fastlane', 'supported' => false],
-                ['title' => 'No Payment Information Required', 'supported' => true],
+                self::paymentRow('Stored Cards', true),
+                self::paymentRow('Stored Cards', true),
+                self::paymentRow('Check / Money order', true),
+                self::paymentRow('Credit Card', true),
+                self::paymentRow('Fastlane', false),
+                self::paymentRow('No Payment Information Required', true),
             ],
             $skeleton->getPaymentRows($config),
             'a vault method has one row per stored token when the bundle can pay with it, first in the list;'
@@ -216,7 +228,7 @@ class CheckoutSkeletonTest extends TestCase
         $methods = [['code' => 'checkmo', 'title' => 'Check'], ['code' => 'free', 'title' => 'Free']];
 
         self::assertSame(
-            [['title' => 'Free', 'supported' => true]],
+            [self::paymentRow('Free', true)],
             $skeleton->getPaymentRows(['totalsData' => ['grand_total' => '0.0000'], 'paymentMethods' => $methods])
         );
         self::assertCount(
@@ -246,7 +258,7 @@ class CheckoutSkeletonTest extends TestCase
             ],
         ]));
 
-        self::assertSame([['title' => 'Check / Money order', 'supported' => true]], $skeleton->getPaymentRows($config));
+        self::assertSame([self::paymentRow('Check / Money order', true)], $skeleton->getPaymentRows($config));
     }
 
     /**
@@ -311,9 +323,9 @@ class CheckoutSkeletonTest extends TestCase
             'hyperion' => ['paymentRenderers' => $this->firstPartyRenderers()],
         ]));
 
-        $rows = [['title' => 'Check / Money order', 'supported' => true]];
+        $rows = [self::paymentRow('Check / Money order', true)];
         if ($expected) {
-            $rows[] = ['title' => 'Braintree', 'supported' => true];
+            $rows[] = self::paymentRow('Braintree', true);
         }
         self::assertSame($rows, $skeleton->getPaymentRows($config));
     }
@@ -343,9 +355,9 @@ class CheckoutSkeletonTest extends TestCase
 
         self::assertSame(
             [
-                ['title' => 'Stored Bank Accounts', 'supported' => true],
-                ['title' => 'Stored Venmo Accounts', 'supported' => true],
-                ['title' => 'Check / Money order', 'supported' => true],
+                self::paymentRow('Stored Bank Accounts', true),
+                self::paymentRow('Stored Venmo Accounts', true),
+                self::paymentRow('Check / Money order', true),
             ],
             $skeleton->getPaymentRows($config)
         );
@@ -366,17 +378,17 @@ class CheckoutSkeletonTest extends TestCase
     public static function rendererListProvider(): array
     {
         $served = [
-            ['title' => 'Stored Cards', 'supported' => true],
-            ['title' => 'Stored Cards', 'supported' => true],
-            ['title' => 'Check / Money order', 'supported' => true],
-            ['title' => 'Credit Card', 'supported' => true],
+            self::paymentRow('Stored Cards', true),
+            self::paymentRow('Stored Cards', true),
+            self::paymentRow('Check / Money order', true),
+            self::paymentRow('Credit Card', true),
         ];
-        $tail = [['title' => 'No Payment Information Required', 'supported' => true]];
+        $tail = [self::paymentRow('No Payment Information Required', true)];
         return [
             'a method no entry serves has no row' => [false, array_merge($served, $tail)],
             'the diagnostic flag keeps its taller row' => [
                 true,
-                array_merge($served, [['title' => 'Fastlane', 'supported' => false]], $tail),
+                array_merge($served, [self::paymentRow('Fastlane', false)], $tail),
             ],
         ];
     }
@@ -396,6 +408,73 @@ class CheckoutSkeletonTest extends TestCase
         self::assertSame($expected, $skeleton->getPaymentRows($config));
     }
 
+    /**
+     * @return array<string, array{0: array<string, mixed>, 1: string, 2: string|null, 3: string|null}>
+     */
+    public static function rowPresentationProvider(): array
+    {
+        $entry = ['type' => 'redirect', 'description' => 'Pay at the bank.', 'logoUrl' => 'https://cdn.test/bank.svg'];
+        $own = ['title' => 'Bank of Alpha', 'description' => 'Alpha customers.', 'logoUrl' => 'https://cdn.test/alpha.svg'];
+        return [
+            'nothing of its own: the method title and the entry' => [
+                $entry, 'Fastlane', 'Pay at the bank.', 'https://cdn.test/bank.svg',
+            ],
+            'the method before the entry' => [
+                ['methods' => ['payment_services_paypal_fastlane' => $own]] + $entry,
+                'Bank of Alpha', 'Alpha customers.', 'https://cdn.test/alpha.svg',
+            ],
+            'only a title of its own' => [
+                ['methods' => ['payment_services_paypal_fastlane' => ['title' => 'Bank of Alpha']]] + $entry,
+                'Bank of Alpha', 'Pay at the bank.', 'https://cdn.test/bank.svg',
+            ],
+            'the presentation of another code' => [
+                ['type' => 'form', 'methods' => ['other' => $own]], 'Fastlane', null, null,
+            ],
+            'an element draws its own row, under its title' => [
+                ['type' => 'element', 'methods' => ['payment_services_paypal_fastlane' => $own]] + $entry,
+                'Bank of Alpha', null, null,
+            ],
+        ];
+    }
+
+    /**
+     * @param array<string, mixed> $entry
+     */
+    #[\PHPUnit\Framework\Attributes\DataProvider('rowPresentationProvider')]
+    public function testAPaymentRowShowsTheTitleDescriptionAndLogoThePageCarries(
+        array $entry,
+        string $title,
+        ?string $description,
+        ?string $logoUrl
+    ): void {
+        $renderers = [$entry + ['id' => 'psp', 'method' => null, 'pattern' => 'payment_services_.*', 'sortOrder' => 0]];
+
+        self::assertSame(
+            [self::paymentRow($title, true, $description, $logoUrl)],
+            $this->skeleton([])->getPaymentRows($this->paymentConfig($renderers, []))
+        );
+    }
+
+    public function testAMethodItsEntryWithholdsHasNoRowNotEvenADiagnosticOne(): void
+    {
+        $renderers = $this->firstPartyRenderers();
+        foreach ($renderers as &$renderer) {
+            if ($renderer['id'] === 'offline') {
+                $renderer['withheld'] = ['checkmo'];
+            }
+            if ($renderer['id'] === 'braintree_vault') {
+                $renderer['withheld'] = ['braintree_cc_vault'];
+            }
+        }
+        unset($renderer);
+        $config = $this->paymentConfig($renderers, ['showUnsupportedPayments' => true]);
+
+        self::assertSame(
+            ['Credit Card', 'Fastlane', 'No Payment Information Required'],
+            array_column($this->skeleton([])->getPaymentRows($config), 'title')
+        );
+    }
+
     public function testAThirdPartyEntryServesItsMethod(): void
     {
         $renderers = array_merge($this->firstPartyRenderers(), [[
@@ -404,7 +483,7 @@ class CheckoutSkeletonTest extends TestCase
         ]]);
 
         self::assertContains(
-            ['title' => 'Fastlane', 'supported' => true],
+            self::paymentRow('Fastlane', true),
             $this->skeleton([])->getPaymentRows($this->paymentConfig($renderers, []))
         );
     }
@@ -422,7 +501,7 @@ class CheckoutSkeletonTest extends TestCase
         unset($config['hyperion']['paymentRenderers']);
 
         self::assertContains(
-            ['title' => 'Fastlane', 'supported' => false],
+            self::paymentRow('Fastlane', false),
             $this->skeleton([], $logger)->getPaymentRows($config),
             'without the list the rows are drawn as before: a method outside the first-party list keeps its note'
         );
@@ -501,7 +580,7 @@ class CheckoutSkeletonTest extends TestCase
         $blocked['totalsData']['grand_total'] = 0;
 
         self::assertSame(
-            [['title' => 'No Payment Information Required', 'supported' => true]],
+            [self::paymentRow('No Payment Information Required', true)],
             $skeleton->getPaymentRows($open)
         );
         $rows = array_column($skeleton->getPaymentRows($blocked), 'title');
@@ -1876,6 +1955,35 @@ class CheckoutSkeletonTest extends TestCase
             'without an initial state nothing is selected' => [['hyperion' => ['paymentRenderers' => [$offline]]], false, []],
             'a method no entry serves is not selected' => [
                 ['hyperion' => ['paymentRenderers' => [$card], 'initial' => ['paymentMethods' => [$checkmo]]]],
+                false,
+                [],
+            ],
+            'the only row is selected next to a method without a renderer' => [
+                $config([$checkmo, ['code' => 'unserved', 'title' => 'Unserved']]), false, ['payment-host'],
+            ],
+            'the only row is selected next to a withheld method' => [
+                $config([$checkmo, $braintree], '25.0000', [
+                    'paymentRenderers' => [$offline, ['withheld' => ['braintree']] + $card],
+                ]),
+                false,
+                ['payment-host'],
+            ],
+            'the only row is selected next to a method marked as not presentable' => [
+                ['payment' => ['braintree' => ['isVisible' => false]]] + $config([$checkmo, $braintree]),
+                false,
+                ['payment-host'],
+            ],
+            'the only row is selected next to a vault method without a stored token' => [
+                ['vault' => ['braintree_cc_vault' => ['is_enabled' => true]]] + $config(
+                    [$checkmo, ['code' => 'braintree_cc_vault', 'title' => 'Stored Cards']],
+                    '25.0000',
+                    ['paymentRenderers' => [$offline, ['method' => 'braintree_cc_vault', 'builtin' => 'braintree-vault']]]
+                ),
+                false,
+                ['payment-host'],
+            ],
+            'a withheld offline method is not selected' => [
+                $config([$checkmo], '25.0000', ['paymentRenderers' => [['withheld' => ['checkmo']] + $offline]]),
                 false,
                 [],
             ],

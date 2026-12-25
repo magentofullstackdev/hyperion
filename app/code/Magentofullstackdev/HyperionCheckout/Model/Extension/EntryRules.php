@@ -12,6 +12,7 @@ use Magento\Quote\Api\Data\CartInterface;
 use Magento\Store\Model\Store;
 use Magento\Store\Model\StoreManagerInterface;
 use Magentofullstackdev\HyperionCheckout\Api\ExtensionOptionsProviderInterface;
+use Magentofullstackdev\HyperionCheckout\Api\PaymentMethodOptionsProviderInterface;
 use Magentofullstackdev\HyperionCheckout\Api\ShippingExtensionValueProviderInterface;
 use Magentofullstackdev\HyperionCheckout\Model\Payment\LogOnce;
 
@@ -113,13 +114,15 @@ class EntryRules
     private const NAME_PATTERN = '/^[a-z][a-z0-9_]*$/';
     private const TAG_PATTERN = '/^[a-z][a-z0-9]*(-[a-z0-9]+)+$/';
     private const MODULE_PATTERN = '#^([A-Z][A-Za-z0-9]*_[A-Za-z0-9]+)::(?!.*\.\.)[A-Za-z0-9_\-./]+\.js$#';
+    private const IMAGE_PATTERN = '#^[A-Z][A-Za-z0-9]*_[A-Za-z0-9]+::(?!.*\.\.)[A-Za-z0-9_\-./]+'
+        . '\.(svg|png|webp|jpe?g|gif)$#D';
     private const BUILTIN_PATTERN = '/^[a-z][a-z0-9-]*$/';
     private const API_VERSION_PATTERN = '/^([0-9]+)(?:[.\-][0-9A-Za-z.\-]*)?$/';
     /** Control character used as the delimiter, so a `/` or `#` in the expression needs no escaping. */
     private const DELIMITER = "\x01";
 
     /** @var array<string, string> resolved URL by asset id */
-    private array $moduleUrls = [];
+    private array $assetUrls = [];
 
     /** @var string[]|null */
     private ?array $origins = null;
@@ -514,6 +517,31 @@ class EntryRules
     }
 
     /**
+     * The `options_provider` of a payment entry: a provider of the options
+     * of the whole entry, of each of its method codes, or both.
+     *
+     * @param string $class
+     * @return ExtensionOptionsProviderInterface|PaymentMethodOptionsProviderInterface
+     * @throws InvalidEntryException when the class is neither
+     */
+    public function paymentOptionsProvider(
+        string $class
+    ): ExtensionOptionsProviderInterface|PaymentMethodOptionsProviderInterface {
+        $provider = $this->objectManager->get($class);
+        if (!$provider instanceof ExtensionOptionsProviderInterface
+            && !$provider instanceof PaymentMethodOptionsProviderInterface
+        ) {
+            throw new InvalidEntryException(sprintf(
+                '"%s" implements neither %s nor %s',
+                $class,
+                ExtensionOptionsProviderInterface::class,
+                PaymentMethodOptionsProviderInterface::class
+            ));
+        }
+        return $provider;
+    }
+
+    /**
      * The value a `value_provider` reads from the quote, null when none.
      *
      * @param string $class
@@ -550,23 +578,59 @@ class EntryRules
      */
     public function moduleUrl(string $module, ?string &$staticOrigin = null): string
     {
+        return $this->assetUrl('module', $module, $staticOrigin);
+    }
+
+    /**
+     * Whether `$fileId` is a view file id of an image (`Vendor_Module::images/name.svg`).
+     *
+     * @param string $fileId
+     * @return bool
+     */
+    public function isImageId(string $fileId): bool
+    {
+        return preg_match(self::IMAGE_PATTERN, $fileId) === 1;
+    }
+
+    /**
+     * The URL of an image, under the origin rule of `moduleUrl()`.
+     *
+     * @param string $fileId
+     * @param string|null $staticOrigin
+     * @return string
+     * @throws InvalidEntryException
+     */
+    public function imageUrl(string $fileId, ?string &$staticOrigin = null): string
+    {
+        return $this->assetUrl('image', $fileId, $staticOrigin);
+    }
+
+    /**
+     * @param string $kind what the asset is, for the reason of a refusal
+     * @param string $fileId
+     * @param string|null $staticOrigin
+     * @return string
+     * @throws InvalidEntryException
+     */
+    private function assetUrl(string $kind, string $fileId, ?string &$staticOrigin): string
+    {
         $staticOrigin = null;
-        if (!isset($this->moduleUrls[$module])) {
+        if (!isset($this->assetUrls[$fileId])) {
             try {
-                $url = (string) $this->assetRepository->getUrlWithParams($module, ['_secure' => $this->isSecure()]);
+                $url = (string) $this->assetRepository->getUrlWithParams($fileId, ['_secure' => $this->isSecure()]);
             } catch (\Throwable $e) {
                 throw new InvalidEntryException(
-                    'the module "' . $module . '" cannot be resolved (' . $e->getMessage() . ')',
+                    'the ' . $kind . ' "' . $fileId . '" cannot be resolved (' . $e->getMessage() . ')',
                     0,
                     $e
                 );
             }
             if ($url === '') {
-                throw new InvalidEntryException('the module "' . $module . '" cannot be resolved');
+                throw new InvalidEntryException('the ' . $kind . ' "' . $fileId . '" cannot be resolved');
             }
-            $this->moduleUrls[$module] = $url;
+            $this->assetUrls[$fileId] = $url;
         }
-        $url = $this->moduleUrls[$module];
+        $url = $this->assetUrls[$fileId];
         $origin = self::origin($url);
         [$web, $static] = $this->origins();
         if ($origin !== '' && $origin === $web) {
@@ -577,7 +641,7 @@ class EntryRules
             return $url;
         }
         throw new InvalidEntryException(
-            'the module URL "' . $url . '" is not served from the store or its static files origin'
+            'the ' . $kind . ' URL "' . $url . '" is not served from the store or its static files origin'
         );
     }
 

@@ -106,6 +106,7 @@ import {
 } from '../flow-actions.js';
 import { startInitialRequests } from '../hydrate.js';
 import { stopOrderRecovery } from '../recovery.js';
+import { reportFailure } from '../section-status.js';
 import { captchaAnswer, captchaError, resetCaptchaStateForTests, seedCaptchaState, setCaptchaAnswer } from '../captcha-state.js';
 import { placeOrderBlocker } from '../place-order-hint.js';
 import { createSelectors, expectedAgreements } from '../selectors.js';
@@ -2284,6 +2285,26 @@ describe('flow actions', () => {
             expect(paymentMocks.setGuestPaymentInformation).toHaveBeenCalledTimes(1);
         });
 
+        it('a save that ends after its method was withdrawn leaves the reason of the withdrawal on screen; the save of the next method takes it away', async () => {
+            const save = deferred<boolean>();
+            paymentMocks.setGuestPaymentInformation.mockReturnValueOnce(save.promise);
+            store.selectedPaymentMethod.set('banktransfer');
+            flow.savePaymentMethod();
+            await vi.advanceTimersByTimeAsync(250);
+            store.selectedPaymentMethod.set(null);
+            reportFailure('payment', { kind: 'unavailable', message: 'The gateway is down.' }, { source: 'action' });
+
+            save.resolve(true);
+            await vi.advanceTimersByTimeAsync(0);
+            expect(store.sectionStatus.get().payment?.message).toBe('The gateway is down.');
+
+            store.selectedPaymentMethod.set('checkmo');
+            flow.savePaymentMethod();
+            await vi.advanceTimersByTimeAsync(250);
+            await vi.advanceTimersByTimeAsync(0);
+            expect(store.sectionStatus.get().payment).toBeNull();
+        });
+
         it('is skipped for a method whose renderer declines the save on selection', async () => {
             setCheckoutConfig({
                 hyperion: {
@@ -2923,6 +2944,16 @@ describe('flow actions', () => {
             expect(navigateTo).toHaveBeenCalledTimes(1);
             expect(store.sectionStatus.get().order).toBeNull();
         });
+    });
+
+    it('an order that exists keeps the latch when the attempt that found it is canceled', async () => {
+        confirmQuote();
+        expect((await flow.prepareOrder({ skipPaymentReady: true })).status).toBe('ready');
+        store.orderOutcome.set('placed');
+        store.orderPlaced.set(true);
+        flow.cancelOrder();
+        expect(store.orderOutcome.get()).toBe('placed');
+        expect(store.isPlacingOrder.get()).toBe(true);
     });
 
     describe('requests sent again without a press', () => {

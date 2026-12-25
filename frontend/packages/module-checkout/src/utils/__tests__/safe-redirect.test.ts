@@ -94,16 +94,17 @@ describe('navigateAfterOrder', () => {
     });
 
     it('continues on the success page without an answer or with success', () => {
-        navigateAfterOrder(undefined, ENTRY, SUCCESS);
-        navigateAfterOrder({ action: 'success' }, ENTRY, SUCCESS);
+        expect(navigateAfterOrder(undefined, ENTRY, SUCCESS)).toBe(true);
+        expect(navigateAfterOrder({ action: 'success' }, ENTRY, SUCCESS)).toBe(true);
         expect(vi.mocked(navigateTo).mock.calls).toEqual([[SUCCESS], [SUCCESS]]);
     });
 
-    it('follows a redirect under the host rule and falls back to the success page otherwise', () => {
+    it('follows a redirect under the host rule and does nothing otherwise', () => {
         vi.spyOn(console, 'error').mockImplementation(() => undefined);
-        navigateAfterOrder({ action: 'redirect', url: 'https://pay.vendor-psp.example/3ds' }, ENTRY, SUCCESS);
-        navigateAfterOrder({ action: 'redirect', url: 'https://evil.example/' }, ENTRY, SUCCESS);
-        expect(vi.mocked(navigateTo).mock.calls).toEqual([['https://pay.vendor-psp.example/3ds'], [SUCCESS]]);
+        expect(navigateAfterOrder({ action: 'redirect', url: 'https://pay.vendor-psp.example/3ds' }, ENTRY, SUCCESS)).toBe(true);
+        expect(navigateAfterOrder({ action: 'redirect', url: 'https://evil.example/' }, ENTRY, SUCCESS)).toBe(false);
+        expect(navigateAfterOrder({ action: 'redirect' }, ENTRY, SUCCESS)).toBe(false);
+        expect(vi.mocked(navigateTo).mock.calls).toEqual([['https://pay.vendor-psp.example/3ds']]);
     });
 
     it('posts a form built with DOM calls to an allowed host', () => {
@@ -111,11 +112,11 @@ describe('navigateAfterOrder', () => {
         vi.spyOn(HTMLFormElement.prototype, 'requestSubmit').mockImplementation(function (this: HTMLFormElement) {
             submitted.push(this);
         });
-        navigateAfterOrder({
+        expect(navigateAfterOrder({
             action: 'post',
             url: 'https://pay.vendor-psp.example/post',
             fields: { PaReq: 'abc<"', MD: '42' },
-        }, ENTRY, SUCCESS);
+        }, ENTRY, SUCCESS)).toBe(true);
 
         expect(submitted).toHaveLength(1);
         const form = submitted[0]!;
@@ -129,17 +130,18 @@ describe('navigateAfterOrder', () => {
         expect(navigateTo).not.toHaveBeenCalled();
     });
 
-    it('a post to a host the entry does not list continues on the success page', () => {
+    it('sends no post to a host the entry does not list, nor one without fields', () => {
         vi.spyOn(console, 'error').mockImplementation(() => undefined);
-        navigateAfterOrder({ action: 'post', url: 'https://evil.example/post', fields: {} }, ENTRY, SUCCESS);
-        expect(navigateTo).toHaveBeenCalledWith(SUCCESS);
+        expect(navigateAfterOrder({ action: 'post', url: 'https://evil.example/post', fields: {} }, ENTRY, SUCCESS)).toBe(false);
+        expect(navigateAfterOrder({ action: 'post', url: 'https://pay.vendor-psp.example/post' }, ENTRY, SUCCESS)).toBe(false);
+        expect(navigateTo).not.toHaveBeenCalled();
         expect(document.querySelector('form')).toBeNull();
     });
 
-    it('an unknown action continues on the success page and is logged', () => {
+    it('an unknown action goes nowhere and is logged', () => {
         const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
-        navigateAfterOrder({ action: 'teleport' } as never, ENTRY, SUCCESS);
-        expect(navigateTo).toHaveBeenCalledWith(SUCCESS);
+        expect(navigateAfterOrder({ action: 'teleport' }, ENTRY, SUCCESS)).toBe(false);
+        expect(navigateTo).not.toHaveBeenCalled();
         expect(error).toHaveBeenCalled();
     });
 
