@@ -331,7 +331,7 @@ to another method and back keeps its state. Members (all optional except
 | `validate()` | every order attempt, once the gates are open, first of all the elements asked (then the shipping extension and slot elements), before `getPaymentData()` | show what is missing, return a boolean (or a promise of one); `false`, a throw or no answer within 5 s stops the order |
 | `getPaymentData(signal)` | Place Order, on the settled quote | tokenize, run 3D Secure; return `PaymentData` (`method`, `po_number`, `additional_data`, `extension_attributes`; `agreement_ids` is refused). A rejection aborts the order and its message is shown. |
 | `placeOrder({ signal, data })` | instead of the order request | the order is created elsewhere; resolve a `PlaceOrderOutcome` (`placed`, `redirect`, `canceled`, `failed`) |
-| `afterPlaceOrder(order)` | the order exists | where to continue: `success` (default), `redirect`, `post` (an auto-submitted form), `reload`. `order.orderId` is the order's entity id, or `0` when the server's answer carried no positive id (a plugin of the order request may answer `0`, `"0"`, an empty string or null): the order exists and the method still runs. Treat an id that is not positive as unknown and let the page you redirect to find the order in the checkout session (`getLastRealOrder()`); never skip the redirect because of it. The method is not called when the checkout learned of the order only by reading the quote after a lost answer: the shopper then continues on the success page. |
+| `afterPlaceOrder(order)` | the order request was answered | where to continue: `success` (default), `redirect`, `post` (an auto-submitted form), `reload`. `order.orderId` is the order's entity id, or `0` when the server's answer carried no positive id (a plugin of the order request may answer `0`, `"0"`, an empty string or null): the checkout counts the order as placed and the method still runs. Treat an id that is not positive as unknown and let the page you redirect to find the order in the checkout session (`getLastRealOrder()`), or the quote when the module creates the order on the shopper's return; never skip the redirect because of it. The method is not called when the checkout learned of the order only by reading the quote after a lost answer: the shopper then continues on the success page. |
 | `orderFailed(error)` | the order request failed | drop single use state (a nonce) |
 | `ownsPlaceOrder` | after connection and after every event | overrides the entry's `owns_place_order` |
 
@@ -415,7 +415,10 @@ element asked for it, or an element called `context.placeOrder(data)`:
 5. No order: `orderFailed()` once, the latch is given back.
 6. Order placed: `afterPlaceOrder()` says where to continue (with
    `orderId` 0 when the answer carried no positive id); redirects are
-   followed only to the store's origin or a host of `redirect_hosts`.
+   followed only to the store's origin or a host of `redirect_hosts`. A
+   module may answer the order request with the id `0` when it creates the
+   order on the shopper's return from the gateway: the checkout continues
+   with the entry's redirect and treats the cart as handed over.
 
 An element never writes to the quote on its own: it goes through
 `context.savePaymentInformation()` or `context.placeOrder()`, which use the
