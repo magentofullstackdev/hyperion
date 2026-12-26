@@ -95,6 +95,64 @@ describe('selected states under forced colors', () => {
     });
 });
 
+/** The specificity [ids, classes, elements] of a selector without combinators inside `:is()` (which counts as its strongest part). */
+function specificity(selector) {
+    let rest = selector.replace(/\\./g, '_');
+    const total = [0, 0, 0];
+    const add = (part) => part.forEach((count, i) => { total[i] += count; });
+    rest = rest.replace(/:(?:is|not)\(([^)]*)\)/g, (all, list) => {
+        add(list.split(',').map((part) => specificity(part.trim())).sort((a, b) => compare(b, a))[0]);
+        return '';
+    });
+    const count = (pattern) => {
+        let found = 0;
+        rest = rest.replace(pattern, () => { found += 1; return ' '; });
+        return found;
+    };
+    add([count(/#[\w-]+/g), count(/\[[^\]]*\]|\.[\w-]+|:[\w-]+/g), count(/[a-z][\w-]*/gi)]);
+    return total;
+}
+const compare = (a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2];
+
+describe('the keyboard focus under forced colors', () => {
+    const forced = forcedColors(read('_forced-colors.css'));
+    const rules = [...forced.slice(forced.indexOf('{') + 1).matchAll(/([^{}]+)\{([^{}]*)\}/g)]
+        .map(([, selector, declarations], index) => ({ index, selector: selector.trim().replace(/\s+/g, ' '), declarations }));
+    const ring = rules.find(({ selector, declarations }) => /\bbutton\b/.test(selector) && selector.includes(':focus-visible')
+        && /outline:\s*2px solid Highlight/.test(declarations));
+
+    test('the specificity helper counts like the cascade', () => {
+        expect(specificity('button:focus-visible')).toEqual([0, 1, 1]);
+        expect(specificity('.focus\\:outline-none:focus')).toEqual([0, 2, 0]);
+        expect(specificity(':is(a, [tabindex]):focus')).toEqual([0, 2, 0]);
+    });
+
+    test('the Highlight outline wins over every rule that takes the outline of a focused control away', () => {
+        expect(ring).toBeDefined();
+        // What `focus:outline-none` compiles to: as a utility, inside `.btn-*`, on a hook and through an arbitrary variant.
+        const removers = ['.focus\\:outline-none:focus', '.btn-primary:focus', '[data-hyperion-quick-add-close]:focus', '._ a:focus'];
+        // The weakest selector of the rule, for every kind of control it names.
+        const weakest = (/^:is\(/.test(ring.selector) ? [ring.selector] : ring.selector.split(','))
+            .map((part) => specificity(part.trim())).sort(compare)[0];
+        // Stronger, not equal: the utilities come later in the sheet.
+        for (const remover of removers) expect(compare(weakest, specificity(remover)), remover).toBeGreaterThan(0);
+        for (const control of ['a', 'button', 'input', 'select', 'textarea', 'summary', '[tabindex]']) expect(ring.selector).toContain(control);
+        expect(forced).not.toContain('!important');
+    });
+
+    test('a control in a box that clips keeps the outline inside', () => {
+        const inset = rules.find(({ selector }) => selector.startsWith('.focus-inset'));
+        expect(inset.declarations).toMatch(/outline-offset:\s*-2px/);
+        expect(inset.index).toBeGreaterThan(ring.index);
+        expect(compare(specificity(inset.selector), specificity(ring.selector))).toBeGreaterThanOrEqual(0);
+        const viewer = [...forcedColors(read('_lightbox.css')).matchAll(/([^{}]+)\{([^{}]*)\}/g)].find(([, selector]) => selector.includes(':focus-visible'));
+        expect(viewer[2]).toMatch(/outline-color:\s*Highlight/);
+        expect(viewer[2]).toMatch(/outline-offset:\s*-4px/);
+        // The sheet of the image viewer comes before this one.
+        expect(compare(specificity(viewer[1].trim()), specificity(ring.selector))).toBeGreaterThan(0);
+    });
+});
+
 describe('primary text on its own tint', () => {
     test('an active list toggle paints its label with the strong primary step on the primary tint', () => {
         const active = body(read('_components.css'), 'hyperion-list-toggle[active] button');

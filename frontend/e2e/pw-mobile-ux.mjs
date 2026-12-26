@@ -48,9 +48,15 @@
 //                  holds it, and each of the two store settings switches
 //                  its own width off; the checkout bar of the cart shows
 //                  while the summary's checkout link is off screen.
-//   sign-out       a signed in customer on a phone: the menu of the account
-//                  pages is a closed disclosure that offers Sign Out, and
-//                  the link ends the session.
+//   sign-out       a signed in customer on a phone: the navigation drawer shows
+//                  who is signed in above a line and, below its quick links
+//                  and a second line, the Sign Out button of the account menu
+//                  in the full width, also with a very long name; the link ends the
+//                  session, the drawer of the next page and the drawer of a
+//                  page that was open meanwhile have none; a guest's drawer
+//                  has none, and the HTML of a cached page never has one; the
+//                  menu of the account pages is a closed disclosure that offers
+//                  Sign Out, and the link ends the session.
 //
 // The cart-bound parts (the add bar, the cart bar) run as a guest and as
 // roni_cost@example.com (`--who guest|customer|both`, both by default: the
@@ -1218,9 +1224,125 @@ async function cartBar(pass) {
     await j.close();
 }
 
+const NAV_DRAWER = '.page-header hyperion-dropdown[placement="drawer"]';
+const DRAWER_ACCOUNT = '#hyperion-remembered-mobile';
+const DRAWER_SIGN_OUT_BOX = '#hyperion-sign-out-mobile';
+const DRAWER_SIGN_OUT = `${DRAWER_SIGN_OUT_BOX} a[href*="customer/account/logout"]`;
+const openNavDrawer = async (page) => {
+    await definedWithin(page, 'hyperion-dropdown');
+    await page.locator(`${NAV_DRAWER} [slot="trigger"]`).first().tap();
+    const opened = await page.waitForSelector(`${NAV_DRAWER}[open]`, { state: 'attached', timeout: 10000 }).then(() => true, () => false);
+    await sleep(500);
+    return opened;
+};
+/** The two account boxes of the navigation drawer: their markup, their room and lines, and Sign Out under the quick links. */
+const drawerAccount = (page) => page.evaluate(([boxSel, outSel, linkSel, drawerSel]) => {
+    const el = document.querySelector(boxSel);
+    const out = document.querySelector(outSel);
+    if (!el || !out) return null;
+    const link = document.querySelector(linkSel);
+    link?.scrollIntoView({ block: 'center', behavior: 'instant' });
+    const rect = (node) => { const r = node.getBoundingClientRect(); return { left: r.left, right: r.right, top: r.top, bottom: r.bottom, width: r.width, height: r.height }; };
+    const row = link && rect(link);
+    const quick = [...document.querySelectorAll(`${drawerSel} nav a[href*="catalog/product_compare"]`)].map(rect)[0] ?? null;
+    const hit = row && document.elementFromPoint((row.left + row.right) / 2, (row.top + row.bottom) / 2);
+    const line = (node, side) => (node ? `${getComputedStyle(node)[`border${side}Width`]} ${getComputedStyle(node)[`border${side}Color`]}` : '');
+    const menuRow = [...document.querySelectorAll(`${drawerSel} nav li`)].find((li) => li.getBoundingClientRect().height > 0) ?? null;
+    return {
+        empty: el.childNodes.length === 0 && out.childNodes.length === 0, height: rect(el).height + rect(out).height, text: el.textContent.replace(/\s+/g, ' ').trim(),
+        name: rect(el), menuLine: line(menuRow, 'Bottom'), nameLine: line(el.firstElementChild, 'Bottom'), outLine: line(out.firstElementChild, 'Top'), icon: !!link?.querySelector('svg'),
+        link: row, quick, reachable: !!hit && !!link && (hit === link || link.contains(hit)), wide: el.scrollWidth > el.clientWidth || (!!row && row.right > innerWidth),
+    };
+}, [DRAWER_ACCOUNT, DRAWER_SIGN_OUT_BOX, DRAWER_SIGN_OUT, NAV_DRAWER]);
+const drawerFilled = (page) => page.waitForSelector(DRAWER_SIGN_OUT, { state: 'attached', timeout: 15000 }).then(() => true, () => false);
+
+/** The HTML of a category page as the edge stores it has the account boxes of the drawer empty. */
+async function cachedDrawer(j, label) {
+    const answers = [];
+    for (let i = 0; i < 2; i++) answers.push(await j.ctx.request.get(base + CATEGORY, { headers: { 'X-Magento-Debug': '1' } }));
+    const verdict = answers[1].headers()['x-magento-cache-debug'] ?? 'no verdict';
+    const html = await answers[1].text();
+    check(`${label}: a cached category page has the account boxes of the drawer empty and no Sign Out link`,
+        verdict === 'HIT' && /<div id="hyperion-remembered-mobile"[^>]*><\/div>/.test(html) && /<div id="hyperion-sign-out-mobile"[^>]*><\/div>/.test(html) && !/href="[^"]*customer\/account\/logout/.test(html), verdict);
+}
+
+/** The navigation drawer of a signed in customer names the customer and ends the session. */
+async function signOutDrawerCustomer(size, name) {
+    const label = `sign out in the drawer (phone ${name})`;
+    const j = await journeyFor('customer', size);
+    if (!j) return;
+    const { page } = j;
+    await cachedDrawer(j, label);
+    await page.goto(base + CATEGORY, { waitUntil: 'networkidle' });
+    const filled = await drawerFilled(page);
+    let s = await drawerAccount(page);
+    check(`${label}: the account boxes arrive with the header state and take no room while the drawer is closed`, filled && s?.height === 0, JSON.stringify(s));
+    if (!filled || !check(`${label}: the drawer opens`, await openNavDrawer(page))) { await j.close(); return; }
+    const customer = ((await page.locator('#hyperion-account-menu [data-hyperion-welcome] p').nth(1).textContent()) || '').trim();
+    s = await drawerAccount(page);
+    check(`${label}: the drawer names the customer`, customer !== '' && s.text.includes(customer), `"${s.text}" for "${customer}"`);
+    check(`${label}: the name sits above the quick links, closed by the line of the menu rows`,
+        !!s.quick && s.name.bottom <= s.quick.top && /^1px /.test(s.menuLine) && s.nameLine === s.menuLine, JSON.stringify(s));
+    check(`${label}: Sign Out is a button with its icon under the quick links and a line, in their width, at least 44 px high`,
+        s.reachable && s.icon && s.outLine === s.menuLine && s.link.height >= 44 && !!s.quick && s.link.top >= s.quick.bottom
+        && Math.abs(s.link.left - s.quick.left) <= 1 && Math.abs(s.link.width - s.quick.width) <= 1, JSON.stringify(s));
+    await shot(page, `sign-out-drawer-${name}`);
+    await page.evaluate((sel) => { document.querySelector(`${sel} [data-hyperion-signed-in] > :last-child`).textContent = 'Maximiliana-Alexandrina '.repeat(8); }, DRAWER_ACCOUNT);
+    s = await drawerAccount(page);
+    check(`${label}: a very long name leaves Sign Out reachable and the drawer as wide as it was`, s.reachable && !s.wide && s.link.height >= 44, JSON.stringify(s));
+    await Promise.all([page.waitForURL(/customer\/account\/logoutSuccess/, { timeout: 20000 }), page.locator(DRAWER_SIGN_OUT).tap()]).catch(() => {});
+    check(`${label}: Sign Out leads to the signed out page`, /customer\/account\/logoutSuccess/.test(page.url()), page.url().replace(base, ''));
+    await page.goto(base + CATEGORY, { waitUntil: 'networkidle' });
+    const opened = await openNavDrawer(page);
+    s = await drawerAccount(page);
+    check(`${label}: the drawer of the next page has no Sign Out`, opened && s.empty && s.height === 0, JSON.stringify(s));
+    await page.goto(base + '/customer/account/', { waitUntil: 'domcontentloaded' });
+    check(`${label}: the session is over, the account page asks to sign in`, /customer\/account\/login/.test(page.url()), page.url().replace(base, ''));
+    noProblems(j, label);
+    await j.close();
+}
+
+/** A page that stays open while the customer signs out elsewhere loses the row with its next header state answer. */
+async function signOutDrawerElsewhere() {
+    const label = 'sign out in another tab (phone)';
+    const j = await journeyFor('customer');
+    if (!j) return;
+    const { page } = j;
+    await page.goto(base + CATEGORY, { waitUntil: 'networkidle' });
+    const filled = await drawerFilled(page);
+    await j.ctx.request.get(base + '/customer/account/logout/');
+    await page.evaluate(() => document.dispatchEvent(new CustomEvent('hyperion:header-state-refresh')));
+    const emptied = await page.waitForFunction((sels) => sels.every((sel) => document.querySelector(sel)?.childNodes.length === 0), [DRAWER_ACCOUNT, DRAWER_SIGN_OUT_BOX], { timeout: 15000 }).then(() => true, () => false);
+    const opened = await openNavDrawer(page);
+    const s = await drawerAccount(page);
+    check(`${label}: the next header state answer empties the account boxes of the open page`, filled && emptied && opened && s.height === 0, JSON.stringify({ filled, emptied, opened, ...s }));
+    noProblems(j, label);
+    await j.close();
+}
+
+/** A guest's drawer has no Sign Out, also after a header state answer. */
+async function signOutDrawerGuest() {
+    const label = 'drawer of a guest (phone)';
+    const j = await journeyFor('guest');
+    if (!j) return;
+    const { page } = j;
+    await cachedDrawer(j, label);
+    await page.goto(base + CATEGORY, { waitUntil: 'networkidle' });
+    const [answer] = await Promise.all([
+        page.waitForResponse((r) => r.url().includes('/hyperion/header/state'), { timeout: 15000 }).catch(() => null),
+        page.evaluate(() => document.querySelector('[hx-trigger="hyperion:header-state"]')?.dispatchEvent(new Event('hyperion:header-state'))),
+    ]);
+    await sleep(500);
+    const opened = await openNavDrawer(page);
+    const s = await drawerAccount(page);
+    check(`${label}: no Sign Out, and the empty account boxes take no room`, answer?.status() === 200 && opened && s.empty && s.height === 0 && !s.link, JSON.stringify({ status: answer?.status(), opened, ...s }));
+    noProblems(j, label);
+    await j.close();
+}
+
 /**
- * A signed in customer on a phone can sign out: the account menu of the header
- * is a desktop control, so the way out is the menu of the account pages.
+ * The menu of the account pages offers Sign Out on a phone too, where the
+ * account menu of the header is not shown.
  */
 async function signOutPhone() {
     const label = 'sign out (phone)';
@@ -1277,5 +1399,12 @@ await h.runScenarios({
         await headerSettings();
         for (const pass of PASSES) await cartBar(pass);
     },
-    'sign-out': signOutPhone,
+    'sign-out': async () => {
+        if (PASSES.includes('guest')) await part('drawer of a guest', signOutDrawerGuest);
+        if (PASSES.includes('customer')) {
+            for (const [name, size] of PHONES) await part(`drawer (phone ${name})`, () => signOutDrawerCustomer(size, name));
+            await part('sign out in another tab', signOutDrawerElsewhere);
+        }
+        await part('account pages', signOutPhone);
+    },
 });

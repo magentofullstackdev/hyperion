@@ -180,10 +180,14 @@ The address the kit sends is built from the point: `name` becomes the
 Company line and `address` the street, city, postcode, region and country,
 while the shopper's first name, last name and telephone stay. The name, the
 street lines, the city, the postcode and the region each go out on one line,
-without control characters, `<` and `>`, and cut to what Magento accepts and
+without control characters, invisible format characters (direction marks,
+zero width joiners), `<` and `>`, and cut to what Magento accepts and
 the quote stores (255 characters for the name, for the street lines together
 and for the region, 100 for the city, 20 for the postcode); the country code
-and the point's `id` are sent as the endpoint answered them. The `id` is
+and the point's `id` are sent as the endpoint answered them. The address
+never has more street lines than the store allows ("Number of Lines in a
+Street Address", two by default): the lines over that number are joined to
+the last allowed one with a comma. The `id` is
 the carrier's identity of the point, so it is never cleaned: a point whose
 `id` holds a control character, a lone surrogate, `<` or `>`, or whose
 country code is not two letters, is not offered. The list, the
@@ -295,7 +299,9 @@ The rules of the kit:
 The endpoint answers every visitor and may call a carrier API that charges
 per request. Give it a budget of the Hyperion rate limiter (Anti-Abuse
 Shield): a group mapped to a configuration path, and the full action name
-of your controller mapped to the group, both in `etc/frontend/di.xml`:
+of your controller (the route `id` of `routes.xml`, not its `frontName`, then
+the controller and the action, joined by underscores, in lower case) mapped
+to the group, both in `etc/frontend/di.xml`:
 
 ```xml
 <type name="Magentofullstackdev\HyperionCore\Plugin\Framework\App\Action\RateLimitPlugin">
@@ -332,7 +338,9 @@ kit shows as its load failure. The limiter keys on the client address
 (`hyperion/security/trusted_proxies` behind a proxy) and is switched off with
 the rest of the shield by `hyperion/security/rate_limit_enabled`. In-store
 pickup does the same for its own route with the group `pickup_search`
-([Delivery](./delivery.md#the-search-route-and-rate-limiting)).
+([Delivery](./delivery.md#the-search-route-and-rate-limiting)), and
+`dev/modules/Magentofullstackdev/HyperionSampleExtension` for its sample
+endpoint (`hyperion_sample_points`).
 
 Do not register the endpoint in `PublicRouteRegistry` when its answer
 depends on the cart: Varnish would share it between visitors.

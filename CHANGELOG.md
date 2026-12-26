@@ -15,11 +15,29 @@ All notable changes to Hyperion are documented here. The format follows
 - The sample payment module shows one of each: a redirect row with a description, a logo and a fallback route, and a family of three wallet codes served by one pattern whose provider titles two and withholds the third.
 - `docs/extensions.md` now says: that a `pattern` must also match the code a module is configured under when its other codes do not exist while the page is built; which amount a gateway charges and where the display amount is read; that the checkout shows and announces the messages of `hyperion-payment:invalid` and `hyperion-payment:error`, and that only `hyperion-payment:valid` opens Place Order again; how a module acts under the Hyperion theme only on a page of another module (handles added at `layout_load_before`); and that the handle `hyperion_checkout_index` and the selectors `[data-hyperion-product-view]` and `[data-hyperion-tile]` may be relied on.
 
+**Storefront**
+- Navigation drawer: below 1024 px, where the header has no account menu, a signed-in customer finds "Signed in as" with the name above the quick links and the "Sign Out" button of the account menu below them. Both boxes are filled by the header state answer and are empty in the cached page ([Storefront](./docs/storefront.md)).
+- `pnpm lint:a11y` fails on a link whose whole text is a generic phrase ("Learn more", "Read more", "Click here") that does not name its target.
+- `pnpm lint:a11y` fails on a link that opens a new tab without telling a screen reader so.
+- The sort direction control of the listings shows its name on hover and keyboard focus.
+- "Move to Wish List" in the cart sends the GA4 event `add_to_wishlist` for the product moved ([Analytics](./docs/analytics.md)).
+- The sample extension registers a rate limit for its pickup points endpoint, as the shipping extension guide asks of a carrier.
+
 ### Changed
 
+- The fragment `hyperion_customer_remembered` prints the account box of the drawer (`welcome/drawer.phtml`, with `welcome/remembered.phtml` as its child), swapped into `#hyperion-remembered-mobile` by the `target_id` of its header state entry, and "Sign Out" (`welcome/drawer-sign-out.phtml`), swapped into the new placeholder `#hyperion-sign-out-mobile` at the end of the drawer: a theme that overrides `header.phtml` adds it. A theme that overrides `remembered.phtml` removes the wrapper with `hx-swap-oob` from its copy and reads the block argument `in_drawer` instead of `oob`.
+- The cart badge follows the store's "Display Cart Summary" setting after Add to Cart as well, not only when the page loads.
+- Cookie notice: the link to the policy page reads "Read the privacy and cookie policy" instead of "Learn more", in the 13 languages.
+- Accessibility: two success criteria of WCAG 2.2 Level AA are not fully met instead of three; 3.3.1 Error Identification is now supported ([Accessibility](./docs/accessibility.md#known-gaps)).
+- PageBuilder sliders, and product carousels without a title, are groups instead of landmarks, so a page no longer lists several landmarks with the same name.
+- The account and ownership choices of the Braintree ACH form are translated under sources of their own ("Checking account", "Business account"), so they no longer change the words "Checking", "Savings", "Personal" and "Business" of other modules.
 - Development toolchain: `pnpm.overrides` raise `postcss-selector-parser` to 6.1.6, `parse5` to 8.1.1 and `semver` to 7.8.6 for three advisories; `pnpm audit` reports none. No change to the shipped assets.
 - `hyperion create` writes `postcss-selector-parser` 6.1.6 or later into the overrides of a new child theme. In an existing child theme raise the entry in `overrides` and `pnpm.overrides`, then install again.
 - The author's site and email in the package manifests and the documentation are `https://ropot.dev` and `sergiu@ropot.dev`.
+
+### Removed
+
+- The theme template `Magento_Checkout/templates/cart.phtml`: the theme removes the only core block that used it. 37 phrases no template prints any more left the 13 catalogs of the theme.
 
 ### Fixed
 
@@ -32,6 +50,29 @@ All notable changes to Hyperion are documented here. The format follows
 - Checkout: two shipping extensions under the method list (the delivery day and the note for the courier) are 20 px apart, 12 px before, so the label of the second one no longer reads as a line of the first.
 - CI: the Mage-OS 3.6 leg accepts the two advisories published for `predis/predis` 2.x, which that platform requires; every other advisory still blocks.
 - `hyperion doctor` and the template contract: a comment removed from a `theme.xml` or a template no longer joins the text on its two sides into a tag or an attribute that is not there.
+- Cart page: a change made while another one was still being answered could be lost or leave old totals on the page (a quantity changed while a coupon was applied, a coupon applied while a quantity was saved, a second line stepped right after the first, a postcode typed while the country was being estimated). The requests of the cart now leave one after the other and every value typed meanwhile is kept and sent, for guests and customers.
+- Product page: a required option made of checkboxes (custom options, bundle options, downloadable links) and every required option of a bundle are checked in the page before Add to Cart and before an express button opens its wallet: the message stays next to the group, names it to a screen reader and the first empty group takes the focus. Before, only the store's answer said so, in a message that closed after 8 seconds.
+- Category page: the pager of a product widget on a listing page no longer replaces the products of the category with the next page of the listing. An override of `Magento_Theme::html/pager.phtml` asks `isListingPager($block)` ([Child themes](./docs/child-themes.md)).
+- Header: the account menu showed two frames, one inside the other. The panel of the dropdown now draws the only one.
+- The cart badge shows a fractional quantity after Add to Cart (2.5, not 2), and the mini cart reads it as such.
+- `<hyperion-carousel>` and `<hyperion-slider>`: the inactive dots have a contrast of at least 3:1 against the page (`--color-field`), and the current one is also larger.
+- Product tiles drawn in the browser: the "Learn More" link names its product to a screen reader.
+- Rate limiter: the request budgets of the storefront routes and the guard of the category filters hold whatever the case of the URL. Before, a capital letter in the path skipped both.
+- Product page: a changed product shows its new name and price at once in the related and up-sell rows of the other product pages. Before, a cached row kept the old ones until it expired.
+- Automatic Load more tries again after a failed request when the shopper scrolls back to the end of the list.
+- Google tag: events dispatched while its component is still loading are kept and sent once when it starts.
+- Cookie notice: a page restored from the back / forward cache, or activated from a prerender, picks up an Allow given on another page: `hyperion:cookie-consent` fires once and Google tags start.
+- Links that open a new tab say so to screen readers: print, tracking and sample links, menu items set to "New window", the reCAPTCHA note.
+- Reset password page: a password mismatch is text under the confirmation field, announced to assistive technology and cleared as soon as both match.
+- Compare page: a screen reader says each product name once per column header, and the product image no longer adds a second link to the same page.
+- Forced colors mode: every focused control shows the system highlight outline, including buttons and fields that replace the outline with a ring.
+- `<hyperion-carousel>`: a carousel that is moved in the page while it holds the focus keeps rotating afterwards.
+- Checkout: the coupon, gift message and Dismiss controls are at least 24 px high.
+- Checkout: screen readers announce the label of a shipping extension's summary line once instead of twice.
+- Checkout, courier note: pasted control characters are dropped while typing, as the server does, so the counter and the markup check match what is stored.
+- Pickup points: the kit never sends more street lines than "Number of Lines in a Street Address" allows, and an address built from a point carries no invisible format characters and is never cut inside an accented letter ([Shipping extensions](./docs/shipping-extensions.md)).
+- In-store pickup on Magento 2.4.8: the store search answered with a server error in a country without a postcode pattern (Ireland, Hong Kong, the United Arab Emirates and others). The term is now read as a city there, as Magento 2.4.9 does.
+- Admin: the comment of the WebP quality setting uses the US spelling "artifacts".
 
 ## [0.9.0-beta.10] - 2026-12-23
 

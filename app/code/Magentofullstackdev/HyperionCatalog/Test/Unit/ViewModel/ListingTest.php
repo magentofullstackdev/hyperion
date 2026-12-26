@@ -6,6 +6,8 @@ declare(strict_types=1);
 namespace Magentofullstackdev\HyperionCatalog\Test\Unit\ViewModel;
 
 use Magento\Catalog\Block\Product\ListProduct;
+use Magento\Catalog\Block\Product\ProductList\Toolbar;
+use Magento\Catalog\Block\Product\Widget\Html\Pager as WidgetPager;
 use Magento\Catalog\Model\Category;
 use Magento\Catalog\Model\Layer;
 use Magento\Catalog\Model\Layer\Filter\AbstractFilter;
@@ -15,6 +17,7 @@ use Magento\Catalog\Model\Layer\State;
 use Magento\Framework\App\RequestInterface;
 use Magento\Framework\UrlInterface;
 use Magento\Framework\View\Element\AbstractBlock;
+use Magento\Framework\View\LayoutInterface;
 use Magento\Search\Model\Query;
 use Magento\Search\Model\QueryFactory;
 use Magento\Theme\Block\Html\Pager;
@@ -261,6 +264,98 @@ class ListingTest extends TestCase
         $logger->expects(self::once())->method('error')->with(self::stringContains('config unavailable'));
 
         self::assertSame(0, $this->listing([], $logger, $infiniteScroll)->getAutoPages(null));
+    }
+
+    public function testThePagerOfTheListingToolbarPagesTheListing(): void
+    {
+        foreach (Listing::LIST_BLOCKS as $name) {
+            $layout = $this->layout([
+                $name => [ListProduct::class, null],
+                'product_list_toolbar' => [Toolbar::class, $name],
+                'product_list_toolbar_pager' => [Pager::class, 'product_list_toolbar'],
+            ]);
+
+            self::assertTrue($this->pagesTheListing($layout, 'product_list_toolbar_pager'), $name);
+        }
+    }
+
+    public function testThePagerPrintedByTheListItselfPagesTheListing(): void
+    {
+        $layout = $this->layout([
+            'category.products.list' => [ListProduct::class, null],
+            'product_list_toolbar_pager' => [Pager::class, 'category.products.list'],
+        ]);
+
+        self::assertTrue($this->pagesTheListing($layout, 'product_list_toolbar_pager'));
+    }
+
+    public function testAToolbarOfAnotherNameStillHoldsThePagerOfTheListing(): void
+    {
+        $layout = $this->layout([
+            'category.products.list' => [ListProduct::class, null],
+            'child.toolbar' => [Toolbar::class, 'category.products.list'],
+            'child.pager' => [Pager::class, 'child.toolbar'],
+        ]);
+
+        self::assertTrue($this->pagesTheListing($layout, 'child.pager'));
+    }
+
+    public function testAnyOtherPagerOnAListingPageDoesNotPageTheListing(): void
+    {
+        $layout = $this->layout([
+            'category.products.list' => [ListProduct::class, null],
+            'product_list_toolbar' => [Toolbar::class, 'category.products.list'],
+            'widget.products.list.pager' => [WidgetPager::class, null],
+            'other.list' => [ListProduct::class, null],
+            'other.toolbar' => [Toolbar::class, 'other.list'],
+            'other.pager' => [Pager::class, 'other.toolbar'],
+            'extra' => [AbstractBlock::class, 'category.products.list'],
+            'extra.pager' => [Pager::class, 'extra'],
+        ]);
+
+        foreach (['widget.products.list.pager', 'other.pager', 'extra.pager'] as $name) {
+            self::assertFalse($this->pagesTheListing($layout, $name), $name);
+        }
+    }
+
+    public function testAPagerOnAPageWithoutAListingDoesNotPageOne(): void
+    {
+        $layout = $this->layout([
+            'sales.order.history' => [AbstractBlock::class, null],
+            'sales.order.history.pager' => [Pager::class, 'sales.order.history'],
+        ]);
+
+        self::assertFalse($this->pagesTheListing($layout, 'sales.order.history.pager'));
+    }
+
+    private function pagesTheListing(LayoutInterface $layout, string $name): bool
+    {
+        $pager = $layout->getBlock($name);
+        self::assertInstanceOf(AbstractBlock::class, $pager);
+
+        return $this->listing()->isListingPager($pager);
+    }
+
+    /**
+     * A layout of blocks by name, each with its class and the name of its parent block.
+     *
+     * @param array<string, array{class-string<AbstractBlock>, string|null}> $tree
+     */
+    private function layout(array $tree): LayoutInterface
+    {
+        $layout = $this->createStub(LayoutInterface::class);
+        $blocks = [];
+        foreach ($tree as $name => [$class, $parent]) {
+            $block = $this->createStub($class);
+            $block->method('getNameInLayout')->willReturn($name);
+            $block->method('getLayout')->willReturn($layout);
+            // A parent is listed before its children.
+            $block->method('getParentBlock')->willReturn($parent === null ? false : $blocks[$parent]);
+            $blocks[$name] = $block;
+        }
+        $layout->method('getBlock')->willReturnCallback(static fn ($name) => $blocks[$name] ?? false);
+
+        return $layout;
     }
 
     /**

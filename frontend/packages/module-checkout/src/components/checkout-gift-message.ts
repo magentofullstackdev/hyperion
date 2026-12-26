@@ -226,7 +226,7 @@ export class CheckoutGiftMessage extends SignalWatcher(LitElement) {
         if (!this._open) {
             return html`
                 <button type="button"
-                        class="text-sm font-medium text-accent hover:underline"
+                        class="flex min-h-6 items-center text-sm font-medium text-accent hover:underline"
                         data-hyperion-gift-open
                         @click=${() => { this._open = true; }}>
                     ${t('Hyperion_Checkout::gift_options_open')}
@@ -243,7 +243,7 @@ export class CheckoutGiftMessage extends SignalWatcher(LitElement) {
                     this._renderForm(Number(item.item_id), t('Hyperion_Checkout::gift_item_heading', { name: item.name }), state))}
                 <hc-section-status section="gift"></hc-section-status>
                 <button type="button"
-                        class="text-sm font-medium text-muted hover:underline"
+                        class="flex min-h-6 items-center text-sm font-medium text-muted hover:underline"
                         @click=${() => { this._open = false; }}>
                     ${t('Hyperion_Checkout::gift_options_close')}
                 </button>

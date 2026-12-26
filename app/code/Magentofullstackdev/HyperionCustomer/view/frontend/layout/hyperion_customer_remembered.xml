@@ -4,17 +4,32 @@
   Copyright (c) 2026 Sergiu Ro - magentofullstackdev
 -->
 <!--
-    Fragment-only layout handle: "Welcome back" and "Not you?" of a remembered visitor for the
-    navigation drawer. Rendered by /hyperion/header/state (HeaderStatePool, etc/frontend/di.xml);
-    the template writes its own out-of-band target, #hyperion-remembered-mobile, and nothing for
-    any other visitor. cacheable="false" is mandatory: the fragment carries session data.
+    Fragment-only layout handle: the two account boxes of the navigation drawer. Above the quick
+    links (#hyperion-remembered-mobile) the name of a signed-in customer, or "Welcome back" and
+    "Not you?" of a remembered visitor (the child block); below them (#hyperion-sign-out-mobile)
+    Sign Out of a signed-in customer; nothing for a guest. Rendered by /hyperion/header/state
+    (HeaderStatePool, etc/frontend/di.xml), which also empties a box when its fragment is empty.
+    cacheable="false" is mandatory: the fragments carry session data.
 -->
 <page xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
       xsi:noNamespaceSchemaLocation="urn:magento:framework:View/Layout/etc/page_configuration.xsd">
     <body>
-        <block class="Magento\Framework\View\Element\Template"
+        <block class="Magentofullstackdev\HyperionCustomer\Block\Welcome\Fragment"
                name="hyperion.customer.remembered.mobile"
-               template="Magentofullstackdev_HyperionCustomer::welcome/remembered.phtml"
+               template="Magentofullstackdev_HyperionCustomer::welcome/drawer.phtml"
+               cacheable="false">
+            <block class="Magento\Framework\View\Element\Template"
+                   name="hyperion.customer.remembered.drawer"
+                   template="Magentofullstackdev_HyperionCustomer::welcome/remembered.phtml"
+                   cacheable="false">
+                <arguments>
+                    <argument name="in_drawer" xsi:type="boolean">true</argument>
+                </arguments>
+            </block>
+        </block>
+        <block class="Magentofullstackdev\HyperionCustomer\Block\Welcome\Fragment"
+               name="hyperion.customer.sign.out.mobile"
+               template="Magentofullstackdev_HyperionCustomer::welcome/drawer-sign-out.phtml"
                cacheable="false"/>
     </body>
 </page>

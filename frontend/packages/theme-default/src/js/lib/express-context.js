@@ -106,8 +106,8 @@ export function productForm(slot) {
  * the browser rejects.
  *
  * The checks that stop the form's own request at `htmx:configRequest` (the
- * grouped quantities of lib/qty-stepper.js, the required custom options of
- * components/custom-options.js) answer the cancelable `PRODUCT_FORM_CHECK`
+ * grouped quantities of lib/qty-stepper.js, the required custom and bundle
+ * options of lib/required-options.js) answer the cancelable `PRODUCT_FORM_CHECK`
  * event dispatched on the form: a check that refuses calls `preventDefault()`
  * after showing its inline message, and it gives the focus to its first
  * control only while the event is not canceled yet. An event instead of an

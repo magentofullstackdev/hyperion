@@ -408,6 +408,22 @@ describe('hyperion-carousel -- autoplay control', () => {
         expect(el._autoplayTimer).not.toBeNull();
     });
 
+    test('a carousel moved in the page while one of its slides had the focus rotates again', async () => {
+        vi.useFakeTimers();
+        stubMatchMedia(false);
+        const { el } = await autoplayCarousel();
+        el.firstElementChild.innerHTML = '<a href="/a.html">A</a>';
+        focusIn(el.firstElementChild.firstElementChild);
+        expect(el._autoplayTimer).toBeNull();
+        // The move takes the focus away without a focusout.
+        const place = document.createElement('section');
+        document.body.appendChild(place);
+        place.appendChild(el);
+        el._measure();
+        await el.updateComplete;
+        expect(el._autoplayTimer).not.toBeNull();
+    });
+
     test('a hidden tab holds autoplay', async () => {
         vi.useFakeTimers();
         stubMatchMedia(false);

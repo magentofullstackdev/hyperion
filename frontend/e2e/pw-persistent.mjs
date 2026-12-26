@@ -7,8 +7,8 @@
 // <slotDir> is the Magento install directory (docker compose project with the services php-fpm and db).
 //
 // "Remembered" below: a customer signed in with Remember Me ticked, then only the session cookie is dropped.
-//   remembered  the cart is back, the account menu greets by the first name and offers "Not you?", the wish list of
-//               the customer is not counted
+//   remembered  the cart is back, the account menu and the navigation drawer greet by the first name and offer
+//               "Not you?" and no Sign Out, the wish list of the customer is not counted
 //   cached      a category page is a Varnish hit and its HTML names nobody
 //   checkout    the checkout page carries no data of the customer; the visitor orders as a guest; with guest checkout
 //               off the visitor is sent to the login page
@@ -109,12 +109,20 @@ async function headerState(j) {
     return j.page.evaluate((markup) => {
         const doc = new DOMParser().parseFromString(markup, 'text/html');
         const greeting = doc.querySelector('[data-hyperion-remembered]');
+        const drawer = doc.getElementById('hyperion-remembered-mobile');
+        const signOut = doc.getElementById('hyperion-sign-out-mobile');
         return {
             greeting: greeting?.querySelector('[data-hyperion-remembered-greeting]')?.textContent.replace(/\s+/g, ' ').trim() ?? null,
             sameParagraph: !!greeting && greeting.matches('p') && greeting.querySelector('[data-hyperion-not-you]')?.closest('p') === greeting,
             notYou: greeting?.querySelector('[data-hyperion-not-you]')?.getAttribute('href') ?? null,
             signIn: [...doc.querySelectorAll('a[href*="customer/account/login"]')].length > 0,
             signOut: [...doc.querySelectorAll('a[href*="customer/account/logout"], form[action*="customer/account/logout"]')].length > 0,
+            // The account boxes of the navigation drawer: null when the answer does not set both.
+            drawer: drawer && signOut && {
+                greeting: drawer.querySelector('[data-hyperion-remembered-greeting]') !== null,
+                signOut: signOut.querySelector('a[href*="customer/account/logout"]') !== null,
+                empty: drawer.childNodes.length === 0 && signOut.childNodes.length === 0,
+            },
             html: markup,
         };
     }, html);
@@ -180,6 +188,7 @@ await runScenarios({
         const wished = Number(sql(`select count(*) from wishlist_item i join wishlist w on w.wishlist_id = i.wishlist_id where w.customer_id = ${customerId}`));
         const signedIn = await headerState(j);
         check('a signed-in customer gets no "Not you?"', signedIn.greeting === null && signedIn.signOut, `${signedIn.greeting}`);
+        expectEqual('the drawer of a signed-in customer gets Sign Out and no greeting', signedIn.drawer, { greeting: false, signOut: true, empty: false });
 
         await forgetSession(j);
         await j.page.goto(base + '/', { waitUntil: 'networkidle' });
@@ -199,6 +208,9 @@ await runScenarios({
         const drawer = j.page.locator('#hyperion-remembered-mobile [data-hyperion-not-you]');
         await drawer.waitFor({ state: 'visible', timeout: 10000 }).catch(() => {});
         check('on a phone the navigation drawer offers "Not you?"', await drawer.isVisible());
+        const box = j.page.locator('#hyperion-remembered-mobile');
+        check('the drawer greets by the first name and has no Sign Out',
+            ((await box.textContent()) ?? '').includes(`Welcome back, ${CUSTOMER.firstname}`) && await j.page.locator('#hyperion-sign-out-mobile').evaluate((el) => el.childNodes.length) === 0);
         await shot(j.page, 'remembered-phone');
         noProblems(j, 'remembered visitor');
         await j.close();
@@ -260,6 +272,7 @@ await runScenarios({
         check('the cookie is gone', !(await hasCookie(j)));
         const after = await headerState(j);
         check('the account menu is a plain guest menu', after.greeting === null && after.signIn, `${after.greeting}`);
+        expectEqual('the answer empties the account box of the drawer', after.drawer, { greeting: false, signOut: false, empty: true });
         expectEqual('the cart is empty', await cartLines(j), 0);
         check('the cart of the customer is kept for the next sign-in', activeQuote() !== '');
         await addToCart(j);

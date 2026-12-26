@@ -1,0 +1,33 @@
+<?php
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 Sergiu Ro -- magentofullstackdev
+declare(strict_types=1);
+/**
+ * Sign Out in the navigation drawer, below its quick links: the button of the account menu
+ * (welcome/fragment.phtml) under a line, 44 px high for a finger.
+ *
+ * Not a single character for a guest or a remembered visitor: the placeholder takes no room only
+ * while it is empty.
+ *
+ * Rendered by /hyperion/header/state into #hyperion-sign-out-mobile, never in a cached page. Every
+ * answer sets the box again, so a customer who signed out in another tab loses the button here too.
+ *
+ * @var \Magentofullstackdev\HyperionCustomer\Block\Welcome\Fragment $block
+ * @var \Magento\Framework\Escaper $escaper
+ * @var \Magentofullstackdev\HyperionCore\Model\ViewModelRegistry $viewModels
+ */
+if (!$block->isLoggedIn()) {
+    return;
+}
+$icons = $viewModels->require(\Magentofullstackdev\HyperionCore\ViewModel\Icon::class);
+?>
+<div class="pt-4 border-t border-subtle">
+    <a href="<?= $escaper->escapeUrl($block->getLogoutUrl()) ?>"
+       class="flex items-center justify-center gap-2 px-4 py-2.5 min-h-[44px] rounded-md text-sm font-semibold
+              bg-surface-raised text-secondary
+              hover:bg-error/10 hover:text-error
+              focus:outline-none focus-visible:ring-2 focus-visible:ring-error transition-colors">
+        <?= /* @noEscape */ $icons->render('logout', 'w-4 h-4') ?>
+        <?= $escaper->escapeHtml(__('Sign Out')) ?>
+    </a>
+</div>

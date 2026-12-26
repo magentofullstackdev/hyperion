@@ -213,9 +213,11 @@ aria-controls="hyperion-account-menu">
         with the customer's menu (name, My Account, Sign Out) through the header
         state request. A disclosure of plain links, not a menu: the trigger says
         expanded or collapsed and which panel it controls, and the panel is no
-        live region (a swapped menu would be read out whole). */ ?>
+        live region (a swapped menu would be read out whole). The border, the corners
+        and the shadow are those of the dropdown's own panel (_header.css): a box in
+        here with a frame of its own shows two. */ ?>
 <div id="hyperion-account-menu"
-class="min-w-[220px] bg-surface border border-subtle rounded-lg shadow-lg py-1">
+class="min-w-[220px] py-1">
 <div class="py-2 min-w-[15rem]" id="hyperion-welcome" data-hyperion-welcome>
 <div class="px-4 py-3 space-y-2">
 <a href="<?= $escaper->escapeUrl($guestLoginUrl) ?>"
@@ -238,7 +240,7 @@ focus:outline-none focus-visible:ring-2 focus-visible:ring-primary">
 <?php /* Links of other modules (core `top.links`, Magento_Theme::html/header/links.phtml):
          nothing at all without one, the panel then holds the account menu only. */ ?>
 <?php if ($headerLinksHtml !== ''): ?>
-<div class="mt-1 min-w-[220px] bg-surface border border-subtle rounded-lg shadow-lg p-1">
+<div class="min-w-[220px] border-t border-subtle p-1">
 <?= /* @noEscape -- rendered block */ $headerLinksHtml ?>
 </div>
 <?php endif; ?>
@@ -322,7 +324,9 @@ placeholder:text-muted">
 <?php /* Mobile topmenu -- accordion tree; every branch opens with its "Shop all" link. An edge
         fragment like the desktop menu: an ESI include behind Varnish, the tree itself elsewhere. */ ?>
 <?= /* @noEscape -- rendered block */ $block->getChildHtml('hyperion.topmenu.mobile') ?>
-<?php /* Filled by the header state request for a visitor the persistent cart cookie remembers. */ ?>
+<?php /* The account box, filled by the header state request: the name of a signed-in customer (the
+        account menu is not shown at this width), the greeting of a visitor the persistent cart cookie
+        remembers, nothing for a guest (HyperionCustomer::welcome/drawer.phtml). */ ?>
 <div id="hyperion-remembered-mobile" class="empty:hidden"></div>
 <?php /* Quick links for mobile: the bottom border of the last menu row separates them */ ?>
 <div class="flex flex-col gap-1">
@@ -345,6 +349,9 @@ hover:bg-primary/10 hover:text-primary-strong transition-colors">
 </a>
 <?= /* @noEscape -- rendered block */ $headerLinksHtml ?>
 </div>
+<?php /* Sign Out of a signed-in customer, filled by the same request, the last row of the drawer as of
+        the account menu; nothing for a guest (HyperionCustomer::welcome/drawer-sign-out.phtml). */ ?>
+<div id="hyperion-sign-out-mobile" class="empty:hidden"></div>
 </nav>
 </hyperion-dropdown>
 </div>

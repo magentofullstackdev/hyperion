@@ -123,11 +123,13 @@ export function cleanSummary(raw: unknown): ShippingSummary | null {
  * The line of a summary in the totals list: one line of 1rem that never
  * wraps, whatever the width (a text that does not fit is cut, the whole
  * text is its `title`), so the server reserves it with a bar of the same
- * height. The label also names the line for assistive technology.
+ * height. The label is the term and the lines are its description, one
+ * text on the screen, so assistive technology reads the label once.
  */
 export function summaryLine(summary: ShippingSummary): TemplateResult {
-    const text = [summary.label, ...summary.lines].filter((part) => part !== '').join(', ');
-    return html`<div class="flex gap-1 text-xs text-muted" data-shipping-extension-summary><dt class="sr-only">${summary.label}</dt><dd class="min-w-0 truncate" title=${text}>${text}</dd></div>`;
+    const text = summary.lines.join(', ');
+    const label = summary.label && text ? `${summary.label}, ` : summary.label;
+    return html`<div class="truncate text-xs text-muted" title=${label + text} data-shipping-extension-summary><dt class="inline">${label}</dt><dd class="inline">${text}</dd></div>`;
 }
 
 /**

@@ -218,11 +218,11 @@ describe('forced colors', () => {
         for (const selector of ['.btn-primary', '.btn-icon', '[data-hyperion-tile-cart]', '[data-hyperion-atc]', "[id='product-addtocart-button']", '[data-hyperion-checkout-bar-link]']) {
             expect(selectors).toContain(selector);
         }
-        // No id selector: it would outrank `button:focus-visible`.
+        // No id selector: it would outrank the focus outline.
         expect(selectors.some((s) => s.startsWith('#'))).toBe(false);
         const declarations = sheet.slice(sheet.lastIndexOf('{', at), sheet.indexOf('}', at));
         expect(declarations).not.toMatch(/border/);
-        expect(sheet.indexOf('button:focus-visible')).toBeGreaterThan(at);
+        expect(sheet.indexOf(':focus:focus-visible {')).toBeGreaterThan(at);
     });
 
     test('the buttons it names carry the hooks in the templates', () => {

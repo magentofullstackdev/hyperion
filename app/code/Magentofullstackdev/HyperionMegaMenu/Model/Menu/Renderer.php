@@ -242,7 +242,8 @@ class Renderer
             $node,
             'block px-4 py-3 text-secondary font-semibold hover:text-primary focus:outline-none focus:ring-2 focus:ring-primary rounded'
         ) . ' data-hyperion-shop-all>'
-            . $this->escaper->escapeHtml((string) __('Shop all %1', (string) $node['title'])) . '</a></li>';
+            . $this->escaper->escapeHtml((string) __('Shop all %1', (string) $node['title']))
+            . $this->newTabNotice($node) . '</a></li>';
     }
 
     /**
@@ -257,7 +258,7 @@ class Renderer
             return '<span class="' . $class . '" data-hyperion-menu-label>' . $label . '</span>';
         }
 
-        return '<a' . $this->linkAttributes($node, $class) . '>' . $label . '</a>';
+        return '<a' . $this->linkAttributes($node, $class) . '>' . $label . $this->newTabNotice($node) . '</a>';
     }
 
     /**
@@ -275,6 +276,18 @@ class Renderer
         }
 
         return $attributes;
+    }
+
+    /**
+     * The visually hidden end of the name of a link that opens a new tab, `''` for the others.
+     *
+     * @param array<string, mixed> $node
+     */
+    private function newTabNotice(array $node): string
+    {
+        return $node['link_target'] === '_blank'
+            ? ' <span class="sr-only">' . $this->escaper->escapeHtml((string) __('(opens in a new tab)')) . '</span>'
+            : '';
     }
 
     /**

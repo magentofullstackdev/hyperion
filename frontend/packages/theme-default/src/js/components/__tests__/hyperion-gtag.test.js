@@ -17,6 +17,7 @@ const activate = () => {
     lifecycle.waiting.splice(0).forEach((fn) => fn());
 };
 
+import { initCookieNotice } from '../../lib/cookie-notice.js';
 import '../hyperion-gtag.js';
 import { mount } from './helpers.js';
 
@@ -254,6 +255,23 @@ describe('<hyperion-gtag>', () => {
                 ['consent', 'update', GRANTED],
             ]);
             expect(scripts()).toHaveLength(1);
+        });
+
+        test('a page restored from the back / forward cache after an Allow in another page updates once and loads', async () => {
+            const notice = document.createElement('div');
+            notice.setAttribute('data-hyperion-cookie-notice', '');
+            notice.setAttribute('data-cookie-value', '{"1":1}');
+            document.body.appendChild(notice);
+            initCookieNotice();
+            await mount(restricted('basic'));
+            setConsentCookie({ 1: 1 });
+            expect(consentCalls()).toHaveLength(1);
+            for (let restore = 0; restore < 2; restore += 1) {
+                window.dispatchEvent(Object.assign(new Event('pageshow'), { persisted: true }));
+            }
+            expect(consentCalls().slice(1)).toEqual([['consent', 'update', GRANTED]]);
+            expect(scripts()).toHaveLength(1);
+            notice.remove();
         });
 
         test('off withholds the script until Accept and pushes no update', async () => {

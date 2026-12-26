@@ -120,6 +120,14 @@ describe('<hc-payment-braintree-ach>', () => {
         expect(box?.getAttribute('aria-describedby')).toContain('hc-bt-ach-mandate');
     });
 
+    it('names the account and ownership choices with the word account, never as a bare common word', async () => {
+        const el = await mountAch();
+        const labels = (name: string): string[] => [...el.querySelectorAll<HTMLOptionElement>(`select[name="${name}"] option`)]
+            .map((option) => option.textContent?.trim() ?? '');
+        expect(labels('accountType')).toEqual(['Checking account', 'Savings account']);
+        expect(labels('ownershipType')).toEqual(['Personal account', 'Business account']);
+    });
+
     it('reveals every error and focuses the first invalid field', async () => {
         const el = await mountAch();
         expect(lastReport()).toBe('invalid');

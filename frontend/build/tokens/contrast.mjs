@@ -167,6 +167,11 @@ export const CONTRAST_PAIRS = [
     pair('Form control boundaries', 'primary', 'surface', NON_TEXT, 'switch: on track'),
     pair('Form control boundaries', 'surface', 'field', NON_TEXT, 'switch: knob on the off track'),
     pair('Form control boundaries', 'surface', 'primary', NON_TEXT, 'switch: knob on the on track'),
+    // The two dots differ in size as well: their colors are close to each other.
+    ...['carousel', 'slider'].flatMap((name) => [
+        pair('Form control boundaries', 'field', 'surface', NON_TEXT, `${name} dot`),
+        pair('Form control boundaries', 'primary', 'surface', NON_TEXT, `current ${name} dot`),
+    ]),
 
     // Focus indicators.
     pair('Focus indicators', 'primary', 'surface', NON_TEXT, 'primary focus ring'),

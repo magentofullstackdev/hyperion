@@ -2,6 +2,7 @@
 // Copyright (c) 2026 Sergiu Ro -- magentofullstackdev
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { readFileSync } from 'node:fs';
 
 vi.mock('../../api/payment.js', async (importOriginal) => ({
     ...(await importOriginal<typeof import('../../api/payment.js')>()),
@@ -36,6 +37,7 @@ import type { CartItem } from '../../types/quote.js';
 import { setActiveCatalogForTests } from '../../utils/i18n.js';
 import '../checkout-gift-message.js';
 import { resolveGiftMessageTargets, type CheckoutGiftMessage } from '../checkout-gift-message.js';
+import { CHECKOUT_TEMPLATE } from './kit-skeleton-template.js';
 
 const api = vi.mocked(giftApi);
 
@@ -109,6 +111,19 @@ describe('<checkout-gift-message>', () => {
         const el = await mount();
         expect(el.querySelector('[data-hyperion-gift-open]')).toBeNull();
         expect(el.textContent?.trim()).toBe('');
+    });
+
+    it('the buttons that open and close the panel are controls of 24px, the line the server skeleton draws', async () => {
+        install({ isOrderLevelGiftOptionsEnabled: true } as Partial<CheckoutConfig>);
+        const el = await mount();
+        const open = el.querySelector<HTMLElement>('[data-hyperion-gift-open]')!;
+        open.click();
+        await settle(el);
+        const close = el.querySelector<HTMLElement>('[data-hyperion-gift-options] > button')!;
+        for (const button of [open, close]) {
+            for (const name of ['flex', 'min-h-6', 'items-center']) expect(button.classList.contains(name), name).toBe(true);
+        }
+        expect(readFileSync(CHECKOUT_TEMPLATE, 'utf8')).toContain('<div class="flex h-6 items-center" data-hyperion-skeleton-part="gift-options">');
     });
 
     it('resolves the order form and the item forms from the config (virtual items and opted-out products excluded)', () => {

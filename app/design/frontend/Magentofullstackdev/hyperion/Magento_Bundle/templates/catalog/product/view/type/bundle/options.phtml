@@ -10,8 +10,12 @@ declare(strict_types=1);
  * prepareForCartAdvanced): `bundle_option[<optionId>]` = selection id
  * (array of ids for checkbox / multi), `bundle_option_qty[<optionId>]` =
  * quantity when the selection allows the shopper to change it.
- * <hyperion-bundle-options> only keeps the running total up to date; the
- * form submits fine without JavaScript.
+ * <hyperion-bundle-options> keeps the running total up to date and refuses an
+ * empty required option before the add to cart request leaves: a select and
+ * radio buttons carry `required`, the fieldset of a required checkbox option
+ * carries `data-hyperion-required-group` (at least one box; `required` on a
+ * box would ask for that very box). The form submits fine without JavaScript,
+ * the server then refuses an empty option.
  *
  * @var \Magento\Bundle\Block\Catalog\Product\View\Type\Bundle $block
  * @var \Magento\Framework\Escaper $escaper
@@ -49,7 +53,8 @@ foreach ($options as $option) {
 <hyperion-bundle-options class="block space-y-5"
                          data-base-price="<?= $escaper->escapeHtmlAttr((string) $basePrice) ?>"
                          data-currency="<?= $escaper->escapeHtmlAttr($vm->getCurrencyCode()) ?>"
-                         data-locale="<?= $escaper->escapeHtmlAttr($vm->getLocale()) ?>">
+                         data-locale="<?= $escaper->escapeHtmlAttr($vm->getLocale()) ?>"
+                         required-message="<?= $escaper->escapeHtmlAttr(__('This is a required field.')) ?>">
     <?php /* Core's `product.info.bundle.options.top` container (catalog_product_view_type_bundle.xml):
              blocks other modules print above the options; nothing without one. */ ?>
     <?= $block->getChildHtml('product_info_bundle_options_top') ?>
@@ -100,12 +105,12 @@ foreach ($options as $option) {
             ];
         }
         ?>
-        <fieldset class="space-y-2" data-hyperion-bundle-option="<?= (int) $optionId ?>" data-hyperion-bundle-can-change-qty="<?= $canChangeQty ? '1' : '0' ?>">
+        <fieldset class="space-y-2" data-hyperion-bundle-option="<?= (int) $optionId ?>" data-hyperion-bundle-can-change-qty="<?= $canChangeQty ? '1' : '0' ?>"<?php if ($required && $type === 'checkbox'): ?> data-hyperion-required-group<?php endif; ?>>
             <legend class="text-sm font-medium text-secondary">
                 <?= $escaper->escapeHtml((string) $option->getTitle()) ?>
                 <?php if ($required): ?>
                     <span class="text-error" aria-hidden="true">*</span>
-                    <?php /* A checkbox group has no control that can carry `required` for the group. */ ?>
+                    <?php /* No box carries `required`, so the legend says it to a screen reader. */ ?>
                     <?php if ($type === 'checkbox'): ?>
                         <span class="sr-only"><?= $escaper->escapeHtml(__('(required)')) ?></span>
                     <?php endif; ?>

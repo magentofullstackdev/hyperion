@@ -42,9 +42,9 @@ if ($config === []) {
                 inside a `.bg-inverted` band (the footer newsletter form), both above 4.5:1. */ ?>
         <p class="text-xs" data-hyperion-recaptcha-legal>
             <?= $escaper->escapeHtml(__('This site is protected by reCAPTCHA and the Google')) ?>
-            <a href="https://policies.google.com/privacy" class="underline" rel="noopener" target="_blank"><?= $escaper->escapeHtml(__('Privacy Policy')) ?></a>
+            <a href="https://policies.google.com/privacy" rel="noopener" target="_blank"><span class="underline"><?= $escaper->escapeHtml(__('Privacy Policy')) ?></span> <span class="sr-only"><?= $escaper->escapeHtml(__('(opens in a new tab)')) ?></span></a>
             <?= $escaper->escapeHtml(__('and')) ?>
-            <a href="https://policies.google.com/terms" class="underline" rel="noopener" target="_blank"><?= $escaper->escapeHtml(__('Terms of Service')) ?></a>
+            <a href="https://policies.google.com/terms" rel="noopener" target="_blank"><span class="underline"><?= $escaper->escapeHtml(__('Terms of Service')) ?></span> <span class="sr-only"><?= $escaper->escapeHtml(__('(opens in a new tab)')) ?></span></a>
             <?= $escaper->escapeHtml(__('apply.')) ?>
         </p>
     <?php endif; ?>

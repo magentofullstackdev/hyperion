@@ -32,9 +32,12 @@
 //
 // A page restored from the back / forward cache, and a prerendered page when
 // it is activated, read the two cookies again: a notice answered meanwhile in
-// another page is hidden and gives its room back, without an event. When the
-// focus was inside it, the focus is handed over as after an answer given here
-// (below); a focus anywhere else is not moved. An unanswered notice stays.
+// another page is hidden and gives its room back. An Allow for this website
+// found that way is new to the page, so it is dispatched like one given here,
+// once, with the stored value as its `detail`; a Decline changes nothing for
+// the page and dispatches nothing. When the focus was inside the notice, it is
+// handed over as after an answer given here (below); a focus anywhere else is
+// not moved. An unanswered notice stays.
 //
 // The notice is fixed at the bottom of the window and showing it moves no
 // focus. While it shows, the page keeps a bottom scroll padding of the
@@ -317,12 +320,30 @@ function close(notice, detail) {
     document.dispatchEvent(new CustomEvent('hyperion:cookie-consent', { detail }));
 }
 
+// The consent map when it names a website id the page carries, else null.
+function storedConsent(notice, name) {
+    try {
+        const accepted = JSON.parse(readCookie(name));
+        const ids = Object.keys(JSON.parse(notice.getAttribute('data-cookie-value')));
+        return ids.some((id) => Number(accepted[id]) === 1) ? accepted : null;
+    } catch {
+        return null;
+    }
+}
+
 // A page restored from the back / forward cache keeps the notice it had when
 // the shopper left, and a prerendered page decided it before it was shown:
-// another page may have answered it since. The answer was announced there.
+// another page may have answered it since. The listeners of this page have
+// not heard of an Allow given there; a notice that is closed was answered
+// here, or found answered, and is not looked at again.
 function recheck() {
     const notice = document.querySelector(COOKIE_NOTICE_SELECTOR);
-    if (notice && !notice.hidden && isAnswered(consentName(notice))) dismiss(notice);
+    if (!notice || notice.hidden) return;
+    const name = consentName(notice);
+    if (!isAnswered(name)) return;
+    const consent = storedConsent(notice, name);
+    if (consent) close(notice, consent);
+    else dismiss(notice);
 }
 
 // `prerenderingchange` reaches only a prerendered document, once, at its activation.

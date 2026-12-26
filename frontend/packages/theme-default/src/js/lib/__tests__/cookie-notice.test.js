@@ -679,38 +679,31 @@ describe('cookie-notice: a page restored from the back / forward cache or activa
     };
 
     for (const [answer, give] of Object.entries(ANSWERS)) {
-        test(`a notice answered with ${answer} in another page is hidden on restore, with no focus moved and no event`, () => {
+        test(`a notice answered with ${answer} in another page is hidden on restore, with no focus moved`, () => {
             const notice = renderPage();
             expect(initCookieNotice()).toBe(true);
             const buy = document.getElementById('buy');
             buy.focus();
             give();
-            const consent = vi.fn();
-            document.addEventListener('hyperion:cookie-consent', consent);
             const focus = vi.spyOn(HTMLElement.prototype, 'focus');
-            try {
-                pageshow(true);
-            } finally {
-                document.removeEventListener('hyperion:cookie-consent', consent);
-            }
+            pageshow(true);
             expect(notice.hidden).toBe(true);
             expect(document.documentElement.style.paddingBottom).toBe('');
             expect(document.documentElement.style.scrollPaddingBottom).toBe('');
             expect(document.activeElement).toBe(buy);
             expect(focus).not.toHaveBeenCalled();
-            expect(consent).not.toHaveBeenCalled();
         });
     }
 
     for (const [answer, give] of Object.entries(ANSWERS)) {
-        test(`a notice answered with ${answer} in another page during a prerender is hidden at activation, with no focus moved and no event`, () => {
+        test(`a notice answered with ${answer} in another page during a prerender is hidden at activation, with no focus moved`, () => {
             const notice = renderPage();
             expect(initCookieNotice()).toBe(true);
             const buy = document.getElementById('buy');
             buy.focus();
             give();
             const focus = vi.spyOn(HTMLElement.prototype, 'focus');
-            expect(consentEventsOf(activate)).toHaveLength(0);
+            activate();
             expect(notice.hidden).toBe(true);
             expect(document.documentElement.style.paddingBottom).toBe('');
             expect(document.documentElement.style.scrollPaddingBottom).toBe('');
@@ -720,6 +713,45 @@ describe('cookie-notice: a page restored from the back / forward cache or activa
     }
 
     for (const [moment, showAgain] of Object.entries(RETURNS)) {
+        test(`an Allow given in another page is announced once at ${moment}, with the stored value`, () => {
+            const notice = renderPage();
+            initCookieNotice();
+            writeConsentCookie(NAME, { 1: 1, 2: 1 }, 3600);
+            let hiddenAtEvent = null;
+            document.addEventListener('hyperion:cookie-consent', () => { hiddenAtEvent = notice.hidden; }, { once: true });
+            const calls = consentEventsOf(() => {
+                showAgain();
+                showAgain();
+            });
+            expect(calls.map(([event]) => event.detail)).toEqual([{ 1: 1, 2: 1 }]);
+            expect(hiddenAtEvent).toBe(true);
+        });
+
+        test(`a consent of another website, or one that does not parse, is not announced at ${moment}`, () => {
+            for (const value of [encodeURIComponent('{"2":1}'), 'broken']) {
+                const notice = renderPage();
+                clearConsentCookie();
+                initCookieNotice();
+                document.cookie = `${NAME}=${value}; path=/`;
+                expect(consentEventsOf(showAgain)).toHaveLength(0);
+                expect(notice.hidden).toBe(true);
+            }
+        });
+
+        test(`a consent given on this page is not announced again at ${moment}`, () => {
+            const notice = renderPage();
+            initCookieNotice();
+            expect(consentEventsOf(() => notice.querySelector('[data-hyperion-cookie-allow]').click())).toHaveLength(1);
+            expect(consentEventsOf(showAgain)).toHaveLength(0);
+        });
+
+        test(`a consent the page started with is not announced at ${moment}`, () => {
+            ANSWERS['Allow Cookies']();
+            renderPage();
+            expect(initCookieNotice()).toBe(false);
+            expect(consentEventsOf(showAgain)).toHaveLength(0);
+        });
+
         test(`the focus inside a notice answered elsewhere goes to the page heading at ${moment}, without scrolling and with no event`, () => {
             const notice = renderPage();
             initCookieNotice();

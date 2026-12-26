@@ -16,10 +16,10 @@ declare(strict_types=1);
     <a href="<?= $escaper->escapeUrl($block->getAboutPaypalPageUrl()) ?>"
        target="_blank"
        rel="noopener noreferrer"
-       title="<?= $escaper->escapeHtmlAttr(__('Additional Options')) ?>"
+       title="<?= $escaper->escapeHtmlAttr(__('Additional Options') . ' ' . __('(opens in a new tab)')) ?>"
        class="inline-block rounded focus:outline-none focus:ring-2 focus:ring-primary">
         <img src="<?= $escaper->escapeUrl($block->getLogoImageUrl()) ?>"
-             alt="<?= $escaper->escapeHtmlAttr(__('Additional Options')) ?>"
+             alt="<?= $escaper->escapeHtmlAttr(__('Additional Options') . ' ' . __('(opens in a new tab)')) ?>"
              loading="lazy">
     </a>
 </div>

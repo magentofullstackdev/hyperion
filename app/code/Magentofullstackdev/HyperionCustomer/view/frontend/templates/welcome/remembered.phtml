@@ -7,8 +7,8 @@ declare(strict_types=1);
  * device while nobody is signed in. Nothing for any other visitor.
  *
  * Rendered twice in the header state response, never in a cached page: inside the account menu of
- * the header, and with `oob` into #hyperion-remembered-mobile, the empty placeholder of the
- * navigation drawer, because the account menu is not shown on small screens.
+ * the header, and, with the block argument `in_drawer`, inside the account box of the navigation
+ * drawer (welcome/drawer.phtml), because the account menu is not shown on small screens.
  *
  * @var \Magento\Framework\View\Element\Template $block
  * @var \Magento\Framework\Escaper $escaper
@@ -19,11 +19,10 @@ if (!$session->isPersistent()) {
     return;
 }
 $name = $session->getCustomerName();
-$isOob = (bool) $block->getData('oob');
+$inDrawer = (bool) $block->getData('in_drawer');
 ?>
-<?php if ($isOob): ?><div id="hyperion-remembered-mobile" hx-swap-oob="innerHTML"><?php endif; ?>
 <?php // One paragraph: the greeting is the context a screen reader gives to the link when it is read alone. ?>
-<p class="flex flex-wrap items-center justify-between gap-x-3 <?= $isOob ? 'px-3' : 'px-4' ?> py-2 border-b border-subtle"
+<p class="flex flex-wrap items-center justify-between gap-x-3 <?= $inDrawer ? 'px-3' : 'px-4' ?> py-2 border-b border-subtle"
    data-hyperion-remembered>
     <span class="text-sm font-semibold text-secondary break-words min-w-0" data-hyperion-remembered-greeting>
         <?= $escaper->escapeHtml($name !== '' ? __('Welcome back, %1', $name) : __('Welcome back')) ?>
@@ -36,4 +35,3 @@ $isOob = (bool) $block->getData('oob');
         <?= $escaper->escapeHtml(__('Not you?')) ?>
     </a>
 </p>
-<?php if ($isOob): ?></div><?php endif; ?>

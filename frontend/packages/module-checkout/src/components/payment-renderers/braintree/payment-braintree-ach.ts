@@ -307,8 +307,8 @@ export class PaymentBraintreeAch extends SignalWatcher(LitElement) {
                             label=${this.context.t('Account Type')}
                             .value=${v.accountType}
                             .options=${[
-                                { value: 'checking', label: this.context.t('Checking') },
-                                { value: 'savings', label: this.context.t('Savings') },
+                                { value: 'checking', label: this.context.t('Checking account') },
+                                { value: 'savings', label: this.context.t('Savings account') },
                             ]}
                             @value-change=${this._onChange}
                         ></hc-select-input>
@@ -318,8 +318,8 @@ export class PaymentBraintreeAch extends SignalWatcher(LitElement) {
                             label=${this.context.t('Ownership Type')}
                             .value=${v.ownershipType}
                             .options=${[
-                                { value: 'personal', label: this.context.t('Personal') },
-                                { value: 'business', label: this.context.t('Business') },
+                                { value: 'personal', label: this.context.t('Personal account') },
+                                { value: 'business', label: this.context.t('Business account') },
                             ]}
                             @value-change=${this._onChange}
                         ></hc-select-input>

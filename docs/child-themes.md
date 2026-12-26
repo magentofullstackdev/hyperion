@@ -467,8 +467,10 @@ pager share `HyperionCatalog\ViewModel\Listing`, which decides the mode and
 builds every fragment URL (`getStateFragmentUrl()` for sort, direction, mode,
 page size and the pager, `getAppendFragmentUrl()` for Load more): both carry
 the active layered navigation filters, so never concatenate a query string
-in a template. The grid root and the layered navigation carry
-`hx-sync="#<grid id>:replace"`, which makes the listing controls one request
+in a template. An override of `Magento_Theme::html/pager.phtml` asks
+`isListingPager($block)` before it prints those URLs: a listing page can hold
+other pagers, such as the one of a product widget. The grid root and the
+layered navigation carry `hx-sync="#<grid id>:replace"`, which makes the listing controls one request
 queue (a newer request aborts the one in flight); a form of your own inside
 the grid needs its own `hx-sync`, or it joins that queue. Back and Forward
 reload the public URL (htmx keeps no history snapshot), so a component must
@@ -616,7 +618,10 @@ The order lists are the first use: View Order, Reorder and Cancel Order in
 `Magento_Sales::order/history.phtml`, `order/recent.phtml` and their
 `Magento_OrderCancellationUi` copies, in the table and in the cards;
 `<hyperion-order-cancel>` renders the Cancel Order label from its
-`tooltip-label` attribute.
+`tooltip-label` attribute. The sort direction control of the listings
+(`Magento_Catalog::product/list/filter-bar.phtml`) shows its label under the
+icon below `md` (`max-md:bottom-auto max-md:top-full` on the span): the header
+covers what is above the sticky Filter and Sort bar.
 
 ## Overriding templates and layouts
 

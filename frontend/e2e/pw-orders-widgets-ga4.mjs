@@ -820,6 +820,18 @@ async function journeysPart() {
         await page.waitForTimeout(800);
         check('wishlist sidebar: hidden after Remove', await page.evaluate(() => document.querySelector('hyperion-wishlist-sidebar')?.hidden === true));
 
+        // The cart line that moves to the wish list reports its product too.
+        await page.goto(base + u('/fusion-backpack.html'), { waitUntil: 'networkidle' });
+        await page.click('#product_addtocart_form button[type="submit"]');
+        await toast(page);
+        await page.goto(base + '/checkout/cart/', { waitUntil: 'networkidle' });
+        await page.locator('[data-hyperion-cart-item]:has(a[href*="fusion-backpack"]) [hx-post*="wishlist/index/fromcart"]').first().click();
+        await pollEvents(page, 'add_to_wishlist', 1, 15000);
+        await quiet(page, 1000); // nothing more for 1 s
+        const moved = named(await layer(page), 'add_to_wishlist');
+        check('journeys (customer): add_to_wishlist once for the cart line moved to the wish list', moved.length === 1 && moved[0].payload?.items?.[0]?.item_id === '24-MB02', JSON.stringify(moved.map((e) => e.payload)));
+        sql(`delete wi from wishlist_item wi join wishlist w on w.wishlist_id = wi.wishlist_id join customer_entity c on c.entity_id = w.customer_id where c.email = '${CUSTOMER.email}'`);
+
         await page.goto(base + PRODUCT, { waitUntil: 'networkidle' });
         await page.click('#product_addtocart_form button[type="submit"]');
         await toast(page);

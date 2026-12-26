@@ -506,7 +506,7 @@ applies whatever it does on the server side.
 | `checkout/options/max_items_display_count` | Items listed in the checkout summary | The summary lists every item. |
 | `sales/identity/logo_html` | A separate logo for the HTML print pages | The print pages show the header logo (Content > Design > Configuration > Header). |
 | `design/pagination/anchor_text_for_previous`, `anchor_text_for_next` | Pager arrow texts | The pager uses its own arrow labels ("Previous page", "Next page"). |
-| `design/header/welcome` | Welcome text in the header | The account menu shows "Signed in as" and the customer name. |
+| `design/header/welcome` | Welcome text in the header | The account menu, and the navigation drawer on small screens, show "Signed in as" and the customer name. |
 | `design/footer/report_bugs` | A "Report a Bug" link | Not shown. |
 | `web/browser_capabilities/cookies`, `web/browser_capabilities/local_storage` | Notices when cookies or local storage are off | Not shown (the JavaScript notice is). |
 | `general/store_information/*` (except the name) | Store contact details for emails and widgets | The store name is the brand name of the header and the footer; phone, address and hours are not printed. |

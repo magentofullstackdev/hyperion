@@ -100,7 +100,9 @@ const signals = (state) => Object.fromEntries(CONSENT_SIGNALS.map((name) => [nam
  * blocks because htmx strips script elements from swapped content while
  * `allowScriptTags` is off. Each record is pushed once; a record with an
  * empty payload is skipped. A client module sends an event with a
- * `hyperion:gtag` CustomEvent on `document` (`detail: {name, payload}`).
+ * `hyperion:gtag` CustomEvent on `document` (`detail: {name, payload}`); the
+ * ones dispatched before the element started are kept by the entry script and
+ * sent once at the start.
  * A click on a link of a product tile (an element with
  * `data-hyperion-product-meta` that is not the product page root, which
  * carries `data-hyperion-product-view`) sends `select_item`, with the list
@@ -221,6 +223,8 @@ export class HyperionGtag extends HyperionLightElement {
         document.body.addEventListener('htmx:oobAfterSwap', this._onSwap);
         document.addEventListener('hyperion:cookie-consent', this._onConsent);
         document.addEventListener('hyperion:gtag', this._onBridge);
+        // The events sent before this moment, kept by the entry script.
+        window.hyperion?.takeEvents?.().forEach((event) => this._onBridge(event));
         document.addEventListener('click', this._onClick, { capture: true, passive: true });
         this.arm();
     }

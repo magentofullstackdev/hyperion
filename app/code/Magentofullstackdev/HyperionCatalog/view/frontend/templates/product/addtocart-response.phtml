@@ -31,6 +31,8 @@
  *     rendered by Magentofullstackdev\HyperionCore\Model\Gtm\EventRecord as an
  *     out-of-band part appended to `#hyperion-gtag-events` (empty when tracking
  *     is off or the add failed); printed as is
+ *   - `item_count`   -- the count of the mini-cart badge, a number or a numeric
+ *     string; decimals are kept (2.5), at most two
  *   - `checkout_session` -- optional Magento\Checkout\Model\Session\Proxy
  *     forwarded through layout XML; when absent we still render a count of
  *     0 and the header state request of the next page prints the right one.
@@ -61,7 +63,7 @@ if ($itemCount === null) {
         $checkoutSession = $block->getData('checkout_session');
         if ($checkoutSession !== null && method_exists($checkoutSession, 'getQuote')) {
             $quote = $checkoutSession->getQuote();
-            $itemCount = $quote ? (int) $quote->getItemsQty() : 0;
+            $itemCount = $quote ? $quote->getItemsQty() : 0;
         } else {
             $itemCount = 0;
         }
@@ -70,7 +72,8 @@ if ($itemCount === null) {
         $itemCount = 0;
     }
 }
-$itemCount = (int) $itemCount;
+// A float prints without trailing zeros: "3" and "2.5", like the badge of the header state answer.
+$itemCount = round((float) $itemCount, 2);
 
 $tone = $isError ? 'error' : 'success';
 
@@ -134,7 +137,7 @@ if ($itemCount <= 0) {
 <span id="hyperion-mini-cart-count"
       hx-swap-oob="true"
       aria-label="<?= $escaper->escapeHtmlAttr(__('%1 items in cart', $itemCount)) ?>"
-      class="<?= $escaper->escapeHtmlAttr($countBadgeClasses) ?>"><?= $itemCount > 0 ? (int) $itemCount : '' ?></span>
+      class="<?= $escaper->escapeHtmlAttr($countBadgeClasses) ?>"><?= $itemCount > 0 ? $escaper->escapeHtml((string) $itemCount) : '' ?></span>
 <?php $gtagRecordHtml = $isError ? '' : (string) $block->getData('gtag_record_html'); ?>
 <?php if ($gtagRecordHtml !== ''): ?>
 <?= /* @noEscape built by EventRecord from escaped attribute values */ $gtagRecordHtml ?>

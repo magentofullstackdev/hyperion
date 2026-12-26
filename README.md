@@ -296,7 +296,7 @@ The short version; the full list is in [Known limitations](./docs/known-limitati
 - Saving a PayPal account through Braintree, a Google Pay payment, a card
   stored through Google Pay, Venmo and ACH Direct Debit are implemented but
   have no completed sandbox payment. Apple Pay is not available.
-- Accessibility: partially conforms to WCAG 2.2 Level AA; three success
+- Accessibility: partially conforms to WCAG 2.2 Level AA; two success
   criteria are not fully met ([Accessibility](./docs/accessibility.md#known-gaps)).
 - Third-party extensions with Knockout / RequireJS frontends need an adapter.
 - Adobe Commerce / B2B were not tested.

@@ -11,4 +11,5 @@
 <a href="<?= $escaper->escapeUrl($block->getWindowUrl($block->getOrder())) ?>" target="_blank" rel="noopener"
    class="text-sm font-medium text-primary hover:text-primary-hover underline-offset-2 hover:underline">
     <?= $escaper->escapeHtml($block->getLabel()) ?>
+    <span class="sr-only"><?= $escaper->escapeHtml(__('(opens in a new tab)')) ?></span>
 </a>

@@ -34,7 +34,10 @@
 //                  inside the open phone filter drawer, where Escape then closes
 //                  the drawer and gives the focus back to the Filters button
 //   custom-option  Add to Cart with a required custom option left empty sends
-//                  no request and puts the focus on the field, marked invalid
+//                  no request and puts the focus on the field, marked invalid;
+//                  the same on a product with a required set of checkboxes
+//                  (downloadable links, a bundle or a custom option), where
+//                  Space on the first box then clears the message
 //   cart           on the cart page: a quantity change, the estimate, a rate
 //                  change, a saved gift message, a removal (the confirm dialog:
 //                  focus inside, Escape returns to Remove) and the removal that
@@ -163,6 +166,11 @@ const CARDS = { viewport: { width: 1024, height: 768 } };
 const SIMPLE = ['/fusion-backpack.html', '/impulse-duffle.html', '/joust-duffle-bag.html', '/push-it-messenger-bag.html', '/overnight-duffle.html', '/wayfarer-messenger-bag.html', '/rival-field-messenger.html'];
 const CATEGORY = u('/women/tops-women.html');
 const CUSTOM_OPTION_PRODUCT = u('/hyperion-engraved-bottle.html');
+// Sample products that may ask for one of several checkboxes: the first whose page does is used.
+const CHECKBOX_GROUP_PRODUCTS = [
+    '/luma-yoga-for-life.html', '/beginner-s-yoga.html', '/lifelong-fitness-iv.html', '/yoga-adventure.html', '/solo-power-circuit.html',
+    '/sprite-yoga-companion-kit.html',
+].map((path) => u(path)).concat(CUSTOM_OPTION_PRODUCT);
 const CONTENT_TABLE_PAGE = '/customer-service';
 const FILTER_FRAGMENT = /\/hyperion\/(category\/filter|catalog\/search)/;
 const [COUPON_CODE, COUPON_PRODUCT_PATH] = (option('--coupon') || 'H20:/affirm-water-bottle.html').split(':');
@@ -583,12 +591,25 @@ async function partCustomOption(s) {
     const status = await s.visit(CUSTOM_OPTION_PRODUCT);
     const required = status === 200 && await page.evaluate(() => !!document.querySelector('#product_addtocart_form [required], #product_addtocart_form [aria-required="true"], #product_addtocart_form .required, hyperion-custom-options'));
     if (!required) { skip('custom option (desktop): Add to Cart with a required option left empty', `${CUSTOM_OPTION_PRODUCT} answers ${status} or has no required custom option (the page comes from the sample data module)`); return; }
+    const refused = await pressEmptyAddToCart(s, 'custom option (desktop)');
+    if (!refused) return;
+    const { sent, focused, f, message } = refused;
+    check('custom option (desktop): Add to Cart with a required option left empty sends no request', sent.length === 0, sent.length ? `${sent.length} request(s) to checkout/cart/add` : '');
+    check('custom option (desktop): the focus goes to the empty required field, marked invalid and tied to its message', focused && f.invalid && message !== '', `${stop(f)} invalid=${f.invalid} message="${message.slice(0, 80)}"`);
+}
+
+/**
+ * Presses Enter on Add to Cart of the open product page, reached with Tab: the add requests that left, whether an
+ * invalid field took the focus, the focused element and its description. Null when the button is not reached.
+ */
+async function pressEmptyAddToCart(s, where) {
+    const { page } = s;
     const sent = [];
     const onRequest = (r) => { if (/\/checkout\/cart\/add/.test(r.url())) sent.push(r.url()); };
     page.on('request', onRequest);
     await blurToTop(page);
     const button = await tabTo(page, (f) => f.matches, { match: '#product_addtocart_form [data-hyperion-atc]', max: 150 });
-    if (!check('custom option (desktop): the Add to Cart button is reached with Tab', !!button)) { page.off('request', onRequest); return; }
+    if (!check(`${where}: the Add to Cart button is reached with Tab`, !!button)) { page.off('request', onRequest); return null; }
     await page.keyboard.press('Enter');
     const invalidFocus = () => page.waitForFunction(() => {
         let el = document.activeElement;
@@ -600,8 +621,57 @@ async function partCustomOption(s) {
     page.off('request', onRequest);
     const f = await focusNow(page);
     const message = f.describedBy ? await page.evaluate((ids) => ids.split(/\s+/).map((id) => document.getElementById(id)?.textContent.trim() ?? '').join(' ').trim(), f.describedBy) : '';
-    check('custom option (desktop): Add to Cart with a required option left empty sends no request', sent.length === 0, sent.length ? `${sent.length} request(s) to checkout/cart/add` : '');
-    check('custom option (desktop): the focus goes to the empty required field, marked invalid and tied to its message', focused && f.invalid && message !== '', `${stop(f)} invalid=${f.invalid} message="${message.slice(0, 80)}"`);
+    return { sent, focused, f, message };
+}
+
+/**
+ * A required set of checkboxes. The set is recognized by the star its heading shows the shopper, not by the
+ * attribute the page's script reads: a template that lost the attribute fails here instead of being skipped.
+ */
+async function partCheckboxGroup(s) {
+    const { page } = s;
+    const where = 'required checkboxes (desktop)';
+    const markGroup = () => {
+        const starred = [...document.querySelectorAll('#product_addtocart_form :is(fieldset, section)')].find((group) => {
+            const boxes = [...group.querySelectorAll('input[type="checkbox"]:enabled')];
+            return boxes.length > 0 && boxes.every((box) => !box.checked)
+                && !!group.querySelector(':is(legend, h2) .text-error[aria-hidden="true"]');
+        });
+        starred?.setAttribute('data-probe-group', '');
+        return !!starred;
+    };
+    let path = null;
+    for (const candidate of CHECKBOX_GROUP_PRODUCTS) {
+        if ((await s.visit(candidate)) !== 200 || !(await page.evaluate(markGroup))) continue;
+        path = candidate;
+        break;
+    }
+    if (!path) { skip(`${where}: Add to Cart with no box ticked`, `none of ${CHECKBOX_GROUP_PRODUCTS.join(', ')} shows a required set of checkboxes with no box ticked`); return; }
+    const refused = await pressEmptyAddToCart(s, where);
+    if (!refused) return;
+    const { sent, focused, f, message } = refused;
+    check(`${where}: Add to Cart with no box ticked sends no request`, sent.length === 0, `${path}${sent.length ? `, ${sent.length} request(s) to checkout/cart/add` : ''}`);
+    const group = () => page.evaluate(() => {
+        const element = document.querySelector('[data-probe-group]');
+        const boxes = [...element.querySelectorAll('input[type="checkbox"]:enabled')];
+        const line = element.querySelector('[data-hyperion-option-error]');
+        return {
+            boxes: boxes.length,
+            invalid: boxes.filter((box) => box.getAttribute('aria-invalid') === 'true').length,
+            tied: line ? boxes.filter((box) => (box.getAttribute('aria-describedby') ?? '').split(/\s+/).includes(line.id)).length : 0,
+            line: line?.textContent.trim() ?? '',
+            focusInside: element.contains(document.activeElement),
+            focusOnFirst: document.activeElement === boxes[0],
+            firstInvalid: document.activeElement === document.querySelector('#product_addtocart_form [aria-invalid="true"]'),
+        };
+    });
+    const empty = await group();
+    check(`${where}: every box of the empty set is marked invalid and tied to the message inside the set`, empty.line !== '' && empty.invalid === empty.boxes && empty.tied === empty.boxes, empty);
+    check(`${where}: the focus goes to the first empty field of the form`, focused && f.invalid && message !== '' && empty.firstInvalid && (!empty.focusInside || empty.focusOnFirst), `${stop(f)} message="${message.slice(0, 80)}"`);
+    await page.locator('[data-probe-group] input[type="checkbox"]:enabled').first().focus();
+    await page.keyboard.press('Space');
+    const ticked = await group();
+    check(`${where}: Space on a box clears the message and the invalid state at once`, ticked.line === '' && ticked.invalid === 0, ticked);
 }
 
 async function partCart(s) {
@@ -1517,7 +1587,10 @@ try {
         if (want('walk')) await partWalk(s, [['home', '/'], ['listing', CATEGORY], ['product', u('/radiant-tee.html')], ['sign in', '/customer/account/login/']]);
         if (want('drawers')) await partDrawers(s);
         if (want('filters')) await partFilters(s);
-        if (want('custom-option')) await partCustomOption(s);
+        if (want('custom-option')) {
+            await partCustomOption(s);
+            await partCheckboxGroup(s);
+        }
         if (want('add-to-cart')) await partAddToCart(s);
         // The mini-cart once more with a line in it: its quantity and Remove controls are walked.
         if (want('drawers')) {

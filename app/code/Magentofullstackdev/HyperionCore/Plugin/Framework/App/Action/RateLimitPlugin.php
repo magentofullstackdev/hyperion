@@ -65,7 +65,10 @@ class RateLimitPlugin
     private function isOverBudget(): bool
     {
         try {
-            $group = $this->routes[(string) $this->request->getFullActionName()] ?? null;
+            // The router finds a controller whatever the case of the URL, and the action name keeps the
+            // spelling of the URL: compared as written, a capital letter would leave the budget aside.
+            $action = strtolower((string) $this->request->getFullActionName());
+            $group = array_change_key_case($this->routes)[$action] ?? null;
             if ($group === null) {
                 return false;
             }

@@ -116,7 +116,7 @@ describe('<summary-totals>', () => {
         await el.updateComplete;
         const summary = el.querySelector('[data-shipping-extension-summary]')!;
         expect(summary.previousElementSibling).toBe(row('shipping'));
-        expect(summary.querySelector('dd')?.textContent).toBe('Parcel locker, Via Roma 1, Milano');
+        expect(summary.textContent).toBe('Parcel locker, Via Roma 1, Milano');
         expect(list.children.length).toBe(childrenWithout + 1);
         resetShippingExtensionsForTests();
     });

@@ -21,6 +21,7 @@ $linkClass = 'text-sm font-medium text-primary hover:text-primary-hover underlin
     <a href="<?= $escaper->escapeUrl($block->getPrintAllShipmentsUrl($order)) ?>" target="_blank" rel="noopener"
        class="<?= $escaper->escapeHtmlAttr($linkClass) ?>">
         <?= $escaper->escapeHtml(__('Print All Shipments')) ?>
+        <span class="sr-only"><?= $escaper->escapeHtml(__('(opens in a new tab)')) ?></span>
     </a>
 </div>
 
@@ -36,12 +37,14 @@ $linkClass = 'text-sm font-medium text-primary hover:text-primary-hover underlin
                        target="_blank" rel="noopener"
                        class="<?= $escaper->escapeHtmlAttr($linkClass) ?>">
                         <?= $escaper->escapeHtml(__('Track this shipment')) ?>
+                        <span class="sr-only"><?= $escaper->escapeHtml(__('(opens in a new tab)')) ?></span>
                     </a>
                 <?php endif; ?>
                 <a href="<?= $escaper->escapeUrl($block->getPrintShipmentUrl($shipment)) ?>"
                    target="_blank" rel="noopener"
                    class="<?= $escaper->escapeHtmlAttr($linkClass) ?>">
                     <?= $escaper->escapeHtml(__('Print Shipment')) ?>
+                    <span class="sr-only"><?= $escaper->escapeHtml(__('(opens in a new tab)')) ?></span>
                 </a>
             </div>
         </div>
@@ -59,6 +62,7 @@ $linkClass = 'text-sm font-medium text-primary hover:text-primary-hover underlin
                                target="_blank" rel="noopener"
                                class="<?= $escaper->escapeHtmlAttr($linkClass) ?>">
                                 <?= $escaper->escapeHtml($track->getNumber()) ?>
+                                <span class="sr-only"><?= $escaper->escapeHtml(__('(opens in a new tab)')) ?></span>
                             </a>
                         <?php endif; ?>
                     <?php endforeach; ?>

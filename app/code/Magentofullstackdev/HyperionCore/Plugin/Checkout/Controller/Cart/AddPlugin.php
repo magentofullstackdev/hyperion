@@ -94,6 +94,7 @@ class AddPlugin
     private const EVENT_CART_ADDED = 'hyperion:cart-added';
     private const RESPONSE_TEMPLATE = 'Magentofullstackdev_HyperionCatalog::product/addtocart-response.phtml';
     private const EVENT_ADD_TO_CART = 'add_to_cart';
+    private const CART_LINK_USE_QTY_PATH = 'checkout/cart_link/use_qty';
 
     /**
      * @param HttpRequest $request
@@ -401,15 +402,24 @@ class AddPlugin
     }
 
     /**
-     * Read the live cart item count from the checkout session. Failure is
-     * swallowed -- the mini-cart's own hx-trigger="load" reconciles on the
-     * next paint and the Hyperion error handler in entry.js is silent on
-     * private-fragment 404s.
+     * The count of the header badge, by the same rule as the header state
+     * answer: the sum of the quantities while `checkout/cart_link/use_qty` is
+     * on (at most two decimals, a whole sum is an int), the number of lines
+     * otherwise. A failure is logged and counts as 0: the header state request
+     * of the next page prints the right one.
+     *
+     * @return float|int
      */
-    private function resolveItemCount(): int
+    private function resolveItemCount(): float|int
     {
         try {
-            return (int) $this->checkoutSession->getQuote()->getItemsQty();
+            $quote = $this->checkoutSession->getQuote();
+            if (!$this->scopeConfig->isSetFlag(self::CART_LINK_USE_QTY_PATH, ScopeInterface::SCOPE_STORE)) {
+                return (int) $quote->getItemsCount();
+            }
+            $qty = round((float) $quote->getItemsQty(), 2);
+
+            return $qty === floor($qty) ? (int) $qty : $qty;
         } catch (\Throwable $e) {
             $this->logger->warning(
                 'Hyperion AddPlugin: could not resolve cart item count -- ' . $e->getMessage()

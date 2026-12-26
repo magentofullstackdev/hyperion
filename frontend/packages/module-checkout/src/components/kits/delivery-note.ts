@@ -11,7 +11,9 @@
  * `{ information: { hyperion_courier_note, hyperion_leave_safe } }` when
  * the text area loses focus, `NOTE_DEBOUNCE_MS` after the last keystroke
  * and at once on a click of the checkbox; the host coalesces the saves.
- * The note is optional: an empty note is valid.
+ * The note is optional: an empty note is valid. Control characters (they
+ * come with a pasted text) are dropped as the server drops them
+ * (`cleanNote()`), before the note is counted, checked or reported.
  *
  * A note that holds markup (`noteHasMarkup()`, the rule of the server) is
  * refused at the field: when the pause after the last keystroke ends, on
@@ -56,9 +58,21 @@ export const NOTE_MARKUP_PATTERN = /<[^>]*>|<\s*\/?\s*(script|style)\b/iu;
 /** The sentence of a note that holds markup (a phrase of the kit). */
 export const NOTE_MARKUP_MESSAGE = 'The note cannot contain HTML tags. Remove the characters < and > around words.';
 
+/**
+ * The note as the delivery options validator of the server keeps it, before
+ * its trim: a line break is one line feed, a tab one space, every other
+ * control character is dropped. The field counts, checks and reports this
+ * text, so nothing the server drops hides markup from the check or takes a
+ * character of the shopper.
+ */
+export function cleanNote(note: string): string {
+    // eslint-disable-next-line no-control-regex -- the control characters are what is dropped.
+    return note.replace(/\r\n?/g, '\n').replace(/\t/g, ' ').replace(/[\x00-\x08\x0B-\x1F\x7F]/g, '');
+}
+
 /** True when the server would refuse `note` for its markup. */
 export function noteHasMarkup(note: string): boolean {
-    return NOTE_MARKUP_PATTERN.test(note.trim());
+    return NOTE_MARKUP_PATTERN.test(cleanNote(note).trim());
 }
 
 export function noteMaxLength(options: Readonly<Record<string, unknown>> | null | undefined): number {
@@ -76,7 +90,7 @@ function restoredNote(value: ShippingExtensionValue | null | undefined, max: num
     const note = information?.hyperion_courier_note;
     const leaveSafe = information?.hyperion_leave_safe;
     return {
-        note: typeof note === 'string' ? note.slice(0, max) : '',
+        note: typeof note === 'string' ? cleanNote(note).slice(0, max) : '',
         leaveSafe: isOn(leaveSafe),
     };
 }
@@ -229,7 +243,14 @@ export class DeliveryNoteKit extends LitElement implements ShippingExtensionElem
     }
 
     private _onInput(event: Event): void {
-        this._note = (event.currentTarget as HTMLTextAreaElement).value.slice(0, noteMaxLength(this.options));
+        const field = event.currentTarget as HTMLTextAreaElement;
+        this._note = cleanNote(field.value).slice(0, noteMaxLength(this.options));
+        if (this._note !== field.value) {
+            // The field shows the text that is kept, with the caret where it was in it.
+            const caret = cleanNote(field.value.slice(0, field.selectionEnd)).length;
+            field.value = this._note;
+            field.setSelectionRange(caret, caret);
+        }
         if (this._timer !== null) clearTimeout(this._timer);
         this._timer = setTimeout(() => this._flush(), NOTE_DEBOUNCE_MS);
     }

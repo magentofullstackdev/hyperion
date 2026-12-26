@@ -230,6 +230,9 @@
                     <item name="tabs" xsi:type="string">tabs</item>
                     <!-- bundle products: core's options top container, moved under the bundle options block -->
                     <item name="product_info_bundle_options_top" xsi:type="string">product.info.bundle.options.top</item>
+                    <!-- the rows of other products: a changed product leaves the row at once, not when the entry expires -->
+                    <item name="related" xsi:type="string">catalog.product.related</item>
+                    <item name="upsell" xsi:type="string">product.info.upsell</item>
                 </item>
                 <item name="category.products.list" xsi:type="array">
                     <item name="additional" xsi:type="string">additional</item>

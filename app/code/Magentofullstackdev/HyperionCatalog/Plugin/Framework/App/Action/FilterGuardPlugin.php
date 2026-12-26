@@ -101,7 +101,8 @@ class FilterGuardPlugin
     private function guard(int &$activeFilters, bool &$guarded): ?Raw
     {
         try {
-            $route = (string) $this->request->getFullActionName();
+            // In lower case, as the routes are declared: the router accepts the URL in any case.
+            $route = strtolower((string) $this->request->getFullActionName());
             if (!in_array($route, $this->routes, true)) {
                 return null;
             }

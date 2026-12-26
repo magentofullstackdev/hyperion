@@ -178,6 +178,17 @@ class FilterGuardPluginTest extends TestCase
         self::assertSame($this->refusal, $this->plugin->aroundExecute($this->action(), static fn () => 'never'));
     }
 
+    public function testACategoryRouteWrittenWithCapitalsIsGuardedAndCountedToo(): void
+    {
+        $this->route('catalog_CATEGORY_View');
+        $this->guard->method('stripUnknown')->willReturn(['filtro1']);
+        $this->guard->method('activeFilters')->willReturn([]);
+        $limiter = $this->createMock(RateLimiter::class);
+        $limiter->expects(self::once())->method('hit')->with('category_filter')->willReturn(false);
+
+        self::assertSame($this->refusal, $this->plugin(null, $limiter)->aroundExecute($this->action(), static fn () => 'never'));
+    }
+
     public function testTwoOrMoreFiltersMarkTheCategoryPageNoindex(): void
     {
         $this->route('catalog_category_view');

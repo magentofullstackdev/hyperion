@@ -23,8 +23,10 @@
  * Luma is dropped -- Hyperion uses plain server HTML; multiple links
  * can still be selected independently. A required selection means at
  * least one link: the heading says it (visually hidden "(required)"), no
- * box carries `required`, and an empty selection is refused by the
- * Cart\Add controller with the message of the add to cart response.
+ * box carries `required`, and the section carries
+ * `data-hyperion-required-group`, so <hyperion-custom-options> refuses an
+ * empty selection before the add to cart request leaves. Without JavaScript
+ * the Cart\Add controller refuses it.
  *
  * Links sold separately carry their price in `data-price`, and the list
  * sits in <hyperion-custom-options>, so ticking a link moves the PDP price
@@ -51,7 +53,7 @@ $linkPrices = $linksPurchasedSeparately ? (json_decode((string) $block->getJsonC
                          data-locale="<?= $escaper->escapeHtmlAttr($priceVm->getLocale()) ?>"
                          required-message="<?= $escaper->escapeHtmlAttr(__('This is a required field.')) ?>"
                          data-price-target="#hyperion-product-price">
-<section class="space-y-2" aria-labelledby="hyperion-downloadable-links-title">
+<section class="space-y-2" aria-labelledby="hyperion-downloadable-links-title"<?php if ($linksPurchasedSeparately && $isRequired): ?> data-hyperion-required-group<?php endif; ?>>
 
     <h2 id="hyperion-downloadable-links-title"
         class="text-sm font-bold uppercase tracking-wider text-secondary">
@@ -103,6 +105,9 @@ $linkPrices = $linksPurchasedSeparately ? (json_decode((string) $block->getJsonC
                                href="<?= $escaper->escapeUrl($block->getLinkSampleUrl($link)) ?>"
                                <?= $block->getIsOpenInNewWindow() ? 'target="_blank" rel="noopener"' : '' ?>>
                                 <?= $escaper->escapeHtml(__('sample')) ?>
+                                <?php if ($block->getIsOpenInNewWindow()): ?>
+                                    <span class="sr-only"><?= $escaper->escapeHtml(__('(opens in a new tab)')) ?></span>
+                                <?php endif; ?>
                             </a>
                         <?php endif; ?>
 

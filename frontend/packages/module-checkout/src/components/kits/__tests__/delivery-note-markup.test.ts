@@ -34,6 +34,11 @@ const NOTE_MARKUP_SAMPLES: ReadonlyArray<readonly [string, boolean]> = [
     ['Gate 4\nSecond floor\nRing twice', false],
     ['Gate 4\n<b\n>Second floor', true],
     ['   ', false],
+    // The server strips the control characters before it looks for markup.
+    ['<scr\u0001ipt', true],
+    ['<b\u0000>x', true],
+    ['Hello <\tscript', true],
+    ['Hello <scr\tipt', false],
 ];
 
 const SENTENCE = 'Il campo non accetta tag HTML.';

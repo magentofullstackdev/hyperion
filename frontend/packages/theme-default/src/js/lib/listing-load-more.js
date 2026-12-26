@@ -19,6 +19,14 @@
 // once the pages loaded from it reach the cap
 // (`data-hyperion-load-more-auto-pages`, 0 = no cap), leaves the next link
 // with its click trigger only: the shopper continues with the button.
+//
+// The retry of the automatic mode. `intersect once` is spent by the first
+// entry into the viewport, also when the request then fails, answers with an
+// error row, or is dropped because the grid had one in flight that failed. The
+// link that is still on the page after such a request is armed again once it
+// has left the viewport, without `once`: every new entry asks once, and a link
+// that stays in view never asks by itself, so a server that keeps failing is
+// not asked in a loop.
 
 const FOOT_ID = 'hyperion-load-more';
 const CONTAINER = '[data-hyperion-load-more]';
@@ -28,6 +36,10 @@ const AUTO_PAGES = 'data-hyperion-load-more-auto-pages';
 const FIRST = 'data-hyperion-load-more-first';
 const PAGE = 'data-hyperion-load-more-page';
 const MODE = 'data-hyperion-load-more-mode';
+const GRID = '[data-hyperion-product-grid]';
+const TILES = '[data-hyperion-tiles]';
+const ERROR_ROW = '[data-hyperion-listing-error]';
+const ONCE = 'intersect once';
 
 export function installLoadMoreFocus(root = document) {
     let restore = false;
@@ -91,4 +103,60 @@ export function installLoadMoreCap(root = document) {
 
     root.addEventListener('htmx:oobBeforeSwap', onOobBeforeSwap);
     return () => root.removeEventListener('htmx:oobBeforeSwap', onOobBeforeSwap);
+}
+
+/**
+ * Arm the automatic mode again after a request that did not bring the next
+ * page. Returns the uninstall function.
+ *
+ * @param {Document} root
+ */
+export function installLoadMoreRetry(root = document) {
+    // The link that asked last: `htmx:trigger` comes before the queue of the
+    // grid may drop its request.
+    let asked = null;
+    let observer = null;
+
+    const rearm = (link) => {
+        if (typeof IntersectionObserver !== 'function') return;
+        observer?.disconnect();
+        observer = new IntersectionObserver((entries) => {
+            const away = !entries[entries.length - 1].isIntersecting;
+            if (link.isConnected && !away) return;
+            observer.disconnect();
+            if (!link.isConnected) return;
+            link.setAttribute('hx-trigger', link.getAttribute('hx-trigger').replace(ONCE, 'intersect'));
+            window.htmx?.process(link);
+        });
+        observer.observe(link);
+    };
+
+    const onTrigger = (event) => {
+        if (event.target.matches?.(BUTTON)) asked = event.target;
+    };
+
+    const onAfterRequest = (event) => {
+        // The link of an answer that replaced it is off the page: the event names what is left around it, the
+        // request still names the link.
+        const { elt, target } = event.detail?.requestConfig ?? {};
+        // The requests of the listing answer into the grid or its tiles.
+        if (!target?.matches(`${GRID}, ${TILES}`)) return;
+        const own = elt?.matches(BUTTON) === true;
+        if (own) {
+            // The row of an earlier failure goes with the next answer; the row of this one is the last child.
+            for (const row of target.querySelectorAll(ERROR_ROW)) if (row !== target.lastElementChild) row.remove();
+        }
+        const link = asked ?? (own ? elt : null);
+        asked = null;
+        // An answer that brought a page replaced the link.
+        if (link?.isConnected && link.getAttribute('hx-trigger')?.includes(ONCE)) rearm(link);
+    };
+
+    root.addEventListener('htmx:trigger', onTrigger);
+    root.addEventListener('htmx:afterRequest', onAfterRequest);
+    return () => {
+        observer?.disconnect();
+        root.removeEventListener('htmx:trigger', onTrigger);
+        root.removeEventListener('htmx:afterRequest', onAfterRequest);
+    };
 }

@@ -57,7 +57,8 @@
             "data-hyperion-bundle-option",
             "data-hyperion-bundle-qty",
             "data-hyperion-bundle-summary-list",
-            "data-hyperion-bundle-total"
+            "data-hyperion-bundle-total",
+            "data-hyperion-required-group"
         ],
         "Magento_Captcha::default.phtml": [
             "data-hyperion-captcha-image",
@@ -86,7 +87,8 @@
             "data-hyperion-filter-chips",
             "data-hyperion-filter-open",
             "data-hyperion-listing-bar",
-            "data-hyperion-toolbar-control"
+            "data-hyperion-toolbar-control",
+            "data-hyperion-tooltip"
         ],
         "Magento_Catalog::product/list/load-more.phtml": [
             "data-hyperion-gtag-event",
@@ -169,6 +171,9 @@
             "data-hyperion-atc-busy",
             "data-hyperion-atc-label"
         ],
+        "Magento_Catalog::product/view/options/type/select.phtml": [
+            "data-hyperion-required-group"
+        ],
         "Magento_Catalog::product/view/sticky-bar.phtml": [
             "data-hyperion-atc",
             "data-hyperion-atc-added",
@@ -191,9 +196,6 @@
             "data-hyperion-gtag-payload",
             "data-hyperion-listing-status",
             "data-hyperion-search-beacon"
-        ],
-        "Magento_Checkout::cart.phtml": [
-            "data-hyperion-checkout-link"
         ],
         "Magento_Checkout::cart/coupon.phtml": [
             "data-hyperion-coupon-error",
@@ -274,6 +276,9 @@
         ],
         "Magento_Customer::widget/dob.phtml": [
             "data-hyperion-date-format"
+        ],
+        "Magento_Downloadable::catalog/product/links.phtml": [
+            "data-hyperion-required-group"
         ],
         "Magento_GroupedProduct::product/view/type/grouped.phtml": [
             "data-hyperion-grouped-required"

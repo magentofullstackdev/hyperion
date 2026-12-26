@@ -11,6 +11,8 @@ import {
     type MockShippingContext,
     type Mounted,
 } from '../../../../testing/index.js';
+import { setCheckoutConfig } from '../../../bootstrap-config.js';
+import type { CheckoutConfig } from '../../../types/config.js';
 import type { PickupPoint } from '../../../types/pickup-point.js';
 import '../pickup-points.js';
 import { PICKUP_POINTS_TAG, SEARCH_TIMEOUT_MS, addressText, pointAddress, type PickupPointsElement } from '../pickup-points.js';
@@ -547,9 +549,27 @@ describe('addressText()', () => {
     it('trims the space a cut leaves at the end', () => {
         expect(addressText('abc def', 4)).toBe('abc');
     });
+
+    it('drops the invisible format characters without leaving a space: direction marks, joiners, soft hyphens, zero width spaces', () => {
+        expect(addressText('\u202ELocker\u202C \u2066Porta\u2069 Ve\u00ADne\u200Bzia\uFEFF', 255)).toBe('Locker Porta Venezia');
+        expect(addressText('\u0646\u062C\u0641\u200C\u0622\u0628\u0627\u062F', 100)).toBe('\u0646\u062C\u0641\u0622\u0628\u0627\u062F');
+        expect(addressText('a\u200Db', 255)).toBe('ab');
+        expect(addressText(' \u200B\u2060 ', 255)).toBe('');
+    });
+
+    it('never cuts between a letter and its combining marks: the letter goes with them', () => {
+        expect(addressText('Cafe\u0301', 5)).toBe('Cafe\u0301');
+        expect(addressText('Cafe\u0301', 4)).toBe('Caf');
+        expect(addressText('Cafe\u0301\u0323 Nord', 5)).toBe('Caf');
+        expect(addressText('ab e\u0301', 4)).toBe('ab');
+    });
 });
 
 describe('pointAddress()', () => {
+    const allowStreetLines = (streetLines: number): void => setCheckoutConfig({ streetLines } as unknown as CheckoutConfig);
+
+    afterEach(() => setCheckoutConfig(null as unknown as CheckoutConfig));
+
     it('writes the cleaned name, city, postcode and region and keeps the ids', () => {
         const address = pointAddress(pointOf({
             name: HOSTILE_NAME,
@@ -563,7 +583,30 @@ describe('pointAddress()', () => {
         expect(address.country_id).toBe('IT');
     });
 
+    it('sends no more street lines than the store allows: the rest goes on the last allowed one', () => {
+        const street = (lines: string[]): readonly string[] => pointAddress(pointOf({ address: { street: lines } })).street as readonly string[];
+        const three = ['Riverside Drive 4', 'Unit 2', 'Dock 7'];
+        allowStreetLines(2);
+        expect(street(three)).toEqual(['Riverside Drive 4', 'Unit 2, Dock 7']);
+        expect(street(['Riverside Drive 4', ' <> ', 'Unit 2'])).toEqual(['Riverside Drive 4', 'Unit 2']);
+        allowStreetLines(1);
+        expect(street(three)).toEqual(['Riverside Drive 4, Unit 2, Dock 7']);
+        allowStreetLines(3);
+        expect(street(three)).toEqual(three);
+        // Without the setting: two lines, as the address form.
+        setCheckoutConfig({} as CheckoutConfig);
+        expect(street(three)).toEqual(['Riverside Drive 4', 'Unit 2, Dock 7']);
+    });
+
+    it('cuts the joined street lines to the stored length as well', () => {
+        allowStreetLines(2);
+        const street = pointAddress(pointOf({ address: { street: ['a'.repeat(100), 'b'.repeat(100), 'c'.repeat(100)] } })).street;
+        expect(street).toEqual(['a'.repeat(100), `${'b'.repeat(100)}, ${'c'.repeat(52)}`]);
+        expect(codePoints(street.join('\n'))).toBe(255);
+    });
+
     it('cuts the street so that its lines joined by a line break fit the stored length', () => {
+        allowStreetLines(3);
         const street = pointAddress(pointOf({ address: { street: ['a'.repeat(100), 'b'.repeat(100), 'c'.repeat(100)] } })).street;
         expect(street.slice(0, 2)).toEqual(['a'.repeat(100), 'b'.repeat(100)]);
         expect(codePoints(street.join('\n'))).toBeLessThanOrEqual(255);

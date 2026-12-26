@@ -40,6 +40,9 @@ $icons = $viewModels->require(\Magentofullstackdev\HyperionCore\ViewModel\Icon::
                         <span class="flex-1 truncate">
                             <?= $escaper->escapeHtml($sample->getTitle()) ?>
                         </span>
+                        <?php if ($block->getIsOpenInNewWindow()): ?>
+                            <span class="sr-only"><?= $escaper->escapeHtml(__('(opens in a new tab)')) ?></span>
+                        <?php endif; ?>
                     </a>
                 </li>
             <?php endforeach; ?>

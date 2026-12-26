@@ -65,7 +65,7 @@ export class ErrorBanner extends SignalWatcher(LitElement) {
                 <p class="flex-1 text-sm text-error-strong">${globalErr ?? minOrderErr ?? ''}</p>
                 ${globalErr
                     ? html`<button type="button"
-                                   class="text-xs text-error-strong hover:underline"
+                                   class="-m-1 p-1 text-xs text-error-strong hover:underline"
                                    @click=${() => store.globalError.set(null)}>
                               ${t('Hyperion_Checkout::dismiss')}
                           </button>`

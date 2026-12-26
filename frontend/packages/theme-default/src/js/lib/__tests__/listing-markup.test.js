@@ -80,8 +80,11 @@ describe('listing toolbar source order', () => {
     });
 
     test('the toolbar and the bar are not positioned out of the flow', () => {
+        // The label of an icon control is decoration (hidden from assistive technology), not a control of the row.
+        const label = /<span data-hyperion-tooltip="end" aria-hidden="true" class="[^"]*">/g;
+        expect(filterBar.match(label)).toHaveLength(1);
         [toolbar, filterBar].forEach((source) => {
-            expect(source).not.toMatch(/class="[^"]*\b(?:absolute|fixed)\b/);
+            expect(source.replace(label, '')).not.toMatch(/class="[^"]*\b(?:absolute|fixed)\b/);
         });
     });
 

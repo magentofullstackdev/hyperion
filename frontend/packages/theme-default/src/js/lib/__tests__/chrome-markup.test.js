@@ -62,6 +62,17 @@ describe('header and footer output', () => {
         expect(state).toContain('hx-swap="none"');
     });
 
+    test('the account menu has one frame: the panel of the dropdown draws it, the boxes inside draw none', () => {
+        const html = literalHtml(source['header.phtml']);
+        const menu = html.slice(html.indexOf('<hyperion-dropdown placement="bottom-end"'));
+        const boxes = [...menu.slice(0, menu.indexOf('</hyperion-dropdown>')).matchAll(/<div[^>]*class="([^"]*)"/g)].map((m) => m[1].split(/\s+/));
+        expect(boxes.length).toBeGreaterThan(1);
+        for (const classes of boxes) {
+            expect(classes).not.toContain('border');
+            expect(classes.filter((c) => /^(shadow|rounded)/.test(c))).toEqual([]);
+        }
+    });
+
     test('the mini-cart element keeps its attributes, the store setting flag included', () => {
         const tag = openingTag(literalHtml(source['header.phtml']), '<hyperion-mini-cart');
         expect(tag).toMatch(/\nX fragment-url="X">$/);

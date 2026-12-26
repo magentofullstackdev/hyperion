@@ -75,7 +75,7 @@ export class CouponForm extends SignalWatcher(LitElement) {
         if (!this._open) {
             return html`
                 <button type="button"
-                        class="text-sm font-medium text-accent hover:underline"
+                        class="flex min-h-6 items-center text-sm font-medium text-accent hover:underline"
                         data-coupon-toggle
                         @click=${() => { this._open = true; }}>
                     ${t('Hyperion_Checkout::coupon_have_code')}

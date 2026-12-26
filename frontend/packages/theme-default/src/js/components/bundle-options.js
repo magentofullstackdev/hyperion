@@ -2,6 +2,7 @@
 // Copyright (c) 2026 Sergiu Ro -- magentofullstackdev
 
 import { LitElement, nothing } from 'lit';
+import { RequiredOptions } from '../lib/required-options.js';
 
 const TOTAL_SELECTOR = '[data-hyperion-bundle-total]';
 const SUMMARY_SELECTOR = '[data-hyperion-bundle-summary-list]';
@@ -11,7 +12,14 @@ const SUMMARY_SELECTOR = '[data-hyperion-bundle-summary-list]';
  * (quantity x selection) of the bundle option form up to date whenever a
  * selection or a quantity changes. The template prints the lines of the
  * initial selection with the same markup, so the upgrade does not move the
- * layout. Purely cosmetic: the form posts the same fields with or without it.
+ * layout. The form posts the same fields with or without it.
+ *
+ * Required options are checked before the add to cart request leaves, the way
+ * `<hyperion-custom-options>` does it (`lib/required-options.js`): an empty
+ * one gets `aria-invalid="true"` and the `required-message` sentence after its
+ * choices, tied with `aria-describedby`, the first one in the page takes the
+ * focus and nothing is sent. A choice clears the state at once. An express
+ * button gets the same answer to `hyperion:product-form-check`.
  *
  * Light DOM contract: every option is a `[data-hyperion-bundle-option="<id>"]`
  * fieldset; each selection (a checked input or a selected option) carries
@@ -20,18 +28,22 @@ const SUMMARY_SELECTOR = '[data-hyperion-bundle-summary-list]';
  * `[data-hyperion-bundle-qty="<id>"]` scales the selections of its option,
  * unless the fieldset carries `data-hyperion-bundle-can-change-qty="0"`. The
  * total is written into `[data-hyperion-bundle-total]`, the lines into
- * `[data-hyperion-bundle-summary-list]`.
+ * `[data-hyperion-bundle-summary-list]`. The select or the radio buttons of a
+ * required option carry `required`; the fieldset of a required checkbox option
+ * carries `data-hyperion-required-group` instead (one ticked box answers it).
  *
- * @summary Running total of the bundle product options.
+ * @summary Running total and required check of the bundle product options.
  *
  * @attr data-base-price - Starting amount of a fixed-price bundle; 0 when absent.
  * @attr data-currency - ISO 4217 code for `Intl.NumberFormat`; without it the amounts get two decimals and no symbol.
  * @attr data-locale - BCP 47 locale for `Intl.NumberFormat`.
+ * @attr required-message - Sentence shown under an empty required option (translated); the browser's validation message when absent.
  *
  * @example
- * <hyperion-bundle-options data-currency="USD" data-locale="en-US" data-base-price="0">
+ * <hyperion-bundle-options data-currency="USD" data-locale="en-US" data-base-price="0"
+ *         required-message="This is a required field.">
  *     <fieldset data-hyperion-bundle-option="1" data-hyperion-bundle-can-change-qty="1">
- *         <label><input type="radio" name="bundle_option[1]" value="2" data-price="15" data-qty="1" data-name="Sprite Yoga Strap" checked> Sprite Yoga Strap</label>
+ *         <label><input type="radio" name="bundle_option[1]" value="2" data-price="15" data-qty="1" data-name="Sprite Yoga Strap" required checked> Sprite Yoga Strap</label>
  *         <input type="number" name="bundle_option_qty[1]" value="1" data-hyperion-bundle-qty="1">
  *     </fieldset>
  *     <ul data-hyperion-bundle-summary-list aria-live="polite"></ul>
@@ -42,6 +54,7 @@ export class HyperionBundleOptions extends LitElement {
     constructor() {
         super();
         this._onChange = this._onChange.bind(this);
+        this._required = new RequiredOptions(this);
     }
 
     createRenderRoot() {
@@ -56,6 +69,7 @@ export class HyperionBundleOptions extends LitElement {
         super.connectedCallback();
         this.addEventListener('change', this._onChange);
         this.addEventListener('input', this._onChange);
+        this._required.connect();
         this._formatter = this._buildFormatter();
         this._update();
     }
@@ -64,6 +78,7 @@ export class HyperionBundleOptions extends LitElement {
         super.disconnectedCallback();
         this.removeEventListener('change', this._onChange);
         this.removeEventListener('input', this._onChange);
+        this._required.disconnect();
     }
 
     _buildFormatter() {
@@ -78,8 +93,9 @@ export class HyperionBundleOptions extends LitElement {
         }
     }
 
-    _onChange() {
+    _onChange(event) {
         this._update();
+        this._required.recheck(event.target);
     }
 
     /** The chosen selections: `{ name, qty, price }` per line, and the total. */

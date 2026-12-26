@@ -97,7 +97,10 @@ $activeCount = count($activeFilters);
             </select>
 
             <?php /* Direction toggle: a standard GET link to the page (degrades gracefully),
-                     swapping the grid through the fragment URL like the sort select. */ ?>
+                     swapping the grid through the fragment URL like the sort select. Its name shows
+                     as a label on hover and keyboard focus (_tooltip.css): above the icon, and under
+                     it below `md`, where the header covers what is above the sticky bar. The first paint has
+                     no _tooltip.css: the classes of the label keep it hidden and out of the row until then. */ ?>
             <a href="<?= $escaper->escapeUrl((string) ($bar['direction_url'] ?? '')) ?>"
                <?php if ($fragmentUrl !== ''): ?>
                hx-get="<?= $escaper->escapeUrl($listing->getStateFragmentUrl($listProduct, ['product_list_dir' => $nextDir])) ?>"
@@ -106,7 +109,7 @@ $activeCount = count($activeFilters);
                hx-swap="outerHTML"
                hx-include="<?= $escaper->escapeHtmlAttr((string) ($bar['hx_include_direction'] ?? '')) ?>"
                <?php endif; ?>
-               class="flex-shrink-0 text-muted hover:text-primary focus:outline-none
+               class="relative flex-shrink-0 text-muted hover:text-primary focus:outline-none
                       focus:ring-2 focus:ring-primary rounded
                       max-md:inline-flex max-md:h-11 max-md:w-8 max-md:items-center max-md:justify-center"
                data-hyperion-sort-direction="<?= $escaper->escapeHtmlAttr($nextDir) ?>"
@@ -119,6 +122,9 @@ $activeCount = count($activeFilters);
                 <?php else: ?>
                     <?= /* @noEscape */ $icons->render('sort', 'w-4 h-4') ?>
                 <?php endif; ?>
+                <span data-hyperion-tooltip="end" aria-hidden="true" class="invisible absolute end-0 max-md:bottom-auto max-md:top-full"><?= $escaper->escapeHtml(
+                    $currentDir === 'asc' ? __('Sort Descending') : __('Sort Ascending')
+                ) ?></span>
             </a>
         </div>
     <?php endif; ?>

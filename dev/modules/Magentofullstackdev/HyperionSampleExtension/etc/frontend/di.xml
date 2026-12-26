@@ -118,6 +118,27 @@
                 type="Magentofullstackdev\HyperionSampleExtension\Plugin\MapAdapterPoolPlugin"/>
     </type>
 
+    <!--
+        The request budget of the kit's points endpoint (Controller\Kit\Points):
+        the full action name (route id, controller, action) mapped to a group,
+        and the group to the configuration path of its limit, whose default is
+        in etc/config.xml.
+    -->
+    <type name="Magentofullstackdev\HyperionCore\Plugin\Framework\App\Action\RateLimitPlugin">
+        <arguments>
+            <argument name="routes" xsi:type="array">
+                <item name="hyperionsample_kit_points" xsi:type="string">hyperion_sample_points</item>
+            </argument>
+        </arguments>
+    </type>
+    <type name="Magentofullstackdev\HyperionCore\Model\Security\RateLimiter">
+        <arguments>
+            <argument name="groups" xsi:type="array">
+                <item name="hyperion_sample_points" xsi:type="string">hyperion_sample_extension/security/points_limit</item>
+            </argument>
+        </arguments>
+    </type>
+
     <!-- The generic checkout API: a required module with a slot element, a filter and a gate; one address field. -->
     <type name="Magentofullstackdev\HyperionCheckout\Model\Checkout\ExtensionPool">
         <arguments>

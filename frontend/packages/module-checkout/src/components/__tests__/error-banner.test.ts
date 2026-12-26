@@ -79,6 +79,17 @@ describe('<error-banner>', () => {
         expect(banner()).toBeNull();
     });
 
+    it('Dismiss is a target of 24px that takes the room of its text, so the banner keeps its height', async () => {
+        store.globalError.set('The payment was declined.');
+        await rendered();
+
+        // The 16px line of the text and 4px on every side, given back by the margin.
+        const classes = banner()!.querySelector('button')!.classList;
+        for (const name of ['text-xs', 'p-1', '-m-1']) expect(classes.contains(name), name).toBe(true);
+        expect(banner()!.classList.contains('items-start')).toBe(true);
+        expect(banner()!.querySelector('p')!.classList.contains('text-sm')).toBe(true);
+    });
+
     it('shows the minimum order notice by itself, with nothing to dismiss', async () => {
         store.minimumOrderError.set('Minimum order amount is 50.');
         await rendered();

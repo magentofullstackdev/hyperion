@@ -80,3 +80,30 @@ describe('relations between tokens', () => {
         expect(contrast(token('on-error'), token('error-hover'))).toBeGreaterThan(contrast(token('on-error'), token('error')));
     });
 });
+
+describe.each(['carousel', 'slider'])('the dots of the %s', (name) => {
+    const source = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), `../../components/${name}.js`), 'utf8');
+    const rule = (selector) => {
+        const start = source.indexOf(`${selector} {`);
+        expect(start, selector).toBeGreaterThan(-1);
+        return source.slice(start, source.indexOf('}', start));
+    };
+    const colorToken = (property) => new RegExp(`--${name}-${property}: rgb\\(var\\(--color-([a-z-]+)\\)\\);`).exec(source)?.[1];
+
+    test.each(['dot-color', 'dot-active-color'])('take a --%s of at least 3:1 that is a listed control pair', (property) => {
+        const ink = colorToken(property);
+        expect(ink, property).toBeTruthy();
+        expect(contrast(token(ink), token('surface')), ink).toBeGreaterThanOrEqual(3);
+        expect(CONTRAST_PAIRS.some((entry) => entry.ink === ink && !entry.below && entry.use.includes(`${name} dot`)), ink).toBe(true);
+    });
+
+    test('differ in size, not in color alone, and keep one box so a move shifts nothing', () => {
+        const dot = rule('[part="dot"]');
+        const current = rule('[part="dot"][aria-current="true"]');
+        expect(dot).toContain(`background: var(--${name}-dot-color) content-box;`);
+        expect(dot).toMatch(/padding: [1-9]\d*px;/);
+        // The shorthand without a box paints the whole button.
+        expect(current).toContain(`background: var(--${name}-dot-active-color);`);
+        expect(current).not.toMatch(/width|height|padding|inline-size|block-size/);
+    });
+});

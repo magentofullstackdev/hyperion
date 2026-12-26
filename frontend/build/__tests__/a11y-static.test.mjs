@@ -9,7 +9,9 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import {
+    DEFAULT_ROOT,
     FILL,
+    NEW_TAB_EXEMPTIONS,
     blocksZoom,
     checkSource,
     collectFiles,
@@ -335,8 +337,8 @@ test('field-border: a bracket color is a color, a bracket length a width', () =>
 
 test('filled-focus: a control filled with the primary color needs a focus ring with a gap', () => {
     assert.deepEqual(hits('<button class="bg-primary text-on-primary focus:outline-none focus:ring-2 focus:ring-primary">Go</button>'), ['1 filled-focus']);
-    assert.deepEqual(hits('<a href="/" class="bg-primary text-on-primary">Go</a>'), ['1 filled-focus']);
-    assert.deepEqual(hits('<a href="/" class="border border-primary hover:bg-primary focus:ring-2 focus:ring-primary">Go</a>'), ['1 filled-focus']);
+    assert.deepEqual(hits('<a href="/" class="bg-primary text-on-primary">Women</a>'), ['1 filled-focus']);
+    assert.deepEqual(hits('<a href="/" class="border border-primary hover:bg-primary focus:ring-2 focus:ring-primary">Women</a>'), ['1 filled-focus']);
 });
 
 test('filled-focus: the button class, a gap, a ring in another color, a tint and a badge pass', () => {
@@ -345,8 +347,8 @@ test('filled-focus: the button class, a gap, a ring in another color, a tint and
     assert.deepEqual(hits('<button class="bg-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-white">Go</button>'), []);
     assert.deepEqual(hits('<button class="bg-primary/10 text-primary-strong focus:ring-2 focus:ring-primary">Go</button>'), []);
     assert.deepEqual(hits('<span class="bg-primary text-on-primary">3</span>'), []);
-    assert.deepEqual(hits('<?php $ring = \'focus:ring-2 focus:ring-primary focus:ring-offset-2\'; ?>\n<a href="/" class="<?= $escaper->escapeHtmlAttr($ring) ?> bg-primary">Go</a>'), []);
-    assert.deepEqual(hits('<a href="/" class="<?= $escaper->escapeHtmlAttr($layout) ?> bg-primary">Go</a>'), []);
+    assert.deepEqual(hits('<?php $ring = \'focus:ring-2 focus:ring-primary focus:ring-offset-2\'; ?>\n<a href="/" class="<?= $escaper->escapeHtmlAttr($ring) ?> bg-primary">Women</a>'), []);
+    assert.deepEqual(hits('<a href="/" class="<?= $escaper->escapeHtmlAttr($layout) ?> bg-primary">Women</a>'), []);
 });
 
 test('filled-focus: any solid fill with a ring of its own color fails, a shade of the fill is no other color, a pseudo-element is no fill', () => {
@@ -354,7 +356,7 @@ test('filled-focus: any solid fill with a ring of its own color fails, a shade o
     assert.deepEqual(hits('<button class="bg-error text-on-error focus:outline-none focus:ring-2 focus:ring-error focus:ring-offset-2">Cancel order</button>'), []);
     assert.deepEqual(hits('<button class="bg-error text-on-error">Cancel order</button>'), []);
     assert.deepEqual(hits('<button class="bg-primary focus:outline-none focus:ring-2 focus:ring-primary-hover">Go</button>'), ['1 filled-focus']);
-    assert.deepEqual(hits('<a href="/" class="relative after:absolute after:bg-primary focus-visible:ring-2 focus-visible:ring-primary">Go</a>'), []);
+    assert.deepEqual(hits('<a href="/" class="relative after:absolute after:bg-primary focus-visible:ring-2 focus-visible:ring-primary">Women</a>'), []);
 });
 
 test('filled-focus: a class string or an @apply list that holds the fill and a ring without a gap fails', () => {
@@ -472,6 +474,76 @@ test('linkParents nests open tags and skips void and self-closing elements', () 
     const tags = linkParents(scanTags('<div><input><img/><p><span></span></p></div><b></b>')).filter((tag) => tag.type === 'open');
     const parentOf = Object.fromEntries(tags.map((tag) => [tag.name, tag.parent?.name ?? null]));
     assert.deepEqual(parentOf, { div: null, input: 'div', img: 'div', p: 'div', span: 'p', b: null });
+});
+
+// ---------------------------------------------------------------- generic-link-text
+
+test('generic-link-text: a link whose whole text names no target fails, literal, phrase or fallback', () => {
+    assert.deepEqual(hits('<p>\n<a href="/x" class="underline">\n    <?= $escaper->escapeHtml(__(\'Learn more\')) ?>\n</a></p>'), ['2 generic-link-text']);
+    assert.deepEqual(hits('<a href="/x">Read more &raquo;</a>'), ['1 generic-link-text']);
+    assert.deepEqual(hits('<a href="/x" aria-label="Terms"><span>here</span><svg><path d="M1 1"/></svg></a>').filter((hit) => hit.endsWith('text')), ['1 generic-link-text']);
+    assert.deepEqual(hits('const card = html`<a href=${url} class="x">${labels.more || \'Learn More\'}</a>`;', 'script'), ['1 generic-link-text']);
+});
+
+test('generic-link-text: a text that names its target and a text known only at run time pass', () => {
+    assert.deepEqual(hits('<a href="/x"><?= $escaper->escapeHtml(__(\'Read the privacy and cookie policy\')) ?></a>'), []);
+    assert.deepEqual(hits('<a href="/x"><?= $escaper->escapeHtml(__(\'Learn more\')) ?> <span class="sr-only"><?= $escaper->escapeHtml($name) ?></span></a>'), []);
+    assert.deepEqual(hits('<a href="/x"><?= $escaper->escapeHtml($label) ?></a>'), []);
+    assert.deepEqual(hits('const card = html`<a href=${url}>${labels.more || \'Learn More\'} <span class="sr-only">${item.name}</span></a>`;', 'script'), []);
+    assert.deepEqual(hits('<button type="button">More</button>'), []);
+});
+
+// ---------------------------------------------------------------- new-tab-notice
+
+const NOTICE = '<span class="sr-only"><?= $escaper->escapeHtml(__(\'(opens in a new tab)\')) ?></span>';
+
+test('new-tab-notice: a link that opens a new tab without saying so fails, stated, conditional or printed', () => {
+    assert.deepEqual(hits('<p>\n<a href="/x"\n   target="_blank" rel="noopener">\n    <?= $escaper->escapeHtml(__(\'Print Order\')) ?>\n</a></p>'), ['2 new-tab-notice']);
+    assert.deepEqual(hits('<a href="/x" <?php if ($new): ?>target="_blank"<?php endif; ?>><?= $escaper->escapeHtml($title) ?></a>'), ['1 new-tab-notice']);
+    assert.deepEqual(hits('<a href="/x" <?= $block->isNew() ? \'target="_blank" rel="noopener"\' : \'\' ?>>Sample</a>'), ['1 new-tab-notice']);
+    assert.deepEqual(hits('<a href="/x" target="<?= $block->isNew() ? \'_blank\' : \'_self\' ?>">Sample</a>'), ['1 new-tab-notice']);
+    assert.deepEqual(hits('const link = html`<a href=${url} target="_blank">${label}</a>`;', 'script'), ['1 new-tab-notice']);
+    assert.deepEqual(hits('const link = \'<a href="/x" target="_blank">Sample</a>\';', 'script'), ['1 new-tab-notice']);
+});
+
+test('new-tab-notice: the words elsewhere, hidden from the name or behind an aria-label do not count', () => {
+    assert.deepEqual(hits(`<a href="/x" target="_blank">Sample</a> ${NOTICE}`), ['1 new-tab-notice']);
+    assert.deepEqual(hits('<a href="/x" target="_blank">Sample <span aria-hidden="true"><?= __(\'(opens in a new tab)\') ?></span></a>'), ['1 new-tab-notice']);
+    assert.deepEqual(hits(`<a href="/x" target="_blank" aria-label="<?= $name ?>">Sample ${NOTICE}</a>`), ['1 new-tab-notice']);
+});
+
+test('new-tab-notice: a hidden part, an aria-label or a label handed over by the caller says it', () => {
+    assert.deepEqual(hits(`<a href="/x" target="_blank"><?= __('Print Order') ?> ${NOTICE}</a>`), []);
+    assert.deepEqual(hits(`<a href="/x" <?= $new ? 'target="_blank"' : '' ?>>\n<?= $title ?>\n<?php if ($new): ?> ${NOTICE}<?php endif; ?>\n</a>`), []);
+    assert.deepEqual(hits('<a href="/x" target="_blank" aria-label="<?= $escaper->escapeHtmlAttr(__(\'%1 (opens in a new tab)\', $name)) ?>">Go there</a>'), []);
+    assert.deepEqual(hits('const link = html`<a href=${url} target="_blank">${label}${this.newTabLabel ? html`<span class="sr-only"> ${this.newTabLabel}</span>` : nothing}</a>`;', 'script'), []);
+});
+
+test('new-tab-notice: a link in the same tab and a target known only at run time are not judged', () => {
+    assert.deepEqual(hits('<a href="/x" target="_self">Sample</a><a href="/y">Sample</a><a href="/z" target="<?= $target ?>">Sample</a>'), []);
+});
+
+test('new-tab-notice: an attribute string kept outside a tag needs the words in the same file', () => {
+    const appended = '<?php\n$attributes = \' href="/x"\';\nif ($new) {\n    $attributes .= \' target="_blank"\';\n}\nreturn \'<a\' . $attributes . \'>\' . $title . $notice . \'</a>\';';
+    assert.deepEqual(hits(appended, 'class'), ['4 new-tab-notice']);
+    assert.deepEqual(hits(`${appended}\n$notice = __('(opens in a new tab)');`, 'class'), []);
+    assert.deepEqual(hits('<?php\n$css = \'a[target="_blank"]\' . "[target=_blank]";\nif ($target === \'_blank\') {}', 'class').length, 0);
+    assert.deepEqual(hits('<?php $target = \'target="_blank"\'; ?>\n<a href="/x" <?= $target ?>>Sample</a>'), ['1 new-tab-notice']);
+});
+
+test('new-tab-notice: the exempt links are the ones the sources hold, one more or one less fails', (t) => {
+    for (const { file, links, reason } of NEW_TAB_EXEMPTIONS) {
+        const found = checkSource(readFileSync(join(DEFAULT_ROOT, file), 'utf8'), 'script').filter((hit) => hit.rule === 'new-tab-notice');
+        assert.equal(found.length, links, file);
+        assert.notEqual(reason, '');
+    }
+    const { file } = NEW_TAB_EXEMPTIONS.find((entry) => entry.links === 1);
+    const link = 'const a = html`<a href="/x" target="_blank">${label}</a>`;\n';
+    const run = (source) => cli('--root', makeRoot(t, { [file]: source }));
+    assert.equal(run(link).status, 0);
+    assert.match(run(link).stderr, /0 failures, 1 link exempt from new-tab-notice/);
+    assert.equal(run(link.repeat(2)).stdout.trim().split('\n').length, 2);
+    assert.match(run('const a = 1;\n').stdout, /:1 new-tab-notice NEW_TAB_EXEMPTIONS lists 1/);
 });
 
 // ---------------------------------------------------------------- hidden-name-space

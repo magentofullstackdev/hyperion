@@ -65,9 +65,12 @@ $ratioClassOf = static function (int $width, int $height) use ($ratioClasses): s
                     <th scope="row" class="w-40 px-4 py-4 text-start text-xs uppercase tracking-wider text-muted font-semibold align-top">
                         <?= $escaper->escapeHtml(__('Product')) ?>
                     </th>
-                    <?php /* Each product cell heads its column, so every attribute value below is tied to its product. */ ?>
+                    <?php /* Each product cell heads its column, so every attribute value below is tied to its product.
+                             The header takes its name from the name link: the cell also holds the image, the price
+                             and the buttons, which a screen reader would repeat with every value. */ ?>
                     <?php foreach ($items as $item): ?>
-                        <th scope="col" class="px-4 py-4 align-top text-center font-normal min-w-[200px]">
+                        <?php $nameId = 'hyperion-compare-name-' . (int) $item->getId(); ?>
+                        <th scope="col" aria-labelledby="<?= $escaper->escapeHtmlAttr($nameId) ?>" class="px-4 py-4 align-top text-center font-normal min-w-[200px]">
                             <form method="post" action="<?= $escaper->escapeUrl($block->getUrl('catalog/product_compare/remove')) ?>" class="inline-block mb-3">
                                 <input type="hidden" name="product" value="<?= (int) $item->getId() ?>"/>
                                 <input type="hidden" name="form_key" value="<?= $escaper->escapeHtmlAttr($formKey) ?>"/>
@@ -80,36 +83,35 @@ $ratioClassOf = static function (int $width, int $height) use ($ratioClasses): s
                             </form>
 
                             <?php
-                                // The `product_comparison_list` image block gives the URL, label
-                                // and size; it is not printed (core's image templates rely on Luma
+                                // The `product_comparison_list` image block gives the URL and
+                                // the size; it is not printed (core's image templates rely on Luma
                                 // CSS). `getImage()` returns null when the image role is
                                 // unresolved: the image helper then gives `product_small_image`.
                                 $imgBlock = $block->getImage($item, 'product_comparison_list');
                                 if ($imgBlock) {
                                     $imgUrl = (string) $imgBlock->getImageUrl();
-                                    $imgAlt = (string) ($imgBlock->getLabel() ?: $item->getName());
                                     $imgW = (int) $imgBlock->getWidth();
                                     $imgH = (int) $imgBlock->getHeight();
                                 } else {
                                     $imgHelper = $this->helper(\Magento\Catalog\Helper\Image::class)
                                         ->init($item, 'product_small_image');
                                     $imgUrl = (string) $imgHelper->getUrl();
-                                    $imgAlt = (string) $item->getName();
                                     $imgW = (int) $imgHelper->getWidth();
                                     $imgH = (int) ($imgHelper->getHeight() ?: $imgW);
                                 }
                                 $imgBox = $ratioClassOf($imgW, $imgH);
                             ?>
-                            <a href="<?= $escaper->escapeUrl($block->getProductUrl($item)) ?>"
+                            <?php /* The image repeats the name link below it: a pointer shortcut only, as on the tiles. */ ?>
+                            <a href="<?= $escaper->escapeUrl($block->getProductUrl($item)) ?>" tabindex="-1" aria-hidden="true"
                                class="block <?= /* @noEscape -- a literal class */ $imgBox ?> bg-surface-raised rounded-lg overflow-hidden mb-3 max-w-[140px] mx-auto">
                                 <img src="<?= $escaper->escapeUrl($imgUrl) ?>"
-                                     alt="<?= $escaper->escapeHtmlAttr($imgAlt) ?>"
+                                     alt=""
                                      <?php if ($imgW > 0 && $imgH > 0): ?>width="<?= (int) $imgW ?>" height="<?= (int) $imgH ?>"<?php endif; ?>
                                      class="w-full <?= $imgBox === '' ? 'h-auto' : 'h-full' ?> object-cover"
                                      loading="lazy">
                             </a>
 
-                            <a href="<?= $escaper->escapeUrl($block->getProductUrl($item)) ?>"
+                            <a id="<?= $escaper->escapeHtmlAttr($nameId) ?>" href="<?= $escaper->escapeUrl($block->getProductUrl($item)) ?>"
                                class="block text-sm font-medium text-secondary hover:text-primary transition-colors mb-2">
                                 <?= /* @noEscape */ $outputHelper->productAttribute($item, $item->getName(), 'name') ?>
                             </a>

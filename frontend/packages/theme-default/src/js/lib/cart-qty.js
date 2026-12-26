@@ -38,7 +38,13 @@
 //     focus goes back to the control last used (the field when the restored
 //     quantity disables that button). A request followed by a newer
 //     change is superseded: the newer request decides. The answer's toast
-//     tells the shopper why; nothing else is announced.
+//     tells the shopper why; nothing else is announced;
+//   * the quantities an answer does not know: the section may be replaced
+//     while a quantity is still in its debounce (htmx drops the delayed
+//     request of a form that left the document) or while its request waits
+//     (lib/cart-queue.js). The new section takes over those quantities: one
+//     whose request waits stays busy until its own answer, one that was not
+//     sent yet fires its `change` again.
 //
 // Delegated on the document: the cart section is swapped on every change.
 // The mini-cart drawer has its own stepper logic inside its shadow root.
@@ -54,6 +60,7 @@
 // fetched earlier as stale. The header badge alone misses the answers that
 // keep the item count.
 
+import { installCartQueue } from './cart-queue.js';
 import { FOCUSABLE_SELECTOR, restoreLostFocus } from './focus-trap.js';
 
 const FORM = '#hyperion-cart-form';
@@ -199,6 +206,12 @@ export function installCartQty(root = document) {
     // the request in flight started. A change after that start supersedes it.
     let changes = 0;
     let sentAt = 0;
+    // The form's request under way, and the quantities no answer has
+    // confirmed: item id => the value and the number of its change.
+    let current = null;
+    const edits = new Map();
+    // The quantities a new section took over, to be sent at its settle.
+    let unsent = [];
 
     // The focus move the next swap of the cart section owes: its answer
     // (`xhr`), the section it replaces and what to look for in the new one.
@@ -240,6 +253,7 @@ export function installCartQty(root = document) {
         const line = input.closest(LINE);
         if (!line) return;
         changes += 1;
+        edits.set(identityIn(line), { value: input.value, change: changes });
         paintButtons(line);
         // A change fired by a stepper button is already recorded with its button.
         if (!stepping) remember(line, input, 'input');
@@ -249,8 +263,14 @@ export function installCartQty(root = document) {
 
     const onBeforeRequest = (event) => {
         if (!event.detail?.elt?.matches?.(FORM)) return;
+        const { elt: form, xhr } = event.detail;
         sentAt = changes;
+        current = xhr ?? null;
         editedLines().forEach((line) => line.setAttribute(BUSY, 'true'));
+        // The events of a form that left the document end at the form.
+        form.addEventListener('htmx:afterRequest', (ending) => {
+            if (!form.isConnected) onAfterRequest(ending);
+        }, { once: true });
     };
 
     // A request that ends without a swap leaves the lines in the document:
@@ -260,9 +280,13 @@ export function installCartQty(root = document) {
     // the answer re-rendered is a new element without the editing mark.
     const onAfterRequest = (event) => {
         if (!event.detail?.elt?.matches?.(FORM)) return;
+        // The end of a request a newer one already took the place of.
+        if (current && event.detail.xhr && event.detail.xhr !== current) return;
+        current = null;
         const status = Number(event.detail.xhr?.status) || 0;
         const refused = status < 200 || status >= 300;
         const revert = refused && changes === sentAt;
+        if (revert) edits.clear();
         let last = null;
         editedLines().forEach((line) => {
             line.removeAttribute(BUSY);
@@ -338,8 +362,37 @@ export function installCartQty(root = document) {
         const section = detail.target;
         if (!(section instanceof Element) || !section.matches(ROOT)) return;
         const asker = detail.requestConfig?.elt ?? null;
+        // The form's own answer knows every quantity it was sent.
+        if (current && detail.xhr === current) {
+            edits.forEach(({ change }, itemId) => { if (change <= sentAt) edits.delete(itemId); });
+            current = null;
+        }
         const capture = edit && asker?.matches?.(FORM) ? captureEdit() : captureControl(section, asker);
         pending = capture ? { ...capture, xhr: detail.xhr, section } : null;
+    };
+
+    // A new section: the quantities its answer does not know are put back
+    // before the page is painted. htmx reads the section only at its settle,
+    // so what has to be sent waits for it.
+    const onAfterSwap = (event) => {
+        const section = event.target;
+        if (!section?.matches?.(ROOT) || edits.size === 0) return;
+        unsent = [];
+        const lines = linesOf(section);
+        edits.forEach(({ value, change }, itemId) => {
+            const line = lines.find((item, index) => identityOf(item, index) === itemId);
+            const input = line?.querySelector(INPUT);
+            if (!input) {
+                edits.delete(itemId);
+                return;
+            }
+            input.value = value;
+            line.setAttribute(EDITING, '');
+            if (edit?.itemId === itemId) edit.input = input;
+            if (change <= sentAt) line.setAttribute(BUSY, 'true');
+            else unsent.push(input);
+            paintButtons(line);
+        });
     };
 
     const targetsOf = (capture, section) => {
@@ -368,6 +421,14 @@ export function installCartQty(root = document) {
         const section = event.target;
         if (!section?.matches?.(ROOT)) return;
         if (edit && !edit.input.isConnected) edit = null;
+        const again = unsent.filter((input) => section.contains(input));
+        unsent = [];
+        stepping = true;
+        try {
+            again.forEach((input) => input.dispatchEvent(new Event('change', { bubbles: true })));
+        } finally {
+            stepping = false;
+        }
         if (!pending || section === pending.section || (event.detail?.xhr ?? null) !== (pending.xhr ?? null)) return;
         const capture = pending;
         pending = null;
@@ -379,16 +440,20 @@ export function installCartQty(root = document) {
     root.addEventListener('htmx:beforeRequest', onBeforeRequest);
     root.addEventListener('htmx:afterRequest', onAfterRequest);
     root.addEventListener('htmx:beforeSwap', onBeforeSwap);
+    root.addEventListener('htmx:afterSwap', onAfterSwap);
     root.addEventListener('htmx:afterSettle', onAfterSettle);
+    const removeQueue = installCartQueue(root);
     const removeSignal = installCartChangeSignal(root);
 
     return () => {
         removeSignal();
+        removeQueue();
         root.removeEventListener('click', onClick);
         root.removeEventListener('change', onChange);
         root.removeEventListener('htmx:beforeRequest', onBeforeRequest);
         root.removeEventListener('htmx:afterRequest', onAfterRequest);
         root.removeEventListener('htmx:beforeSwap', onBeforeSwap);
+        root.removeEventListener('htmx:afterSwap', onAfterSwap);
         root.removeEventListener('htmx:afterSettle', onAfterSettle);
     };
 }

@@ -37,14 +37,25 @@ export const MAX_POSTCODE = 20;
 /**
  * A text of the carrier's endpoint as an address field: one line (control
  * characters, unpaired surrogates and runs of whitespace become one space),
- * no `<` or `>`, at most `max` code points. The platform checks this
- * address like a typed one and refuses markup-shaped values, the quote
- * cuts longer ones silently, and an unpaired surrogate makes the JSON body
- * unreadable for PHP, so a third party text must not reach it as answered.
+ * no `<` or `>`, no invisible format character, at most `max` code points.
+ * The platform checks this address like a typed one and refuses
+ * markup-shaped values, the quote cuts longer ones silently, and an unpaired
+ * surrogate makes the JSON body unreadable for PHP, so a third party text
+ * must not reach it as answered.
+ *
+ * The format characters go without a space in their place, because they take
+ * none on the screen: direction controls, which would turn the text that
+ * follows them on a label, zero width spaces, soft hyphens and the two
+ * joiners. The joiners shape some scripts, but the platform's city rule
+ * takes letters and marks only and would refuse the address. A cut never
+ * parts a letter from its combining marks: the letter goes with them.
  */
 export function addressText(value: string, max: number): string {
-    const text = value.replace(/[\p{Cc}\p{Cs}<>]/gu, ' ').replace(/\s+/gu, ' ').trim();
-    return Array.from(text).slice(0, max).join('').trim();
+    const text = value.replace(/\p{Cf}/gu, '').replace(/[\p{Cc}\p{Cs}<>]/gu, ' ').replace(/\s+/gu, ' ').trim();
+    const points = Array.from(text);
+    let end = max;
+    while (end > 0 && /\p{M}/u.test(points[end] ?? '')) end -= 1;
+    return points.slice(0, end).join('').trim();
 }
 
 /** Everything one search sends. */

@@ -70,6 +70,22 @@ class RateLimitPluginTest extends TestCase
         self::assertSame(0, $calls);
     }
 
+    /**
+     * The router finds a controller whatever the case of the URL, and the
+     * action name of the request keeps the spelling of the URL.
+     */
+    public function testARouteWrittenWithCapitalsCountsAgainstTheSameBudget(): void
+    {
+        $this->request->method('getFullActionName')->willReturn('hyperion_SEARCH_Suggest');
+        $limiter = $this->createMock(RateLimiter::class);
+        $limiter->expects(self::once())->method('hit')->with('search_suggest')->willReturn(false);
+
+        self::assertSame(
+            $this->refusal,
+            $this->plugin($limiter)->aroundExecute($this->createStub(ActionInterface::class), static fn () => 'page')
+        );
+    }
+
     public function testAMappedRouteWithinItsBudgetRunsOnce(): void
     {
         $this->request->method('getFullActionName')->willReturn('catalogsearch_result_index');

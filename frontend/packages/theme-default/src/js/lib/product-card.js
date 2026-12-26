@@ -81,7 +81,7 @@ export function renderProductCard(item, o) {
     const actions = cart !== nothing || o.showMore
         ? html`<div class="mt-auto flex flex-col gap-2 pt-1" data-hyperion-tile-actions>
             ${cart}
-            ${o.showMore ? html`<a href=${item.url} class="btn-link text-xs font-medium">${labels.more || 'Learn More'}</a>` : nothing}
+            ${o.showMore ? html`<a href=${item.url} class="btn-link text-xs font-medium">${labels.more || 'Learn More'} <span class="sr-only">${item.name}</span></a>` : nothing}
         </div>`
         : nothing;
     const name = o.showName !== false

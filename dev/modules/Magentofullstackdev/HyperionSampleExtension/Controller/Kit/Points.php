@@ -20,7 +20,8 @@ use Magentofullstackdev\HyperionSampleExtension\Model\KitPoints;
  * `{ points: [...], total: n }` (`Model\KitPoints`). The answer depends on
  * the query only (`lat`, `lng`, `carrier`, `method` and `cart` are read by
  * no rule of this sample) and is never stored by a cache. Answers 404 while
- * the module, the carrier or the kit method is off.
+ * the module, the carrier or the kit method is off, and 429 above the request
+ * budget of the rate limit group registered in etc/frontend/di.xml.
  */
 class Points implements HttpGetActionInterface
 {

@@ -171,11 +171,11 @@ describe('the summary line of a shipping extension under the shipping total', ()
         const line = dl.querySelector('[data-shipping-extension-summary]')!;
         // The bar: a box of a fixed 16px. The line: one line of text at 12/16 that never wraps.
         expect(boxFacts(bar, EDGES)).toEqual({ display: 'flex', h: '16', align: 'center' });
-        expect(boxFacts(line, EDGES)).toEqual({ display: 'flex', gap: '4', font: '12/16' });
+        expect(boxFacts(line, EDGES)).toEqual({ display: 'block', font: '12/16' });
         expect(boxes(bar, EDGES)).toEqual([]);
-        // The visible text is the one box under the line: no margin, no padding, cut instead of wrapped.
-        expect(boxes(line, EDGES)).toEqual([{ depth: 0, facts: 'text:yes' }]);
-        expect(line.querySelector('dd')!.classList.contains('truncate')).toBe(true);
+        // The label and the text run on one line, cut instead of wrapped: no box of their own, no margin, no padding.
+        expect(line.classList.contains('truncate')).toBe(true);
+        expect([...line.children].map((child) => [child.localName, child.className])).toEqual([['dt', 'inline'], ['dd', 'inline']]);
     });
 
     it('is printed by the server under the shipping row, after the rows the totals sort puts before it', () => {
@@ -196,7 +196,7 @@ describe('the summary line of a shipping extension under the shipping total', ()
         const [line] = lines();
         expect(lines()).toHaveLength(1);
         expect(line!.previousElementSibling).toBe(el.querySelector('[data-total="shipping"]'));
-        expect(line!.querySelector('dd')!.textContent).toBe(TEXT);
+        expect(line!.textContent).toBe(TEXT);
     });
 
     it('keeps the same node when the shipping extensions take over, and shows no line once the host cleared the value', async () => {
@@ -208,7 +208,7 @@ describe('the summary line of a shipping extension under the shipping total', ()
         expect(shippingExtensionView.get()).not.toBeNull();
         expect(lines()).toEqual([first]);
         expect(first.isConnected).toBe(true);
-        expect(first.querySelector('dd')!.textContent).toBe(TEXT);
+        expect(first.textContent).toBe(TEXT);
 
         shippingExtensionView.get()!.clearValue!('vendor_delivery_date');
         await flush();
@@ -237,18 +237,27 @@ describe('the summary line of a shipping extension under the shipping total', ()
             entry({ id: 'e', sortOrder: 1, value: { summary: { label: '  ', lines: [' '] } } }),
         ]);
         await mount();
-        expect(lines().map((line) => line.querySelector('dd')!.textContent)).toEqual([TEXT, 'Note, Leave at the door']);
+        expect(lines().map((line) => line.textContent)).toEqual([TEXT, 'Note, Leave at the door']);
     });
 
-    it('never wraps: the text is cut, the whole of it in the title, the label read by assistive technology', async () => {
+    it('says the label once: it is the term, and the description holds what follows it', () => {
+        const drawn = (summary: { label: string; lines: string[] }): Array<string | null> => {
+            const dl = document.createElement('dl');
+            render(summaryLine(summary), dl);
+            return [dl.querySelector('dt')!.textContent, dl.querySelector('dd')!.textContent];
+        };
+        expect(drawn(SUMMARY)).toEqual(['Delivery date, ', 'Tuesday, December 8, Morning (9:00 to 13:00)']);
+        expect(drawn({ label: 'Delivery date', lines: [] })).toEqual(['Delivery date', '']);
+        expect(drawn({ label: '', lines: ['Leave at the door'] })).toEqual(['', 'Leave at the door']);
+    });
+
+    it('never wraps: the text is cut, the whole of it in the title', async () => {
         const long = { label: 'Delivery date', lines: ['Tuesday, December 8, 2026, between nine in the morning and one in the afternoon, at the back door'] };
         configure([entry({ value: { summary: long } })]);
         await mount();
         const line = lines()[0]!;
-        const dd = line.querySelector('dd')!;
-        expect(dd.className.split(/\s+/).sort()).toEqual(['min-w-0', 'truncate']);
-        expect(dd.title).toBe(`Delivery date, ${long.lines[0]}`);
-        expect(line.querySelector('dt.sr-only')!.textContent).toBe('Delivery date');
+        expect(line.classList.contains('truncate')).toBe(true);
+        expect(line.title).toBe(`Delivery date, ${long.lines[0]}`);
     });
 
     it('cleans a summary as the server counts it: control characters dropped, blanks out, three lines at most', () => {

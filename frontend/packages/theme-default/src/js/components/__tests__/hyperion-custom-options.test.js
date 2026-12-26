@@ -174,3 +174,69 @@ describe('hyperion-custom-options required options', () => {
         expect(document.activeElement).toBe(button);
     });
 });
+
+describe('hyperion-custom-options required checkbox group', () => {
+    async function form({ boxAttributes = '' } = {}) {
+        document.body.innerHTML = `
+            <form method="post" action="/checkout/cart/add" hx-post="/checkout/cart/add" novalidate>
+                <hyperion-custom-options data-base-price="10" required-message="Campo obbligatorio.">
+                    <fieldset data-hyperion-required-group><legend>Extras</legend>
+                        <div><label><input type="checkbox" name="options[5][]" value="1" ${boxAttributes}> Gift box</label>
+                        <label><input type="checkbox" name="options[5][]" value="2" ${boxAttributes}> Card</label></div>
+                        <p class="hint">Hint after the boxes</p></fieldset>
+                    <fieldset><legend>Optional</legend>
+                        <label><input type="checkbox" name="options[6][]" value="3"> Ribbon</label></fieldset>
+                    <label for="opt-text">Engraving</label><input type="text" id="opt-text" name="options[1]" required>
+                </hyperion-custom-options>
+                <button type="submit">Add to Cart</button>
+            </form>`;
+        await document.querySelector('hyperion-custom-options').updateComplete;
+        return { form: document.querySelector('form'), boxes: [...document.querySelectorAll('[data-hyperion-required-group] input')] };
+    }
+    const ask = (target, type = 'htmx:configRequest') => {
+        const event = new CustomEvent(type, { bubbles: true, cancelable: true, detail: { elt: target } });
+        target.dispatchEvent(event);
+        return event.defaultPrevented;
+    };
+
+    test('an empty group stops the request, shows its message after the boxes and gives the focus to the first box', async () => {
+        const { form: f, boxes } = await form({ boxAttributes: 'aria-describedby="group-title"' });
+        f.querySelector('#opt-text').value = 'HYP';
+        expect(ask(f)).toBe(true);
+        expect(boxes.map((box) => box.getAttribute('aria-invalid'))).toEqual(['true', 'true']);
+        const lines = f.querySelectorAll('[data-hyperion-option-error]');
+        expect(lines).toHaveLength(1);
+        expect(lines[0].textContent).toBe('Campo obbligatorio.');
+        expect(lines[0].parentElement).toBe(f.querySelector('[data-hyperion-required-group]'));
+        expect(lines[0].previousElementSibling.contains(boxes[1])).toBe(true);
+        expect(boxes.map((box) => box.getAttribute('aria-describedby'))).toEqual(Array(2).fill(`group-title ${lines[0].id}`));
+        expect(document.activeElement).toBe(boxes[0]);
+        expect(f.querySelector('[name="options[6][]"]').hasAttribute('aria-invalid')).toBe(false);
+    });
+
+    test('one ticked box answers the group: the state clears at once and the request leaves', async () => {
+        const { form: f, boxes } = await form({ boxAttributes: 'aria-describedby="group-title"' });
+        f.querySelector('#opt-text').value = 'HYP';
+        expect(ask(f)).toBe(true);
+        boxes[1].checked = true;
+        boxes[1].dispatchEvent(new Event('change', { bubbles: true }));
+        expect(f.querySelectorAll('[aria-invalid], [data-hyperion-option-error]')).toHaveLength(0);
+        expect(boxes.map((box) => box.getAttribute('aria-describedby'))).toEqual(['group-title', 'group-title']);
+        expect(ask(f)).toBe(false);
+    });
+
+    test('the check of an express button is refused while the group is empty', async () => {
+        const { form: f, boxes } = await form();
+        f.querySelector('#opt-text').value = 'HYP';
+        expect(ask(f, 'hyperion:product-form-check')).toBe(true);
+        boxes[0].checked = true;
+        expect(ask(f, 'hyperion:product-form-check')).toBe(false);
+    });
+
+    test('a group whose boxes are all disabled is not asked for', async () => {
+        const { form: f, boxes } = await form({ boxAttributes: 'disabled' });
+        f.querySelector('#opt-text').value = 'HYP';
+        expect(ask(f)).toBe(false);
+        expect(boxes[0].hasAttribute('aria-invalid')).toBe(false);
+    });
+});

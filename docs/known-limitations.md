@@ -415,9 +415,9 @@ See [Delivery and in-store pickup](./delivery.md).
 
 What [Analytics and consent](./analytics.md) does not cover:
 
-- **Events not sent.** `add_to_wishlist` for "Move to Wish List" in the
-  cart, and for a wish list add that a guest finishes after signing in (the
-  add sends the guest to the sign-in page and core replays it there);
+- **Events not sent.** `add_to_wishlist` for a wish list add that a guest
+  finishes after signing in (the add sends the guest to the sign-in page and
+  core replays it there);
   `remove_from_cart` when a quantity is set to 0 in the cart form; quantity
   changes in the cart as add or remove events; `view_item_list` of product
   widgets (the home page, CMS blocks); `search` on the advanced search
@@ -448,17 +448,13 @@ What [Analytics and consent](./analytics.md) does not cover:
 The claim, its scope and how it was evaluated are in
 [Accessibility](./accessibility.md); the verdict per success criterion of
 WCAG 2.2 Level AA is in the
-[conformance report](./accessibility-conformance-report.md). Three criteria
+[conformance report](./accessibility-conformance-report.md). Two criteria
 are not fully met:
 
 - **2.2.1 Timing Adjustable: no warning before a signed-in session ends in
   the checkout.** Described under
   [Checkout and cart behavior to know](#checkout-and-cart-behavior-to-know),
   with the cookie lifetime that takes a store out of the limit.
-- **2.2.1 and 3.3.1 Error Identification: required checkbox groups of
-  product options.** Add to Cart with none of the boxes chosen is answered
-  by a message that closes after 8 seconds and does not name the group
-  (below, under Other notes).
 - **3.3.8 Accessible Authentication: the image CAPTCHA.** Magento's image
   CAPTCHA (Stores > Configuration > Customers > Customer Configuration >
   CAPTCHA, off by default) asks the shopper to copy distorted characters.
@@ -536,10 +532,6 @@ and of video players belongs to their vendors and was not evaluated.
   for; the preview of the admin (Marketing > Email Templates) is rendered
   for the default store view, so it shows that view's language and the
   attributes only when that view uses the theme.
-- **Required checkbox groups of product options** are checked by the
-  server: Add to Cart with none of the boxes chosen is answered with the
-  message of the toast, and the focus stays on the button. Required text,
-  select and radio options and grouped quantities are checked in the page.
 
 - Catalog mode leaves the web API open by default: `/rest/V1/carts/mine/*`, `/rest/V1/guest-carts/*` and `/graphql` accept cart and order calls from a restricted customer group until "Apply to REST and GraphQL APIs" (`hyperion_catalog_mode/general/enforce_api`) is on. SOAP is not covered by that setting.
 

@@ -64,4 +64,12 @@ class SliderTest extends TestCase
         self::assertSame('Stop automatic slide show', $slider->getAttribute('pause-label'));
         self::assertSame('Start automatic slide show', $slider->getAttribute('play-label'));
     }
+
+    public function testASliderWithoutANameIsAGroupNotALandmark(): void
+    {
+        $slider = $this->render('<div data-content-type="slider"></div>');
+
+        self::assertFalse($slider->hasAttribute('label'));
+        self::assertSame('group', $slider->getAttribute('role'));
+    }
 }

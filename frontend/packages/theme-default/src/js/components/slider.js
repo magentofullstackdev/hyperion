@@ -67,8 +67,8 @@ const explicitBoolean = {
  * @cssproperty --slider-button-background - Background of the arrows and the autoplay button.
  * @cssproperty --slider-button-color - Icon color of the arrows and the autoplay button.
  * @cssproperty --slider-button-focus-ring - Color of the focus outline of the controls.
- * @cssproperty --slider-dot-color - Color of a dot.
- * @cssproperty --slider-dot-active-color - Color of the current dot.
+ * @cssproperty --slider-dot-color - Color of a dot (the `field` token, 3:1 or more against the page).
+ * @cssproperty --slider-dot-active-color - Color of the current dot, which is also drawn larger.
  *
  * @example
  * <hyperion-slider label="Featured" prev-label="Previous slide" next-label="Next slide" show-dots="true">
@@ -104,7 +104,7 @@ export class HyperionSlider extends LitElement {
             --slider-button-background: rgb(var(--color-surface-raised));
             --slider-button-color: rgb(var(--color-primary));
             --slider-button-focus-ring: rgb(var(--color-primary));
-            --slider-dot-color: rgb(var(--color-subtle));
+            --slider-dot-color: rgb(var(--color-field));
             --slider-dot-active-color: rgb(var(--color-primary));
             display: block;
             position: relative;
@@ -224,13 +224,17 @@ export class HyperionSlider extends LitElement {
             display: none;
         }
 
+        /* A dot fills the content box only, the current one the whole button:
+           the size tells them apart without the color, and every button keeps
+           its box when the current one changes. */
         [part="dot"] {
-            background: var(--slider-dot-color);
+            background: var(--slider-dot-color) content-box;
             border: 0;
             border-radius: 9999px;
             cursor: pointer;
+            box-sizing: border-box;
             height: 14px;
-            padding: 0;
+            padding: 3px;
             width: 14px;
         }
 

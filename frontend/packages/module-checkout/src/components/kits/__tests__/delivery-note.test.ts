@@ -97,6 +97,44 @@ describe('<hc-delivery-note>', () => {
         expect(mounted.events.of('hyperion-shipping:data')).toHaveLength(1);
     });
 
+    /** A note as it is typed or restored, and as the delivery options validator of the server keeps it. */
+    const CLEANED: ReadonlyArray<readonly [string, string, string]> = [
+        ['drops the control characters', 'Gate\u0007 12\u0000\u001F\u007F34', 'Gate 1234'],
+        ['makes one space of a tab', 'Gate\tcode', 'Gate code'],
+        ['keeps the line breaks, one character each', 'Gate 4\r\nBell 2\rTop', 'Gate 4\nBell 2\nTop'],
+        ['drops a vertical tab and a form feed without a space', 'Ga\u000Bte\u000C 4', 'Gate 4'],
+    ];
+
+    for (const [title, raw, kept] of CLEANED) {
+        it(`${title} before it counts and before it sends, as the server does`, async () => {
+            const mounted = mountNote();
+            await mounted.element.updateComplete;
+            type(mounted.element, raw);
+            area(mounted.element).dispatchEvent(new Event('blur'));
+            await mounted.element.updateComplete;
+            expect(mounted.events.last('hyperion-shipping:data')?.detail).toEqual({
+                information: { hyperion_courier_note: kept, hyperion_leave_safe: false },
+            });
+            expect(area(mounted.element).value).toBe(kept);
+            expect(mounted.element.querySelector('[data-delivery-note-count]')?.textContent?.trim()).toBe(`${20 - kept.length} characters left`);
+
+            const restored = mountNote({ value: { information: { hyperion_courier_note: raw } } });
+            await restored.element.updateComplete;
+            expect(area(restored.element).value).toBe(kept);
+        });
+    }
+
+    it('leaves the caret behind the pasted text when it drops a control character of it', async () => {
+        const mounted = mountNote();
+        await mounted.element.updateComplete;
+        const field = area(mounted.element);
+        field.value = 'Gate\u0007 12 bell';
+        field.setSelectionRange(8, 8);
+        field.dispatchEvent(new Event('input', { bubbles: true }));
+        await mounted.element.updateComplete;
+        expect([field.value, field.selectionStart, field.selectionEnd]).toEqual(['Gate 12 bell', 7, 7]);
+    });
+
     it('reports the checkbox at once', async () => {
         const mounted = mountNote();
         await mounted.element.updateComplete;

@@ -5,6 +5,7 @@ declare(strict_types=1);
 
 namespace Magentofullstackdev\HyperionCatalog\ViewModel;
 
+use Magento\Catalog\Block\Product\ProductList\Toolbar;
 use Magento\Catalog\Model\Layer;
 use Magento\Catalog\Model\Layer\Filter\Item as FilterItem;
 use Magento\Catalog\Model\Layer\Search as SearchLayer;
@@ -65,6 +66,29 @@ class Listing implements ArgumentInterface
         }
 
         return null;
+    }
+
+    /**
+     * Whether $pager pages the listing of the page: the pager of the listing's
+     * own toolbar, or one the list block prints itself. Decided by the place
+     * in the layout, not by a block name: core makes the toolbar a child of
+     * the list block whenever the list renders, and takes the pager from the
+     * toolbar's children (`Toolbar::getPagerHtml()`).
+     *
+     * Any other pager of a listing page, such as the one a product widget
+     * creates for its own products and page variable, pages something else and
+     * must neither swap the grid nor carry the listing's address.
+     */
+    public function isListingPager(AbstractBlock $pager): bool
+    {
+        $listBlock = $this->getListBlock($pager->getLayout());
+        if ($listBlock === null) {
+            return false;
+        }
+        $parent = $pager->getParentBlock();
+
+        return $parent === $listBlock
+            || ($parent instanceof Toolbar && $parent->getParentBlock() === $listBlock);
     }
 
     public function getGridTargetId(): string

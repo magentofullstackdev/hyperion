@@ -489,6 +489,38 @@ class AddPluginTest extends TestCase
     }
 
     /**
+     * The same count as the badge of the header state answer (`checkout/cart_link/use_qty`).
+     *
+     * @return array<string, array{bool, float|string, int, float|int}>
+     */
+    public static function cartCounts(): array
+    {
+        return [
+            'sum of whole quantities' => [true, 3.0, 2, 3],
+            'sum with a decimal quantity' => [true, 2.5, 2, 2.5],
+            'a sum as the database gives it' => [true, '2.5000', 2, 2.5],
+            'half a unit is not an empty cart' => [true, 0.5, 1, 0.5],
+            'sum rounded to two decimals' => [true, 1.999, 1, 2],
+            'number of lines' => [false, 2.5, 4, 4],
+        ];
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('cartCounts')]
+    public function testTheAnswerCountsTheCartLikeTheHeader(
+        bool $useQty,
+        float|string $itemsQty,
+        int $itemsCount,
+        float|int $expected
+    ): void {
+        $quote = $this->createStub(Quote::class);
+        $quote->method('getAllVisibleItems')->willReturn([]);
+        $quote->method('getItemsQty')->willReturn($itemsQty);
+        $quote->method('getItemsCount')->willReturn($itemsCount);
+
+        self::assertSame($expected, $this->toastData($quote, useQty: $useQty)['item_count']);
+    }
+
+    /**
      * The data the plugin hands to the response template for a toast answer of an add of product 42.
      *
      * @param Quote $quote the quote of the checkout session
@@ -499,6 +531,7 @@ class AddPluginTest extends TestCase
      * @param GoogleGtag|null $gtag analytics on by default
      * @param LoggerInterface|null $logger
      * @param Raw|null $raw
+     * @param bool $useQty whether the cart link shows the sum of the quantities
      * @return array<string, mixed>
      */
     private function toastData(
@@ -509,7 +542,8 @@ class AddPluginTest extends TestCase
         bool $refused = false,
         ?GoogleGtag $gtag = null,
         ?LoggerInterface $logger = null,
-        ?Raw $raw = null
+        ?Raw $raw = null,
+        bool $useQty = true
     ): array {
         $collector = $this->createStub(MessageCollector::class);
         $collector->method('collect')->willReturn(['html' => $refused ? 'Out of stock' : 'Added', 'has_error' => $refused]);
@@ -541,7 +575,8 @@ class AddPluginTest extends TestCase
             gtag: $gtag ?? $this->gtag(true),
             quote: $quote,
             params: $params,
-            locale: $locale
+            locale: $locale,
+            useQty: $useQty
         )->afterExecute($this->createStub(Add::class), null);
 
         return $data;
@@ -658,6 +693,7 @@ class AddPluginTest extends TestCase
      * @param PendingEvents|null $pendingEvents
      * @param array<string, string|null> $params request parameters on top of `product` = 7
      * @param string $locale the store's locale
+     * @param bool $useQty whether the cart link shows the sum of the quantities
      */
     private function plugin(
         RawFactory $rawFactory,
@@ -673,7 +709,8 @@ class AddPluginTest extends TestCase
         ?Quote $quote = null,
         ?PendingEvents $pendingEvents = null,
         array $params = [],
-        string $locale = 'en_US'
+        string $locale = 'en_US',
+        bool $useQty = true
     ): AddPlugin {
         $params += ['product' => '7'];
         $request = $this->createStub(HttpRequest::class);
@@ -709,9 +746,12 @@ class AddPluginTest extends TestCase
 
         $scopeConfig = $this->createStub(ScopeConfigInterface::class);
         $scopeConfig->method('isSetFlag')->willReturnCallback(
-            static fn (string $path, string $scope = 'default'): bool => $redirectToCart
-                && $path === 'checkout/cart/redirect_to_cart'
-                && $scope === ScopeInterface::SCOPE_STORE
+            static fn (string $path, string $scope = 'default'): bool => $scope === ScopeInterface::SCOPE_STORE
+                && match ($path) {
+                    'checkout/cart/redirect_to_cart' => $redirectToCart,
+                    'checkout/cart_link/use_qty' => $useQty,
+                    default => false,
+                }
         );
 
         $urlBuilder = $this->createStub(UrlInterface::class);

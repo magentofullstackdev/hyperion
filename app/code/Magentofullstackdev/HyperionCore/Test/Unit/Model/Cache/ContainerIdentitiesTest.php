@@ -48,7 +48,7 @@ class ContainerIdentitiesTest extends TestCase
         $this->element(self::PARENT, '', '', null);
         $this->element('hyperion.product.info.extra', 'info_extra', self::PARENT, null);
         $this->element('hyperion.product.tabs', 'tabs', self::PARENT, null);
-        $this->element('hyperion.catalog.product.related', 'catalog.product.related', self::PARENT, $this->identityBlock(['cat_p_99']));
+        $this->element('hyperion.product.sendfriend', 'sendfriend', self::PARENT, $this->identityBlock(['cat_p_99']));
         $this->element('hyperion.product.bundle.options', 'type_bundle_options', self::PARENT, $this->createStub(Template::class));
         $this->element('product.info.bundle.options.top', 'product_info_bundle_options_top', 'hyperion.product.bundle.options', null);
     }
@@ -84,6 +84,39 @@ class ContainerIdentitiesTest extends TestCase
         $identities = new ContainerIdentities($this->createStub(LoggerInterface::class), self::CONTAINERS);
 
         self::assertNotContains('cat_p_99', $identities->collect($this->parentBlock()));
+    }
+
+    /**
+     * The rows of other products are printed inside the block cached product view: without their
+     * tags a renamed product keeps its old name there until the entry expires.
+     */
+    public function testTheShippedConfigurationAddsTheProductsOfTheRelatedAndUpsellRows(): void
+    {
+        $this->element('hyperion.catalog.product.related', 'catalog.product.related', self::PARENT, $this->identityBlock(['cat_p_21']));
+        $this->element('hyperion.product.info.upsell', 'product.info.upsell', self::PARENT, $this->identityBlock(['cat_p_34', 'cat_p_21']));
+        $identities = new ContainerIdentities($this->createStub(LoggerInterface::class), $this->shippedContainers());
+
+        self::assertSame(['cat_p_21', 'cat_p_34'], $identities->collect($this->parentBlock()));
+    }
+
+    /**
+     * The `containers` argument of etc/frontend/di.xml.
+     *
+     * @return array<string, array<string, string>>
+     */
+    private function shippedContainers(): array
+    {
+        $xml = simplexml_load_file(dirname(__DIR__, 4) . '/etc/frontend/di.xml');
+        self::assertNotFalse($xml);
+        $containers = [];
+        $query = '//type[@name="' . ContainerIdentities::class . '"]/arguments/argument[@name="containers"]/item';
+        foreach ($xml->xpath($query) ?: [] as $parent) {
+            foreach ($parent->item as $child) {
+                $containers[(string) $parent['name']][(string) $child['name']] = trim((string) $child);
+            }
+        }
+
+        return $containers;
     }
 
     public function testAnUnregisteredBlockIsLeftAlone(): void

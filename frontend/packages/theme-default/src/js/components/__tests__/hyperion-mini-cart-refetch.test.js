@@ -114,6 +114,18 @@ describe('<hyperion-mini-cart> fragment requests after a cart change', () => {
         expect(el.count).toBe(3);
     });
 
+    test('a fraction in the badge is a count of its own', async () => {
+        const el = await openDrawer('2');
+        answerLands(el, { badge: '2.5' });
+        await settle(el);
+        expect(el.count).toBe(2.5);
+        expect(fragmentRequests()).toBe(1);
+        answerLands(el, { badge: '0.5' });
+        await settle(el);
+        expect(el.count).toBe(0.5);
+        expect(fragmentRequests()).toBe(2);
+    });
+
     test('an answer that lands while a request runs asks once more, after that request', async () => {
         const el = await openDrawer('1');
         const answers = [];

@@ -4,16 +4,17 @@
 /**
  * Hyperion pagination, used by every pager block of the storefront.
  *
- * On the product list the links also carry an hx-get against the product grid
- * fragment URL of the listing as it is filtered now (the active layered
- * filters come from the Listing view model, the toolbar state through
- * hx-include), so a page change swaps only the grid; the URL the browser then
- * shows is the `HX-Push-Url` header of the fragment response (the page URL),
- * and the href goes through the Listing view model because the pager is
- * re-rendered inside the fragment, where core builds it on the fragment route.
- * Everywhere else (order history, reviews, downloads, address book, wish list)
- * they are plain links. Standard href values are always present for no-JS use
- * and SEO.
+ * The pager of the product listing (`Listing::isListingPager()`) also gives its
+ * links an hx-get against the product grid fragment URL of the listing as it is
+ * filtered now (the active layered filters come from the Listing view model,
+ * the toolbar state through hx-include), so a page change swaps only the grid;
+ * the URL the browser then shows is the `HX-Push-Url` header of the fragment
+ * response (the page URL), and the href goes through the Listing view model
+ * because the pager is re-rendered inside the fragment, where core builds it
+ * on the fragment route. Every other pager (order history, reviews, downloads,
+ * address book, wish list, a product widget, also on a category or search
+ * page) prints plain links with the address core built. Standard href values
+ * are always present for no-JS use and SEO.
  *
  * The first and the last page are always one activation away: they are
  * printed before and after the frame of page numbers when the frame does not
@@ -34,11 +35,11 @@ if ($block->getCollection() === null || !$block->getTotalNum()) {
     return;
 }
 
-// Resolve the Hyperion list block to obtain the fragment URL and grid target ID.
 // The list block (category listing or search results) and its grid fragment
 // endpoint come from the Listing view model, so search results swap like a category.
+// Null for a pager that does not page the listing: no hx attributes, core's own addresses.
 $listing = $viewModels->require(\Magentofullstackdev\HyperionCatalog\ViewModel\Listing::class);
-$listProduct = $listing->getListBlock($block->getLayout());
+$listProduct = $listing->isListingPager($block) ? $listing->getListBlock($block->getLayout()) : null;
 $fragmentUrl = $listing->getFragmentUrl($listProduct);
 $gridId = $listing->getGridTargetId();
 
@@ -50,7 +51,7 @@ if ($last <= 1 && !$showAmounts) {
     return;
 }
 
-/** hx-* attributes for a page link: only where a grid fragment endpoint exists. */
+/** hx-* attributes for a page link: only for the listing's pager, where a grid fragment endpoint exists. */
 $hxAttributes = static function (int $page) use ($fragmentUrl, $listing, $listProduct, $gridId, $escaper): string {
     if ($fragmentUrl === '') {
         return '';
@@ -62,7 +63,7 @@ $hxAttributes = static function (int $page) use ($fragmentUrl, $listing, $listPr
         . ' hx-swap="outerHTML"'
         . ' hx-indicator="#' . $escaper->escapeHtmlAttr($gridId) . '"';
 };
-/** The public page URL of a core built pager URL (inside a fragment core builds it on the fragment route). */
+/** The public page URL of the listing's pager URL (inside a fragment core builds it on the fragment route). */
 $pageHref = static fn (string $url): string => $listing->toPublicUrl($listProduct, $url);
 $limits = $block->isShowPerPage() ? (array) $block->getAvailableLimit() : [];
 $framePages = array_map('intval', array_values((array) $pages));

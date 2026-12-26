@@ -22,6 +22,18 @@ import { version } from '../../package.json';
 // The public hook of child themes: `hyperion.define(tag, cls)` (lib/registry.js).
 window.hyperion = Object.assign(window.hyperion || {}, { define, isClaimed, version });
 
+// An analytics event sent before <hyperion-gtag> listens (its chunk is still
+// on the way) waits here; the component takes them all, once, when it starts.
+if (document.querySelector('hyperion-gtag')) {
+    const early = [];
+    const keep = (event) => early.push(event);
+    document.addEventListener('hyperion:gtag', keep);
+    window.hyperion.takeEvents = () => {
+        document.removeEventListener('hyperion:gtag', keep);
+        return early.splice(0);
+    };
+}
+
 import { installCheckoutLinkBusy } from './lib/checkout-link-busy.js';
 import { forgetCheckoutDraftsAfterSignOut } from './lib/checkout-drafts.js';
 import { whenThemeStylesheetReady } from './lib/theme-stylesheet.js';

@@ -7,8 +7,8 @@
 //   * the layered navigation across a swap (open cards, focus, robots meta)
 //     and the focus of the toolbar, pager and chips row controls
 //     (lib/listing-filters.js);
-//   * the focus of the infinite loading link and the cap of the automatic
-//     mode (lib/listing-load-more.js);
+//   * the focus of the infinite loading link, the cap of the automatic mode
+//     and its retry after a failed request (lib/listing-load-more.js);
 //   * the filter drawer of the phones: the layered navigation sits inside
 //     `<hyperion-dropdown id="hyperion-filter-drawer" drawer-below="md">`, a
 //     drawer below `md` and the plain rail above it. The Filters button of
@@ -46,7 +46,7 @@
 // Everything is delegated on the document, so a grid swapped in later needs
 // nothing; installListing() runs once per document.
 import { installListingFilters, installListingFocus } from './listing-filters.js';
-import { installLoadMoreCap, installLoadMoreFocus } from './listing-load-more.js';
+import { installLoadMoreCap, installLoadMoreFocus, installLoadMoreRetry } from './listing-load-more.js';
 import { installListingRestore } from './listing-restore.js';
 import { installProductTransition } from './product-transition.js';
 import { scrollBehavior } from './reduced-motion.js';
@@ -325,6 +325,7 @@ export function installListing(root = document) {
     installListingFocus(root, { scrollBehavior });
     installLoadMoreFocus(root);
     installLoadMoreCap(root);
+    installLoadMoreRetry(root);
     installFilterDrawer(root);
     installListingStatus(root);
     installListingRestore(root);

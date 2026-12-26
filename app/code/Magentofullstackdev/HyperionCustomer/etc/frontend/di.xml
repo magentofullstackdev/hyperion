@@ -49,7 +49,14 @@
                 <item name="remembered_mobile" xsi:type="array">
                     <item name="handle" xsi:type="string">hyperion_customer_remembered</item>
                     <item name="block" xsi:type="string">hyperion.customer.remembered.mobile</item>
+                    <item name="target_id" xsi:type="string">hyperion-remembered-mobile</item>
                     <item name="sort_order" xsi:type="number">15</item>
+                </item>
+                <item name="sign_out_mobile" xsi:type="array">
+                    <item name="handle" xsi:type="string">hyperion_customer_remembered</item>
+                    <item name="block" xsi:type="string">hyperion.customer.sign.out.mobile</item>
+                    <item name="target_id" xsi:type="string">hyperion-sign-out-mobile</item>
+                    <item name="sort_order" xsi:type="number">16</item>
                 </item>
                 <item name="wishlist" xsi:type="array">
                     <item name="handle" xsi:type="string">hyperion_customer_wishlist</item>

@@ -126,7 +126,7 @@ class RendererTest extends TestCase
 
         self::assertStringContainsString('>Men<span', $html);
         self::assertMatchesRegularExpression('#>Men<span[^>]*data-hyperion-badge>SALE</span></a></div></li>#', $html);
-        self::assertMatchesRegularExpression('#>Docs</a></div></li>#', $html);
+        self::assertMatchesRegularExpression('#>Docs <span class="sr-only">[^<]*</span></a></div></li>#', $html);
     }
 
     public function testTheDrawerAccordionMarksOnlyItsRootToggles(): void
@@ -217,9 +217,19 @@ class RendererTest extends TestCase
         $html = $this->renderer()->render(new Tree($group, [$docs], []), SourceInterface::DEVICE_MOBILE);
 
         self::assertStringContainsString(
-            'focus:ring-primary rounded" target="_blank" rel="noopener nofollow" data-hyperion-shop-all>Shop all Docs</a>',
+            'focus:ring-primary rounded" target="_blank" rel="noopener nofollow" data-hyperion-shop-all>Shop all Docs <span class="sr-only">(opens in a new tab)</span></a>',
             $html
         );
+    }
+
+    public function testOnlyTheLinkThatOpensANewTabSaysSo(): void
+    {
+        foreach ([SourceInterface::DEVICE_DESKTOP, SourceInterface::DEVICE_MOBILE] as $device) {
+            $html = $this->renderer()->render($this->tree(Group::TYPE_MEGA_HORIZONTAL), $device);
+
+            self::assertStringContainsString('>Docs <span class="sr-only">(opens in a new tab)</span></a>', $html);
+            self::assertSame(1, substr_count($html, '(opens in a new tab)'));
+        }
     }
 
     public function testDesktopPanelsHaveNoShopAllRow(): void

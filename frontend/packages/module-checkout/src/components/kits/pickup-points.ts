@@ -68,6 +68,7 @@ import type {
 import type { PickupListStatus, PickupPoint, PickupPointType, PickupSearchBy } from '../../types/pickup-point.js';
 import type { PickupMapConfig } from '../../types/pickup-map.js';
 import type { OpeningHoursLabels } from '../../utils/opening-hours.js';
+import { readAddressFieldConfig } from '../../utils/address-validation.js';
 import { haversineKm } from '../../utils/distance.js';
 import {
     MAX_ADDRESS_TEXT,
@@ -202,13 +203,19 @@ function statePointOf(value: ShippingExtensionValue | null | undefined): PickupP
 
 export { addressText };
 
-/** The street lines, each cleaned, empty ones dropped, cut so that the lines joined by a line break fit. */
+/**
+ * The street lines, each cleaned, empty ones dropped, no more than the
+ * store allows (the platform refuses an address with one more): the rest is
+ * joined to the last allowed line. Cut so that the lines joined by a line
+ * break fit.
+ */
 function streetLines(lines: readonly string[]): string[] {
+    const { streetLines: allowed } = readAddressFieldConfig();
+    const cleaned = lines.map((line) => addressText(line, MAX_ADDRESS_TEXT)).filter((line) => line !== '');
+    if (cleaned.length > allowed) cleaned.push(cleaned.splice(allowed - 1).join(', '));
     const kept: string[] = [];
     let used = 0;
-    for (const raw of lines) {
-        const line = addressText(raw, MAX_ADDRESS_TEXT);
-        if (line === '') continue;
+    for (const line of cleaned) {
         const separator = kept.length > 0 ? 1 : 0;
         const room = MAX_ADDRESS_TEXT - used - separator;
         const cut = room > 0 ? addressText(line, room) : '';

@@ -398,11 +398,11 @@ Searching...,Searching...
 "Routing Number","Routing Number"
 "Account Number","Account Number"
 "Account Type","Account Type"
-Checking,Checking
-Savings,Savings
+"Checking account","Checking account"
+"Savings account","Savings account"
 "Ownership Type","Ownership Type"
-Personal,Personal
-Business,Business
+"Personal account","Personal account"
+"Business account","Business account"
 "Business Name","Business Name"
 "Proof of Authorization","Proof of Authorization"
 "Save for later use.","Save for later use."

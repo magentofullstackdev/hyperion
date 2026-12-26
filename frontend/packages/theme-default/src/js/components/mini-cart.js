@@ -712,7 +712,7 @@ export class HyperionMiniCart extends LitElement {
         if (!badge) return;
         const text = (badge.textContent || '').trim();
         this._countText = text;
-        const next = parseInt(text, 10) || 0;
+        const next = parseFloat(text) || 0;
         if (next === this.count) return;
         this.count = next;
         if (markStale) this._markStale();

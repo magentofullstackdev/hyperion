@@ -24,6 +24,10 @@
                 type="Magentofullstackdev\HyperionStorePickup\Plugin\AddAvailabilityToPickupLocations"
                 sortOrder="20"/>
     </type>
+    <type name="Magento\InventoryInStorePickup\Model\SearchRequest\Area\SearchTerm\PostcodeParser">
+        <plugin name="hyperion_store_pickup_countries_without_postcode_pattern"
+                type="Magentofullstackdev\HyperionStorePickup\Plugin\SearchCountriesWithoutPostcodePattern"/>
+    </type>
     <!-- The `groups` argument of the limiter has no other item in this area. -->
     <type name="Magentofullstackdev\HyperionCore\Model\Security\RateLimiter">
         <arguments>

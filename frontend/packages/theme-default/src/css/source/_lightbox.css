@@ -53,7 +53,10 @@
         fill: ButtonText;
     }
 
-    :root .pswp__button:focus-visible {
+    /* Stronger than the focus outline of _forced-colors.css, which would
+       move the ring outside the button. */
+    :root .pswp__button:focus:focus-visible {
         outline-color: Highlight;
+        outline-offset: -4px;
     }
 }

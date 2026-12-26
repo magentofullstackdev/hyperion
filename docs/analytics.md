@@ -149,9 +149,11 @@ Cookies, in the same order at every width.
   same host wrote with its own domain or path is not removed.
 - A page restored from the browser's back/forward cache, and a
   prerendered page when it is activated, read the two cookies again: a
-  notice answered meanwhile on another page is hidden without a consent
-  event, and a focus that was inside it goes where it goes after an answer
-  given on the page (below).
+  notice answered meanwhile on another page is hidden, and a focus that was
+  inside it goes where it goes after an answer given on the page (below). An
+  Allow found that way dispatches `hyperion:cookie-consent` once, so the
+  Google tag of the restored page starts without a new page view; a Decline
+  dispatches nothing.
 
 Showing the notice moves no focus, and while it shows the page keeps room
 for it at the bottom, so a focused control is scrolled above it. When
@@ -162,12 +164,13 @@ heading (the first `h1` of the main content, a visually hidden one
 included).
 
 **A consent platform** can listen to `hyperion:cookie-consent` (it fires
-after both buttons), or dispatch it after it wrote `user_allowed_save_cookie`
-for the website: `<hyperion-gtag>` reads the cookie again on the event and
-does not read its `detail`. A child theme that overrides
-`Magento_Cookie::html/notices.phtml` keeps `[data-hyperion-cookie-notice]`,
-`[data-hyperion-cookie-allow]`, and adds a `[data-hyperion-cookie-decline]`
-button to offer Decline (without it the notice accepts only).
+after both buttons, and for an Allow found on a restored page), or dispatch
+it after it wrote `user_allowed_save_cookie` for the website:
+`<hyperion-gtag>` reads the cookie again on the event and does not read its
+`detail`. A child theme that overrides `Magento_Cookie::html/notices.phtml`
+keeps `[data-hyperion-cookie-notice]`, `[data-hyperion-cookie-allow]`, and
+adds a `[data-hyperion-cookie-decline]` button to offer Decline (without it
+the notice accepts only).
 
 ## Events
 
@@ -183,7 +186,7 @@ answers only.
 | `view_item_list` | category and search listings, the first page and every page appended by Load more (cached page and listing fragments) | `item_list_id`, `item_list_name`, `items` with `index` |
 | `select_item` | a click on any link of a product tile (the image, the name, the reviews), not on its buttons (Add to Cart, wish list, compare) | the list keys of the grid's `view_item_list` record and the tile's item (see "Known gaps") |
 | `search` | the search results page, with and without results (cached page) | `search_term`: the query as typed, trimmed, at most 100 characters |
-| `add_to_wishlist` | a wish list add of a signed-in customer from a product page or a tile (the htmx answer) | `currency`, `value`, `items` (one product) |
+| `add_to_wishlist` | a wish list add of a signed-in customer from a product page or a tile, and a successful "Move to Wish List" in the cart (the htmx answers) | `currency`, `value`, `items` (one product) |
 | `add_to_cart` | a successful htmx Add to Cart (tiles, the product page, the quick add dialog, product widgets, search suggestions); with "After Adding a Product Redirect to Shopping Cart" on, from the cart page (see below) | `currency`, `value`, `items`: the cart line this add created or increased and the quantity this add put in the cart (never the line total); an add that puts several lines in the cart (a grouped product) reports every line with its own quantity |
 | `remove_from_cart` | Remove on the cart page and in the mini-cart (the htmx answer, only when the line is gone) | the removed line and its quantity |
 | `view_cart` | the cart page, once per page render (block `hyperion.cart.gtag`, `cacheable="false"`, in the module layout `checkout_cart_index.xml`); never in the answers of a quantity, coupon or estimate change | `currency`, `value` (grand total), `items`, `coupon` when one is applied |
@@ -263,7 +266,9 @@ document.dispatchEvent(new CustomEvent('hyperion:gtag', {
 ```
 
 `detail.name` must be a non-empty string and `detail.payload` a plain
-object; anything else is ignored. The Lit checkout sends
+object; anything else is ignored. An event dispatched after the theme's
+entry script ran and before `<hyperion-gtag>` started is kept and sent once
+at its start. The Lit checkout sends
 `add_shipping_info` and `add_payment_info` this way, from the
 `begin_checkout` record of the page (without that record it sends nothing).
 

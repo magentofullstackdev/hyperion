@@ -304,6 +304,14 @@ a session marker cookie exists (`private_content_version`,
 visitor without one sends no request and receives no session cookie. The
 request runs again after a back / forward cache restore, after a cart change
 in another tab and when a tab becomes visible after its markers changed.
+Below 1024 px, where the header has no account menu, the same answer fills two
+boxes of the navigation drawer. The one above its quick links
+(`#hyperion-remembered-mobile`) holds "Signed in as" with the name of a
+signed-in customer, or the greeting of a [remembered
+visitor](./checkout.md#persistent-shopping-cart); the one below them
+(`#hyperion-sign-out-mobile`) holds the "Sign Out" button of a signed-in
+customer. Both are empty for a guest. Every answer sets them again, so they are
+emptied after a sign-out in another tab.
 
 **Fragments.** Listing swaps, the menu, the suggestions and the other
 `/hyperion/*` fragments render on a layout of their own handle only, without

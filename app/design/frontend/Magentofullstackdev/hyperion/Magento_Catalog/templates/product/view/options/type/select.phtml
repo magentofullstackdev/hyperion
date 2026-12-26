@@ -7,6 +7,12 @@ declare(strict_types=1);
  * Select custom option: drop-down, multiple select, radio buttons or
  * checkboxes. Each value carries its price in `data-price`.
  *
+ * A required set of checkboxes means at least one of them: `required` on a box
+ * would ask for that very box, so the fieldset carries
+ * `data-hyperion-required-group`, which <hyperion-custom-options> checks before
+ * the add to cart request leaves. Without JavaScript the server refuses an
+ * empty set.
+ *
  * @var \Magento\Catalog\Block\Product\View\Options\Type\Select $block
  * @var \Magento\Framework\Escaper $escaper
  * @var \Magentofullstackdev\HyperionCore\Model\ViewModelRegistry $viewModels
@@ -30,11 +36,11 @@ $selectClass = 'w-full px-4 py-2.5 text-sm border border-field rounded-lg bg-sur
 $choiceClass = 'h-4 w-4 border-subtle text-primary focus:ring-2 focus:ring-primary';
 $valueChoiceClass = $choiceClass . ($type === Option::OPTION_TYPE_RADIO ? '' : ' rounded');
 ?>
-<fieldset class="space-y-2">
+<fieldset class="space-y-2"<?php if ($isRequired && $type === Option::OPTION_TYPE_CHECKBOX): ?> data-hyperion-required-group<?php endif; ?>>
 <legend class="text-sm font-medium text-secondary">
 <?= $escaper->escapeHtml($option->getTitle()) ?> <?php if ($isRequired): ?>
 <span class="text-error" aria-hidden="true">*</span>
-<?php /* A checkbox group has no control that can carry `required` for the group: the legend says it. */ ?>
+<?php /* No box carries `required`, so the legend says it to a screen reader. */ ?>
 <?php if ($type === Option::OPTION_TYPE_CHECKBOX): ?>
 <span class="sr-only"><?= $escaper->escapeHtml(__('(required)')) ?></span>
 <?php endif; ?>

@@ -1,0 +1,36 @@
+<?php
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 Sergiu Ro -- magentofullstackdev
+declare(strict_types=1);
+/**
+ * The account box of the navigation drawer, above its quick links: the header's account menu is
+ * not shown on small screens.
+ *
+ *   * signed in -> "Signed in as" and the name, closed by a line, as in the account menu. Sign Out
+ *     is the last row of the drawer (welcome/drawer-sign-out.phtml).
+ *   * remembered by the persistent cart cookie, not signed in -> "Welcome back" and "Not you?"
+ *     (welcome/remembered.phtml, the child block).
+ *   * guest -> not a single character: the placeholder takes no room only while it is empty.
+ *
+ * Rendered by /hyperion/header/state into #hyperion-remembered-mobile, never in a cached page.
+ * Every answer sets the whole box again, so a customer who signed out in another tab loses the
+ * name here too.
+ *
+ * @var \Magentofullstackdev\HyperionCustomer\Block\Welcome\Fragment $block
+ * @var \Magento\Framework\Escaper $escaper
+ */
+if (!$block->isLoggedIn()) {
+    echo /* @noEscape -- rendered block */ $block->getChildHtml('hyperion.customer.remembered.drawer');
+    return;
+}
+$name = $block->getCustomerName();
+if ($name === '') {
+    return;
+}
+?>
+<div class="px-3 pt-4 pb-3 border-b border-subtle" data-hyperion-signed-in>
+    <p class="text-xs uppercase tracking-wider text-muted font-semibold">
+        <?= $escaper->escapeHtml(__('Signed in as')) ?>
+    </p>
+    <p class="text-sm font-semibold text-secondary truncate"><?= $escaper->escapeHtml($name) ?></p>
+</div>

@@ -812,7 +812,8 @@ and the visitor starts with an empty cart. For such a visitor:
   `persistent/index/unsetCookie`, which ends the remembered session: the
   visitor continues as a guest with an empty cart, and the customer finds the
   cart again at the next sign-in. The greeting is part of the header state
-  request, never of a cached page.
+  request, never of a cached page. The same box of the drawer holds the name
+  of a signed-in customer; it is empty for a guest.
 
 "Remember Me" is offered on the sign-in and registration pages and in the
 inline sign-in of the checkout, as `persistent/options/remember_enabled` and

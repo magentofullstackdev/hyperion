@@ -85,3 +85,8 @@ body[data-hyperion-scroll-locked] [data-hyperion-listing-bar] {
         box-shadow: none;
     }
 }
+
+/* The account menu: the panel of its dropdown is the one frame of the menu. */
+.page-header hyperion-dropdown[placement="bottom-end"]::part(panel) {
+    @apply rounded-lg shadow-lg;
+}

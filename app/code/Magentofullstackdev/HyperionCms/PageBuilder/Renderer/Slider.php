@@ -19,7 +19,10 @@ class Slider extends AbstractRenderer implements RendererInterface
     public function render(\DOMElement $element): string
     {
         try {
+            // A stored slider has no title to name it: a group, because several
+            // `region` landmarks without a name cannot be told apart.
             $attrs = $this->renderAttributes($this->preserveAttributes($element) + [
+                'role' => 'group',
                 'prev-label' => (string) __('Previous'),
                 'next-label' => (string) __('Next'),
                 'dot-label' => (string) __('Go to slide'),

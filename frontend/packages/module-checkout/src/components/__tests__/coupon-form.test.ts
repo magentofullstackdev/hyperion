@@ -2,6 +2,7 @@
 // Copyright (c) 2026 Sergiu Ro -- magentofullstackdev
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { readFileSync } from 'node:fs';
 
 const applyCoupon = vi.fn();
 
@@ -18,6 +19,7 @@ import type { CheckoutConfig } from '../../types/config.js';
 import { setActiveCatalogForTests, t } from '../../utils/i18n.js';
 import type { CouponForm } from '../coupon-form.js';
 import '../coupon-form.js';
+import { CHECKOUT_TEMPLATE } from './kit-skeleton-template.js';
 
 async function mount(): Promise<CouponForm> {
     const el = document.createElement('coupon-form');
@@ -76,6 +78,12 @@ describe('<coupon-form> draft', () => {
     it('starts closed without a draft', async () => {
         const el = await mount();
         expect(el.querySelector('input[name="coupon_code"]')).toBeNull();
+    });
+
+    it('the closed form is one control of 24px, the line the server skeleton draws for it', async () => {
+        const toggle = (await mount()).querySelector<HTMLElement>('[data-coupon-toggle]')!;
+        for (const name of ['flex', 'min-h-6', 'items-center']) expect(toggle.classList.contains(name), name).toBe(true);
+        expect(readFileSync(CHECKOUT_TEMPLATE, 'utf8')).toContain('<div class="flex h-6 items-center" data-hyperion-skeleton-part="coupon">');
     });
 
     it('opens with a code typed before the page was left', async () => {

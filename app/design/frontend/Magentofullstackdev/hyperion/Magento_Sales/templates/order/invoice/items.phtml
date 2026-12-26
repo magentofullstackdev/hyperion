@@ -16,6 +16,7 @@ $linkClass = 'text-sm font-medium text-primary hover:text-primary-hover underlin
     <a href="<?= $escaper->escapeUrl($block->getPrintAllInvoicesUrl($order)) ?>" target="_blank" rel="noopener"
        class="<?= $escaper->escapeHtmlAttr($linkClass) ?>">
         <?= $escaper->escapeHtml(__('Print All Invoices')) ?>
+        <span class="sr-only"><?= $escaper->escapeHtml(__('(opens in a new tab)')) ?></span>
     </a>
 </div>
 
@@ -28,6 +29,7 @@ $linkClass = 'text-sm font-medium text-primary hover:text-primary-hover underlin
             <a href="<?= $escaper->escapeUrl($block->getPrintInvoiceUrl($invoice)) ?>" target="_blank" rel="noopener"
                class="<?= $escaper->escapeHtmlAttr($linkClass) ?>">
                 <?= $escaper->escapeHtml(__('Print Invoice')) ?>
+                <span class="sr-only"><?= $escaper->escapeHtml(__('(opens in a new tab)')) ?></span>
             </a>
         </div>
 

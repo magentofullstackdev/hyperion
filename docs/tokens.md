@@ -177,6 +177,10 @@ The pairs the contrast gate of the theme checks on every test run (`frontend/bui
 | `primary` | `surface` | 5.17:1 | at least 3:1 | switch: on track |
 | `surface` | `field` | 3.62:1 | at least 3:1 | switch: knob on the off track |
 | `surface` | `primary` | 5.17:1 | at least 3:1 | switch: knob on the on track |
+| `field` | `surface` | 3.62:1 | at least 3:1 | carousel dot |
+| `primary` | `surface` | 5.17:1 | at least 3:1 | current carousel dot |
+| `field` | `surface` | 3.62:1 | at least 3:1 | slider dot |
+| `primary` | `surface` | 5.17:1 | at least 3:1 | current slider dot |
 
 ### Focus indicators
 

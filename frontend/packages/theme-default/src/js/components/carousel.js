@@ -99,8 +99,8 @@ const explicitBoolean = {
  * @cssproperty --carousel-arrow-size - Size of the arrows (default 2.75rem).
  * @cssproperty --carousel-button-background - Background of the arrows and the autoplay button.
  * @cssproperty --carousel-button-color - Icon color of the arrows and the autoplay button.
- * @cssproperty --carousel-dot-color - Color of a dot.
- * @cssproperty --carousel-dot-active-color - Color of the current dot.
+ * @cssproperty --carousel-dot-color - Color of a dot (the `field` token, 3:1 or more against the page).
+ * @cssproperty --carousel-dot-active-color - Color of the current dot, which is also drawn larger.
  *
  * @example
  * <hyperion-carousel label="You may also like" roledescription-label="carousel"
@@ -147,7 +147,7 @@ export class HyperionCarousel extends LitElement {
             --carousel-gap: 16px;
             --carousel-button-background: rgb(var(--color-surface-raised));
             --carousel-button-color: rgb(var(--color-primary));
-            --carousel-dot-color: rgb(var(--color-subtle));
+            --carousel-dot-color: rgb(var(--color-field));
             --carousel-dot-active-color: rgb(var(--color-primary));
             --carousel-center-padding: 0px;
             --carousel-fade: 2rem;
@@ -327,13 +327,17 @@ export class HyperionCarousel extends LitElement {
             display: none;
         }
 
+        /* A dot fills the content box only, the current one the whole button:
+           the size tells them apart without the color, and every button keeps
+           its box when the current one changes. */
         [part="dot"] {
-            background: var(--carousel-dot-color);
+            background: var(--carousel-dot-color) content-box;
             border: 0;
             border-radius: 9999px;
             cursor: pointer;
+            box-sizing: border-box;
             height: 14px;
-            padding: 0;
+            padding: 3px;
             width: 14px;
         }
 
@@ -436,6 +440,7 @@ export class HyperionCarousel extends LitElement {
         this._visibilityObserver?.disconnect();
         this._visibilityObserver = null;
         this._hovered = false;
+        this._focusWithin = false;
         this.removeEventListener('focusin', this._onFocusIn);
         this.removeEventListener('focusout', this._onFocusOut);
         this.renderRoot?.removeEventListener('focusin', this._onFocusIn);

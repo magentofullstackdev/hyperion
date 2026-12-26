@@ -13,7 +13,7 @@ The custom elements of the theme, read from the JSDoc of their classes. The same
 | [`<hyperion-braintree-googlepay-express>`](#hyperion-braintree-googlepay-express) | Braintree Google Pay express checkout button of an express slot. |
 | [`<hyperion-braintree-lpm-return>`](#hyperion-braintree-lpm-return) | Return page of a Braintree local payment: places the order. |
 | [`<hyperion-braintree-paypal-express>`](#hyperion-braintree-paypal-express) | Braintree PayPal express checkout buttons of an express slot. |
-| [`<hyperion-bundle-options>`](#hyperion-bundle-options) | Running total of the bundle product options. |
+| [`<hyperion-bundle-options>`](#hyperion-bundle-options) | Running total and required check of the bundle product options. |
 | [`<hyperion-captcha>`](#hyperion-captcha) | Image CAPTCHA field with a Reload button. |
 | [`<hyperion-carousel>`](#hyperion-carousel) | Multi-item scroll carousel with arrows, dots and autoplay. |
 | [`<hyperion-compare-sidebar>`](#hyperion-compare-sidebar) | Sidebar of the products in the compare list. |
@@ -484,7 +484,7 @@ None: light DOM, see the contract in the description.
 
 ## `<hyperion-bundle-options>`
 
-**Running total of the bundle product options.**
+**Running total and required check of the bundle product options.**
 
 Class `HyperionBundleOptions` in `frontend/packages/theme-default/src/js/components/bundle-options.js`.
 
@@ -492,7 +492,14 @@ Keeps the "Price as configured" total and the "Your Customization" list
 (quantity x selection) of the bundle option form up to date whenever a
 selection or a quantity changes. The template prints the lines of the
 initial selection with the same markup, so the upgrade does not move the
-layout. Purely cosmetic: the form posts the same fields with or without it.
+layout. The form posts the same fields with or without it.
+
+Required options are checked before the add to cart request leaves, the way
+`<hyperion-custom-options>` does it (`lib/required-options.js`): an empty
+one gets `aria-invalid="true"` and the `required-message` sentence after its
+choices, tied with `aria-describedby`, the first one in the page takes the
+focus and nothing is sent. A choice clears the state at once. An express
+button gets the same answer to `hyperion:product-form-check`.
 
 Light DOM contract: every option is a `[data-hyperion-bundle-option="<id>"]`
 fieldset; each selection (a checked input or a selected option) carries
@@ -501,7 +508,9 @@ quantity) and `data-name`. A quantity input
 `[data-hyperion-bundle-qty="<id>"]` scales the selections of its option,
 unless the fieldset carries `data-hyperion-bundle-can-change-qty="0"`. The
 total is written into `[data-hyperion-bundle-total]`, the lines into
-`[data-hyperion-bundle-summary-list]`.
+`[data-hyperion-bundle-summary-list]`. The select or the radio buttons of a
+required option carry `required`; the fieldset of a required checkbox option
+carries `data-hyperion-required-group` instead (one ticked box answers it).
 
 ### Attributes
 
@@ -510,6 +519,7 @@ total is written into `[data-hyperion-bundle-total]`, the lines into
 | `data-base-price` |  |  | Starting amount of a fixed-price bundle; 0 when absent. |
 | `data-currency` |  |  | ISO 4217 code for `Intl.NumberFormat`; without it the amounts get two decimals and no symbol. |
 | `data-locale` |  |  | BCP 47 locale for `Intl.NumberFormat`. |
+| `required-message` |  |  | Sentence shown under an empty required option (translated); the browser's validation message when absent. |
 
 ### Events
 
@@ -522,9 +532,10 @@ None: light DOM, see the contract in the description.
 ### Example
 
 ```html
-<hyperion-bundle-options data-currency="USD" data-locale="en-US" data-base-price="0">
+<hyperion-bundle-options data-currency="USD" data-locale="en-US" data-base-price="0"
+        required-message="This is a required field.">
     <fieldset data-hyperion-bundle-option="1" data-hyperion-bundle-can-change-qty="1">
-        <label><input type="radio" name="bundle_option[1]" value="2" data-price="15" data-qty="1" data-name="Sprite Yoga Strap" checked> Sprite Yoga Strap</label>
+        <label><input type="radio" name="bundle_option[1]" value="2" data-price="15" data-qty="1" data-name="Sprite Yoga Strap" required checked> Sprite Yoga Strap</label>
         <input type="number" name="bundle_option_qty[1]" value="1" data-hyperion-bundle-qty="1">
     </fieldset>
     <ul data-hyperion-bundle-summary-list aria-live="polite"></ul>
@@ -699,8 +710,8 @@ None.
 | `--carousel-button-background` | Background of the arrows and the autoplay button. |
 | `--carousel-button-color` | Icon color of the arrows and the autoplay button. |
 | `--carousel-center-padding` | Inline padding of the track through which the neighbors peek in (continuous mode). |
-| `--carousel-dot-active-color` | Color of the current dot. |
-| `--carousel-dot-color` | Color of a dot. |
+| `--carousel-dot-active-color` | Color of the current dot, which is also drawn larger. |
+| `--carousel-dot-color` | Color of a dot (the `field` token, 3:1 or more against the page). |
 | `--carousel-fade` | Width of the faded track edge that still has items behind it (default 2rem). |
 | `--carousel-gap` | Gap between two items (default 16px). |
 | `--items-base` | Items per view below 640px (default 2). |
@@ -1011,18 +1022,22 @@ form is `novalidate`, so the browser does not): at the htmx request of the
 form (`htmx:configRequest`) or, for a form htmx does not drive, at its
 submit. Each empty required control gets `aria-invalid="true"` and the
 `required-message` sentence in a line after the control (after the group
-for radio buttons and the controls of one fieldset), tied with
+for radio buttons, checkboxes and the controls of one fieldset), tied with
 `aria-describedby`; the first one takes the focus and nothing is sent. A
 control that is filled in loses the state at once. The focus is left alone
-when another check (the swatches) already stopped the request. The same
-validation answers `hyperion:product-form-check`, the cancelable event an
-express button dispatches on the form before it posts it
-(`productFormProblem()` of `lib/express-context.js`): a refusal cancels
-it, so the wallet does not open.
+when another check (the swatches) already stopped the request, and one
+field takes it when `<hyperion-bundle-options>` refuses the same form: the
+first in the page. The same check answers `hyperion:product-form-check`,
+the cancelable event an express button dispatches on the form before it
+posts it (`productFormProblem()` of `lib/express-context.js`): a refusal
+cancels it, so the wallet does not open. The check lives in
+`lib/required-options.js`.
 
 Light DOM contract: the element sits inside the product form; every
 priced control (an input, or an option of a select) carries `data-price`;
-required controls carry `required`.
+required controls carry `required`. A set of checkboxes that needs at least
+one tick carries `data-hyperion-required-group` on the element around the
+boxes, and no `required` on a box, which would ask for that very box.
 
 ### Attributes
 
@@ -1051,6 +1066,11 @@ None: light DOM, see the contract in the description.
         required-message="This is a required field.">
         <label for="options_1_text">Engraving</label>
         <input type="text" id="options_1_text" name="options[1]" data-price="5" required>
+        <fieldset data-hyperion-required-group>
+            <legend>Extras</legend>
+            <label><input type="checkbox" name="options[2][]" value="3" data-price="2"> Gift box</label>
+            <label><input type="checkbox" name="options[2][]" value="4" data-price="1"> Card</label>
+        </fieldset>
     </hyperion-custom-options>
 </form>
 ```
@@ -1532,7 +1552,9 @@ into `#hyperion-gtag-events`). Attributes rather than JSON `<script>`
 blocks because htmx strips script elements from swapped content while
 `allowScriptTags` is off. Each record is pushed once; a record with an
 empty payload is skipped. A client module sends an event with a
-`hyperion:gtag` CustomEvent on `document` (`detail: {name, payload}`).
+`hyperion:gtag` CustomEvent on `document` (`detail: {name, payload}`); the
+ones dispatched before the element started are kept by the entry script and
+sent once at the start.
 A click on a link of a product tile (an element with
 `data-hyperion-product-meta` that is not the product page root, which
 carries `data-hyperion-product-view`) sends `select_item`, with the list
@@ -2785,8 +2807,8 @@ in the admin wins: `data-autoplay`, `data-autoplay-speed`, `data-fade`,
 | `--slider-button-background` | Background of the arrows and the autoplay button. |
 | `--slider-button-color` | Icon color of the arrows and the autoplay button. |
 | `--slider-button-focus-ring` | Color of the focus outline of the controls. |
-| `--slider-dot-active-color` | Color of the current dot. |
-| `--slider-dot-color` | Color of a dot. |
+| `--slider-dot-active-color` | Color of the current dot, which is also drawn larger. |
+| `--slider-dot-color` | Color of a dot (the `field` token, 3:1 or more against the page). |
 
 ### Example
 

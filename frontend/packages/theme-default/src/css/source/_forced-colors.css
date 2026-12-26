@@ -47,20 +47,17 @@
         outline-offset: -1px;
     }
 
-    a:focus-visible,
-    button:focus-visible,
-    input:focus-visible,
-    select:focus-visible,
-    textarea:focus-visible,
-    summary:focus-visible,
-    [tabindex]:focus-visible {
+    /* `:focus` next to `:focus-visible` counts one class more: the rule wins
+       over `focus:outline-none` and `.btn-*:focus`, a class and `:focus`
+       later in the sheet, whose transparent outline would show in the color
+       of the text. */
+    :is(a, button, input, select, textarea, summary, [tabindex]):focus:focus-visible {
         outline: 2px solid Highlight;
         outline-offset: 2px;
     }
 
     /* Inside a box that clips, the outline stays inside the control. */
-    .focus-inset:focus-visible {
-        outline-color: Highlight;
+    .focus-inset:focus:focus-visible {
         outline-offset: -2px;
     }
 

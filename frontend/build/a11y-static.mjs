@@ -75,6 +75,32 @@
  *                          and the hidden name joins the visible word; the
  *                          space goes before the element. A PHP block that
  *                          prints nothing is looked through.
+ *   generic-link-text      (templates and scripts) a link whose whole text is
+ *                          a phrase that names no target ("Learn more",
+ *                          "Read more", "here", the list of the Lighthouse
+ *                          audit "Links do not have descriptive text"): a
+ *                          list of links and a crawler read it without the
+ *                          sentence around it. Read: a literal text, a
+ *                          printed phrase (`__('Learn more')`) and the
+ *                          fallback literal of an expression; a hidden part
+ *                          (`sr-only`) counts, an `aria-label` does not (the
+ *                          audit reads the text). A link that prints any
+ *                          other value is not judged.
+ *   new-tab-notice         a link that opens a new tab (`target="_blank"`,
+ *                          also printed by one branch of an expression) whose
+ *                          accessible name does not say so: a visually hidden
+ *                          "(opens in a new tab)" in the link, or the same
+ *                          words in its `aria-label`, which replaces the
+ *                          text. Read: the words as a phrase or a literal
+ *                          ("opens in a new tab" or "window"), and a label
+ *                          handed over under a name with `newTab`
+ *                          (`${this.newTabLabel}`). An attribute string that
+ *                          the source keeps outside a tag (a class that
+ *                          appends `' target="_blank"'`) needs the words
+ *                          somewhere in the same file. Not judged: a target
+ *                          known only at run time and a target set by script.
+ *                          NEW_TAB_EXEMPTIONS lists the links left out, with
+ *                          the reason; the summary counts them.
  *   parse                  a script the reader could not read to its end;
  *                          nothing after the literal it stopped in was
  *                          checked, so it fails like a rule.
@@ -146,8 +172,20 @@ export const RULES = {
     'iframe-title': 'a frame needs a title',
     'literal-name': 'an accessible name, description or placeholder is a translated phrase, not a literal',
     'hidden-name-space': 'the space between a visible word and a visually hidden name goes before the span: the HTML minifier drops a space at the start of its content',
+    'generic-link-text': 'the text of a link names its target: a phrase of its own, or a visually hidden part with the name',
+    'new-tab-notice': 'a link that opens a new tab says so: a visually hidden "(opens in a new tab)", or the words in its aria-label',
     parse: 'a script the gate cannot read to its end is not checked: rewrite the construct or teach the reader',
 };
+
+/**
+ * The links of the checkout bundle that open a new tab without saying so, a
+ * known limitation in docs/accessibility.md. `links` is exact: one link more
+ * in the file fails, and one less asks for the entry to be updated.
+ */
+export const NEW_TAB_EXEMPTIONS = [
+    { file: 'frontend/packages/module-checkout/src/components/payment-renderers/paypal/payment-paypal-express.ts', links: 1, reason: '"What is PayPal?" of the PayPal row' },
+    { file: 'frontend/packages/module-checkout/src/components/hyperion-recaptcha.ts', links: 2, reason: 'the privacy policy and the terms of service of the reCAPTCHA note' },
+];
 
 // ---------------------------------------------------------------- sources
 
@@ -1600,6 +1638,101 @@ function checkHiddenNameSpace(tag, doc, report) {
     }
 }
 
+// The English list of the Lighthouse link text audit.
+const GENERIC_LINK_TEXTS = new Set(['click here', 'click this', 'go', 'here', 'information', 'learn more', 'more', 'more info', 'more information', 'right here', 'read more', 'see more', 'start', 'this']);
+
+/**
+ * The text a link prints as far as the source states it, or null when a part
+ * of it is only known at run time. `code` is the source between the tags.
+ */
+export function statedLinkText(code) {
+    let unknown = false;
+    const literalOf = (expression) => {
+        const literals = [...expression.matchAll(/'((?:\\.|[^'\\])*)'|"((?:\\.|[^"\\])*)"/g)].map((m) => m[1] ?? m[2]);
+        if (literals.length !== 1) {
+            unknown = true;
+            return '';
+        }
+        return literals[0];
+    };
+    const text = code
+        .replace(/<svg\b[\s\S]*?<\/svg>/g, ' ')
+        .replace(/<\?(=|php\b)([\s\S]*?)\?>/g, (block, open, body) => {
+            if (open !== '=' && !/\b(?:echo|print|printf)\b/.test(body)) {
+                return '';
+            }
+            const phrase = /\b__\(\s*('(?:\\.|[^'\\])*'|"(?:\\.|[^"\\])*")\s*\)/.exec(body);
+            if (!phrase) {
+                unknown = true;
+                return '';
+            }
+            return literalOf(phrase[1]);
+        })
+        .replace(/\$\{([^{}]*)\}/g, (expression, body) => literalOf(body))
+        .replace(/<[^>]*>/g, ' ');
+    if (unknown || text.includes('${')) {
+        return null;
+    }
+    return text.replace(/&\w+;|[^\p{L}\p{N}\s]/gu, ' ').replace(/\s+/g, ' ').trim();
+}
+
+function checkLinkText(tag, doc, report) {
+    if (tag.name !== 'a' || typeof doc.source !== 'string') {
+        return;
+    }
+    const end = doc.source.indexOf('</a', tag.end);
+    if (end === -1) {
+        return;
+    }
+    const text = statedLinkText(doc.source.slice(tag.end, end));
+    if (text !== null && GENERIC_LINK_TEXTS.has(text.toLowerCase())) {
+        report(tag.start, 'generic-link-text', `<a> reads "${text}" and names no target`);
+    }
+}
+
+const NEW_TAB_NOTICE = /opens in a new (?:tab|window)|new_?tab/i;
+const NEW_TAB_ATTRIBUTE = /(?:^|\s)target\s*=\s*\\?["']_blank/;
+
+/**
+ * new-tab-notice on a link the source states as a tag. A PHP class builds a
+ * link in parts: checkNewTabStrings() reads it.
+ */
+function checkNewTab(tag, doc, report) {
+    // The text as written: PHP blocks and expressions are not masked in it.
+    const written = (from, to) => (typeof doc.source === 'string' ? doc.source.slice(from, to) : doc.masked.slice(from - doc.base, to - doc.base));
+    const rawAttribute = (attr) => (attr.start < 0 ? attr.value ?? '' : written(attr.start, attr.end));
+    if (tag.name !== 'a' || doc.kind === 'class' || !tag.attrs.some((attr) => attrName(attr) === 'target' && rawAttribute(attr).includes('_blank'))) {
+        return;
+    }
+    const label = getAttr(tag, 'aria-label');
+    let name;
+    if (label) {
+        name = rawAttribute(label);
+    } else {
+        // A part hidden from the accessibility tree is in no name.
+        name = written(tag.end, Infinity).split('</a', 1)[0]
+            .replace(/<([a-z][\w-]*)\b[^>]*\baria-hidden="true"[^>]*>[\s\S]*?<\/\1>/g, ' ');
+    }
+    if (!NEW_TAB_NOTICE.test(name)) {
+        report(tag.start, 'new-tab-notice', label ? 'the aria-label of a link that opens a new tab does not say so' : 'a link opens a new tab and its text does not say so');
+    }
+}
+
+/**
+ * new-tab-notice on the attribute strings kept outside a tag: the link they
+ * end up in is not stated, so the words are looked for in the whole file.
+ */
+function checkNewTabStrings(strings, tags, report) {
+    if (strings.some((string) => /opens in a new (?:tab|window)/i.test(string.value))) {
+        return;
+    }
+    for (const string of strings) {
+        if (NEW_TAB_ATTRIBUTE.test(string.value) && !tags.some((tag) => tag.start <= string.start && string.start < tag.end)) {
+            report(string.start, 'new-tab-notice', 'a string adds target="_blank" to a link and the file never says "(opens in a new tab)"');
+        }
+    }
+}
+
 const NAME_ATTRIBUTES = new Set(['aria-label', 'aria-roledescription', 'aria-description', 'aria-placeholder', 'placeholder', 'title']);
 
 function checkLiteralNames(tag, report, doc) {
@@ -1701,8 +1834,11 @@ function checkDocument(doc, report) {
     for (const tag of tags) {
         if (tag.type === 'open') {
             checkTag(tag, doc, report, forms);
+            checkLinkText(tag, doc, report);
+            checkNewTab(tag, doc, report);
         }
     }
+    return tags;
 }
 
 const CONTROL_CLASS_VARIABLE = /\$(?:input|field|select|textarea|control)[A-Za-z]*Class(?:es|List)?\b\s*(?:\.?=)/g;
@@ -1872,7 +2008,7 @@ function checkStylesheet(source, report) {
 // The rules that hold on the markup a PHP class spells through its literals.
 // literal-name does not: a literal there is often a value passed to __() or a
 // class constant, which the reader cannot tell from a written name.
-const CLASS_RULES = new Set(['swapped-live-region', 'positive-tabindex', 'tint-text', 'filled-focus', 'field-border', 'img-alt', 'iframe-title', 'viewport-zoom', 'password-autocomplete', 'signin-autocomplete']);
+const CLASS_RULES = new Set(['swapped-live-region', 'positive-tabindex', 'tint-text', 'filled-focus', 'field-border', 'img-alt', 'iframe-title', 'viewport-zoom', 'password-autocomplete', 'signin-autocomplete', 'new-tab-notice']);
 
 // `a11y-literal: <reason>` in a comment of any kind; the reason starts with a
 // letter, so `<!-- a11y-literal: -->` gives none.
@@ -1912,7 +2048,8 @@ export function checkSource(source, kind) {
         const doc = {
             kind, source, masked: php.masked, base: 0, strings: php.strings, expressions: php.blocks, blocks: php.blocks, maskedAt: (offset) => php.masked[offset], literalAllowed,
         };
-        checkDocument(doc, report);
+        const tags = checkDocument(doc, report);
+        checkNewTabStrings(php.strings, tags, report);
         checkPhpCode(source, php, report);
         checkStrings(php.strings, report);
     } else if (kind === 'layout') {
@@ -1924,6 +2061,7 @@ export function checkSource(source, kind) {
     } else if (kind === 'class') {
         const { masked, strings } = maskPhpClass(source);
         checkDocument({ kind, masked, base: 0, strings: [], maskedAt: (offset) => masked[offset] }, report);
+        checkNewTabStrings(strings, [], report);
         checkStrings(strings, report);
     } else if (kind === 'script') {
         const lexed = lexScript(source);
@@ -1988,23 +2126,36 @@ function isCssTemplatePart(string, templates) {
 export const KINDS = ['template', 'layout', 'script', 'stylesheet', 'class'];
 
 /**
- * Runs the gate on a repository root; returns `{ files, counts, hits }`,
- * `counts` being the number of files read per kind.
+ * Runs the gate on a repository root; returns `{ files, counts, exempted,
+ * hits }`, `counts` being the number of files read per kind and `exempted`
+ * the links NEW_TAB_EXEMPTIONS leaves out.
  */
 export function runGate(root) {
     const files = collectFiles(root);
     const counts = Object.fromEntries(KINDS.map((kind) => [kind, 0]));
     const hits = [];
+    let exempted = 0;
     for (const file of files) {
         counts[file.kind]++;
         const source = readFileSync(file.path, 'utf8');
         const rel = relative(root, file.path).split(sep).join('/');
-        for (const hit of checkSource(source, file.kind)) {
-            hits.push({ file: rel, ...hit });
+        const exemption = NEW_TAB_EXEMPTIONS.find((entry) => entry.file === rel);
+        const found = checkSource(source, file.kind);
+        const links = found.filter((hit) => hit.rule === 'new-tab-notice');
+        const exempt = exemption !== undefined && links.length === exemption.links;
+        if (exempt) {
+            exempted += links.length;
+        } else if (exemption && links.length < exemption.links) {
+            hits.push({ file: rel, line: 1, rule: 'new-tab-notice', message: `NEW_TAB_EXEMPTIONS lists ${exemption.links} for this file, which has ${links.length}: update the entry` });
+        }
+        for (const hit of found) {
+            if (!exempt || hit.rule !== 'new-tab-notice') {
+                hits.push({ file: rel, ...hit });
+            }
         }
     }
     hits.sort((a, b) => a.file.localeCompare(b.file) || a.line - b.line);
-    return { files: files.length, counts, hits };
+    return { files: files.length, counts, exempted, hits };
 }
 
 export function parseCliArgs(argv) {
@@ -2062,7 +2213,7 @@ export function main(argv) {
     }
     const count = result.hits.length;
     const perKind = KINDS.map((kind) => `${result.counts[kind]} ${kind}`).join(', ');
-    console.error(`a11y-static: ${result.files} files (${perKind}), ${count} ${count === 1 ? 'failure' : 'failures'}`);
+    console.error(`a11y-static: ${result.files} files (${perKind}), ${count} ${count === 1 ? 'failure' : 'failures'}${result.exempted ? `, ${result.exempted} ${result.exempted === 1 ? 'link' : 'links'} exempt from new-tab-notice` : ''}`);
     // On this repository every kind exists: a kind read zero times means a
     // source tree moved and the gate silently stopped reading it.
     const missing = options.root === DEFAULT_ROOT ? KINDS.filter((kind) => result.counts[kind] === 0) : [];

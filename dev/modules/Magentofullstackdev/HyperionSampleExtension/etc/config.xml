@@ -21,6 +21,10 @@
                 <!-- The optional field of an Italian shipping address; it does not need the master switch. -->
                 <delivery_field>0</delivery_field>
             </general>
+            <security>
+                <!-- Requests of one client to the kit's points endpoint per 10 seconds; 0 for no limit. -->
+                <points_limit>30</points_limit>
+            </security>
         </hyperion_sample_extension>
         <carriers>
             <hyperionlocker>

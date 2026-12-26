@@ -1,6 +1,6 @@
 # Accessibility
 
-Hyperion 0.9.0-beta.10 **partially conforms to WCAG 2.2 Level AA**: three
+Hyperion 0.9.0-beta.10 **partially conforms to WCAG 2.2 Level AA**: two
 success criteria are not fully met on the surfaces listed under
 [Known gaps](#known-gaps), and one situation was not verified. The
 evaluation ran from 2026-12-03 to 2026-12-22 on the configuration described
@@ -207,7 +207,6 @@ Known on 2026-12-22. The same items are in
 | Success criterion | Where | Effect on the user | Workaround | Fix |
 |---|---|---|---|---|
 | 2.2.1 Timing Adjustable (A) | Checkout, signed-in customer | The session ends after the store's cookie lifetime without activity (one hour by default). Nothing warns beforehand and nothing extends it from the page. Afterwards a dialog says so, keeps what was typed in that tab and offers "Sign in again". | The merchant sets the cookie lifetime above 72000 seconds and a server session lifetime at least as long (the criterion exempts a limit longer than 20 hours): [Known limitations](./known-limitations.md#checkout-and-cart-behavior-to-know). | No release assigned yet |
-| 2.2.1 Timing Adjustable (A), 3.3.1 Error Identification (A) | Product page: a required group of checkboxes (custom options of the checkbox type, checkbox and multiple select options of a bundle, the links of a downloadable product) | Add to Cart with none of the boxes chosen is answered by a message that closes after 8 seconds (it waits while the pointer or the focus is on it) and does not name the group. The message is announced to a screen reader; nothing stays on the page. | The required group carries the asterisk of a required field. Required text, select and radio options and grouped quantities are checked in the page, with a message next to the field. | No release assigned yet |
 | 3.3.8 Accessible Authentication (Minimum) (AA) | Sign in, registration and password reset when the merchant turns on Magento's image CAPTCHA (off by default) | The shopper must copy distorted characters to sign in. | The merchant leaves the image CAPTCHA off and uses an invisible reCAPTCHA type. "Reload" gives another image. On Mage-OS 4 "Sign in with Passkey" needs no CAPTCHA. | None planned: the option is Magento's |
 
 Not verified, so not counted as met: a customer session that ends while a
@@ -224,7 +223,9 @@ Not failures of a criterion, but a user notices them:
 - A filtered or a second page of a listing keeps the title of the category;
   the documents of an order share the title of the order; the success page
   has Magento's title "Success Page".
-- A link that opens a new tab does not say so.
+- In the checkout, "What is PayPal?" and the two links of the reCAPTCHA note
+  open a new tab and do not say so; every other link that does ends with a
+  visually hidden "(opens in a new tab)".
 - In the checkout, "Have a promo code?", "Add gift options" and "Add New
   Address" are replaced by what they open: the next press of Tab continues
   inside it.
