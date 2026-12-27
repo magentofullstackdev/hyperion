@@ -4,3 +4,4 @@
 #   git -c gpg.format=ssh -c gpg.ssh.allowedSignersFile=.github/allowed_signers tag -v <tag>
 # and requires a valid signature when the repository variable
 # REQUIRE_SIGNED_TAGS is true.
+sergiu.ro@magentofullstack.dev ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIDhre0mACDUCWOHKuzTrO3ybIzRP10HqA31PX6URauxh
