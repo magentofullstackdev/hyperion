@@ -129,7 +129,7 @@ form `#<attributeId>=<optionId>` or `?<attributeCode>=<optionId>` preselect
 options.
 
 **Phone add bar.** Below 768 px a bar with the product name, the price and an
-Add to Cart button (block `hyperion.product.sticky_atc`) slides in once the
+Add to Cart button (block `hyperion.product.sticky_atc`) appears once the
 main button leaves the screen. A hidden bar is not focusable; without
 JavaScript it never shows.
 

@@ -257,9 +257,9 @@ describe('<hyperion-gallery> variant images', () => {
 
     test('an update that resolves to the base set while it is shown keeps the active slide and the track', async () => {
         const scroll = vi.fn();
-        Element.prototype.scrollIntoView = scroll;
+        Element.prototype.scrollTo = scroll;
         onTestFinished(() => {
-            delete Element.prototype.scrollIntoView;
+            delete Element.prototype.scrollTo;
         });
         const { el } = gallery();
         await mount(el);
@@ -292,9 +292,9 @@ describe('<hyperion-gallery> variant images', () => {
 
     test('a different set starts from its first slide and scrolls the track there at once', async () => {
         const scroll = vi.fn();
-        Element.prototype.scrollIntoView = scroll;
+        Element.prototype.scrollTo = scroll;
         onTestFinished(() => {
-            delete Element.prototype.scrollIntoView;
+            delete Element.prototype.scrollTo;
         });
         const { el } = gallery(stills);
         await mount(el);
@@ -307,8 +307,8 @@ describe('<hyperion-gallery> variant images', () => {
         await el.updateComplete;
         expect(selected(el)).toBe(0);
         expect(scroll).toHaveBeenCalledTimes(1);
-        expect(scroll.mock.contexts[0]).toBe(slides(el)[0]);
-        expect(scroll.mock.calls[0][0]).toMatchObject({ inline: 'start', behavior: 'auto' });
+        expect(scroll.mock.contexts[0]).toBe(track(el));
+        expect(scroll.mock.calls[0][0]).toMatchObject({ behavior: 'auto' });
     });
 });
 
@@ -444,19 +444,57 @@ describe('<hyperion-gallery> navigation', () => {
         expect(thumbs(el)[1].getAttribute('aria-controls')).toBe(slides(el)[1].id);
     });
 
-    test('a thumbnail click scrolls its slide into view', async () => {
+    test('a thumbnail click scrolls the track to its slide, never the page', async () => {
         const scroll = vi.fn();
-        Element.prototype.scrollIntoView = scroll;
+        const intoView = vi.fn();
+        Element.prototype.scrollIntoView = intoView;
+        Element.prototype.scrollTo = scroll;
         try {
             const { el } = gallery();
             await mount(el);
+            vi.spyOn(track(el), 'getBoundingClientRect').mockReturnValue({ left: 16 });
+            track(el).scrollLeft = 350;
+            vi.spyOn(slides(el)[2], 'getBoundingClientRect').mockReturnValue({ left: 366 });
             thumbs(el)[2].click();
             await el.updateComplete;
-            expect(scroll.mock.contexts[0]).toBe(slides(el)[2]);
-            expect(scroll.mock.calls[0][0]).toMatchObject({ inline: 'start', block: 'nearest', container: 'nearest' });
+            expect(scroll.mock.contexts[0]).toBe(track(el));
+            expect(scroll.mock.calls[0][0]).toMatchObject({ left: 700 });
+            expect(scroll.mock.calls[0][0]).not.toHaveProperty('top');
+            expect(intoView).not.toHaveBeenCalled();
         } finally {
             delete Element.prototype.scrollIntoView;
+            delete Element.prototype.scrollTo;
         }
+    });
+
+    test('an active thumbnail outside the strip scrolls the strip to it, never the page', async () => {
+        const scroll = vi.fn();
+        const intoView = vi.fn();
+        Element.prototype.scrollBy = scroll;
+        Element.prototype.scrollIntoView = intoView;
+        onTestFinished(() => {
+            delete Element.prototype.scrollBy;
+            delete Element.prototype.scrollIntoView;
+        });
+        const { el } = gallery();
+        await mount(el);
+        const strip = sr(el).querySelector('[part="thumbs"]');
+        vi.spyOn(strip, 'getBoundingClientRect').mockReturnValue({ left: 0, right: 100 });
+        const place = (index, left) => vi.spyOn(thumbs(el)[index], 'getBoundingClientRect').mockReturnValue({ left, right: left + 60 });
+        place(2, 140);
+        key(track(el), 'End');
+        await el.updateComplete;
+        const ofStrip = () => scroll.mock.calls.filter((_call, i) => scroll.mock.contexts[i] === strip).map(([options]) => options.left);
+        expect(ofStrip()).toEqual([100]);
+        place(1, 20);
+        key(track(el), 'ArrowLeft');
+        await el.updateComplete;
+        expect(ofStrip()).toEqual([100]);
+        place(0, -30);
+        key(track(el), 'Home');
+        await el.updateComplete;
+        expect(ofStrip()).toEqual([100, -30]);
+        expect(intoView).not.toHaveBeenCalled();
     });
 
     test('a swipe selects the slide the track settles on; a programmatic scroll waits for its target', async () => {
@@ -475,9 +513,9 @@ describe('<hyperion-gallery> navigation', () => {
 
             disconnect() {}
         });
-        Element.prototype.scrollIntoView = () => {};
+        Element.prototype.scrollTo = () => {};
         onTestFinished(() => {
-            delete Element.prototype.scrollIntoView;
+            delete Element.prototype.scrollTo;
         });
         const { el } = gallery();
         await mount(el);
@@ -562,9 +600,9 @@ describe('<hyperion-gallery> deferred slides', () => {
     });
 
     test('a thumbnail jump arms the target slide and both of its neighbors', async () => {
-        Element.prototype.scrollIntoView = () => {};
+        Element.prototype.scrollTo = () => {};
         onTestFinished(() => {
-            delete Element.prototype.scrollIntoView;
+            delete Element.prototype.scrollTo;
         });
         const { el } = gallery(five);
         await mount(el);
@@ -1098,7 +1136,8 @@ describe('<hyperion-gallery> stylesheet', () => {
     test('no inline style binding, runtime style element or offset arithmetic in the source', () => {
         expect(source).not.toMatch(/\sstyle="/);
         expect(source).not.toMatch(/createElement\(['"]style['"]\)/);
-        expect(source).not.toMatch(/scrollLeft|translateX/);
+        // The track goes to the box of a slide, never to an index times a width (wrong in a right to left page).
+        expect(source).not.toMatch(/offsetLeft|offsetWidth|translateX/);
         expect(source).not.toMatch(/_swiped|_onSwipe/);
     });
 });

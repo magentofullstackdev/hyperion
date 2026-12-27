@@ -36,6 +36,7 @@ if (document.querySelector('hyperion-gtag')) {
 
 import { installCheckoutLinkBusy } from './lib/checkout-link-busy.js';
 import { forgetCheckoutDraftsAfterSignOut } from './lib/checkout-drafts.js';
+import { installSwapAnchor } from './lib/swap-anchor.js';
 import { whenThemeStylesheetReady } from './lib/theme-stylesheet.js';
 // The confirmation dialog answers `hx-confirm` from the first htmx event on,
 // so it is the one component the entry carries and registers itself.
@@ -623,6 +624,7 @@ function init() {
     document.body.addEventListener('click', onDataPostClick);
     document.body.addEventListener('click', onSubmenuToggleClick);
     installCheckoutLinkBusy(document);
+    installSwapAnchor(document);
     document.body.addEventListener('click', onSearchToggleClick);
     document.addEventListener('keydown', onDocumentKeydown);
 }

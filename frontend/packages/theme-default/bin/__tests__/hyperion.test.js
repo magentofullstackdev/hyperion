@@ -90,6 +90,7 @@ const HEALTHY = {
     },
     locales: ['en_US'],
     imageBacklog: 0,
+    designScripts: [],
 };
 
 /** The report for the tree, by check id; `change` edits the facts of a healthy install. */
@@ -396,7 +397,7 @@ describe('doctor', () => {
         expect(report).toMatchObject({ version: HYPERION_VERSION, root, themes: [join(root, THEME)], errors: 0 });
         expect(report.checks.map(({ id }) => id)).toEqual([
             'node', 'parent-present', 'manifest', 'static-deployed', 'minify', 'caching-application', 'http-cache-hosts', 'vcl-version',
-            'checkout-flag', 'consumers', 'image-companions', 'trusted-proxies', 'multishipping', 'session-concurrency',
+            'checkout-flag', 'consumers', 'image-companions', 'trusted-proxies', 'multishipping', 'session-concurrency', 'design-scripts',
             'child-theme-xml', 'version-drift', 'child-build', 'stale-overrides', 'critical-fold', 'contract-attributes', 'physical-utilities',
         ]);
         expect(report.checks.every(({ status, message }) => ['ok', 'warning', 'error', 'skipped'].includes(status) && message)).toBe(true);
@@ -437,17 +438,34 @@ describe('doctor', () => {
         ['multishipping', 'warning', (facts) => { facts.config['multishipping/options/checkout_multiple'] = '1'; }],
         ['session-concurrency', 'warning', (facts) => { facts.env.sessionConcurrency = 6; }],
         ['session-concurrency', 'warning', (facts) => { facts.env.sessionSave = 'valkey'; facts.env.sessionConcurrency = null; }],
+        ['design-scripts', 'warning', (facts) => { facts.designScripts = [{ path: 'design/head/includes', stores: ['default', 'it_it'] }]; }],
     ])('%s answers %s', (id, status, change) => {
         installParent();
         expect(checks()[id].status).toBe('ok');
         expect(checks(change)[id]).toMatchObject({ status, remedy: expect.any(String) });
     });
 
+    test('a script pasted into a design configuration field is named with its field and store views, never with its content', () => {
+        installParent();
+        const found = checks((facts) => {
+            facts.designScripts = [
+                { path: 'design/head/includes', stores: ['default'] },
+                { path: 'design/footer/absolute_footer', stores: ['default', 'it_it'] },
+            ];
+        })['design-scripts'];
+
+        expect(found.status).toBe('warning');
+        expect(found.message).toContain('Scripts and Style Sheets (default)');
+        expect(found.message).toContain('Miscellaneous HTML (default, it_it)');
+        expect(found.remedy).toContain('docs/third-party-scripts.md');
+        expect(checks((facts) => { facts.designScripts = null; })['design-scripts']).toMatchObject({ status: 'skipped', message: expect.stringContaining('unknown') });
+    });
+
     test('what PHP cannot read is skipped, never guessed', () => {
         installParent();
-        const result = checks((facts) => { facts.env = null; facts.config = null; facts.locales = null; facts.imageBacklog = null; });
+        const result = checks((facts) => { facts.env = null; facts.config = null; facts.locales = null; facts.imageBacklog = null; facts.designScripts = null; });
 
-        for (const id of ['minify', 'caching-application', 'http-cache-hosts', 'checkout-flag', 'consumers', 'trusted-proxies', 'multishipping', 'session-concurrency']) {
+        for (const id of ['minify', 'caching-application', 'http-cache-hosts', 'checkout-flag', 'consumers', 'trusted-proxies', 'multishipping', 'session-concurrency', 'design-scripts']) {
             expect(result[id], id).toMatchObject({ status: 'skipped', message: expect.stringContaining('unknown') });
         }
         expect(result.report.errors).toBe(0);

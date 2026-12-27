@@ -21,7 +21,7 @@ $contactUrl = $block->getContactUrl();
 // the newsletter is off, and the whole column goes with it.
 $subscribeHtml = trim((string) $block->getChildHtml('subscribe'));
 ?>
-<?php /* The id is the render blocking marker of the pages with an inline critical sheet
+<?php /* The id is the render blocking marker of every page
          (HyperionCore RenderBlockingMarkerPlugin, `<link rel="expect">`): the first paint waits
          until the parser has reached the footer. */ ?>
 <footer id="hyperion-footer" role="contentinfo" class="bg-inverted text-on-inverted-muted mt-auto">

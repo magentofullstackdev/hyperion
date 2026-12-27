@@ -16,15 +16,16 @@
 //     expanded group does not snap back to the server default. The accordion
 //     is exclusive and an applied filter leaves the list, so often NO open
 //     card of the page survives: then the card of the filter just applied or
-//     removed opens, else the server defaults stay (the first card open);
+//     removed opens when the new block has it, else every card stays closed
+//     (another group opening by itself reads as a jump of the list);
 //   * the keyboard focus: when it was inside the block (a filter option or a
 //     chip was activated) it moves to the chip of that filter, else to that
 //     filter's card, else to the first chip or card, else to the first
 //     control of the block, else to the grid root. It moves at the settle of
 //     the new block, not right after the swap: until then htmx keeps the old
-//     block's `class` on new elements with the same id, so the chips wrapper
-//     of an unfiltered listing is still `hidden` and a browser refuses the
-//     focus to the new chip. It moves only while the focus is lost, and it
+//     block's `class` on new elements with the same id, so a wrapper that a
+//     template hides with a class still is, and a browser refuses the focus
+//     inside it. It moves only while the focus is lost, and it
 //     scrolls the target into view only when the focus was a keyboard focus
 //     (`:focus-visible`): a chip can sit above the viewport, or above the
 //     scrolled body of the phone drawer, while a pointer user is not moved;
@@ -76,23 +77,15 @@ export function installListingFilters(root = document) {
         const cards = Array.from(fragment.querySelectorAll(CARD));
         if (!open.size || !cards.length) return;
 
-        const defaults = cards.map((card) => card.open);
         let survived = false;
         for (const card of cards) {
             card.open = open.get(card.dataset.hyperionFilter) === true;
             survived ||= card.open;
         }
         if (survived) return;
-        // The only open card was the one just used and it is gone (its filter
-        // is applied), or a chip brought a card back: the applied / removed
-        // filter's card opens when it is in the new block, else the server
-        // defaults stand.
-        const applied = activeKey ? cards.find((card) => card.dataset.hyperionFilter === activeKey) : null;
-        if (applied) {
-            applied.open = true;
-        } else {
-            cards.forEach((card, index) => { card.open = defaults[index]; });
-        }
+        // A chip brought its card back, or the filter just used stays in the list.
+        const used = activeKey ? cards.find((card) => card.dataset.hyperionFilter === activeKey) : null;
+        if (used) used.open = true;
     };
 
     // The settle of the new block only: a settle of another swap (the grid,

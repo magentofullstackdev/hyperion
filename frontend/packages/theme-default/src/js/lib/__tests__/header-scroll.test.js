@@ -290,6 +290,14 @@ describe('header styles around the fixed panels', () => {
         expect(before.split('{').length).toBe(before.split('}').length);
     });
 
+    test('the listing bar docks through its sticky offset, so a bar still in the flow of the page does not move', () => {
+        const body = ruleBody('html[data-hyperion-header-hidden] [data-hyperion-listing-bar]');
+        expect(body).toMatch(/\btop:\s*0;/);
+        const moved = [...HEADER_CSS.matchAll(/([^{}]+)\{[^}]*\btranslate:\s*([^;]+);/g)]
+            .filter((m) => m[1].includes('[data-hyperion-listing-bar]') && m[2].trim() !== 'none');
+        expect(moved).toEqual([]);
+    });
+
     test('the shown header computes translate none: no rule sets another resting translate', () => {
         const translates = [...HEADER_CSS.matchAll(/([^{}]+)\{[^}]*\btranslate:\s*([^;]+);/g)]
             .filter((m) => /\.page-header/.test(m[1]))

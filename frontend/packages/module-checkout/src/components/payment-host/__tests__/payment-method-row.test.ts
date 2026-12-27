@@ -6,6 +6,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 const savePaymentMethod = vi.fn();
 vi.mock('../../../store/flow-actions.js', () => ({
     flowActions: () => ({ savePaymentMethod }),
+    reportPaymentStep: () => undefined,
 }));
 
 import type { PaymentContext } from '../../../../extension-api.js';
@@ -291,6 +292,53 @@ describe('<payment-method-row> as the host of a payment element', () => {
             await settle(list);
             expect(store.sectionStatus.get().payment).toBeNull();
             expect(box()).toBeNull();
+        });
+
+        it('that withdraws the selected method leaves the only offline method unchosen and the message on screen until the shopper chooses', async () => {
+            const { reconcilePaymentSelection } = await vi.importActual<typeof import('../../../store/flow-actions.js')>('../../../store/flow-actions.js');
+            const refresh = (): void => store.selectedPaymentMethod.set(
+                reconcilePaymentSelection(store.selectedPaymentMethod.get(), store.availablePaymentMethods.get(), null)
+            );
+            await withdraw();
+            refresh();
+            await settle(list);
+            expect(store.selectedPaymentMethod.get()).toBeNull();
+            expect(list.querySelector<HTMLInputElement>('#hc-pay-checkmo')?.checked).toBe(false);
+            expect(box()?.textContent?.trim()).toBe('The gateway is down.');
+
+            list.querySelector<HTMLInputElement>('#hc-pay-checkmo')?.click();
+            await settle(list);
+            expect(store.selectedPaymentMethod.get()).toBe('checkmo');
+            expect(box()).toBeNull();
+            store.selectedPaymentMethod.set(null);
+            refresh();
+            expect(store.selectedPaymentMethod.get()).toBe('checkmo');
+        });
+
+        it('that withdraws the selected method is not answered by the free method the checkout selects at a zero total', async () => {
+            const { reconcilePaymentSelection } = await vi.importActual<typeof import('../../../store/flow-actions.js')>('../../../store/flow-actions.js');
+            await withdraw();
+            store.selectedPaymentMethod.set('free');
+            await settle(list);
+            expect(box()).toBeNull();
+            store.selectedPaymentMethod.set(null);
+            expect(reconcilePaymentSelection(null, store.availablePaymentMethods.get(), null)).toBeNull();
+
+            list.querySelector<HTMLInputElement>('#hc-pay-checkmo')?.click();
+            await settle(list);
+            store.selectedPaymentMethod.set(null);
+            expect(reconcilePaymentSelection(null, store.availablePaymentMethods.get(), null)).toBe('checkmo');
+        });
+
+        it('that is fatal in a row that is not the selected one still lets the checkout choose the only offline method left', async () => {
+            const { reconcilePaymentSelection } = await vi.importActual<typeof import('../../../store/flow-actions.js')>('../../../store/flow-actions.js');
+            const kept = element();
+            store.selectedPaymentMethod.set(null);
+            await settle(list);
+            kept.emit('error', { message: 'The gateway is down.', fatal: true });
+            await settle(list);
+            expect(list.querySelector('#hc-pay-vendor_psp')).toBeNull();
+            expect(reconcilePaymentSelection(null, store.availablePaymentMethods.get(), null)).toBe('checkmo');
         });
 
         it('that is fatal does not take away a later failure of the section with its own message', async () => {

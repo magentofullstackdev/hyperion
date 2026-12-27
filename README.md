@@ -20,8 +20,9 @@
 # Hyperion
 
 Hyperion is a Magento 2 storefront theme with no parent theme. It is built
-with Tailwind CSS 3.4, Lit 3 light-DOM web components and HTMX 2, and it is
-designed to be served through Varnish with ESI fragments. It does not use
+with Tailwind CSS 3.4, Lit 3 web components (light DOM, with a shadow root
+only where a component needs one) and HTMX 2, and it is designed to be
+served through Varnish with ESI fragments. It does not use
 RequireJS, jQuery or Knockout anywhere on the storefront. The theme requires
 ten PHP modules (core, catalog, catalog mode, checkout, customer, search,
 mega menu, navigation, CMS, image), so one Composer package installs the
@@ -35,7 +36,7 @@ Built and maintained by [Sergiu Ro](https://ropot.dev).
 
 | | |
 |---|---|
-| Release | <!-- hyperion-version -->0.9.0-beta.10<!-- /hyperion-version -->, public beta |
+| Release | <!-- hyperion-version -->0.9.0-beta.11<!-- /hyperion-version -->, public beta |
 | Website | [hyperionfront.dev](https://hyperionfront.dev) |
 | Live demo | [demo.hyperionfront.dev](https://demo.hyperionfront.dev) |
 | License | [MIT](./LICENSE) |
@@ -64,12 +65,12 @@ candidate; each row shows the release and the date of its run.
 
 | Tier | Platform | PHP | Varnish | Mode | Release | Date | E2E suite |
 |---|---|---|---|---|---|---|---|
-| 1 | Magento Open Source 2.4.9 (clean install on Luma sample data) | 8.4 | 7.7 | developer | 0.9.0-beta.10 | 2026-12-23 | 89 / 89 |
-| 1 | Magento Open Source 2.4.9, same install, JS, CSS and HTML minification on | 8.4 | 7.7 | production | 0.9.0-beta.9 | 2026-12-06 | 89 / 89 |
-| 1 | Mage-OS 4.2.0 (clean install on Luma sample data, OpenSearch 3.9, Valkey 8.1, MariaDB 12.3) | 8.5 | 7.7 | developer | 0.9.0-beta.10 | 2026-12-23 | 89 / 89 |
+| 1 | Magento Open Source 2.4.9 (clean install on Luma sample data) | 8.4 | 7.7 | developer | 0.9.0-beta.11 | 2026-12-27 | 89 / 89 |
+| 1 | Magento Open Source 2.4.9, same install, JS, CSS and HTML minification on | 8.4 | 7.7 | production | 0.9.0-beta.11 | 2026-12-27 | 89 / 89 |
+| 1 | Mage-OS 4.2.0 (clean install on Luma sample data, OpenSearch 3.9, Valkey 8.1, MariaDB 12.3) | 8.5 | 7.7 | developer | 0.9.0-beta.11 | 2026-12-26 | 89 / 89 |
 | 1 | Magento Open Source 2.4.9 (clean install on Luma sample data, OpenSearch 3.9, Valkey 9, MariaDB 12.3) | 8.5 | 8 | developer and production | 0.9.0-beta.10 | 2026-12-23 | 89 / 89 |
-| 2 | Magento Open Source 2.4.8-p5 (clean install on Luma sample data)| 8.3 | 7.6 | developer | 0.9.0-beta.10 | 2026-12-23 | 89 / 89 |
-| 2 | Mage-OS 3.6.0 (clean install on Luma sample data, OpenSearch 3.9, Valkey)| 8.4 | 7.7 | developer | 0.9.0-beta.10 | 2026-12-23 | 89 / 89 |
+| 2 | Magento Open Source 2.4.8-p5 (clean install on Luma sample data)| 8.3 | 7.6 | developer | 0.9.0-beta.11 | 2026-12-27 | 89 / 89 |
+| 2 | Mage-OS 3.6.0 (clean install on Luma sample data, OpenSearch 3.9, Valkey)| 8.4 | 7.7 | developer | 0.9.0-beta.11 | 2026-12-26 | 89 / 89 |
 
 The Magento 2.4.9 / PHP 8.5 / Varnish 8 row installs from the published
 Composer repository, so its battery runs after a release is published.
@@ -110,8 +111,8 @@ The verified procedure, run from the Magento root (details and every option in
 composer config repositories.hyperion composer https://repo.hyperionfront.dev/
 composer config minimum-stability beta      # beta release; prefer-stable keeps everything else stable
 composer config prefer-stable true
-composer require magentofullstackdev/theme-hyperion:^0.9.0-beta.10
-composer require magentofullstackdev/module-hyperion-sample-data:^0.9.0-beta.10   # optional, Luma sample data stores only
+composer require magentofullstackdev/theme-hyperion:^0.9.0-beta.11
+composer require magentofullstackdev/module-hyperion-sample-data:^0.9.0-beta.11   # optional, Luma sample data stores only
 bin/magento setup:upgrade
 bin/magento setup:di:compile
 bin/magento setup:static-content:deploy -f
@@ -308,6 +309,7 @@ The short version; the full list is in [Known limitations](./docs/known-limitati
 - [Configuration](./docs/configuration.md)
 - [How the storefront behaves](./docs/storefront.md)
 - [Analytics and consent](./docs/analytics.md)
+- [Third-party scripts](./docs/third-party-scripts.md)
 - [Varnish and caching](./docs/varnish.md)
 - [Crawlers: robots.txt and rate limits](./docs/varnish.md#crawlers)
 - [Child themes](./docs/child-themes.md)

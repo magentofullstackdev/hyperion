@@ -448,7 +448,7 @@ const applyFirstFilter = async (page, scope) => {
     await Promise.all([page.waitForResponse((r) => /hyperion\/(category\/filter|catalog\/search)/.test(r.url()), { timeout: 20000 }).catch(() => null), link.click()]);
     const shown = await opened(page, () => {
         const chips = document.querySelector('#hyperion-active-filters');
-        return !!chips && !chips.classList.contains('hidden') && !!chips.querySelector('a[href], button');
+        return !!chips && !chips.hidden && !!chips.querySelector('a[href], button');
     });
     await sleep(700);
     return shown;

@@ -77,6 +77,12 @@ describe('layered navigation output', () => {
         expect(wrapper).toMatch(/\shx-swap="outerHTML"/);
     });
 
+    test('the empty active filters wrapper is hidden by its attribute, its classes never change', () => {
+        // htmx keeps the old `class` of an element with the same id until the settle of a swap.
+        const line = source['state.phtml'].split('\n').find((row) => row.startsWith('<div id="hyperion-active-filters"'));
+        expect(line).toMatch(/class="[^"<]*\[&\[hidden\]\]:hidden[^"<]*"<\?= empty\(\$activeFilters\) \? ' hidden' : '' \?>>$/);
+    });
+
     test('the filter renderer puts them on its swatch list and its option list', () => {
         const filter = source['filter.phtml'];
         expect(filter).toMatch(/\$inherited = \$fragmentUrl !== '' \? ' hx-target="#' \. \$escaper->escapeHtmlAttr\(\$gridId\) \. '" hx-swap="outerHTML"' : '';/);

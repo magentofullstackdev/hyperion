@@ -97,3 +97,5 @@
 "Off (no consent signal)","Uit (geen toestemmingssignaal)"
 "Basic (nothing loads before consent)","Basis (niets laden vóór toestemming)"
 "Advanced (loads with consent denied)","Geavanceerd (laadt met toestemming geweigerd)"
+"Hyperion: the design configuration holds a script in %1 (%2). It loads on every page without the cookie consent and without a load policy, and the checkout page refuses inline scripts. Use a Google Tag Manager container or a module instead: see docs/third-party-scripts.md of the theme.","Hyperion: de ontwerpconfiguratie bevat een script in %1 (%2). Het laadt op elke pagina zonder cookietoestemming en zonder laadregel, en de afrekenpagina weigert inline scripts. Gebruik in plaats daarvan een Google Tag Manager-container of een module: zie docs/third-party-scripts.md van het thema."
+"and %1 more","en nog %1"

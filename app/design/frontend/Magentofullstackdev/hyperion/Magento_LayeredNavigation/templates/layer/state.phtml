@@ -33,6 +33,9 @@ $gridId = $listing->getGridTargetId();
     The wrapping element is always emitted (even when no filters are
     active) so the active filters area keeps a stable id inside the
     layered navigation wrapper the fragment response swaps out of band.
+    Empty, it is hidden by its attribute, not by a class: htmx keeps the
+    old `class` until a swap settles, and the chips of the first filter
+    would push the list down a moment after it moved up.
     `data-hyperion-filter` on a chip names the filter it removes, so
     lib/listing-filters.js can give the focus back to the right chip
     after the swap.
@@ -43,7 +46,7 @@ $gridId = $listing->getGridTargetId();
     public URL in its `HX-Push-Url` header. The chip text keeps the space
     between "Name:" and the value; the rows are printed flush left.
 */ ?>
-<div id="hyperion-active-filters"<?php if ($fragmentUrl !== ''): ?> hx-target="#<?= $escaper->escapeHtmlAttr($gridId) ?>" hx-swap="outerHTML"<?php endif; ?> class="<?= empty($activeFilters) ? 'hidden' : 'flex flex-wrap items-center gap-2 mb-4' ?>">
+<div id="hyperion-active-filters"<?php if ($fragmentUrl !== ''): ?> hx-target="#<?= $escaper->escapeHtmlAttr($gridId) ?>" hx-swap="outerHTML"<?php endif; ?> class="flex flex-wrap items-center gap-2 mb-4 [&[hidden]]:hidden"<?= empty($activeFilters) ? ' hidden' : '' ?>>
 <?php if (!empty($activeFilters)): ?>
 <span class="text-sm text-muted font-medium"><?= $escaper->escapeHtml(__('Active filters:')) ?></span>
 <?php foreach ($activeFilters as $filter): ?>

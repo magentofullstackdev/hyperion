@@ -4,6 +4,7 @@
 import { LitElement, html, css, nothing } from 'lit';
 import { deepActiveElement, focusFirst, trapTabKey } from '../lib/focus-trap.js';
 import { dismissAllNotifications, lockBodyScroll, setPageInert, unlockBodyScroll } from '../lib/scroll-lock.js';
+import { clearEntering, markEntering } from '../lib/entering-panel.js';
 import { reducedMotion } from '../lib/motion-styles.js';
 
 /** Viewports narrower than each Tailwind breakpoint of the theme. */
@@ -300,8 +301,9 @@ export class HyperionDropdown extends LitElement {
            display switches at the end of the closing slide and at once
            when opening (allow-discrete), so the first control can take the
            focus in the frame the drawer opens; @starting-style gives the
-           entering panel its off-screen first frame. A browser without them
-           shows and hides the drawer at once. */
+           entering panel its off-screen first frame, and only while it
+           enters (lib/entering-panel.js). A browser without them shows and
+           hides the drawer at once. */
         :host([placement="drawer"]) [part="panel"][hidden] {
             display: none;
         }
@@ -312,7 +314,7 @@ export class HyperionDropdown extends LitElement {
         }
 
         @starting-style {
-            :host([placement="drawer"][open]) [part="panel"] {
+            :host([placement="drawer"][open]) [part="panel"][data-entering] {
                 transform: translateX(100%);
             }
         }
@@ -392,6 +394,7 @@ export class HyperionDropdown extends LitElement {
             if (this._open) {
                 this.setAttribute('open', '');
                 if (this._isDrawer()) {
+                    markEntering(this.shadowRoot?.querySelector('[part="panel"]'));
                     this._hold();
                     dismissAllNotifications();
                     // A modal drawer takes the focus with it; the opener
@@ -409,6 +412,7 @@ export class HyperionDropdown extends LitElement {
                 }
             } else {
                 this.removeAttribute('open');
+                clearEntering(this.shadowRoot?.querySelector('[part="panel"]'));
                 this._release();
             }
         }

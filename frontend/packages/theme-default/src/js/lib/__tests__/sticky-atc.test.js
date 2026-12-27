@@ -1,7 +1,13 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Sergiu Ro -- magentofullstackdev
 import { describe, test, expect, beforeEach, afterEach, vi } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { dirname, resolve } from 'node:path';
 import { installStickyAtc } from '../sticky-atc.js';
+
+const PRODUCT_CSS = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', 'css', 'source', '_product.css'), 'utf8')
+    .replace(/\/\*[\s\S]*?\*\//g, '');
 
 // A stand-in IntersectionObserver: the test decides when a watched element
 // enters or leaves the viewport.
@@ -146,5 +152,21 @@ describe('sticky-atc', () => {
         teardown = installStickyAtc(document);
         expect(document.querySelector('[data-hyperion-sticky-atc]').hasAttribute('data-visible')).toBe(false);
         expect(FakeObserver.instances).toHaveLength(0);
+    });
+});
+
+// Safari 26 on iOS paints a stale frame of a finished compositor animation of
+// a fixed box while the page scrolls: the bar flickers. No unit test sees it.
+describe('sticky-atc: the reveal in the stylesheet', () => {
+    const rules = [...PRODUCT_CSS.matchAll(/([^{}]+)\{([^{}]*)\}/g)]
+        .filter(([, selector]) => /^\s*:is\(\[data-hyperion-sticky-atc\], \[data-hyperion-checkout-bar\]\)(\[data-visible\])?\s*$/.test(selector));
+
+    test('the bar animates nothing the browser hands to its compositor', () => {
+        const transitions = rules.map(([, , body]) => body.match(/\btransition:([^;]+);/)?.[1]).filter(Boolean);
+        expect(transitions).toHaveLength(2);
+        for (const value of transitions) {
+            expect(value).toMatch(/visibility/);
+            expect(value).not.toMatch(/\b(translate|transform|scale|rotate|opacity|filter|all)\b/);
+        }
     });
 });

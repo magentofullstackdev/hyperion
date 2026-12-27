@@ -6,6 +6,8 @@ All notable changes to Hyperion are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.9.0-beta.11] - 2026-12-27
+
 ### Added
 
 **Checkout extension contract** ([Extending Hyperion](./docs/extensions.md#payment-renderers), `extensionApi` stays `1.0-beta`; every key is optional and an extension built for 0.9.0-beta.10 runs unchanged)
@@ -22,6 +24,11 @@ All notable changes to Hyperion are documented here. The format follows
 - The sort direction control of the listings shows its name on hover and keyboard focus.
 - "Move to Wish List" in the cart sends the GA4 event `add_to_wishlist` for the product moved ([Analytics](./docs/analytics.md)).
 - The sample extension registers a rate limit for its pickup points endpoint, as the shipping extension guide asks of a carrier.
+
+**Third-party scripts** ([Third-party scripts](./docs/third-party-scripts.md), new)
+- The guide says where a script of another vendor belongs (a Google Tag Manager container, or a module), what each way into the page costs in load time, cookie consent and the checkout page's policy, and how a three-file module allows the hosts of a container's tags.
+- The script element of the Google Tag Manager container and of the direct Google tag carries the nonce of the page when the page has one (the checkout page), so the scripts Tag Manager adds for its tags are not refused for a missing nonce.
+- The admin shows a system message while "Scripts and Style Sheets" or "Miscellaneous HTML" of the design configuration holds a script, naming the field and the store views, never the content. `npx hyperion doctor` reports the same as the check `design-scripts` ([Checking an install](./docs/child-themes.md#checking-an-install)).
 
 ### Changed
 
@@ -41,16 +48,23 @@ All notable changes to Hyperion are documented here. The format follows
 
 ### Fixed
 
+- Cart, checkout and account pages (every page without an inline critical sheet): on a busy machine or a slow connection the browser could paint the header while the menu was still arriving, and the centered menu then moved (a layout shift of about 0.002). The first paint of those pages now waits for the footer, as on the home, listing and product pages.
 - Checkout, order-first gateways: when the answer of the order request was lost and the checkout found the order by reading the cart, the shopper went to the success page: a `redirect` entry did not open its route and `afterPlaceOrder()` of a payment element was not called, so the shopper read "success" without having paid. The found order now continues like an answered one: the route is opened, the element of the request that was sent is asked `afterPlaceOrder()` with the id `0`.
 - Checkout: an `afterPlaceOrder()` that threw, gave no answer in 10 seconds, or answered an unknown action or a URL the checkout refuses ended on the success page. For an entry with such a step the shopper is now never sent to the success page, nor shown a link to it, unless the step finished: the checkout goes to the entry's `fallback_route`, or says "We received your order, but its payment is not complete yet.", asks the shopper not to order again and links back to the store. Methods without such a step are unchanged.
-- Checkout: a fatal `hyperion-payment:error` withdrew the selected row and lost its message, and the keyboard focus fell to the page. The message (a general sentence without one) is now shown and announced in the payment section until another method is chosen, and the focus moves to the first method that is left. No "did not report ready in time" line is logged after an element reported an error itself, and an error before `ready` ends the placeholder of the row at once. Braintree ACH Direct Debit, local payment methods and Venmo no longer show a technical text for such an error.
+- Checkout: a fatal `hyperion-payment:error` withdrew the selected row and lost its message, and the keyboard focus fell to the page. The message (a general sentence without one) is now shown and announced in the payment section until the shopper chooses another method, and the focus moves to the first method that is left; the checkout selects none for them on that page, not even a single offline method that is left. No "did not report ready in time" line is logged after an element reported an error itself, and an error before `ready` ends the placeholder of the row at once. Braintree ACH Direct Debit, local payment methods and Venmo no longer show a technical text for such an error.
 - Checkout: a message a controller queued before a redirect to `/checkout/` (a declined or canceled payment of a gateway that restores the cart) was not shown there and appeared on the next page instead. The checkout shows and announces it once, for guests and customers; the document stays uncacheable.
 - Checkout: when the server offers several payment methods and the checkout has a row for one of them only (the others have no renderer or are not presentable), that offline method is chosen for the shopper, as when it is the only one offered.
 - Pickup points: a point whose `id` holds a control character, a lone surrogate, `<` or `>`, or whose country code is not two letters, is no longer offered: every choice of such a point failed at the save.
 - Checkout: two shipping extensions under the method list (the delivery day and the note for the courier) are 20 px apart, 12 px before, so the label of the second one no longer reads as a line of the first.
 - CI: the Mage-OS 3.6 leg accepts the two advisories published for `predis/predis` 2.x, which that platform requires; every other advisory still blocks.
 - `hyperion doctor` and the template contract: a comment removed from a `theme.xml` or a template no longer joins the text on its two sides into a tag or an attribute that is not there.
-- Cart page: a change made while another one was still being answered could be lost or leave old totals on the page (a quantity changed while a coupon was applied, a coupon applied while a quantity was saved, a second line stepped right after the first, a postcode typed while the country was being estimated). The requests of the cart now leave one after the other and every value typed meanwhile is kept and sent, for guests and customers.
+- Cart page: a change made while another one was still being answered could be lost or leave old totals on the page (a quantity changed while a coupon was applied, a coupon applied while a quantity was saved, a second line stepped right after the first, a postcode typed while the country was being estimated). The requests of the cart now leave one after the other and every change made meanwhile is kept and sent, for guests and customers.
+- Cart page: in Chrome 159 a quantity changed on a lower line of a scrolled cart sent the page down to the footer. Chrome lays the page out while htmx has the old and the new cart in it, and its scroll anchoring followed the old one. An element htmx is about to replace is no longer a scroll anchor, on every page.
+- Product page, Safari and Firefox: a color or a size chosen while the photo was partly off the screen sent the page back up to the photo. The gallery now scrolls its own track and never the page.
+- Product page and cart, Safari on iOS 26: the bar at the bottom of the screen (Add to Cart, checkout) flickered while the page scrolled. It is now uncovered with a clip instead of a slide and a fade.
+- Listings on phones: when the header hid while the Filters and Sort bar was still in the page, the bar jumped up over the title and left an empty band. It now moves only once it is docked.
+- Listings: after a filter is applied no other filter group opens by itself. Before, the first group of the new list opened when the used one had left it.
+- Filter drawer in Safari: a filter applied in the open drawer no longer makes the whole drawer leave the screen and slide in again. The mini-cart drawer has the same protection. The chips of the first filter appear together with the new list, which used to move up and then down. A child theme with its own `Magento_LayeredNavigation/templates/layer/state.phtml` takes the `hidden` attribute of the wrapper from the shipped file for the same result.
 - Product page: a required option made of checkboxes (custom options, bundle options, downloadable links) and every required option of a bundle are checked in the page before Add to Cart and before an express button opens its wallet: the message stays next to the group, names it to a screen reader and the first empty group takes the focus. Before, only the store's answer said so, in a message that closed after 8 seconds.
 - Category page: the pager of a product widget on a listing page no longer replaces the products of the category with the next page of the listing. An override of `Magento_Theme::html/pager.phtml` asks `isListingPager($block)` ([Child themes](./docs/child-themes.md)).
 - Header: the account menu showed two frames, one inside the other. The panel of the dropdown now draws the only one.
@@ -73,6 +87,24 @@ All notable changes to Hyperion are documented here. The format follows
 - Pickup points: the kit never sends more street lines than "Number of Lines in a Street Address" allows, and an address built from a point carries no invisible format characters and is never cut inside an accented letter ([Shipping extensions](./docs/shipping-extensions.md)).
 - In-store pickup on Magento 2.4.8: the store search answered with a server error in a country without a postcode pattern (Ireland, Hong Kong, the United Arab Emirates and others). The term is now read as a city there, as Magento 2.4.9 does.
 - Admin: the comment of the WebP quality setting uses the US spelling "artifacts".
+
+### Upgrade notes
+
+- **VCL or nginx change:** none.
+- **Schema or data patch:** none. `bin/magento setup:upgrade` and `bin/magento setup:di:compile` are still needed (new classes and plugins).
+- **Configuration default change:** none.
+- **Child theme contract change:** yes: the "Sign Out" placeholder of the navigation drawer, the remembered visitor template, the pager template, a removed cart template, the overrides of the child theme's build, the footer id the first paint waits for (notes 1 to 6).
+
+1. **Navigation drawer, child themes.** A child theme with its own `Magento_Theme/templates/html/header.phtml` adds the empty element `<div id="hyperion-sign-out-mobile" class="empty:hidden"></div>` at the end of its navigation drawer, or a signed-in customer finds no "Sign Out" below 1024 px. `#hyperion-remembered-mobile` stays where it is and now also receives "Signed in as".
+2. **Remembered visitor, child themes.** A child theme with its own `Magentofullstackdev_HyperionCustomer/templates/welcome/remembered.phtml` removes the wrapper that carries `hx-swap-oob` from its copy and reads the block argument `in_drawer` instead of `oob`: the box is now a child of `welcome/drawer.phtml`, which the header state entry swaps as a whole.
+3. **Pager, child themes.** A child theme with its own `Magento_Theme/templates/html/pager.phtml` takes the `isListingPager($block)` condition from the shipped file ([Child themes](./docs/child-themes.md)), or the pager of a product widget on a category page keeps replacing the category's products.
+4. **Removed template.** `Magento_Checkout/templates/cart.phtml` left the theme; an override of it in a child theme was never rendered and can be deleted.
+5. **Child theme build.** Raise `postcss-selector-parser` to 6.1.6 or later in `overrides` and `pnpm.overrides` of an existing child theme, then install again. `npx hyperion doctor` has the new check `design-scripts`.
+6. **First paint.** Every storefront page now holds its first paint until the element `#hyperion-footer` is parsed. A child theme with its own `Magento_Theme/templates/html/footer.phtml` keeps that id on its footer; without it the browser paints when the whole document is parsed.
+7. **Scripts in the design configuration.** A store that keeps a `<script>` in "Scripts and Style Sheets" or "Miscellaneous HTML" (Content > Design > Configuration) now sees a system message in the admin. Nothing changes on the storefront: the script still loads as before, and the checkout page still refuses it when it is inline. Where it belongs: [Third-party scripts](./docs/third-party-scripts.md).
+8. **Checkout, fatal payment error.** After the checkout withdrew the method the shopper had selected, it selects no other method for them on that page, also when a single offline method is left: the shopper chooses it.
+9. **Checkout extensions.** Nothing to change: an extension built for 0.9.0-beta.10 runs as it is. `fallback_route`, `description`, `logo` and `PaymentMethodOptionsProviderInterface` are optional ([Extending Hyperion](./docs/extensions.md#payment-renderers)). An entry with a step after the order (`redirect`, or an element with `afterPlaceOrder()`) no longer ends on the success page when that step fails: name a `fallback_route` to choose where the shopper lands instead of the neutral message.
+10. **Cookie notice.** The link to the policy page reads "Read the privacy and cookie policy" in the 13 languages; a store that translated "Learn more" for that link in its own catalog translates the new phrase.
 
 ## [0.9.0-beta.10] - 2026-12-23
 
@@ -1314,7 +1346,8 @@ First public beta. See the README for supported Magento versions and
   with an allowlist, htmx runs without eval or script tags.
 - Frontend toolchain: Vite 6.4.5, Vitest 3.2.7, happy-dom 21, jsdom 30 and `pnpm.overrides` for `source-map-js`, `postcss-selector-parser`, `tinypool` and `minimatch` 9 take the workspace from 5 critical and 7 high advisories to none (`pnpm audit --prod` is clean; the three moderate ones left are in the Vitest runner, not in any shipped asset). The `hyperion create` scaffold pins the same Vite and writes the same overrides (`overrides` for npm, `pnpm.overrides` for pnpm), so a new child theme audits clean too; the root `frontend/package.json` scripts run through `pnpm -r` and `pnpm --filter`.
 
-[Unreleased]: https://github.com/magentofullstackdev/hyperion/compare/v0.9.0-beta.10...HEAD
+[Unreleased]: https://github.com/magentofullstackdev/hyperion/compare/v0.9.0-beta.11...HEAD
+[0.9.0-beta.11]: https://github.com/magentofullstackdev/hyperion/compare/v0.9.0-beta.10...v0.9.0-beta.11
 [0.9.0-beta.10]: https://github.com/magentofullstackdev/hyperion/compare/v0.9.0-beta.9...v0.9.0-beta.10
 [0.9.0-beta.9]: https://github.com/magentofullstackdev/hyperion/compare/v0.9.0-beta.8...v0.9.0-beta.9
 [0.9.0-beta.8]: https://github.com/magentofullstackdev/hyperion/compare/v0.9.0-beta.7...v0.9.0-beta.8

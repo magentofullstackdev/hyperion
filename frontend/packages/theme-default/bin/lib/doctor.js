@@ -88,6 +88,9 @@ function sampleImages(cache, limit) {
     return found.slice(0, limit);
 }
 
+/** The admin labels of the design configuration fields that print markup into every page. */
+const DESIGN_FIELDS = { 'design/head/includes': 'Scripts and Style Sheets', 'design/footer/absolute_footer': 'Miscellaneous HTML' };
+
 /** Checks of the install, `[id, check]`; each check gets the context of `diagnose()`. */
 const INSTALL_CHECKS = [
     ['node', () => {
@@ -205,6 +208,15 @@ const INSTALL_CHECKS = [
         return (sessionConcurrency ?? 0) >= MIN_SESSION_CONCURRENCY
             ? ok(`${sessionConcurrency}`)
             : warning(`max_concurrency of the ${sessionSave} session is ${sessionConcurrency ?? 'not set'}: parallel requests of one session can fail`, `Run: bin/magento setup:config:set --session-save-${sessionSave}-max-concurrency=24`);
+    }],
+    ['design-scripts', ({ facts }) => {
+        if (!Array.isArray(facts.designScripts)) return null;
+        if (!facts.designScripts.length) return ok('no script in the design configuration fields');
+        const named = facts.designScripts.map(({ path, stores }) => `${DESIGN_FIELDS[path] ?? path} (${some(stores)})`);
+        return warning(
+            `a script is pasted into ${named.join(' and ')}: it loads on every page without the cookie consent and without a load policy, and the checkout page refuses an inline script`,
+            'Move it into a Google Tag Manager container or a module (docs/third-party-scripts.md).'
+        );
     }],
 ];
 

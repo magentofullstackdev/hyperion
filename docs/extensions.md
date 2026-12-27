@@ -279,7 +279,7 @@ serves a payment method code. From the sample payment module
 | `tag`, `module` | `element` only: the tag and the module that defines it |
 | `redirect_route` or `redirect_config_path` | `redirect`: exactly one; a store route (`vendor/redirect/start`) or a dot path into the checkout configuration (`payment.vendor_psp.redirectUrl`). `redirect-before-order` needs a route. |
 | `redirect_hosts` | bare lower-case host names the shopper may be sent to besides the store |
-| `fallback_route` | `element` and `redirect`: a store route of your module (`vendor/redirect/resume`) the shopper is sent to when the step after the order did not finish, see [The order pipeline](#the-order-pipeline). Written and checked like `redirect_route`. |
+| `fallback_route` | `element` and `redirect`: a store route of your module (`vendor/redirect/resume`) the shopper is sent to when the step after the order did not finish, see [The order pipeline](#the-order-pipeline). Written and checked like `redirect_route`. Name a page that finds the order and says what is open, never the success page: the checkout does not judge where the route leads. |
 | `description`, `logo` | `redirect`, `redirect-before-order` and `form`: a line of plain text under the title of the row (translated when the page is built) and a static image of your module (`Vendor_Module::images/logo.svg`) drawn in a box of 40 by 24 pixels at the end of the row. No markup and no script: a widget needs an `element` entry. |
 | `fields` | `form`: one item per field, see below |
 | `owns_place_order` | the element completes the order with a control of its own; the checkout's Place Order button is not rendered while it is selected |
@@ -366,7 +366,7 @@ to another method and back keeps its state. Members (all optional except
 | `validate()` | every order attempt, once the gates are open, first of all the elements asked (then the shipping extension and slot elements), before `getPaymentData()` | show what is missing, return a boolean (or a promise of one); `false`, a throw or no answer within 5 s stops the order |
 | `getPaymentData(signal)` | Place Order, on the settled quote | tokenize, run 3D Secure; return `PaymentData` (`method`, `po_number`, `additional_data`, `extension_attributes`; `agreement_ids` is refused). A rejection aborts the order and its message is shown. |
 | `placeOrder({ signal, data })` | instead of the order request | the order is created elsewhere; resolve a `PlaceOrderOutcome` (`placed`, `redirect`, `canceled`, `failed`) |
-| `afterPlaceOrder(order)` | the order exists: its request was answered, or the answer was lost and the checkout found the order by reading the cart (`order.orderId` is then `0`) | where to continue: `success` (default), `redirect`, `post` (an auto-submitted form), `reload`. `order.orderId` is the order's entity id, or `0` when the server's answer carried no positive id (a plugin of the order request may answer `0`, `"0"`, an empty string or null): the checkout counts the order as placed and the method still runs. Treat an id that is not positive as unknown and let the page you redirect to find the order in the checkout session (`getLastRealOrder()`), or the quote when the module creates the order on the shopper's return; never skip the redirect because of it. The method is not called when the checkout learned of the order only by reading the quote after a lost answer: the shopper then continues on the success page. |
+| `afterPlaceOrder(order)` | the order exists: its request was answered, or the answer was lost and the checkout found the order by reading the cart (`order.orderId` is then `0`) | where to continue: `success` (default), `redirect`, `post` (an auto-submitted form), `reload`. `order.orderId` is the order's entity id, or `0` when the server's answer carried no positive id (a plugin of the order request may answer `0`, `"0"`, an empty string or null): the checkout counts the order as placed and the method still runs. Treat an id that is not positive as unknown and let the page you redirect to find the order in the checkout session (`getLastRealOrder()`), or the quote when the module creates the order on the shopper's return; never skip the redirect because of it. The method is not called for an order this page sent no request for (placed in another tab and found by reading the cart): the shopper then continues on the success page. |
 | `orderFailed(error)` | the order request failed | drop single use state (a nonce) |
 | `ownsPlaceOrder` | after connection and after every event | overrides the entry's `owns_place_order` |
 
@@ -389,7 +389,11 @@ element does not call `context.setError()` for them:
   the row was the selected one, its message (a general sentence without
   one) stands in the payment section as an alert until the shopper chooses
   another method, and the keyboard focus moves to the first method that is
-  left. Write the message for the shopper: it is shown as given.
+  left. From then on the checkout selects no method by itself on that page,
+  not even a single offline method that is left: the shopper chooses.
+  (An order whose total drops to zero needs no choice: it is paid with the
+  free method, as always.)
+  Write the message for the shopper: it is shown as given.
 
 The `PaymentContext` gives the element `snapshot()` / `subscribe()` (a
 frozen view of the checkout: effective addresses, the selected methods,

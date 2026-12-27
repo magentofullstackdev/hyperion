@@ -916,7 +916,7 @@ export class HyperionGallery extends LitElement {
 
     /**
      * Make `index` the active slide. From a scroll (the shopper swiped) the
-     * track is already there; otherwise the slide is scrolled into view.
+     * track is already there; otherwise the track scrolls to the slide.
      */
     _select(index, { fromScroll = false, play = false } = {}) {
         const count = this._current.length;
@@ -936,29 +936,33 @@ export class HyperionGallery extends LitElement {
         return this.renderRoot?.querySelector?.(`[part="slide"][data-index="${index}"]`) ?? null;
     }
 
+    /**
+     * Scroll the track, never the page: `scrollIntoView()` also moves the
+     * page when the photo is partly off the screen, and Safari and Firefox
+     * ignore its `container` option. A slide is as wide as the track, so the
+     * distance of the left edges holds in both writing directions. An
+     * absolute `scrollTo()`: `scroll-snap-stop: always` ends a `scrollBy()`
+     * at the next slide.
+     */
     _scrollToSlide(index, behavior) {
         const slide = this._slide(index);
-        if (typeof slide?.scrollIntoView !== 'function') {
+        const track = slide?.parentElement;
+        if (typeof track?.scrollTo !== 'function') {
             if (this._scrollTarget === index) this._scrollTarget = null;
             return;
         }
-        // `container: 'nearest'` keeps the page still where it is supported.
-        slide.scrollIntoView({ inline: 'start', block: 'nearest', behavior, container: 'nearest' });
+        track.scrollTo({ left: track.scrollLeft + slide.getBoundingClientRect().left - track.getBoundingClientRect().left, behavior });
     }
 
     /** Scroll the strip so the active thumbnail is fully visible, never the page. */
     _revealThumb(index) {
         const strip = this.renderRoot?.querySelector?.('[part="thumbs"]');
         const thumb = strip?.querySelectorAll('[part="thumb"]')[index];
-        if (!strip || typeof thumb?.scrollIntoView !== 'function') return;
-        if (strip.scrollWidth <= strip.clientWidth) return;
+        if (!thumb || typeof strip.scrollBy !== 'function') return;
         const stripBox = strip.getBoundingClientRect();
         const box = thumb.getBoundingClientRect();
-        if (box.left >= stripBox.left && box.right <= stripBox.right) return;
-        // Without `container` support, block 'nearest' moves the page only when
-        // the thumbnail is outside the viewport vertically: skip that case.
-        if (box.top < 0 || box.bottom > (window.innerHeight || document.documentElement.clientHeight)) return;
-        thumb.scrollIntoView({ inline: 'nearest', block: 'nearest', behavior: scrollBehavior(), container: 'nearest' });
+        const left = Math.min(0, box.left - stripBox.left) || Math.max(0, box.right - stripBox.right);
+        if (left) strip.scrollBy({ left, behavior: scrollBehavior() });
     }
 
     _observeSlides() {

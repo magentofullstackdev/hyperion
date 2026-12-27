@@ -22,7 +22,7 @@ ini_set('display_errors', '0');
 error_reporting(0);
 
 $root = rtrim((string) ($argv[1] ?? ''), '/');
-$facts = ['env' => null, 'config' => null, 'locales' => null, 'imageBacklog' => null];
+$facts = ['env' => null, 'config' => null, 'locales' => null, 'imageBacklog' => null, 'designScripts' => null];
 
 // Printed at shutdown, so that a fatal error while Magento boots keeps the facts found before it.
 ob_start();
@@ -78,10 +78,26 @@ try {
     $facts['config'] = $config;
 
     $locales = [];
-    foreach ($objects->get(\Magento\Store\Model\StoreManagerInterface::class)->getStores() as $store) {
+    $stores = $objects->get(\Magento\Store\Model\StoreManagerInterface::class)->getStores();
+    foreach ($stores as $store) {
         $locales[] = (string) $scope->getValue('general/locale/code', 'store', $store->getCode());
     }
     $facts['locales'] = array_values(array_unique($locales));
+
+    // Which design fields hold a script, and for which store views: never the content.
+    $designScripts = [];
+    foreach (['design/head/includes', 'design/footer/absolute_footer'] as $path) {
+        $holders = [];
+        foreach ($stores as $store) {
+            if (stripos((string) $scope->getValue($path, 'store', $store->getCode()), '<script') !== false) {
+                $holders[] = (string) $store->getCode();
+            }
+        }
+        if ($holders !== []) {
+            $designScripts[] = ['path' => $path, 'stores' => $holders];
+        }
+    }
+    $facts['designScripts'] = $designScripts;
 
     $resource = $objects->get(\Magento\Framework\App\ResourceConnection::class);
     $connection = $resource->getConnection();

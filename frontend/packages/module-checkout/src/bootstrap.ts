@@ -56,6 +56,10 @@ export async function bootstrap(): Promise<void> {
         assertHyperionEnabled(config.hyperion);
         setCheckoutConfig(config);
 
+        // A method its gateway module marks as not presentable is not offered:
+        // known before the hydration, which selects the only method with a row.
+        setPaymentVisibility(config.payment);
+
         const store = initStore();
 
         // Hydrate from config: identity, items, the saved
@@ -85,8 +89,6 @@ export async function bootstrap(): Promise<void> {
         // that tell a locked cart or an item out of stock are matched in
         // the store's wording too.
         setPhraseTranslations(config.hyperion.errorPhrases ?? null);
-        // A method its gateway module marks as not presentable is not offered.
-        setPaymentVisibility(config.payment);
 
         // The image CAPTCHA forms the page was rendered with; a failed
         // attempt asks the server again whether one became required.

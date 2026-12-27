@@ -294,6 +294,8 @@ async function filterDrawerPhone(label, size) {
         state.open && numbers.showN === numbers.toolbarCount && numbers.tiles === Math.min(numbers.showN, numbers.limit) && numbers.tiles > 0, JSON.stringify(numbers));
     check(`${label}: the chips row shows the filter, the address carries it and the button counts one filter`,
         numbers.chips.join() === visual.name && searchParam(page.url(), visual.name) === visual.value && /\(1\)/.test(state.filtersText), `${numbers.chips.join()}, ${page.url().replace(base, '')}, "${state.filtersText}"`);
+    const openCards = await page.evaluate((sel) => [...document.querySelectorAll(`${sel} details[data-hyperion-filter][open]`)].map((d) => d.getAttribute('data-hyperion-filter')), DRAWER);
+    check(`${label}: no other filter group opens by itself after a filter is applied`, openCards.every((name) => name === visual.name), openCards.join());
     const second = await drawerOption(page, 'text', [visual.name]);
     if (!second) {
         check(`${label}: the drawer offers a second filter`, false);
@@ -1050,7 +1052,20 @@ async function headerScroll(label, size) {
     const { page } = j;
     await page.goto(base + CATEGORY, { waitUntil: 'networkidle' });
     await definedWithin(page, 'hyperion-dropdown');
+    // The header hides before the listing bar reaches the top: the bar goes on with the page, then docks at the top.
+    const barTop = () => page.evaluate(() => document.querySelector('[data-hyperion-listing-bar]').getBoundingClientRect().top);
+    const restingTop = await barTop();
+    let hiddenAt = null;
+    for (let i = 0; i < 20 && hiddenAt === null; i++) {
+        await scrollInSteps(page, 10, 10);
+        const now = await headerState(page);
+        if (now.hidden) hiddenAt = now.scrollY;
+    }
+    const barThen = await barTop();
+    check(`${label}: the header that hides leaves the Filters and Sort bar in its place while the bar is still in the page`,
+        hiddenAt !== null && restingTop - hiddenAt > 1 && Math.abs(barThen - (restingTop - hiddenAt)) <= 1, JSON.stringify({ restingTop, hiddenAt, barThen }));
     await scrollInSteps(page, 400);
+    check(`${label}: further down the bar docks at the top of the screen`, Math.abs(await barTop()) <= 1, String(await barTop()));
     let s = await headerState(page);
     check(`${label}: a scroll down hides the header and the page stays as wide as the screen`, s.hidden && s.bottom <= 0.5 && !s.wide, JSON.stringify(s));
     await scrollInSteps(page, -30, 10);

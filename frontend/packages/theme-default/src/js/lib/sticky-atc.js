@@ -9,7 +9,7 @@
 // (`product-addtocart-button` by default) and carries `data-visible` while
 // that button is outside the viewport; `_product.css` keeps the bar
 // `visibility: hidden` (out of the tab order, the accessibility tree and the
-// hit test) without the attribute and slides it in and out on it. The focus
+// hit test) without the attribute and uncovers and covers it on it. The focus
 // never stays in a hidden bar: when the bar hides with the focus inside, or
 // the focus enters it while it is hiding, the focus goes to the button it
 // stands in for, without scrolling (that button is on screen then).
@@ -17,7 +17,7 @@
 // One IntersectionObserver per bar. After an htmx swap the bars are looked up
 // again: a swapped bar or a swapped button is watched anew, a bar that left
 // the page is released, and a bar that replaces a visible one with the same
-// button starts visible (no slide in on every cart update).
+// button starts visible (no reveal on every cart update).
 
 const BAR = '[data-hyperion-sticky-atc], [data-hyperion-sticky-for]';
 const DEFAULT_TARGET = 'product-addtocart-button';
@@ -62,7 +62,7 @@ function watch(doc, bars, bar, wasVisible) {
         const entry = entries[entries.length - 1];
         setVisible(doc, bar, target, !entry.isIntersecting);
     });
-    // A control focused while the bar slides out (still painted for the
+    // A control focused while the bar is being covered (still painted for the
     // exit) would be left in a hidden bar.
     const onFocusIn = () => {
         if (!bar.hasAttribute(VISIBLE)) focusTarget(target);

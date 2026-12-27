@@ -56,7 +56,7 @@ describe('<hyperion-gtag>', () => {
         vi.useFakeTimers();
         delete window.dataLayer;
         delete window.gtag;
-        document.cookie = 'user_allowed_save_cookie=; max-age=0; path=/';
+        document.cookie = 'user_allowed_save_cookie=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/';
         lifecycle.prerendering = false;
         lifecycle.waiting.length = 0;
         appended = [];
@@ -172,6 +172,21 @@ describe('<hyperion-gtag>', () => {
             await mount(container());
             expect(entriesAtInsert.at(-1)).toEqual({ 'gtm.start': Date.parse('2030-01-01T00:00:00Z'), event: 'gtm.js' });
             expect(scripts()).toHaveLength(1);
+        });
+
+        test('the container script carries the nonce of the page, which Tag Manager hands on to the scripts it adds', async () => {
+            const stamped = document.createElement('script');
+            stamped.setAttribute('nonce', 'bm9uY2Ux');
+            stamped.type = 'application/json';
+            document.body.appendChild(stamped);
+            await mount(container());
+            expect(scripts()).toHaveLength(1);
+            expect(scripts()[0].nonce || scripts()[0].getAttribute('nonce')).toBe('bm9uY2Ux');
+        });
+
+        test('on a page without a nonce the container script has no nonce attribute', async () => {
+            await mount(container());
+            expect(scripts()[0].hasAttribute('nonce')).toBe(false);
         });
 
         test('an invalid container id leaves the element in direct mode', async () => {
@@ -305,7 +320,7 @@ describe('<hyperion-gtag>', () => {
 
         describe('a consent withdrawn in the same page view', () => {
             const clearConsentCookie = () => {
-                document.cookie = 'user_allowed_save_cookie=; max-age=0; path=/';
+                document.cookie = 'user_allowed_save_cookie=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/';
             };
             const answer = (detail) => document.dispatchEvent(new CustomEvent('hyperion:cookie-consent', { detail }));
             const allow = () => {

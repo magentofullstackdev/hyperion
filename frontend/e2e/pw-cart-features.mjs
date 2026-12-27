@@ -130,7 +130,8 @@ const sameSnapshot = (a, b) => a.state === b.state && a.value === b.value;
 // own configuration object: `configValue()` above only reads the row of the default scope. With a store base URL (the
 // origin and the store path of a page) the value is read for the store view that URL serves, so a value stored for
 // that view or its website wins: the default store view is tried first, then the default view of each store group,
-// then the others, and the default store view answers when no base URL matches.
+// then the others, and the default store view answers when no base URL matches. `visitedScope()` answers the ids of
+// that store view and of its website: a value stored for one of the two wins over the default scope.
 const effectiveReader = 'require "app/bootstrap.php"; $om = \\Magento\\Framework\\App\\Bootstrap::create(BP, $_SERVER)->getObjectManager(); '
     + '$config = $om->get(\\Magento\\Framework\\App\\Config\\ScopeConfigInterface::class); '
     + 'if (!isset($argv[2])) { echo (string) $config->getValue($argv[1]); return; } '
@@ -139,11 +140,17 @@ const effectiveReader = 'require "app/bootstrap.php"; $om = \\Magento\\Framework
     + '$stores = array_values($manager->getStores()); usort($stores, fn ($a, $b) => $rank($a) <=> $rank($b)); $store = $default; '
     + 'foreach ($stores as $candidate) { foreach ([false, true] as $secure) { '
     + 'if (rtrim($candidate->getBaseUrl(\\Magento\\Framework\\UrlInterface::URL_TYPE_LINK, $secure), "/") === rtrim($argv[2], "/")) { $store = $candidate; break 2; } } } '
+    + 'if ($argv[1] === "") { echo $store->getId(), " ", $store->getWebsiteId(); return; } '
     + 'echo (string) $config->getValue($argv[1], \\Magento\\Store\\Model\\ScopeInterface::SCOPE_STORE, $store->getCode());';
 const effective = (configPath, storeBaseUrl) => {
     if (storeBaseUrl !== undefined && !/^https?:\/\/[^\s'"\\]+$/.test(storeBaseUrl)) throw new Error(`not a store base URL: ${storeBaseUrl}`);
     const store = storeBaseUrl === undefined ? '' : ` '${storeBaseUrl}'`;
-    return compose('php-fpm', `cd /var/www/html && php -r '${effectiveReader}' -- ${configPath}${store}`, 'www-data').trim();
+    return compose('php-fpm', `cd /var/www/html && php -r '${effectiveReader}' -- '${configPath}'${store}`, 'www-data').trim();
+};
+const visitedScope = (storeBaseUrl) => {
+    const [storeId, websiteId] = effective('', storeBaseUrl).split(' ').map(Number);
+    if (!(storeId > 0 && websiteId > 0)) throw new Error(`no store view for ${storeBaseUrl}`);
+    return { storeId, websiteId };
 };
 const lastJsonLine = (output) => JSON.parse(output.trim().split('\n').pop());
 const copyFixture = (name) => execFileSync('docker', ['compose', '--project-directory', slotDir, 'cp', path.join(FIXTURE_DIR, name), `php-fpm:/tmp/${name}`]);
@@ -253,14 +260,42 @@ const totalsRow = (page, ...codes) => page.evaluate((list) => {
     return '';
 }, codes);
 const waitEstimate = (page) => page.waitForResponse((r) => r.url().includes('/hyperion/cart/estimate'), { timeout: 30000 });
+const ESTIMATE_FORM = '[data-hyperion-cart-estimate-form]';
+// Resolves once no estimate runs and the cart is not being swapped or settled; with `replaced` also only once the
+// cart marked by `postEstimate()` left the page.
+const estimatorIdle = (page, replaced = false) => page.waitForFunction((swapped) => {
+    const cart = document.querySelector('#hyperion-cart-items');
+    const slot = cart?.querySelector('[data-hyperion-cart-estimate-rates-slot]');
+    const busy = '.htmx-request, .htmx-swapping, .htmx-settling, .htmx-added';
+    return !!slot && !(swapped && cart.hyperionBeforeEstimate) && !cart.matches(busy) && !slot.matches(busy) && slot.querySelector(busy) === null;
+}, replaced, { timeout: 30000 });
+// Runs `act` and resolves when the answer to an estimate posted with the `wanted` fields has replaced the cart. The
+// form also posts by itself (a changed country, region or postcode), so an answer to other values does not count.
+async function postEstimate(page, act, wanted) {
+    await page.evaluate(() => { document.querySelector('#hyperion-cart-items').hyperionBeforeEstimate = true; });
+    await Promise.all([
+        page.waitForResponse((r) => {
+            if (!r.url().includes('/hyperion/cart/estimate') || r.request().method() !== 'POST') return false;
+            const posted = new URLSearchParams(r.request().postData() ?? '');
+            return Object.entries(wanted).every(([name, value]) => posted.get(name) === value);
+        }, { timeout: 30000 }),
+        act(),
+    ]);
+    await estimatorIdle(page, true);
+}
 async function estimate(page, destination = DESTINATION) {
     await page.evaluate(() => { const d = document.querySelector('[data-hyperion-cart-estimate]'); if (d) d.open = true; });
-    await page.selectOption('[data-hyperion-cart-estimate-form] select[name="country_id"]', destination.country);
-    await page.waitForTimeout(500);
-    await page.selectOption('[data-hyperion-cart-estimate-form] select[name="region_id"]', { label: destination.region }).catch(() => {});
-    await page.fill('[data-hyperion-cart-estimate-form] input[name="postcode"]', destination.postcode);
-    await Promise.all([waitEstimate(page), page.click('[data-hyperion-cart-estimate-form] button[type="submit"]')]);
-    await page.waitForTimeout(800);
+    // A field that already holds its value is left alone: a change of it would post the form once more.
+    const country = page.locator(`${ESTIMATE_FORM} select[name="country_id"]`);
+    if (await country.inputValue() !== destination.country) await country.selectOption(destination.country);
+    // The regions of a newly chosen country are rendered in the browser: selectOption waits for the option.
+    const region = page.locator(`${ESTIMATE_FORM} select[name="region_id"]`);
+    const [regionId] = await region.selectOption({ label: destination.region });
+    // The estimate the region change may have posted replaces the form: let it land before the postcode is typed.
+    await estimatorIdle(page);
+    await page.fill(`${ESTIMATE_FORM} input[name="postcode"]`, destination.postcode);
+    await postEstimate(page, () => page.click(`${ESTIMATE_FORM} button[type="submit"]`),
+        { country_id: destination.country, region_id: regionId, postcode: destination.postcode });
 }
 // The selectable rates of the estimator: code, the amount printed beside the radio, checked.
 const readRates = (page) => page.locator('[data-hyperion-cart-estimate-rates] label').evaluateAll((labels) => labels.map((label) => ({
@@ -271,8 +306,7 @@ const readRates = (page) => page.locator('[data-hyperion-cart-estimate-rates] la
 async function pickRate(page, code) {
     const radio = page.locator(`[data-hyperion-cart-estimate-rates] input[value="${code}"]`);
     if (await radio.isChecked()) return;
-    await Promise.all([waitEstimate(page), radio.check()]);
-    await page.waitForTimeout(800);
+    await postEstimate(page, () => radio.check(), { estimate_method: code });
 }
 // The amount of a formatted price as a number, whatever the symbols of the store view.
 const amountOf = (text) => {
@@ -775,6 +809,38 @@ try {
                 && settled.find((l) => l.id === first.id)?.qty === String(Number(first.qty) + 4) && settled.find((l) => l.id === second.id)?.qty === '3' && tone !== 'error',
             JSON.stringify({ requests: posts.map((p) => ({ answered: p.answered, failed: p.failed })), lines: settled.map((l) => `${l.id}=${l.qty}`), tone })
         );
+        // A lower line changed while the page is scrolled. The browser may lay the page out while the old cart and the
+        // new one are both in it (Chrome 159 does): here every browser does, right after htmx inserted the new one.
+        // At the width of a phone the page goes on far enough below the cart to jump.
+        const wide = page.viewportSize();
+        await page.setViewportSize({ width: 390, height: 844 });
+        await page.evaluate(() => {
+            const insertBefore = Node.prototype.insertBefore;
+            Node.prototype.insertBefore = function insertAndLayOut(node, next) {
+                const result = insertBefore.call(this, node, next);
+                if (next?.id === 'hyperion-cart-items') window.hyperionCartLaidOut = document.body.offsetHeight > 0;
+                return result;
+            };
+        });
+        for (const [how, act] of [
+            ['a step', () => page.locator(`${line(second.id)} [data-hyperion-qty-step="1"]`).click()],
+            ['a typed quantity', async () => {
+                await page.locator(`input[name="${second.qtyName}"]`).fill('2');
+                await page.locator(`input[name="${second.qtyName}"]`).blur();
+            }],
+        ]) {
+            await page.locator(line(second.id)).evaluate((element) => window.scrollTo({ top: window.scrollY + element.getBoundingClientRect().top - 120, behavior: 'instant' }));
+            await page.waitForTimeout(300);
+            const before = await page.evaluate(() => { window.hyperionCartLaidOut = false; return Math.round(window.scrollY); });
+            const answered = page.waitForResponse(isUpdatePost, { timeout: 30000 });
+            await act();
+            await answered;
+            await page.waitForTimeout(1000);
+            const after = await page.evaluate(() => ({ y: Math.round(window.scrollY), laidOut: window.hyperionCartLaidOut }));
+            check(`quantity: ${how} on a lower line of a scrolled cart leaves the page where it is`,
+                before > 0 && after.laidOut && Math.abs(after.y - before) <= 2, JSON.stringify({ before, ...after }));
+        }
+        await page.setViewportSize(wide);
         check('quantity: no page errors / HTTP 5xx', j.problems.length === 0, j.problems.slice(0, 4).join(' | '));
         await j.ctx.close();
     });
@@ -1750,10 +1816,11 @@ try {
         const CARRIER = 'carriers/freeshipping/active';
         const CARRIER_SUBTOTAL = 'carriers/freeshipping/free_shipping_subtotal';
         const PATHS = [BAR, THRESHOLD, BASIS, ESTIMATE_ROW, AUTOSELECT, CARRIER, CARRIER_SUBTOTAL];
-        // The part writes the default scope only: a website or store view value would win over it.
-        const scoped = Number(sql(`select count(*) from core_config_data where scope <> 'default' and path in (${PATHS.map((configPath) => `'${configPath}'`).join(', ')})`) || 0);
+        // The part writes the default scope only: a value stored for the store view it visits, or for its website, would win over it.
+        const { storeId, websiteId } = visitedScope(base);
+        const scoped = Number(sql(`select count(*) from core_config_data where ((scope = 'stores' and scope_id = ${storeId}) or (scope = 'websites' and scope_id = ${websiteId})) and path in (${PATHS.map((configPath) => `'${configPath}'`).join(', ')})`) || 0);
         if (scoped > 0) {
-            console.log(`SKIP  shipping summary: ${scoped} of its settings are stored for a website or a store view, which the part does not change`);
+            console.log(`SKIP  shipping summary: ${scoped} of its settings are stored for the store view visited or for its website, which the part does not change`);
             return;
         }
         const found = Object.fromEntries(PATHS.map((configPath) => [configPath, configSnapshot(configPath)]));
@@ -1779,8 +1846,8 @@ try {
         };
         // The first of these that can be added (the sample stock runs out): the same product for every journey of the part.
         const PRODUCTS = ['/joust-duffle-bag.html', '/strive-shoulder-pack.html', '/push-it-messenger-bag.html'];
-        const baseCurrency = configValue('currency/options/base') ?? 'USD';
-        const display = (configValue('currency/options/allow') ?? '').split(',').filter(Boolean).find((code) => code !== baseCurrency
+        const baseCurrency = effective('currency/options/base', base) || 'USD';
+        const display = effective('currency/options/allow', base).split(',').filter(Boolean).find((code) => code !== baseCurrency
             && Number(sql(`select rate from directory_currency_rate where currency_from = '${baseCurrency}' and currency_to = '${code}'`) || 0) > 0);
         const displayRate = display ? Number(sql(`select rate from directory_currency_rate where currency_from = '${baseCurrency}' and currency_to = '${display}'`)) : 0;
         // A signed amount of a totals row (a discount prints a minus sign).
@@ -2137,7 +2204,8 @@ try {
             } catch { /* counted as lines left */ }
             if (customer && linesLeft) await emptyCart(customer.page).catch(() => {});
             const guestProblems = guests.flatMap((j) => j.problems);
-            check('shipping summary (guest): no page errors / HTTP 5xx', guestProblems.length === 0, guestProblems.slice(0, 4).join(' | '));
+            check('shipping summary (guest): no page errors / HTTP 5xx', guests.length > 0 && guestProblems.length === 0,
+                guests.length > 0 ? guestProblems.slice(0, 4).join(' | ') : 'no guest journey ran');
             if (customer) check('shipping summary (customer): no page errors / HTTP 5xx', customer.problems.length === 0, customer.problems.slice(0, 4).join(' | '));
             for (const j of [...guests, customer].filter(Boolean)) await j.ctx.close().catch(() => {});
             await restoreAll([

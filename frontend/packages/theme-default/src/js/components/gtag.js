@@ -342,6 +342,11 @@ export class HyperionGtag extends HyperionLightElement {
         script.async = true;
         script.src = src;
         script.setAttribute('data-hyperion-gtag-script', '');
+        // On a page whose policy uses a nonce (the checkout), the script carries it: Tag Manager
+        // gives the nonce of its own script to the scripts its tags add.
+        const stamped = document.querySelector('script[nonce]');
+        const nonce = stamped ? stamped.nonce || stamped.getAttribute('nonce') : '';
+        if (nonce) script.nonce = nonce;
         document.head.appendChild(script);
         this.loaded = true;
         this.disarm();

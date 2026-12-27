@@ -8,7 +8,7 @@
 // Own file: the cache lives in the module and the other mini-cart tests open
 // the drawer without a theme stylesheet on the page.
 
-import { describe, test, expect, beforeEach, afterEach } from 'vitest';
+import { describe, test, expect, beforeEach, afterEach, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, resolve } from 'node:path';
@@ -92,7 +92,26 @@ describe('<hyperion-mini-cart> closed panel takes no box', () => {
         const open = ruleBody(':host([open]) [part="panel"]');
         expect(open).toMatch(/display:\s*flex;/);
         expect(open).toMatch(/transition:[^;]*display var\(--transition-duration\) allow-discrete/);
-        expect(SOURCE).toMatch(/@starting-style \{\s*:host\(\[open\]\) \[part="panel"\] \{\s*transform: translateX\(100%\);/);
+        expect(SOURCE).toMatch(/@starting-style \{\s*:host\(\[open\]\) \[part="panel"\]\[data-entering\] \{\s*transform: translateX\(100%\);/);
+    });
+
+    // WebKit applies @starting-style again when a slotted child is added or replaced.
+    test('the off-screen first frame is given to the entering panel only, never to one already open', async () => {
+        resetScrollLock();
+        document.body.innerHTML = '';
+        const el = document.createElement('hyperion-mini-cart');
+        el.innerHTML = '<a slot="trigger" href="/checkout/cart/">Cart</a>';
+        await mount(el);
+        const panel = el.shadowRoot.querySelector('[part="panel"]');
+        expect(panel.hasAttribute('data-entering')).toBe(false);
+        const opened = el.openPanel();
+        await el.updateComplete;
+        expect(panel.hasAttribute('data-entering')).toBe(true);
+        await opened;
+        await vi.waitFor(() => expect(panel.hasAttribute('data-entering')).toBe(false));
+        el.close();
+        await el.updateComplete;
+        expect(panel.hasAttribute('data-entering')).toBe(false);
     });
 
     test('the host carries open only while the drawer is open', async () => {

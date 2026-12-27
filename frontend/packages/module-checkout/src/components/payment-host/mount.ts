@@ -54,13 +54,14 @@ import { clearFailure, failureMessage, reportFailure } from '../../store/section
 import type { RecaptchaAction } from '../../types/captcha.js';
 import type { CheckoutConfig } from '../../types/config.js';
 import { t } from '../../utils/i18n.js';
+import { FREE_PAYMENT_METHOD } from '../../utils/payment-offer.js';
 import type { FirstPartyPaymentContext, FirstPartyServices } from '../payment-renderers/first-party.js';
 import { forgetHosted, hostedElement, registerHosted, type HostedElement } from './element-registry.js';
 import { isWithheld, matchEntry, type PaymentEntry } from './entries.js';
 import { builtinId, elementTagOf } from './tags.js';
 import { selectedRowKey, titledMethod } from './payment-rows.js';
 import { paymentPipelineFor, placeOrderForRow } from './pipeline.js';
-import { EMPTY_ROW, entryState, patchEntry, patchRow, rowState } from './row-state.js';
+import { EMPTY_ROW, entryState, patchEntry, patchRow, rowState, setChoiceWithdrawn } from './row-state.js';
 import '../payment-renderers/payment-offline.js';
 
 export { continueRecoveredOrder, noteOrderAnswer, notifyOrderNotPlaced, placeOrderForRow, placeOrderFromButton } from './pipeline.js';
@@ -365,8 +366,11 @@ let stopWithdrawalWatch: (() => void) | null = null;
 
 /**
  * Say in the payment section that the selected method was withdrawn. The
- * next choice of a method takes the message away, whether or not that
- * method is saved on the quote when it is chosen.
+ * shopper's next choice of a method takes the message away, whether or not
+ * that method is saved on the quote when it is chosen; until then the
+ * checkout selects none for them. The free method of a zero total takes
+ * the message away too, and leaves the choice of a method to the shopper
+ * once the total is no longer zero.
  */
 function reportWithdrawal(message: string): void {
     const store = getStore();
@@ -375,9 +379,12 @@ function reportWithdrawal(message: string): void {
     const shown = store.sectionStatus.get().payment;
     stopWithdrawalWatch = watchValue(() => store.selectedPaymentMethod.get(), (code) => {
         if (code === null) return;
+        if (store.sectionStatus.get().payment === shown) clearFailure('payment');
+        // The free method of a zero total is the checkout's selection, not a choice.
+        if (code === FREE_PAYMENT_METHOD) return;
         stopWithdrawalWatch?.();
         stopWithdrawalWatch = null;
-        if (store.sectionStatus.get().payment === shown) clearFailure('payment');
+        setChoiceWithdrawn(false);
     });
 }
 
@@ -400,6 +407,7 @@ function onElementError(hosted: HostedElement, detail: Record<string, unknown>):
     const row = element.closest<HTMLElement>('payment-method-row');
     patchRow(rowKey, { fatal: true });
     if (!wasSelected) return;
+    setChoiceWithdrawn(true);
     store.selectedPaymentMethod.set(null);
     const shown = message ?? t('Hyperion_Checkout::payment_method_gone');
     if (store.globalError.get() === shown) store.globalError.set(null);

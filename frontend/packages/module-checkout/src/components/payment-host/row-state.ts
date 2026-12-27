@@ -98,7 +98,23 @@ export function rowKeyOf(code: string, token: { readonly publicHash: string } | 
     return token === null ? code : token.publicHash;
 }
 
+let choiceWithdrawn = false;
+
+/**
+ * The method the shopper had selected was withdrawn: the checkout selects
+ * no method for them until they chose one themselves, so the reason stays
+ * on screen and no order goes out with a method they never picked.
+ */
+export function choiceWasWithdrawn(): boolean {
+    return choiceWithdrawn;
+}
+
+export function setChoiceWithdrawn(withdrawn: boolean): void {
+    choiceWithdrawn = withdrawn;
+}
+
 export function resetPaymentRowsForTests(): void {
+    choiceWithdrawn = false;
     rows.set(new Map());
     entries.set(new Map());
     selectedTokens.set({});

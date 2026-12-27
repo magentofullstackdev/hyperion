@@ -32,7 +32,7 @@ body:
     id: version
     attributes:
       label: Hyperion version and platform
-      description: For example 0.9.0-beta.10 on Magento Open Source 2.4.9. Say if a child theme or a checkout extension is installed.
+      description: For example 0.9.0-beta.11 on Magento Open Source 2.4.9. Say if a child theme or a checkout extension is installed.
     validations:
       required: true
   - type: textarea

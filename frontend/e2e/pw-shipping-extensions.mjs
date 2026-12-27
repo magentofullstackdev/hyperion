@@ -79,11 +79,12 @@ const KIT = {
     refusal: 'The selected pickup point is not available.',
 };
 // JavaScript of the sample module: its locker picker and its map adapter are carrier code; its generic checkout
-// extension loads on every checkout while the module is on.
+// extension loads on every checkout while the module is on. Magento serves a file as name.min.js while JavaScript
+// minification is on.
 const SAMPLE_JS = {
     dir: '/Magentofullstackdev_HyperionSampleExtension/js/hyperion/',
-    picker: '/Magentofullstackdev_HyperionSampleExtension/js/hyperion/locker-picker.js',
-    map: '/Magentofullstackdev_HyperionSampleExtension/js/hyperion/pickup-map.js',
+    picker: /\/Magentofullstackdev_HyperionSampleExtension\/js\/hyperion\/locker-picker(\.min)?\.js(\?|$)/,
+    map: /\/Magentofullstackdev_HyperionSampleExtension\/js\/hyperion\/pickup-map(\.min)?\.js(\?|$)/,
 };
 // The point whose name is markup. Its name is read from the endpoint's answer during the run (KitPoints::HOSTILE_NAME
 // of the module); an image with an onerror handler that sets window.__sampleHostilePoint must be part of it.
@@ -195,7 +196,8 @@ function lockerProbe([radio, interval]) {
         if (document.querySelector(radio)?.checked) { window.__e2eLockerCheckedAt = Date.now(); clearInterval(timer); }
     }, interval);
 }
-const journey = (options = {}) => h.newJourney({ ...options, initScripts: [{ content: `(${lockerProbe})(${JSON.stringify([SEL.shippingRadio(LOCKER.carrier, LOCKER.method), PROBE_INTERVAL_MS])})` }] });
+// `settled()` waits for the store's own requests only: the wallet frames of the checkout never report the end of theirs.
+const journey = (options = {}) => h.newJourney({ ...options, storeRequestsOnly: true, initScripts: [{ content: `(${lockerProbe})(${JSON.stringify([SEL.shippingRadio(LOCKER.carrier, LOCKER.method), PROBE_INTERVAL_MS])})` }] });
 
 // ---------------------------------------------------------------- checkout helpers
 async function addToCart(page, productPath) {
@@ -535,17 +537,20 @@ const kitCard = (page) => page.evaluate((sel) => {
     };
 }, KIT_SEL.card);
 
-/** Types a term into the kit's search field and presses Search; answers the endpoint's answer and the rows listed then. */
+/**
+ * Types a term into the kit's search field and presses Search; answers the endpoint's answer and the rows listed then.
+ * The kit keeps the answers of the page: a term it already asked for is listed without a request (`status` null).
+ */
 async function kitSearch(j, term) {
     const { page } = j;
     const since = Date.now();
-    const [answer] = await Promise.all([
-        page.waitForResponse((r) => r.url().includes(KIT.route) && new URL(r.url()).searchParams.get('q') === term, { timeout: 15000 }).catch(() => null),
-        (async () => {
-            await page.locator(KIT_SEL.input).fill(term);
-            await page.locator(KIT_SEL.submit).click();
-        })(),
-    ]);
+    const answered = page.waitForResponse((r) => r.url().includes(KIT.route) && new URL(r.url()).searchParams.get('q') === term, { timeout: 15000 }).catch(() => null);
+    await page.locator(KIT_SEL.input).fill(term);
+    await page.locator(KIT_SEL.submit).click();
+    // The request leaves in the task of the press, so two frames later it is either known or not coming.
+    await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    const asked = endpointQueries(j, since).some((query) => query.q === term);
+    const answer = asked ? await answered : null;
     let json = null;
     try { json = answer ? await answer.json() : null; } catch { /* not JSON */ }
     await waitForKitList(page);
@@ -760,7 +765,7 @@ async function kitJourney(j, who, email, plan) {
     const selected = await selectKitRate(j, who);
     const scripts = j.requestsSince(selected.mark).map((r) => r.url).filter((url) => /\.js(\?|$)/.test(url));
     const kitChunk = scripts.filter((url) => KIT_CHUNK.test(url));
-    const carrierJs = scripts.filter((url) => url.includes(SAMPLE_JS.picker) || url.includes(SAMPLE_JS.map));
+    const carrierJs = scripts.filter((url) => SAMPLE_JS.picker.test(url) || SAMPLE_JS.map.test(url));
     const inRow = await page.locator(KIT_SEL.root).count();
     check(`${who}: selecting the kit rate shows the kit inside its row, loads the kit's own chunk and no JavaScript of the carrier's module`,
         inRow === 1 && kitChunk.length > 0 && carrierJs.length === 0,
@@ -854,15 +859,18 @@ async function kitJourney(j, who, email, plan) {
         const staleHint = await text(page, SEL.placeOrderHint);
         // The hint keeps what the last press found missing until the next press: press again to read what is missing now.
         await pressPlaceOrder(page);
-        // The hint of the earlier press is still there: the end of this press is the focus leaving the
-        // button the mouse put it on (it goes to the first missing field or to the hint).
-        await page.waitForFunction(([hintSelector, buttonSelector]) => (document.querySelector(hintSelector)?.textContent ?? '').trim() !== ''
-            && !(document.activeElement?.matches(buttonSelector) ?? false), [SEL.placeOrderHint, SEL.placeOrder], { timeout: 5000 }).catch(() => {});
+        // The hint of the earlier press is still there: this press has ended once the hint names something else and the
+        // focus left the button the mouse put it on (it goes to the first missing field or to the hint).
+        await page.waitForFunction(([hintSelector, buttonSelector, stale]) => {
+            const now = (document.querySelector(hintSelector)?.textContent ?? '').replace(/\s+/g, ' ').trim();
+            return now !== '' && now !== stale && !(document.activeElement?.matches(buttonSelector) ?? false);
+        }, [SEL.placeOrderHint, SEL.placeOrder, staleHint], { timeout: 10000 }).catch(() => {});
         const pressFacts = await page.evaluate(() => ({
             hint: document.querySelector('[data-place-order-hint]')?.textContent.replace(/\s+/g, ' ').trim() ?? null,
             focus: document.activeElement?.id || document.activeElement?.localName || null,
         }));
-        check(`${who}: the billing form is shown and Place Order waits for it`, editor.billingFormShown === true && billingEmpty && closed,
+        check(`${who}: the billing form is shown and Place Order waits for it: a new press names what is missing now`,
+            editor.billingFormShown === true && billingEmpty && closed && Boolean(pressFacts.hint) && pressFacts.hint !== staleHint,
             `form shown ${editor.billingFormShown}, empty ${billingEmpty}, Place Order closed ${closed}; hint before a new press "${staleHint}", after it "${pressFacts.hint}", focus ${pressFacts.focus}`);
         // A reload before the billing address is typed: the form must ask for it, the point must not be billed.
         await reloadOnPoint(j, who, point, 'after a reload before a billing address was typed,', 'none');
@@ -1106,7 +1114,7 @@ await h.runScenarios({
             await kitJourney(j, 'kit-guest', email, {
                 guest: true, contact: MICHIGAN, autoTerm: MICHIGAN.postcode, searchTerm: 'lamar', searchExpect: ['HK-102'], pointId: 'HK-102', typedStreet: MICHIGAN.street,
             });
-            check('kit-guest: nothing of the map adapter was requested (the map was never opened)', !j.requests.some((r) => r.url.includes(SAMPLE_JS.map)));
+            check('kit-guest: nothing of the map adapter was requested (the map was never opened)', !j.requests.some((r) => SAMPLE_JS.map.test(r.url)));
             h.noProblems(j, 'kit-guest');
         } finally { await j.close(); }
     },
@@ -1124,7 +1132,7 @@ await h.runScenarios({
             await kitJourney(j, 'kit-customer', CUSTOMER.email, {
                 guest: false, contact, autoTerm: contact.postcode, searchTerm: 'Austin', searchExpect: ALL_POINTS, pointId: 'HK-101', typedStreet: contact.street,
             });
-            check('kit-customer: nothing of the map adapter was requested (the map was never opened)', !j.requests.some((r) => r.url.includes(SAMPLE_JS.map)));
+            check('kit-customer: nothing of the map adapter was requested (the map was never opened)', !j.requests.some((r) => SAMPLE_JS.map.test(r.url)));
             h.noProblems(j, 'kit-customer');
         } finally { await j.close(); }
     },
@@ -1242,14 +1250,14 @@ await h.runScenarios({
             await openGuestCheckout(j, 'kit-map');
             const map = (await hyperionConfig(page))?.shippingExtensions?.find((e) => e?.id === KIT.entryId)?.options?.map ?? null;
             check('the kit entry carries the sample map adapter (code, module URL and options resolved by the server)',
-                map?.adapter === KIT.mapAdapter && String(map?.moduleUrl ?? '').split('?')[0].endsWith(SAMPLE_JS.map) && map?.options?.title === KIT.mapTitle, JSON.stringify(map));
+                map?.adapter === KIT.mapAdapter && SAMPLE_JS.map.test(String(map?.moduleUrl ?? '')) && map?.options?.title === KIT.mapTitle, JSON.stringify(map));
             await selectKitRate(j, 'kit-map');
             const toggle = async () => page.evaluate((sel) => {
                 const button = document.querySelector(sel);
                 return button ? { text: button.textContent.trim(), expanded: button.getAttribute('aria-expanded') } : null;
             }, KIT_SEL.mapToggle);
             const beforeClick = await toggle();
-            const mapBefore = j.requests.filter((r) => r.url.includes(SAMPLE_JS.map)).map((r) => shortUrl(r.url));
+            const mapBefore = j.requests.filter((r) => SAMPLE_JS.map.test(r.url)).map((r) => shortUrl(r.url));
             check('before "Show map" the kit shows the button and nothing of the adapter module was requested',
                 beforeClick?.text === 'Show map' && beforeClick.expanded === 'false' && mapBefore.length === 0, JSON.stringify({ toggle: beforeClick, requested: mapBefore }));
             const clickAt = Date.now();
@@ -1268,7 +1276,7 @@ await h.runScenarios({
                     canvasHidden: document.querySelector(canvas)?.getAttribute('aria-hidden') ?? null,
                 };
             }, [KIT_SEL.mapRoot, KIT_SEL.markers, KIT_SEL.mapCanvas]);
-            const mapAfter = j.requests.filter((r) => r.at >= clickAt && r.url.includes(SAMPLE_JS.map)).map((r) => shortUrl(r.url));
+            const mapAfter = j.requests.filter((r) => r.at >= clickAt && SAMPLE_JS.map.test(r.url)).map((r) => shortUrl(r.url));
             const afterClick = await toggle();
             check('"Show map" imports the adapter module and mounts it with its options and one marker per point',
                 mapAfter.length > 0 && afterClick?.expanded === 'true' && drawn.title === KIT.mapTitle && drawn.count === String(ALL_POINTS.length)
@@ -1305,7 +1313,7 @@ await h.runScenarios({
             }), [KIT_SEL.mapToggle, KIT_SEL.map, KIT_SEL.rows]);
             check('with the adapter taken out of the pool the server sends no module URL and the kit lists the points with no map button',
                 (off?.moduleUrl ?? null) === null && without.toggle === 0 && without.wrapper === 0 && without.rows > 0
-                    && !j.requests.some((r) => r.at >= reloadAt && r.url.includes(SAMPLE_JS.map)),
+                    && !j.requests.some((r) => r.at >= reloadAt && SAMPLE_JS.map.test(r.url)),
                 JSON.stringify({ map: off, ...without }));
             h.noProblems(j, 'kit-map');
         } finally { await j.close(); }

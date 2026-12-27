@@ -126,6 +126,7 @@ prints the report for a pipeline. Every finding comes with its remedy.
 | `checkout-flag`, `multishipping` | the Hyperion checkout is on, shipping to multiple addresses (which has no Hyperion pages) is off | warning |
 | `consumers`, `image-companions` | the image queue is worked off, a sample of the resized catalog images has WebP companions | warning |
 | `session-concurrency` | `max_concurrency` of the Redis or Valkey session is 12 or more | warning |
+| `design-scripts` | a `<script` in "Scripts and Style Sheets" or "Miscellaneous HTML" of the design configuration, per store view; the content is never printed ([Third-party scripts](./third-party-scripts.md#why-not-the-design-configuration-fields)) | warning |
 | `child-theme-xml` | the parent in `theme.xml` | error |
 | `version-drift` | the installed npm packages are of the parent's version | warning |
 | `child-build` | the build exists and is newer than the sources | warning |
@@ -948,7 +949,7 @@ rely on what follows; it must not load a second htmx.
 
 All three are published as source (`src/`, `tailwind.config.ts`, README,
 LICENSE); a TypeScript-aware bundler such as Vite is required. Versions move
-together with the Composer packages (<!-- hyperion-version -->`0.9.0-beta.10`<!-- /hyperion-version -->).
+together with the Composer packages (<!-- hyperion-version -->`0.9.0-beta.11`<!-- /hyperion-version -->).
 
 | Package | Contents | Exports |
 |---|---|---|

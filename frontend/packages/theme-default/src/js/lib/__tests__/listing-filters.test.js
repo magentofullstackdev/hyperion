@@ -64,19 +64,19 @@ describe('listing-filters', () => {
         expect(next.querySelector('#card-color').open).toBe(true);
     });
 
-    test('the only open card was the applied filter and leaves the list: the server defaults stand', () => {
+    test('the only open card was the applied filter and leaves the list: no other card opens in its place', () => {
         // Color was open and a color was applied by mouse (the link is focused by the click): the
         // fragment has no Color card any more and the server opens its first card (Price).
         document.getElementById('option-color').focus();
         const next = oobSwap(nav({ chips: ['color'], cards: [['price', true], ['size', false]] }));
-        expect(next.querySelector('#card-price').open).toBe(true);
+        expect(next.querySelector('#card-price').open).toBe(false);
         expect(next.querySelector('#card-size').open).toBe(false);
     });
 
-    test('with no open card to carry over and no applied filter card, the server defaults stand', () => {
+    test('a navigation the shopper closed stays closed', () => {
         document.getElementById('hyperion-layered-nav').outerHTML = nav({ cards: [['price', false], ['size', false]] });
         const next = oobSwap(nav({ cards: [['price', true], ['size', false], ['material', false]] }));
-        expect(next.querySelector('#card-price').open).toBe(true);
+        expect(next.querySelector('#card-price').open).toBe(false);
         expect(next.querySelector('#card-material').open).toBe(false);
     });
 

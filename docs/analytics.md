@@ -66,8 +66,11 @@ of core's `Magento\Csp\Model\CompositePolicyCollector` (global `etc/di.xml`);
 nothing is added for the default origin, while the container mode is off, or
 outside the storefront. Hosts that the tags of your container load (another
 vendor's pixel) go into a `csp_whitelist.xml` of your own module, as for any
-Magento module. Whether the policy is enforced or report-only is the store's
-own CSP configuration.
+Magento module ([Third-party scripts](./third-party-scripts.md#allowing-the-hosts-of-your-tags)).
+Whether the policy is enforced or report-only is the store's own CSP
+configuration. The script element Hyperion adds for the container or the
+Google tag carries the nonce of the page when the page has one (the checkout
+page), and Tag Manager hands that nonce on to the scripts its tags add.
 
 **The noscript frame.** With "Container Frame for Visitors without
 JavaScript" on, the page prints

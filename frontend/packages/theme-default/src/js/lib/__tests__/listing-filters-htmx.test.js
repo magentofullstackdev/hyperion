@@ -6,20 +6,19 @@
 // The focus after a filter, with REAL htmx: the grid fragment swaps the grid
 // and, out of band, the layered navigation. Until its settle htmx keeps the
 // OLD element's `class` on a new element with the same id, so the chips
-// wrapper of an unfiltered listing (`hidden`, as layer/state.phtml prints it
-// while empty) still hides the new chip right after the swap. The DOM
-// library focuses an element under `display: none`; a browser does not, so
-// the test models that rule. jsdom, because htmx needs XPath.
+// wrapper (layer/state.phtml) says that it is empty with the `hidden`
+// attribute: a class would hide the new chips until the settle and the filter
+// list would move up, then down. The DOM library focuses an element under
+// `display: none`; a browser does not, so the test models that rule. jsdom,
+// because htmx needs XPath.
 
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest';
 import { installListingFilters } from '../listing-filters.js';
 
-// The classes of layer/state.phtml: `hidden` while no filter is applied.
-const FILLED = ['flex', 'flex-wrap', 'items-center', 'gap-2', 'mb-4'].join(' ');
 
 const nav = ({ chips = [], cards = [] } = {}) => '<div id="hyperion-layered-nav" data-hyperion-layered-nav'
     + ' hx-target="#hyperion-product-grid" hx-swap="outerHTML"><section>'
-    + `<div id="hyperion-active-filters" class="${chips.length ? FILLED : 'hidden'}">`
+    + `<div id="hyperion-active-filters" class="flex"${chips.length ? '' : ' hidden'}>`
     + chips.map((c) => `<a href="/listing?${c}=1" hx-get="/fragment?remove=${c}" data-hyperion-filter="${c}">Remove ${c}</a>`).join('')
     + '</div><hyperion-filter-accordion>'
     // jsdom gives a `summary` no focus of its own: `tabindex` stands in for the browser.
@@ -114,8 +113,21 @@ test('the first filter of an unfiltered listing leaves the focus on its chip', a
     page(50, { cards: [['price', true], ['color', false]] });
     answer = fragment(12, { chips: ['price'], cards: [['color', true]] });
     await choose(document.getElementById('option-price'));
-    await vi.waitFor(() => expect(document.getElementById('hyperion-active-filters').className).toBe(FILLED));
+    expect(document.getElementById('hyperion-active-filters').hidden).toBe(false);
     expect(document.activeElement).toBe(chip('price'));
+});
+
+test('the chips of the first filter show from the swap on, not from its settle', async () => {
+    page(50, { cards: [['price', true], ['color', false]] });
+    answer = fragment(12, { chips: ['price'], cards: [['color', true]] });
+    let hiddenAfterSwap = null;
+    const onSwap = (event) => {
+        if (event.target.matches?.('#hyperion-layered-nav')) hiddenAfterSwap = document.getElementById('hyperion-active-filters').hidden;
+    };
+    document.addEventListener('htmx:oobAfterSwap', onSwap);
+    await choose(document.getElementById('option-price'));
+    document.removeEventListener('htmx:oobAfterSwap', onSwap);
+    expect(hiddenAfterSwap).toBe(false);
 });
 
 test('a second filter leaves the focus on the chip of the new filter', async () => {
@@ -129,7 +141,7 @@ test('removing the last chip hands the focus to the card of that filter', async 
     page(12, { chips: ['price'], cards: [['color', true]] });
     answer = fragment(50, { cards: [['price', false], ['color', true]] });
     await choose(chip('price'));
-    await vi.waitFor(() => expect(document.getElementById('hyperion-active-filters').className).toBe('hidden'));
+    expect(document.getElementById('hyperion-active-filters').hidden).toBe(true);
     expect(document.activeElement).toBe(document.querySelector('details[data-hyperion-filter="price"] > summary'));
 });
 

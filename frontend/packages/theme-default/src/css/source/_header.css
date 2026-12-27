@@ -18,14 +18,18 @@
    the shopper scrolls down, and removes it on any scroll up. The sticky
    wrapper leaves by its own height (a translate: no reflow), and the sticky
    filter and sort bar of the listings docks at the top of the screen in the
-   same move. A body scroll lock (an open drawer or sheet) brings the header
+   same move, through its sticky offset: a translate would also lift a bar
+   that is still in the flow of the page, over the title above it. A body scroll lock (an open drawer or sheet) brings the header
    back at once: the drawers of the header are fixed inside it. At every
    width: the script sets the flag only at the widths the store switched on
    (phones and tablets, desktop), and the mini-cart is a fixed drawer of the
    header on desktop too. */
-.page-header,
-[data-hyperion-listing-bar] {
+.page-header {
     transition: translate var(--hyperion-motion-base) var(--hyperion-ease-standard);
+}
+
+[data-hyperion-listing-bar] {
+    transition: top var(--hyperion-motion-base) var(--hyperion-ease-standard);
 }
 
 html[data-hyperion-header-hidden] .page-header {
@@ -33,7 +37,7 @@ html[data-hyperion-header-hidden] .page-header {
 }
 
 html[data-hyperion-header-hidden] [data-hyperion-listing-bar] {
-    translate: 0 calc(-4rem - 1px);
+    top: 0;
 }
 
 /* A translated header is the containing block of every fixed panel
@@ -63,9 +67,12 @@ body[data-hyperion-scroll-locked] [data-hyperion-listing-bar] {
 }
 
 @media (prefers-reduced-motion: reduce) {
-    html[data-hyperion-header-hidden] .page-header,
-    html[data-hyperion-header-hidden] [data-hyperion-listing-bar] {
+    html[data-hyperion-header-hidden] .page-header {
         translate: none;
+    }
+
+    html[data-hyperion-header-hidden] [data-hyperion-listing-bar] {
+        top: var(--hyperion-header-height);
     }
 }
 

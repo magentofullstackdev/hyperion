@@ -56,6 +56,8 @@ const cleanup = () => {
 // Generous enough for a slow machine: the import writes one batch per level in one transaction.
 const IMPORT_BUDGET_MS = 15000;
 const BUILDER_PATH = /hyperion_megamenu\/item\/builder/;
+// The groups grid, where a save of the group form lands (the form itself and its save action live under the same path).
+const isGridPath = (pathname) => /hyperion_megamenu\/group(\/|$)/.test(pathname) && !/\/group\/(edit|new|save)(\/|$)/.test(pathname);
 const createAdmin = () => magento(`admin:user:create --admin-user=${adminUser} --admin-password=${adminPassword} --admin-email=${adminUser}@example.com --admin-firstname=Hyperion --admin-lastname=E2E >/dev/null`);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -124,9 +126,9 @@ try {
     await page.waitForSelector('select[name="website_ids"]', { timeout: 30000 });
     const websiteValue = await page.evaluate(() => [...document.querySelector('select[name="website_ids"]').options].map((o) => o.value).find((v) => v !== '0') || '');
     await page.selectOption('select[name="website_ids"]', [websiteValue]);
-    // waitForURL would resolve at once on the edit page itself: wait for the save POST to answer instead
-    await Promise.all([page.waitForResponse((r) => /group\/save/.test(r.url()) && r.request().method() === 'POST', { timeout: 30000 }), page.click('button#save, [data-ui-id="save-button"]')]);
-    await page.waitForLoadState('networkidle');
+    // The save answers with a redirect to the grid. The load state still describes the form page while the browser
+    // follows it, and a navigation started then is interrupted by the grid: wait until the grid itself has loaded.
+    await Promise.all([page.waitForURL((url) => isGridPath(url.pathname), { timeout: 30000 }).catch(() => {}), page.click('button#save, [data-ui-id="save-button"]')]);
     const storedWebsites = sql(`SELECT website_ids FROM hyperion_megamenu_group WHERE group_id = ${groupId}`);
     await page.goto(editHref, { waitUntil: 'networkidle' });
     await page.waitForSelector('select[name="website_ids"]', { timeout: 30000 });

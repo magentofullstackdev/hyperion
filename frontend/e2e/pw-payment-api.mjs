@@ -26,11 +26,14 @@
 //                redirect entry opens its route (Pay then ends on the success page), an element is asked
 //                afterPlaceOrder() with the id 0
 //   continuation guest and customer: afterPlaceOrder() of the element throws, or never answers: the shopper is not
-//                sent to the success page and reads that the order was received and its payment is still open;
+//                sent to the success page and reads that the order was received and its payment is still open
+//                (that state passes axe on the WCAG 2.2 AA rules and reflows at 320 px);
 //                a redirect entry whose continuation fails sends the shopper to its fallback route
 //   fatal        guest and customer: a fatal hyperion-payment:error withdraws the row, its message is shown and
 //                announced in the payment section, the focus stays in the section and an order with another
-//                method still goes through; guest: an error before ready leaves the skeleton at once and no
+//                method still goes through; with one offline method left beside the withdrawn one the checkout
+//                does not choose it for the shopper and the message stays until they choose it themselves;
+//                guest: an error before ready leaves the skeleton at once and no
 //                "not ready in time" line is logged after it; one press places the order once the element is
 //                valid again after a failed validate()
 //   message      guest and customer: a session message queued by a controller that redirects to the checkout is
@@ -58,11 +61,14 @@
 // code 1 on any failure, page error, HTTP 5xx or Content Security Policy violation.
 // The customer parts log in: clear the customer_login reCAPTCHA type for the run beforehand (see
 // docs/development.md), as for pw-suite.mjs.
+import { createRequire } from 'node:module';
 import { readFileSync, existsSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { builtChunkPatterns, createHarness, deepActiveElementDescription, extensionChunkReport, sleep } from './lib/harness.mjs';
 import { requireDevModules } from './lib/dev-modules.mjs';
+import { WCAG_TAGS, isWcagRule, runAxeInPage, targetString } from './lib/a11y-axe.mjs';
+import { reflowFacts } from './lib/reflow-probes.mjs';
 
 // ---------------------------------------------------------------- names of the contract and of the sample module
 const DEV_MODULES = ['Magentofullstackdev_HyperionSamplePsp'];
@@ -202,7 +208,8 @@ function pageProbe([paymentEvents, expressEvents, cardRadio]) {
     }).observe(document, { subtree: true, childList: true });
 }
 const probeScript = { content: `(${pageProbe})(${JSON.stringify([PAYMENT_EVENTS, EXPRESS_EVENTS, SEL.payment(METHOD.card)])})` };
-const journey = ({ initScripts = [], ...options } = {}) => h.newJourney({ ...options, initScripts: [probeScript, ...initScripts] });
+// `settled()` waits for the store's own requests only: the wallet frames of the checkout never report the end of theirs.
+const journey = ({ initScripts = [], ...options } = {}) => h.newJourney({ storeRequestsOnly: true, ...options, initScripts: [probeScript, ...initScripts] });
 const events = (page) => page.evaluate(() => window.__e2eEvents ?? []).catch(() => []);
 
 // ---------------------------------------------------------------- helpers
@@ -406,6 +413,82 @@ async function offlineOrder(j, mail, label) {
     await waitForGate(j.page);
     return placeAndWait(j, mail, label);
 }
+/**
+ * The store as a shop with few payment methods shows it: only the given codes are offered. The checkout
+ * document and the answers that list the methods are filtered on their way to the browser; the store itself
+ * is not changed.
+ */
+async function offerOnly(page, codes) {
+    const keep = (methods) => (Array.isArray(methods) ? methods.filter((method) => codes.includes(method?.code)) : methods);
+    await page.route((url) => /\/checkout\/?$/.test(url.pathname), async (route) => {
+        if (route.request().resourceType() !== 'document') return route.continue();
+        const response = await route.fetch();
+        const body = (await response.text()).replace(/(<script\b[^>]*\bid="checkout-config"[^>]*>)([\s\S]*?)(<\/script>)/, (all, open, json, close) => {
+            try {
+                const config = JSON.parse(json);
+                config.paymentMethods = keep(config.paymentMethods);
+                if (config.hyperion?.initial) config.hyperion.initial.paymentMethods = keep(config.hyperion.initial.paymentMethods);
+                return open + JSON.stringify(config).replace(/[<>&]/g, (c) => `\\u00${c.charCodeAt(0).toString(16)}`) + close;
+            } catch { return all; }
+        });
+        return route.fulfill({ response, body });
+    });
+    await page.route((url) => /\/rest\/.*\/(shipping-information|payment-information|payment-methods)(\?|$)/.test(url.toString()), async (route) => {
+        const response = await route.fetch();
+        const body = await response.text();
+        try {
+            const data = JSON.parse(body);
+            if (Array.isArray(data)) return route.fulfill({ response, json: keep(data) });
+            if (data && Array.isArray(data.payment_methods)) return route.fulfill({ response, json: { ...data, payment_methods: keep(data.payment_methods) } });
+        } catch { /* not a JSON answer: passed on as it is */ }
+        return route.fulfill({ response, body });
+    });
+}
+/** Chooses another shipping rate and waits for the answer that lists the payment methods again; false with one rate. */
+async function refreshMethodList(j) {
+    const other = j.page.locator('shipping-method-row input[type="radio"]:not(:checked):not(:disabled)').first();
+    if (await other.count() === 0) return false;
+    const [answer] = await Promise.all([
+        j.page.waitForResponse((r) => r.request().method() === 'POST' && /\/shipping-information(\?|$)/.test(r.url()), { timeout: 30000 }).catch(() => null),
+        other.check(),
+    ]);
+    await j.settled(1500);
+    return answer !== null && answer.ok();
+}
+const require = createRequire(import.meta.url);
+let axePath = null;
+try { axePath = require.resolve('axe-core/axe.min.js'); } catch { axePath = null; }
+/** axe on the open page with the WCAG 2.2 AA rule tags: a violation of any impact fails; null without axe-core. */
+async function wcagViolations(page) {
+    if (axePath === null) return null;
+    // Evaluated, never added as a script element: the checkout page refuses an inline script, and the journey counts that refusal.
+    if (!(await page.evaluate(() => !!window.axe))) await page.evaluate(readFileSync(axePath, 'utf8'));
+    const found = await page.evaluate(runAxeInPage, { tags: WCAG_TAGS, enable: ['target-size'], disable: [] });
+    return found.filter((v) => isWcagRule(v.tags)).map((v) => `${v.id} (${v.impact}): ${targetString(v.nodes[0]?.target ?? [])}`);
+}
+/** The "order received, payment not complete" state under axe, then at 320 x 640: no sideways scrolling, nothing cut, the box inside the viewport. */
+async function judgePaymentOpenState(page, tag) {
+    const violations = await wcagViolations(page);
+    if (violations === null) skip(`${tag}: axe on the state`, 'axe-core is not installed (pnpm install --frozen-lockfile in frontend/)');
+    else check(`${tag}: the state has no violation of a WCAG 2.2 AA rule`, violations.length === 0, violations.slice(0, 5).join(' | '));
+    await page.setViewportSize({ width: 320, height: 640 });
+    await sleep(600);
+    const facts = await page.evaluate(reflowFacts);
+    const box = await page.evaluate(([sel, overlay]) => {
+        const node = document.querySelector(sel)?.closest(overlay) ?? document.querySelector(sel);
+        const rect = node?.getBoundingClientRect();
+        const link = document.querySelector(`${sel} a[href]`)?.getBoundingClientRect();
+        return rect ? { left: Math.round(rect.left), right: Math.round(rect.right), linkHeight: link ? Math.round(link.height) : 0, linkRight: link ? Math.round(link.right) : 0, width: window.innerWidth } : null;
+    }, [SEL.paymentOpen, SEL.overlayBox]);
+    check(`${tag}: at 320 px the state is still open and does not scroll sideways`, box !== null && !facts.sideways, box === null ? 'the state is gone' : facts.sideways ? `${facts.scrollWidth} px wide in ${facts.width}; ${facts.pushers.join(' | ')}` : '');
+    check(`${tag}: at 320 px no text or control of the page is cut off and the box with its link is inside the viewport`,
+        facts.clippedCount === 0 && box !== null && box.left >= 0 && box.right <= box.width && box.linkRight <= box.width && box.linkHeight >= 24,
+        `${facts.clippedCount} cut: ${facts.clipped.slice(0, 4).join(' | ')}; ${JSON.stringify(box)}`);
+    if (violations !== null) {
+        const narrow = await wcagViolations(page);
+        check(`${tag}: at 320 px the state has no violation of a WCAG 2.2 AA rule`, narrow.length === 0, narrow.slice(0, 5).join(' | '));
+    }
+}
 const sampleRequests = (j, mark = { requests: 0 }) => j.requestsSince(mark).filter((r) => r.url.includes(`/${MODULE_PATH}/`));
 
 const sampleOn = (extra = {}) => {
@@ -601,7 +684,8 @@ scenarios['vault-add'] = async () => {
     const PAGE = '/vault/cards/listaction/';
     // The entry of the sample module only: a gateway module can add its own forms to the page.
     const HOST = 'hyperion-vault-add[data-hyperion-vault*="sample-psp-vault"]';
-    const isModule = (r) => r.url.includes('/js/hyperion/vault.js');
+    // Magento serves the file as vault.min.js while JavaScript minification is on.
+    const isModule = (r) => /\/js\/hyperion\/vault(\.min)?\.js(\?|$)/.test(r.url);
     const facts = (page) => page.evaluate((host) => {
         const el = document.querySelector(host);
         const button = el?.querySelector('[data-hyperion-vault-open]');
@@ -786,6 +870,7 @@ scenarios.continuation = async () => {
                     check(`${tag}: no link to the success page is shown, and the state offers a way on`, state.successLinks === 0 && state.ownLinks.length > 0 && !state.spinner, JSON.stringify(state).slice(0, 300));
                     const focus = await focusPlace(page);
                     check(`${tag}: the focus is in the box that says so`, focus.inOverlay, focus.what);
+                    await judgePaymentOpenState(page, tag);
                 }
                 h.noProblems(j, tag);
             } finally { await j.close(); }
@@ -853,6 +938,36 @@ scenarios.fatal = async () => {
             const plain = await offlineOrder(j, mail, `${tag}, another method`);
             if (plain === null) skip(`${tag}: an order with another method`, `${OFFLINE_METHOD} is not offered`);
             else check(`${tag}: an order with another method goes through`, plain.order !== null && plain.onSuccess, await visibleErrors(page));
+            h.noProblems(j, tag);
+        } finally { await j.close(); }
+    }
+    // One offline method beside the gateway: nothing is chosen for the shopper after the withdrawal.
+    for (const who of ['guest', 'customer']) {
+        const j = await journey();
+        const { page } = j;
+        const tag = `${who}, fatal error with one offline method left`;
+        const messageShown = () => page.evaluate(([section, words]) => (document.querySelector(section)?.innerText ?? '').includes(words), [SEL.paymentSection, MESSAGES.fatal]);
+        try {
+            await offerOnly(page, [METHOD.card, OFFLINE_METHOD]);
+            const mail = await atPayment(j, who, PRODUCTS.vaultSecond, `${who} fatal one left`);
+            check(`${tag}: the card element is ready`, await cardReady(j));
+            const offered = await offeredRows(page);
+            check(`${tag}: the checkout offers the card and one offline method`, offered.length === 2 && offered.includes(METHOD.card) && offered.includes(OFFLINE_METHOD), offered.join(', '));
+            await dispatchFromElement(page, TAG.card, 'hyperion-payment:error', { fatal: true, message: MESSAGES.fatal });
+            await j.settled(800);
+            check(`${tag}: the row is withdrawn and one method is left`, (await offeredRows(page)).join(',') === OFFLINE_METHOD, (await offeredRows(page)).join(', '));
+            if (!await refreshMethodList(j)) {
+                skip(`${tag}: the method list is read again`, 'the address has one shipping rate, so no other rate can be chosen');
+            } else {
+                const chosen = await page.locator(SEL.payment(OFFLINE_METHOD)).isChecked().catch(() => null);
+                check(`${tag}: after the method list was read again the method left is not chosen for the shopper`, chosen === false && await waitForGate(page, false, 3000), `checked: ${chosen}`);
+                check(`${tag}: the message of the withdrawn method is still shown`, await messageShown(), await visibleErrors(page));
+            }
+            await selectPayment(j, OFFLINE_METHOD);
+            check(`${tag}: the message leaves once the shopper chooses the method`, !(await messageShown()), await visibleErrors(page));
+            await waitForGate(page);
+            const plain = await placeAndWait(j, mail, `${tag}, chosen by hand`);
+            check(`${tag}: the order goes through with the method the shopper chose`, plain.order !== null && plain.order.method === OFFLINE_METHOD && plain.onSuccess, `${plain.order?.method ?? 'no order'}; ${await visibleErrors(page)}`);
             h.noProblems(j, tag);
         } finally { await j.close(); }
     }

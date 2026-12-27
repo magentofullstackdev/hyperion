@@ -350,7 +350,8 @@ try {
             const footer = root.querySelector('[part="footer"]')?.getBoundingClientRect();
             const small = [...root.querySelectorAll('[part="panel"] button')].filter((b) => {
                 const r = b.getBoundingClientRect();
-                return r.width > 0 && r.height > 0 && getComputedStyle(b).visibility !== 'hidden' && (r.width < 44 || r.height < 44);
+                // Rounded like the other sizes of this script: a box laid out at a fractional position can measure a hair under 44.
+                return r.width > 0 && r.height > 0 && getComputedStyle(b).visibility !== 'hidden' && (Math.round(r.width) < 44 || Math.round(r.height) < 44);
             }).map((b) => `${b.getAttribute('part') || b.getAttributeNames().find((n) => n.startsWith('data-')) || 'button'} ${b.getBoundingClientRect().width.toFixed(2)}x${b.getBoundingClientRect().height.toFixed(2)}`);
             return { panelBottom: Math.round(panel?.bottom ?? -1), footerBottom: Math.round(footer?.bottom ?? -2), labelledBy: root.querySelector('[part="panel"]')?.getAttribute('aria-labelledby') ?? '', small };
         });
@@ -584,6 +585,12 @@ try {
                 window.scrollTo(0, 0);
             });
             await tilePage.waitForFunction(() => [...document.querySelectorAll('[data-tile-image]')].every((img) => img.complete), null, { timeout: 15000 }).catch(() => {});
+            // An image that never arrived, is broken or takes no box cannot be judged: it is counted and named, not left out.
+            const { printed, unjudged } = await tilePage.evaluate(() => {
+                const images = [...document.querySelectorAll('[data-tile-image]')];
+                const state = (img) => (!img.complete ? 'not loaded' : img.naturalWidth === 0 ? 'broken' : img.getBoundingClientRect().width === 0 ? 'no box' : '');
+                return { printed: images.length, unjudged: images.filter((img) => state(img) !== '').map((img) => `${state(img)}: ${(img.currentSrc || img.src).split('/').pop()}`) };
+            });
             const tiles = await tilePage.evaluate(async () => Promise.all([...document.querySelectorAll('[data-tile-image]')].filter((img) => img.naturalWidth > 0 && img.getBoundingClientRect().width > 0).map(async (img) => {
                 // naturalWidth is density corrected for a candidate with a width descriptor: read the file's own pixels.
                 const bitmap = await createImageBitmap(await (await fetch(img.currentSrc || img.src)).blob());
@@ -597,8 +604,9 @@ try {
                 return { drawn: Math.round(drawn), need: Math.round(drawn * window.devicePixelRatio), file };
             })));
             const stretched = tiles.filter((tile) => tile.file < tile.need * 0.98 && tile.file < 600);
-            check(`tile images at ${width} px, pixel ratio ${dpr} (${name}): none is stretched from a narrower file (${tiles.length} images)`, tiles.length > 0 && stretched.length === 0,
-                stretched.length ? `${stretched.length} stretched, first: drawn ${stretched[0].drawn} px, needs ${stretched[0].need} px, file ${stretched[0].file} px` : `drawn ${tiles[0]?.drawn} px from ${tiles[0]?.file} px`);
+            check(`tile images at ${width} px, pixel ratio ${dpr} (${name}): every one loads and none is stretched from a narrower file (${tiles.length} of ${printed} images)`,
+                printed > 0 && tiles.length === printed && stretched.length === 0,
+                tiles.length !== printed ? `${printed - tiles.length} of ${printed} not judged: ${unjudged.slice(0, 3).join(', ')}` : stretched.length ? `${stretched.length} stretched, first: drawn ${stretched[0].drawn} px, needs ${stretched[0].need} px, file ${stretched[0].file} px` : `drawn ${tiles[0]?.drawn} px from ${tiles[0]?.file} px`);
         }
         await tileCtx.close();
     }

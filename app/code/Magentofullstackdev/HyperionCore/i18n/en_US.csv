@@ -97,3 +97,5 @@ missing,missing
 "Off (no consent signal)","Off (no consent signal)"
 "Basic (nothing loads before consent)","Basic (nothing loads before consent)"
 "Advanced (loads with consent denied)","Advanced (loads with consent denied)"
+"Hyperion: the design configuration holds a script in %1 (%2). It loads on every page without the cookie consent and without a load policy, and the checkout page refuses inline scripts. Use a Google Tag Manager container or a module instead: see docs/third-party-scripts.md of the theme.","Hyperion: the design configuration holds a script in %1 (%2). It loads on every page without the cookie consent and without a load policy, and the checkout page refuses inline scripts. Use a Google Tag Manager container or a module instead: see docs/third-party-scripts.md of the theme."
+"and %1 more","and %1 more"

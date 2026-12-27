@@ -94,20 +94,19 @@ describe('phone bar rules of the product sheet', () => {
     test('the bars are hidden until they carry data-visible, in every browser', () => {
         const hidden = rule(BARS);
         expect(hidden).toMatch(/visibility:\s*hidden;/);
-        expect(hidden).toMatch(/opacity:\s*0;/);
+        expect(hidden).toMatch(/clip-path:\s*inset\(100% 0 0\);/);
         // `visibility` turns hidden at the end of the exit, not before.
         expect(hidden).toMatch(/visibility 0s linear var\(--hyperion-motion-fast\)/);
         const shown = rule(`${BARS}[data-visible]`);
         expect(shown).toMatch(/visibility:\s*visible;/);
+        expect(shown).toMatch(/clip-path:\s*inset\(0\);/);
         expect(shown).toMatch(/visibility 0s[,;\s]/);
         // No scroll-driven path that would keep a fading bar visible and focusable.
         expect(sheet).not.toMatch(/animation-timeline|view-timeline|timeline-scope/);
     });
 
-    test('under reduced motion the bars do not slide, after the transitions they override', () => {
-        const media = sheet.lastIndexOf('@media (prefers-reduced-motion: reduce)');
-        expect(media).toBeGreaterThan(sheet.indexOf(`${BARS}[data-visible] {`));
-        expect(sheet.slice(media, sheet.indexOf('}', media))).toMatch(/translate:\s*0 0;/);
+    test('the bars never move: under reduced motion the shortened transition is all there is to override', () => {
+        for (const selector of [BARS, `${BARS}[data-visible]`]) expect(rule(selector)).not.toMatch(/\b(translate|transform|scale|rotate)\b/);
     });
 
     test('the server prints both bars hidden: no state attribute of the script in the markup', () => {

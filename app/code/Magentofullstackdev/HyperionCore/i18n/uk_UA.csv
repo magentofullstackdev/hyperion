@@ -97,3 +97,5 @@
 "Off (no consent signal)","Вимкнений (без сигналу згоди)"
 "Basic (nothing loads before consent)","Базовий (нічого не завантажується до згоди)"
 "Advanced (loads with consent denied)","Розширений (завантажує з відмовою у згоді)"
+"Hyperion: the design configuration holds a script in %1 (%2). It loads on every page without the cookie consent and without a load policy, and the checkout page refuses inline scripts. Use a Google Tag Manager container or a module instead: see docs/third-party-scripts.md of the theme.","Hyperion: конфігурація дизайну містить скрипт у %1 (%2). Він завантажується на кожній сторінці без згоди на файли cookie і без правила завантаження, а сторінка оформлення замовлення відхиляє вбудовані скрипти. Використовуйте натомість контейнер Google Tag Manager або модуль: див. docs/third-party-scripts.md теми."
+"and %1 more","і ще %1"

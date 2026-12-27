@@ -1,7 +1,7 @@
 # Accessibility conformance report
 
-Hyperion 0.9.0-beta.10 against the Web Content Accessibility Guidelines 2.2,
-Level A and Level AA. Report date: 2026-12-22. Verdict of the whole:
+Hyperion 0.9.0-beta.11 against the Web Content Accessibility Guidelines 2.2,
+Level A and Level AA. Report date: 2026-12-26. Verdict of the whole:
 **partially conforms** ([Accessibility](./accessibility.md) has the claim,
 its scope, the configuration that was evaluated and what is outside).
 
@@ -65,7 +65,7 @@ not cited in a row of its own.
 | 2.5.4 Motion Actuation | Not Applicable | No function is operated by moving the device or by a gesture toward it (manual review, 2026-12-03 and 2026-12-16: no motion or orientation handler in the source). |
 | 3.1.1 Language of Page | Supports | `pw-a11y.mjs` (`html-has-lang`, `html-lang-valid`, in four store views); manual review, 2026-12-03 and 2026-12-16; screen reader pass, 2026-12-20 and 2026-12-21 (the Italian store view is read in Italian). |
 | 3.2.1 On Focus | Supports | `pw-keyboard.mjs` (no stop of a Tab walk changes the page or opens a dialog by taking the focus); manual review, 2026-12-03 and 2026-12-16. |
-| 3.2.2 On Input | Supports | Manual review, 2026-12-03 and 2026-12-16; screen reader pass, 2026-12-20 and 2026-12-21. Changing a sort order, a filter or a quantity updates a part of the page that the control names; a store or currency choice is a link or a button. Known: a link that opens a new tab does not say so. |
+| 3.2.2 On Input | Supports | Manual review, 2026-12-03 and 2026-12-16; screen reader pass, 2026-12-20 and 2026-12-21. Changing a sort order, a filter or a quantity updates a part of the page that the control names; a store or currency choice is a link or a button. Known: three links of the checkout that open a new tab do not say so. |
 | 3.2.6 Consistent Help | Supports | No gate can judge this criterion. Manual review, 2026-12-03 and 2026-12-16: the help links of the footer are in the same order on every page type, the checkout included. |
 | 3.3.1 Error Identification | Supports | `pw-keyboard.mjs` (parts `custom-option` and both checkouts: a refused field, or a required group of checkboxes with none ticked, takes the focus and has its message next to it); unit tests of the checkout error messages; manual review, 2026-12-03 and 2026-12-16; screen reader pass, 2026-12-20 and 2026-12-21. |
 | 3.3.2 Labels or Instructions | Supports | `pw-a11y.mjs` (`label`, `select-name`); manual review, 2026-12-03 and 2026-12-16; screen reader pass, 2026-12-20 and 2026-12-21. The quantity field of a cart line sits between its minus and plus buttons and the coupon field under its "Apply Discount Code" heading, both named for assistive technology without a visible label of their own. |

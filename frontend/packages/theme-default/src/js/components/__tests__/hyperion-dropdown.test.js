@@ -283,11 +283,38 @@ describe('hyperion-dropdown closed drawer takes no box', () => {
         expect(base).not.toMatch(/visibility:\s*hidden/);
         expect(base).toMatch(/transition:[^;]*display var\(--transition-exit-duration\) allow-discrete/);
         expect(ruleBody(sheet, ':host([placement="drawer"][open]) [part="panel"]')).toMatch(/transition:[^;]*display var\(--transition-duration\) allow-discrete/);
-        expect(sheet).toMatch(/@starting-style \{\s*:host\(\[placement="drawer"\]\[open\]\) \[part="panel"\] \{\s*transform: translateX\(100%\);/);
+        expect(sheet).toMatch(/@starting-style \{\s*:host\(\[placement="drawer"\]\[open\]\) \[part="panel"\]\[data-entering\] \{\s*transform: translateX\(100%\);/);
         // A later rule must not give the hidden panel a box again.
         const hiddenDisplays = [...sheet.matchAll(/\[part="panel"\]\[hidden\] \{\s*display:\s*([a-z-]+);/g)].map((m) => m[1]);
         expect(hiddenDisplays.length).toBeGreaterThan(0);
         expect(hiddenDisplays.every((value) => value === 'none')).toBe(true);
+    });
+
+    // WebKit applies @starting-style again when a slotted child is replaced: an open
+    // drawer whose content is swapped would leave the screen and slide in again.
+    test('the off-screen first frame is given to the entering panel only, never to one already open', async () => {
+        const el = document.createElement('hyperion-dropdown');
+        el.setAttribute('placement', 'drawer');
+        el.innerHTML = '<button slot="trigger" type="button">Open</button><div id="content"><a href="/a">A</a></div>';
+        await mount(el);
+        const panel = el.shadowRoot.querySelector('[part="panel"]');
+        expect(panel.hasAttribute('data-entering')).toBe(false);
+        el.show();
+        await el.updateComplete;
+        expect(panel.hasAttribute('data-entering')).toBe(true);
+        await vi.waitFor(() => expect(panel.hasAttribute('data-entering')).toBe(false));
+        el.querySelector('#content').replaceWith(document.createElement('div'));
+        el.requestUpdate();
+        await el.updateComplete;
+        expect(panel.hasAttribute('data-entering')).toBe(false);
+        el.close();
+        await el.updateComplete;
+        el.show();
+        await el.updateComplete;
+        expect(panel.hasAttribute('data-entering')).toBe(true);
+        el.close();
+        await el.updateComplete;
+        expect(panel.hasAttribute('data-entering')).toBe(false);
     });
 
     test.each(['ltr', 'rtl'])('the panel carries hidden while the drawer is closed, before and after an open (%s)', async (dir) => {

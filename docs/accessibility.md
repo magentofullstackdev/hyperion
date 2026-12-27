@@ -1,10 +1,11 @@
 # Accessibility
 
-Hyperion 0.9.0-beta.10 **partially conforms to WCAG 2.2 Level AA**: two
+Hyperion 0.9.0-beta.11 **partially conforms to WCAG 2.2 Level AA**: two
 success criteria are not fully met on the surfaces listed under
 [Known gaps](#known-gaps), and one situation was not verified. The
 evaluation ran from 2026-12-03 to 2026-12-22 on the configuration described
-below.
+below; the criteria a later change touched were evaluated again on
+2026-12-26.
 
 "Partially conforms" is the wording of the guidelines for content that does
 not meet every criterion. This page says what was evaluated, how, what was
@@ -15,11 +16,11 @@ in the [conformance report](./accessibility-conformance-report.md).
 
 | Component | Value |
 |---|---|
-| Date | 2026-12-22 (evaluation from 2026-12-03 to 2026-12-22) |
+| Date | 2026-12-26 (evaluation from 2026-12-03 to 2026-12-22, the criteria a later change touched again on 2026-12-26) |
 | Guidelines | Web Content Accessibility Guidelines 2.2, W3C Recommendation, <https://www.w3.org/TR/WCAG22/> |
 | Level | AA: the 31 Level A and the 24 Level AA success criteria of version 2.2 (4.1.1 Parsing is obsolete in 2.2 and was not evaluated) |
 | Verdict | Partially conforms |
-| Product | The Hyperion theme and module suite, version 0.9.0-beta.10 |
+| Product | The Hyperion theme and module suite, version 0.9.0-beta.11 |
 | Technologies relied upon | HTML, CSS, JavaScript, WAI-ARIA, SVG |
 | Browsers | Chromium (the automated gates and the manual review), Chrome 159 on Windows 11 and on Android 17 (the screen reader passes), Firefox 155 (targeted checks of the keyboard behavior only) |
 | Assistive technology | NVDA 2026.3 with Chrome 159 on Windows 11; TalkBack 17.2 with Chrome 159 on Android 17 (a Samsung Galaxy S26 Ultra) |
@@ -201,7 +202,7 @@ lose it:
 
 ## Known gaps
 
-Known on 2026-12-22. The same items are in
+Known on 2026-12-26. The same items are in
 [Known limitations](./known-limitations.md#accessibility).
 
 | Success criterion | Where | Effect on the user | Workaround | Fix |

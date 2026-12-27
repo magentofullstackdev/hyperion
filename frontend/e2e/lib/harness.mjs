@@ -144,12 +144,19 @@ export async function createHarness({ usage, parts }) {
      * A fresh browser context. `j.problems` collects page errors, HTTP 5xx (except the URLs added to `j.injected`)
      * and Content Security Policy violations of every page the context opens; `j.requests` every request URL with
      * its time; `j.bodies` the JSON bodies of the POST / PUT requests to REST.
+     *
+     * `storeRequestsOnly` makes `j.settled()` wait for the requests to the store's own origin only. The wallet
+     * frames a store with PayPal or Braintree puts on the checkout come and go with every change of the payment
+     * list, and the browser never reports the end of a request whose frame was removed: counted in, each wait of
+     * such a page runs to its limit.
      */
     const newJourney = async (options = {}) => {
         browser ??= await chromium.launch({ headless: true, ...launchOptions });
-        const { phone = false, initScripts = [], ...contextOptions } = options;
+        const { phone = false, initScripts = [], storeRequestsOnly = false, ...contextOptions } = options;
         const ctx = await browser.newContext({ ignoreHTTPSErrors: true, ...(phone ? PHONE : DESKTOP), ...contextOptions });
         const j = { ctx, problems: [], csp: [], requests: [], bodies: [], injected: new Set(), inflight: 0, lastActivity: Date.now() };
+        const origin = new URL(base).origin;
+        const own = { running: new Set(), lastActivity: Date.now() };
         await ctx.exposeBinding('__hyperionE2eCsp', (source, violation) => {
             j.csp.push(violation);
             j.problems.push(`CSP ${violation.directive} blocked ${violation.blocked} on ${String(source.page?.url() ?? '').replace(base, '')}`);
@@ -168,6 +175,12 @@ export async function createHarness({ usage, parts }) {
             p.on('request', (r) => {
                 j.inflight++;
                 j.lastActivity = Date.now();
+                if (r.url().startsWith(`${origin}/`)) {
+                    // The page is being left: what the document before it had running reports nothing any more.
+                    if (r.isNavigationRequest() && r.frame() === p.mainFrame()) own.running.clear();
+                    own.running.add(r);
+                    own.lastActivity = Date.now();
+                }
                 j.requests.push({ url: r.url(), method: r.method(), at: Date.now() });
                 if (/\/rest\//.test(r.url()) && ['POST', 'PUT'].includes(r.method())) {
                     let body = null;
@@ -175,7 +188,11 @@ export async function createHarness({ usage, parts }) {
                     j.bodies.push({ url: r.url(), method: r.method(), body, at: Date.now() });
                 }
             });
-            const done = () => { j.inflight = Math.max(0, j.inflight - 1); j.lastActivity = Date.now(); };
+            const done = (r) => {
+                j.inflight = Math.max(0, j.inflight - 1);
+                j.lastActivity = Date.now();
+                if (own.running.delete(r)) own.lastActivity = Date.now();
+            };
             p.on('requestfinished', done);
             p.on('requestfailed', done);
         };
@@ -184,8 +201,11 @@ export async function createHarness({ usage, parts }) {
         /** Resolves when no request ran for `quiet` ms, counted from this call at the earliest. */
         j.settled = async (quiet = 1500, timeout = 45000) => {
             const start = Date.now();
+            const idle = () => (storeRequestsOnly
+                ? own.running.size === 0 && Date.now() - Math.max(own.lastActivity, start) >= quiet
+                : j.inflight === 0 && Date.now() - Math.max(j.lastActivity, start) >= quiet);
             while (Date.now() - start < timeout) {
-                if (j.inflight === 0 && Date.now() - Math.max(j.lastActivity, start) >= quiet) return true;
+                if (idle()) return true;
                 await sleep(150);
             }
             return false;

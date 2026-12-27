@@ -4,6 +4,7 @@
 import { LitElement, html, css, nothing } from 'lit';
 import { trapTabKey } from '../lib/focus-trap.js';
 import { dismissAllNotifications, lockBodyScroll, setPageInert, unlockBodyScroll } from '../lib/scroll-lock.js';
+import { clearEntering, markEntering } from '../lib/entering-panel.js';
 import { hasSessionMarker, HEADER_STATE_EVENT } from '../lib/page-lifecycle.js';
 import { errorPhrase, isToastRefusal, isUnselectedFullPage, requestErrorText } from '../lib/request-errors.js';
 import { unsafeHTML } from 'lit/directives/unsafe-html.js';
@@ -414,8 +415,9 @@ export class HyperionMiniCart extends LitElement {
                out to show it. display switches at the end of the closing
                slide and at once when opening (allow-discrete), so the focus
                can move into the panel in the same frame; @starting-style
-               gives the entering panel its off-screen first frame. A browser
-               without them shows and hides the drawer at once. */
+               gives the entering panel its off-screen first frame, and only
+               while it enters (lib/entering-panel.js). A browser without
+               them shows and hides the drawer at once. */
             display: none;
             flex-direction: column;
             transform: translateX(100%);
@@ -430,7 +432,7 @@ export class HyperionMiniCart extends LitElement {
         }
 
         @starting-style {
-            :host([open]) [part="panel"] {
+            :host([open]) [part="panel"][data-entering] {
                 transform: translateX(100%);
             }
         }
@@ -645,10 +647,12 @@ export class HyperionMiniCart extends LitElement {
         if (changed.has('_open')) {
             if (this._open) {
                 this.setAttribute('open', '');
+                markEntering(this.shadowRoot?.querySelector('[part="panel"]'));
                 lockBodyScroll();
                 setPageInert(true, this);
             } else if (changed.get('_open') === true) {
                 this.removeAttribute('open');
+                clearEntering(this.shadowRoot?.querySelector('[part="panel"]'));
                 unlockBodyScroll();
                 setPageInert(false, this);
             }

@@ -101,7 +101,7 @@ describe('entry: error toasts', () => {
         vi.advanceTimersByTime(2000);
         expect(trigger).toHaveBeenCalledTimes(1);
         expect(trigger).toHaveBeenCalledWith(span, 'hyperion:header-state');
-        document.cookie = 'hyperion_state=; max-age=0; path=/';
+        document.cookie = 'hyperion_state=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/';
         delete window.htmx;
     });
 });

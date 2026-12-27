@@ -103,6 +103,7 @@ import { EMAIL_SHAPE } from '../validation/rules.js';
 import { isPreselectable, savesOnSelection as entrySavesOnSelection } from '../components/payment-host/entries.js';
 import { continueRecoveredOrder, noteOrderAnswer, notifyOrderNotPlaced } from '../components/payment-host/host.js';
 import { buildPaymentRows, unsupportedReason } from '../components/payment-host/payment-rows.js';
+import { choiceWasWithdrawn } from '../components/payment-host/row-state.js';
 import { billingFollowsShipping, effectiveShippingAddress } from '../extension/address-override.js';
 import { emitCheckoutEvent } from '../extension/events.js';
 import { applyFilters } from '../extension/filters.js';
@@ -1735,7 +1736,8 @@ export function reportPaymentStep(code: string | null): void {
  * list still offers it and a renderer serves it, the only method with a
  * row when it is an offline method of the bundle (the shopper sees no other:
  * a method without a renderer and a vault method without tokens have no
- * row). Otherwise nothing: the shopper chooses, and a gateway is never
+ * row), unless the method the shopper had selected was withdrawn on this
+ * page. Otherwise nothing: the shopper chooses, and a gateway is never
  * selected for them (its SDK loads on selection). Exported for the unit
  * tests.
  */
@@ -1752,7 +1754,7 @@ export function reconcilePaymentSelection(
         return selected;
     }
     const [only, another] = buildPaymentRows(offer);
-    return only !== undefined && another === undefined && isPreselectable(only.method.code) ? only.method.code : null;
+    return only !== undefined && another === undefined && !choiceWasWithdrawn() && isPreselectable(only.method.code) ? only.method.code : null;
 }
 
 function shifted(value: unknown, delta: number): string {

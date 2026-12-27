@@ -16,6 +16,12 @@
 //              data layer shapes, the gtm.js request, one purchase, the CSP header
 //   consent    web/cookie/cookie_restriction on: Consent Mode basic (no choice,
 //              Decline, Allow Cookies), advanced, off, then the restriction off
+//   policy     the container on and csp/mode/storefront/report_only off: on the home,
+//              category, product, cart and checkout pages, with nobody touching
+//              the page, nothing reaches Google before the idle path, the enforced
+//              policy reports no violation and the container script carries the
+//              nonce of a page that has one; with the cookie restriction on,
+//              nothing reaches Google before the notice is answered
 //   redirect   checkout/cart/redirect_to_cart on: add_to_cart reaches the cart
 //              page once through the header state answer, guest and customer
 //   map        a product whose price the page hides (e2e/fixtures/sprint1-fixtures.php)
@@ -46,7 +52,7 @@ const require = createRequire(import.meta.url);
 const { chromium } = require('@playwright/test');
 const launchOptions = () => (process.env.PW_HOST_RESOLVER ? { args: [`--host-resolver-rules=${process.env.PW_HOST_RESOLVER}`] } : {});
 
-const PARTS = ['journeys', 'container', 'consent', 'redirect', 'map'];
+const PARTS = ['journeys', 'container', 'consent', 'policy', 'redirect', 'map'];
 const positional = process.argv.slice(2).filter((a) => !a.startsWith('--'));
 const onlyFlag = process.argv.slice(2).find((a) => a.startsWith('--only='));
 const base = (positional[0] || '').replace(/\/$/, '');
@@ -192,7 +198,7 @@ function gtagRecorder(readEntry) {
     const KEY = 'hyperion-e2e-gtag';
     const doc = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
     const where = location.pathname + location.search;
-    const probe = { doc, path: where, engaged: [], scriptAt: null, scriptSrc: '' };
+    const probe = { doc, path: where, engaged: [], browserMoves: 0, scriptAt: null, scriptSrc: '', scriptNonce: '', violations: [] };
     window.__hyperionGtagProbe = probe;
     const store = (record) => {
         try {
@@ -219,16 +225,25 @@ function gtagRecorder(readEntry) {
         return push.apply(this, items);
     };
     for (const type of ['pointermove', 'pointerdown', 'touchstart', 'keydown', 'wheel', 'scroll', 'focusin']) {
-        window.addEventListener(type, () => {
+        window.addEventListener(type, (event) => {
+            // The browser reports the resting pointer to a new page as a move of zero distance: nobody made it.
+            if (type === 'pointermove' && event.isTrusted && event.movementX === 0 && event.movementY === 0) {
+                probe.browserMoves += 1;
+                return;
+            }
             if (probe.engaged.length < 20) probe.engaged.push(`${type}@${Math.round(performance.now())}`);
         }, { capture: true, passive: true });
     }
+    document.addEventListener('securitypolicyviolation', (event) => {
+        if (probe.violations.length < 20) probe.violations.push(`${event.effectiveDirective} ${event.blockedURI || 'inline'} (${event.disposition})`);
+    });
     new MutationObserver(() => {
         if (probe.scriptAt !== null) return;
         const script = document.querySelector('script[data-hyperion-gtag-script]');
         if (script) {
             probe.scriptAt = Math.round(performance.now());
             probe.scriptSrc = script.src;
+            probe.scriptNonce = script.nonce || script.getAttribute('nonce') || '';
         }
     }).observe(document, { childList: true, subtree: true });
 }
@@ -249,6 +264,7 @@ const probeState = (page) => page.evaluate(() => ({
     ...(window.__hyperionGtagProbe || {}),
     loadEnd: Math.round(performance.getEntriesByType('navigation')[0]?.loadEventEnd ?? 0),
     loadEpoch: performance.timing.loadEventEnd,
+    pageNonce: ((stamped) => (stamped ? stamped.nonce || stamped.getAttribute('nonce') || '' : ''))(document.querySelector('script[nonce]:not([data-hyperion-gtag-script])')),
 })).catch(() => ({}));
 const isEvent = (e) => (e.kind === 'gtag' ? e.command === 'event' : e.kind === 'object' && typeof e.name === 'string' && !e.name.startsWith('gtm.'));
 const named = (entries, name) => entries.filter((e) => isEvent(e) && e.name === name);
@@ -675,7 +691,17 @@ async function journeysPart() {
         await page.goto(base + u('/fusion-backpack.html'), { waitUntil: 'networkidle' });
         viewed = await history(page, 'hyperion_recently_viewed');
         check('history: second product first in the list, first one kept', viewed[scope]?.[0]?.sku === '24-MB02' && viewed[scope]?.[1]?.sku === '24-MB01', (viewed[scope] || []).map((i) => i.sku).join(','));
-        check('history: current product excluded from its own widget', await page.evaluate(() => document.querySelectorAll('hyperion-recently-viewed article').length) === 0 || true);
+        // No product page of the sample data carries the widget: the one of the history page is swapped into this page,
+        // where it must list the first product only.
+        const ownWidget = await page.evaluate(async (url) => {
+            const historyPage = new DOMParser().parseFromString(await (await fetch(url)).text(), 'text/html');
+            const markup = historyPage.querySelector('hyperion-recently-viewed[kind="viewed"]')?.outerHTML;
+            if (markup) window.htmx.swap('#maincontent', markup, { swapStyle: 'beforeend' });
+            return !!markup;
+        }, base + '/hyperion-history-check');
+        await page.waitForFunction(() => document.querySelector('#maincontent hyperion-recently-viewed article a[href]') !== null, null, { timeout: 15000 }).catch(() => {});
+        const ownItems = await page.evaluate(() => [...document.querySelectorAll('#maincontent hyperion-recently-viewed article')].map((a) => a.querySelector('a[href]')?.getAttribute('href') ?? ''));
+        check('history: current product excluded from its own widget', ownWidget && ownItems.length === 1 && ownItems[0].includes('joust-duffle-bag'), `widget ${ownWidget}, items ${ownItems.join(' ') || 'none'}`);
 
         await page.goto(base + BAGS, { waitUntil: 'networkidle' });
         events = await dataLayerEvents(page);
@@ -1336,6 +1362,65 @@ async function consentPart() {
 // ------------------------------------------------------------ the redirect part
 const tileButtonFor = (sku) => `[data-hyperion-tile][data-hyperion-product-meta*='"sku":"${sku}"'] form[hx-post*="checkout/cart/add"] button[type="submit"]`;
 /** The SKU of the bag tile, or of the first tile with an Add to Cart form when the bag is not on the first page. */
+// ------------------------------------------------------------ the policy part
+const POLICY_PAGES = [['home', '/'], ['category', BAGS], ['product', PRODUCT], ['cart', '/checkout/cart/'], ['checkout', '/checkout/']];
+/** The load end of the current document as an epoch, once the load event has ended. */
+const loadEnded = (page) => poll(async () => (await probeState(page)).loadEpoch || null, 8000);
+async function policyPart() {
+    applySettings({ 'hyperion/gtm/enabled': '1', 'hyperion/gtm/container_id': CONTAINER.id, 'hyperion/gtm/script_origin': CONTAINER.origin, 'csp/mode/storefront/report_only': '0' });
+    try {
+        await block('policy: pages under the enforced policy', async () => {
+            const seed = await newJourney('policy cart');
+            await seed.page.goto(base + PRODUCT, { waitUntil: 'load' });
+            await seed.page.click('#product_addtocart_form button[type="submit"]');
+            await toast(seed.page);
+            const storageState = await seed.ctx.storageState();
+            await seed.ctx.close();
+            // The pages are measured in a context of their own, with the cart of the first one: no pointer,
+            // key or focus of the journey that filled the cart reaches them.
+            const j = await newJourney('policy', { storageState });
+            j.problems.push(...seed.problems);
+            const { page } = j;
+            let nonces = 0;
+            for (const [name, address] of POLICY_PAGES) {
+                j.google.length = 0;
+                const response = await page.goto(base + address, { waitUntil: 'load' });
+                const headers = response ? await response.allHeaders().catch(() => ({})) : {};
+                const loadEpoch = await loadEnded(page);
+                // Nobody touches the page: the script may leave on the idle path only.
+                const request = loadEpoch ? await waitRoute(j, CONTAINER_SCRIPT, Math.max(0, loadEpoch + 15500 - Date.now())) : null;
+                const probe = await probeState(page);
+                const delta = request && loadEpoch ? request.t - loadEpoch : null;
+                check(`policy (${name}): with nobody touching the page, nothing reaches Google before the container script, which leaves no sooner than the load event plus 4 s (300 ms margin)`,
+                    delta !== null && delta >= 3700 && delta <= 15000 && (probe.engaged ?? []).length === 0 && j.google[0] === request,
+                    JSON.stringify({ requestAfterLoadMs: delta, engaged: probe.engaged, browserMoves: probe.browserMoves, first: j.google[0]?.url ?? null }));
+                check(`policy (${name}): the policy is enforced and reports no violation`,
+                    !!headers['content-security-policy'] && (probe.violations ?? ['no probe']).length === 0,
+                    JSON.stringify({ enforced: !!headers['content-security-policy'], violations: probe.violations }));
+                if (probe.pageNonce) {
+                    nonces += 1;
+                    check(`policy (${name}): the container script carries the nonce of the page`, probe.scriptNonce === probe.pageNonce,
+                        JSON.stringify({ script: probe.scriptNonce ? 'a nonce' : 'no nonce', same: probe.scriptNonce === probe.pageNonce }));
+                }
+            }
+            check('policy: at least the checkout page has a nonce to hand on', nonces > 0, `${nonces} page(s) with a nonce`);
+            check('policy: no page errors / HTTP 5xx', j.problems.length === 0, j.problems.slice(0, 4).join(' | '));
+        });
+        applySettings({ 'web/cookie/cookie_restriction': '1', 'hyperion/gtm/consent_mode': 'basic' });
+        await block('policy: the cookie notice not answered', async () => {
+            const j = await newJourney('policy consent');
+            await j.page.goto(base + PRODUCT, { waitUntil: 'load' });
+            const loadEpoch = await loadEnded(j.page);
+            await quiet(j.page, Math.max(0, (loadEpoch || Date.now()) + 8000 - Date.now())); // past the idle path of an untouched page
+            const probe = await probeState(j.page);
+            check('policy: before the cookie notice is answered nothing reaches Google, also past the idle path of an untouched page (8 s)',
+                !!loadEpoch && j.google.length === 0 && (probe.engaged ?? []).length === 0, JSON.stringify({ google: j.google.map((e) => e.url), engaged: probe.engaged }));
+        });
+    } finally {
+        putBack(['hyperion/gtm/enabled', ...PART_PATHS, 'csp/mode/storefront/report_only', 'web/cookie/cookie_restriction', 'hyperion/gtm/consent_mode']);
+    }
+}
+
 async function tileSku(page) {
     return page.evaluate(() => {
         const tiles = [...document.querySelectorAll('[data-hyperion-tile][data-hyperion-product-meta]')].filter((t) => t.querySelector('form[hx-post*="checkout/cart/add"] button[type="submit"]'));
@@ -1553,7 +1638,7 @@ try {
     }
     flush();
     console.log('config set: bank transfer, purchase order, check payee, GA4 + Ads test ids, direct mode, cookie restriction off, redirect to cart off' + (pageCreated ? ', history page' : ''));
-    const partFunctions = { journeys: journeysPart, container: containerPart, consent: consentPart, redirect: redirectPart, map: mapPart };
+    const partFunctions = { journeys: journeysPart, container: containerPart, consent: consentPart, policy: policyPart, redirect: redirectPart, map: mapPart };
     for (const part of PARTS) {
         if (!want(part)) continue;
         console.log(`== part: ${part}`);
