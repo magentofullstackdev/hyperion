@@ -54,7 +54,7 @@ export const DEPENDENCY_OVERRIDES = {
 
 /**
  * The same for npm, plus one Vite for the build and the tests: without it
- * npm 10, the version Node 22 ships, stops on the peer dependencies of
+ * npm 10, the version Node 22 ships, stopped on the peer dependencies of
  * Vitest 4 ("Cannot read properties of null (reading 'edgesOut')").
  */
 export const NPM_OVERRIDES = { ...DEPENDENCY_OVERRIDES, vite: '$vite' };

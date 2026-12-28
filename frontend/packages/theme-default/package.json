@@ -90,7 +90,7 @@
         "@custom-elements-manifest/analyzer": "0.11.0",
         "@tailwindcss/typography": "^0.5.19",
         "@types/node": "^22.20.8",
-        "@vitest/coverage-v8": "^4.1.12",
+        "@vitest/coverage-v8": "^5.1.2",
         "autoprefixer": "^10.7.1",
         "eslint": "^10.17.0",
         "fast-check": "^3.23.2",
@@ -101,7 +101,7 @@
         "tailwindcss": "^3.4.3",
         "typescript": "^5.3.0",
         "vite": "^6.4.6",
-        "vitest": "^4.1.12"
+        "vitest": "^5.1.2"
     },
     "engines": {
         "node": ">=22.0.0"
