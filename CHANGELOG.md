@@ -6,6 +6,11 @@ All notable changes to Hyperion are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- Development toolchain: Playwright 1.66, axe-core 4.14.1, ESLint 10.17, typescript-eslint 8.77, PostCSS 8.5.35, Autoprefixer 10.7.1, postcss-import 17, Vitest 5, fast-check 5, Lighthouse CI 0.18 (Lighthouse 13.9) and pnpm 10.34.10. No change to the shipped assets.
+- `hyperion create` writes `vitest` `^5.1.2`, `postcss` `^8.5.35` and `autoprefixer` `^10.7.1` into a new child theme or extension. An existing one keeps working with the versions it has.
+
 ## [0.9.0-beta.11] - 2026-12-27
 
 ### Added
