@@ -15,7 +15,8 @@
 #   image         build the PHP image (hyperion-ci-php:8.5) from ./php
 #   up            start the services and wait for the storefront dependencies
 #   base          create the Mage-OS project, install it with the sample data
-#                 and the store settings that do not need Hyperion
+#                 and the store settings that do not need Hyperion (the web
+#                 server stays stopped until `hyperion` is done)
 #   hyperion      install Hyperion from the checkout (copies, like a Composer
 #                 install from a repository), configure it, compile, deploy
 #   package <tag> dump the database, archive the application tree and build the
@@ -120,12 +121,20 @@ cmd_up() {
     compose up -d varnish web
 }
 
+# The health probe of Varnish runs PHP every 5 seconds, and a request that
+# finds no generated classes writes them again: it can fill a directory while
+# a Composer or Magento command removes it ("Directory not empty"). No web
+# server, no request: base and hyperion stop it first, and hyperion starts it
+# again once the compiled code and the static files are in place.
+stop_web() { compose stop web; }
+
 cmd_base() {
     step "create-project mage-os/project-community-edition:$MAGEOS"
     if php_run 'test -f composer.json'; then
         echo "bootstrap: /var/www/html already holds a project; run 'down' first" >&2
         exit 1
     fi
+    stop_web
     php_run "composer create-project --no-interaction --no-progress --repository-url=https://repo.mage-os.org/ 'mage-os/project-community-edition:$MAGEOS' ."
 
     step setup:install
@@ -216,6 +225,7 @@ cmd_landing_pages() {
 
 cmd_hyperion() {
     step "Hyperion from the checkout"
+    stop_web
     php_run "composer config repositories.hyperion-modules '{\"type\":\"path\",\"url\":\"/opt/hyperion/app/code/Magentofullstackdev/*\",\"options\":{\"symlink\":false}}'"
     php_run "composer config repositories.hyperion-theme '{\"type\":\"path\",\"url\":\"/opt/hyperion/app/design/frontend/Magentofullstackdev/*\",\"options\":{\"symlink\":false}}'"
     php_run 'composer config minimum-stability beta && composer config prefer-stable true'
@@ -247,11 +257,6 @@ cmd_hyperion() {
         magento hyperion:image:convert --paths=catalog/product/cache
     fi
     magento indexer:reindex
-    # The health probe of Varnish runs PHP every 5 seconds, and a request that
-    # finds no generated classes writes them again: it can fill a directory
-    # while it is being removed ("Directory not empty"). No web server, no
-    # request, until the compiled code and the static files are in place.
-    compose stop web
     php_run 'rm -rf generated/code generated/metadata var/view_preprocessed pub/static/frontend pub/static/adminhtml pub/static/deployed_version.txt'
     magento deploy:mode:set developer --skip-compilation
     magento setup:di:compile
