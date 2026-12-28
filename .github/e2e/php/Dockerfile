@@ -8,8 +8,8 @@
 # headers the installer does not provide, and the build of the image fails.
 FROM php:8.5-fpm-trixie
 
-COPY --from=mlocati/php-extension-installer:2.9 /usr/bin/install-php-extensions /usr/local/bin/
-COPY --from=composer:2.10 /usr/bin/composer /usr/local/bin/composer
+COPY --from=mlocati/php-extension-installer:2.13 /usr/bin/install-php-extensions /usr/local/bin/
+COPY --from=composer:2.11 /usr/bin/composer /usr/local/bin/composer
 
 RUN set -eux; \
     apt-get update; \
