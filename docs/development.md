@@ -890,10 +890,15 @@ the checkout, the end-to-end scripts and the Vite configuration are left out). T
 `.github/dependabot.yml`, so no pull request is opened for a new version of a
 dependency. `.github/workflows/dependencies.yml` (weekly and by hand) runs
 `.github/scripts/dependency-report.sh` instead: the npm packages of
-`frontend/` and the actions of the workflows that have a newer version go
-into ONE issue, `Dependency versions to review`, which is opened when the
-list starts, rewritten in place afterwards and closed when the list is
-empty. It changes no file and never runs on a push or a pull request; the
+`frontend/`, pnpm itself and the actions of the workflows that have a newer
+version go into ONE issue, `Dependency versions to review`, which is opened
+when the list starts, rewritten in place afterwards and closed when the list
+is empty. A major version held back on purpose is not in the issue: the table
+`held` at the top of the script names the package, the version and the
+reason, and the log of the run repeats them. A line holds back one major
+version (`jsdom|31`: 32 is listed as soon as it comes out) or, with `*`,
+every newer one; an update inside the major version in use is always listed.
+The workflow changes no file and never runs on a push or a pull request; the
 versions are reviewed at every release (see "Release procedure"), and
 Dependabot alerts report a known vulnerability of a dependency without
 opening a pull request. One-time setup of the repository: see "Release
@@ -922,10 +927,11 @@ page cache key (customer group, store, currency).
 Before the release notes, review the dependency versions: the issue
 `Dependency versions to review` (or `.github/scripts/dependency-report.sh`
 from the repository root, with the frontend dependencies installed) lists the
-npm packages and the actions that have a newer version; the images of
-`.github/e2e/` are read by hand. An update the release should carry goes in
-as a commit of its own, before the batteries, with `pnpm -r build` when it
-touches the frontend toolchain.
+npm packages, pnpm and the actions that have a newer version. The images of
+`.github/e2e/` are read by hand, and so is the table of the versions held
+back in that script: a line goes when its reason has ended. An update the
+release should carry goes in as a commit of its own, before the batteries,
+with `pnpm -r build` when it touches the frontend toolchain.
 
 1. Write the release notes under `## [Unreleased]` of `CHANGELOG.md`. Its
    `### Upgrade notes` start with four lines, each with a value (`none` is

@@ -3,34 +3,70 @@
 # Copyright (c) 2026 Sergiu Ro -- magentofullstackdev
 #
 # Prints a Markdown list of the dependencies that have a newer version: the
-# npm packages of the frontend workspace and the actions the workflows use.
-# It reports and changes nothing. The workflow dependencies.yml runs it once a
-# week and keeps one issue up to date with the output.
+# npm packages of the frontend workspace, pnpm itself and the actions the
+# workflows use. It reports and changes nothing. The workflow
+# dependencies.yml runs it once a week and keeps one issue up to date with the
+# output.
 #
 # Needs the frontend dependencies installed (pnpm compares the installed
-# versions), jq and a gh that can read public repositories. Prints nothing
-# when everything is current.
+# versions), npm, jq and a gh that can read public repositories. Prints
+# nothing when everything is current; the versions held back on purpose (the
+# table below) go to the standard error.
 #
 # Usage: .github/scripts/dependency-report.sh
 set -euo pipefail
 
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
 
-# pnpm outdated exits 1 when it lists a package.
-npm_json=$(cd "$root/frontend" && pnpm outdated -r --format json) || [ $? -eq 1 ]
-npm_rows=$(jq -r '
-    # The part of a version whose change may break: the first number, and the
-    # second one of a 0.x version.
-    def breaking: split(".") | if .[0] == "0" then .[0:2] else .[0:1] end;
-    to_entries | sort_by(.key)[]
-    | (.value.current // .value.wanted) as $current
-    | select($current != .value.latest)
-    | "| `\(.key)` | \($current) | \(.value.latest) | \(if ($current | breaking) != (.value.latest | breaking) then "major" else "minor or patch" end) |"
-' <<< "$npm_json")
+# Major versions turned down on purpose, one per line: package|version|reason.
+# The version is the part of it whose change may break: "31" for every 31.x,
+# "0.3" for every 0.3.x, so the package is listed again as soon as another one
+# comes out; "*" stands for every newer major version. An update inside the
+# major version in use is always listed. Remove a line when its reason ends.
+held='
+@lit-labs/signals|0.3|49 B over the boot budget of the checkout, and nothing in it for the one mixin the checkout uses
+@types/node|*|the types follow the Node version of frontend/.nvmrc
+glob|15|nothing in it for the build, and a new release every one or two days so far
+jsdom|31|needs Node 22.22.2, and its new focus handling fails two tests of the coupon form
+pnpm|*|pnpm 11 ignores the "pnpm" field of package.json: the overrides and the allowed build scripts have to move first
+tailwindcss|*|Tailwind CSS 3.4 serves the whole 1.x line (docs/child-themes.md, "Toolchain")
+typescript|7|typescript-eslint supports TypeScript below 6.1
+vite|*|every child theme builds with the same Vite and has a configuration of its own
+'
+
+# {"<package>": {"current", "latest"}} of the packages with a newer version;
+# --compatible looks only inside the ranges of the package.json files. pnpm
+# outdated exits 1 when it lists a package.
+outdated() {
+    (cd "$root/frontend" && pnpm outdated -r --format json "$@") || [ $? -eq 1 ]
+}
+newest=$(outdated)
+in_range=$(outdated --compatible)
+# pnpm itself, pinned by the packageManager field of frontend/package.json.
+pnpm_version=$(jq -r '.packageManager | capture("^pnpm@(?<version>[0-9.]+)").version' "$root/frontend/package.json")
+pnpm_tags=$(npm view pnpm dist-tags --json)
+
+# One line per package: "row <Markdown row>" or "held <package version: reason>".
+npm_lines=$(jq -rn --arg held "$held" --arg pnpm "$pnpm_version" \
+    --argjson newest "$newest" --argjson in_range "$in_range" --argjson tags "$pnpm_tags" '
+    def breaking: split(".") | if .[0] == "0" then .[0:2] else .[0:1] end | join(".");
+    ($held | split("\n") | map(select(. != "") | split("|") | {key: .[0], value: {version: .[1], reason: .[2]}}) | from_entries) as $turned_down
+    | ($newest | to_entries | map({name: .key, current: (.value.current // .value.wanted), latest: .value.latest, in_range: $in_range[.key].latest}))
+        + [{name: "pnpm", current: $pnpm, latest: $tags.latest, in_range: $tags["latest-" + ($pnpm | breaking)]}]
+    | sort_by(.name)[]
+    | $turned_down[.name] as $no
+    | ($no != null and (.latest | breaking) != (.current | breaking) and ($no.version == "*" or $no.version == (.latest | breaking))) as $is_held
+    | (if $is_held then "held \(.name) \(.latest): \($no.reason)" else empty end),
+      ((if $is_held then .in_range // .current else .latest end) as $offer
+        | select($offer != .current)
+        | "row | `\(.name)` | \(.current) | \($offer) | \(if (.current | breaking) != ($offer | breaking) then "major" else "minor or patch" end) |")
+')
+npm_rows=$(sed -n 's/^row //p' <<< "$npm_lines")
+sed -n 's/^held /held back: /p' <<< "$npm_lines" >&2
 
 # One line per action and reference: "owner/repository reference [version]",
 # the version being the comment that follows a reference pinned by commit.
-actions=$(grep -rhoE 'uses: +[A-Za-z0-9_-][A-Za-z0-9_.-]*/[^ @]+@[^ ]+( +# +v[0-9][0-9.]*)?' "$root/.github/workflows" \
+actions=$(grep -rhoE 'uses: +[A-Za-z0-9_-][A-Za-z0-9_.-]*/[^ @]+@[^ ]+( +# +v?[0-9][0-9.]*)?' "$root/.github/workflows" \
     | sed -E 's/^uses: +//; s/ +# +/ /; s/@/ /' \
     | awk '{ split($1, p, "/"); print p[1] "/" p[2], $2, $3 }' \
     | sort -u || true)
@@ -69,10 +105,11 @@ done <<< "$actions"
 {
     echo 'Dependencies that have a newer version, listed by `.github/scripts/dependency-report.sh`.'
     echo 'Nothing is updated automatically: the versions are reviewed before a release'
-    echo '("Release procedure" in `docs/development.md`). This issue is rewritten once a'
-    echo 'week and closes when the list is empty.'
+    echo '("Release procedure" in `docs/development.md`). A major version held back on'
+    echo 'purpose is not listed: the table at the top of the script names it with the reason.'
+    echo 'This issue is rewritten once a week and closes when the list is empty.'
     if [ -n "$npm_rows" ]; then
-        printf '\n### npm packages (`frontend/`)\n\n| Package | In use | Latest | Change |\n|---|---|---|---|\n%s\n' "$npm_rows"
+        printf '\n### npm packages and pnpm (`frontend/`)\n\n| Package | In use | Latest | Change |\n|---|---|---|---|\n%s\n' "$npm_rows"
     fi
     if [ -n "$action_rows" ]; then
         printf '\n### Actions (`.github/workflows/`)\n\n| Action | In use | Latest | Change |\n|---|---|---|---|\n%s' "$action_rows"
