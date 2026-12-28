@@ -69,7 +69,7 @@ jobs:
       contents: read
       packages: read
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - name: Host name of the stack
         run: echo "127.0.0.1 hyperion-ci.test" | sudo tee -a /etc/hosts
       - name: Start the stack
@@ -85,10 +85,10 @@ jobs:
             docker pull -q "$IMAGE"
             HYPERION_CI_PHP_IMAGE="$IMAGE" .github/e2e/bootstrap.sh warm
           fi
-      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v5.0.0
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
           package_json_file: frontend/package.json
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@v7
         with:
           node-version-file: frontend/.nvmrc
           cache: pnpm
@@ -119,7 +119,7 @@ jobs:
           docker compose --project-directory .github/e2e exec -T varnish \
             timeout 20 varnishlog -d -g request -q 'RespStatus >= 500' > "$RUNNER_TEMP/e2e/stack/varnish-5xx.log" 2>&1 || true
           tail -n 200 "$RUNNER_TEMP/e2e/stack/varnish-5xx.log" || true
-      - uses: actions/upload-artifact@v5
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: e2e-${{ github.run_id }}
@@ -138,7 +138,7 @@ jobs:
       contents: read
       packages: read
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - name: Host name of the stack
         run: echo "127.0.0.1 hyperion-ci.test" | sudo tee -a /etc/hosts
       - name: Start the stack
@@ -154,10 +154,10 @@ jobs:
             docker pull -q "$IMAGE"
             HYPERION_CI_PHP_IMAGE="$IMAGE" .github/e2e/bootstrap.sh warm
           fi
-      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v5.0.0
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
           package_json_file: frontend/package.json
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@v7
         with:
           node-version-file: frontend/.nvmrc
           cache: pnpm
@@ -172,7 +172,7 @@ jobs:
         env:
           LHCI_OUTPUT_DIR: ${{ runner.temp }}/lighthouse
         run: node e2e/lighthouse.mjs https://hyperion-ci.test/
-      - uses: actions/upload-artifact@v5
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: lighthouse-${{ github.run_id }}

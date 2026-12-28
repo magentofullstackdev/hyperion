@@ -81,16 +81,16 @@ jobs:
           OPENSEARCH_JAVA_OPTS: -Xms512m -Xmx512m
         ports: ['9200:9200']
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         with:
           path: hyperion
-      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+      - uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # 2.41.0
         with:
           php-version: ${{ matrix.php }}
           extensions: bcmath, gd, intl, mbstring, pdo_mysql, soap, sockets, sodium, xsl, zip
           tools: composer:v2
           coverage: none
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@v7
         with:
           node-version-file: hyperion/frontend/.nvmrc
       - name: composer validate (every manifest)
@@ -111,7 +111,7 @@ jobs:
       - name: Locate the Composer cache
         id: composer-cache
         run: echo "dir=$(composer config --global cache-files-dir)" >> "$GITHUB_OUTPUT"
-      - uses: actions/cache@v5
+      - uses: actions/cache@v6
         with:
           path: ${{ steps.composer-cache.outputs.dir }}
           key: composer-${{ matrix.label }}-php${{ matrix.php }}-mageos${{ matrix.mageos }}
@@ -189,7 +189,7 @@ jobs:
       matrix:
         varnish: ['7.7', '8']
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - name: varnishd -C and the varnishtest suite
         # tests/run.sh renders the shipped VCL into a temporary directory, compiles it
         # and runs every case; the cases need no network.
