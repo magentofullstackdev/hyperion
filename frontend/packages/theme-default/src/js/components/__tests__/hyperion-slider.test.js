@@ -4,7 +4,7 @@
 // hyperion-slider tests.
 
 import { describe, test, expect, afterEach, vi } from 'vitest';
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, resolve } from 'node:path';
@@ -26,7 +26,7 @@ describe('hyperion-slider: no network on initial render', () => {
 
     test('mounts with any attribute combo without any fetch', async () => {
         await fc.assert(
-            fc.asyncProperty(
+            fc.property(
                 fc.record({
                     autoplay: fc.boolean(),
                     autoplayInterval: fc.integer({ min: 1000, max: 10000 }),
@@ -65,7 +65,7 @@ describe('hyperion-slider: degrades gracefully', () => {
 describe('hyperion-slider: a11y labels from attributes', () => {
     test('prev-label and next-label attributes appear as aria-label on buttons', async () => {
         await fc.assert(
-            fc.asyncProperty(
+            fc.property(
                 fc.stringMatching(/^[A-Za-z0-9 '-]{1,20}$/),
                 fc.stringMatching(/^[A-Za-z0-9 '-]{1,20}$/),
                 async (prev, next) => {

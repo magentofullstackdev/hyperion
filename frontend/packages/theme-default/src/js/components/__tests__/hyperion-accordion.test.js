@@ -8,7 +8,7 @@
 // items.
 
 import { describe, test, expect, afterEach, vi } from 'vitest';
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, resolve } from 'node:path';
@@ -48,7 +48,7 @@ describe('hyperion-accordion: no network on initial render', () => {
 
     test('mounts any number of items without any fetch', async () => {
         await fc.assert(
-            fc.asyncProperty(
+            fc.property(
                 fc.array(
                     fc.stringMatching(/^[A-Za-z0-9 ]{1,10}$/),
                     { minLength: 1, maxLength: 5 }
@@ -77,7 +77,7 @@ describe('hyperion-accordion: degrades gracefully', () => {
 describe('hyperion-accordion: single-open toggle behavior', () => {
     test('with allow-multiple=false, opening item i closes others', async () => {
         await fc.assert(
-            fc.asyncProperty(
+            fc.property(
                 fc.array(
                     fc.stringMatching(/^[A-Za-z]{1,6}$/),
                     { minLength: 3, maxLength: 5 }

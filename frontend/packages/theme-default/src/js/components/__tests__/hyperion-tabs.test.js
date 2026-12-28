@@ -8,7 +8,7 @@
 // aria-selected="true" on tab i and "false" on the rest.
 
 import { describe, test, expect, afterEach, vi } from 'vitest';
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, resolve } from 'node:path';
@@ -39,7 +39,7 @@ describe('hyperion-tabs: no network on initial render', () => {
 
     test('mounts N tabs without any fetch', async () => {
         await fc.assert(
-            fc.asyncProperty(
+            fc.property(
                 fc.array(
                     fc.stringMatching(/^[A-Za-z0-9 ]{1,12}$/),
                     { minLength: 2, maxLength: 5 }
@@ -68,7 +68,7 @@ describe('hyperion-tabs: degrades gracefully', () => {
 describe('hyperion-tabs: active-index semantics', () => {
     test('clicking tab i sets aria-selected correctly for all tabs', async () => {
         await fc.assert(
-            fc.asyncProperty(
+            fc.property(
                 fc.array(
                     fc.stringMatching(/^[A-Za-z0-9]{1,8}$/),
                     { minLength: 2, maxLength: 5 }

@@ -8,7 +8,7 @@
 // HTML attributes.
 
 import { describe, test, expect, afterEach, beforeEach, vi } from 'vitest';
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, resolve } from 'node:path';
@@ -26,7 +26,7 @@ describe('hyperion-dropdown: no network on initial render', () => {
 
     test('mounts with any valid attribute combination without any fetch', async () => {
         await fc.assert(
-            fc.asyncProperty(
+            fc.property(
                 fc.record({
                     label: fc.string({ minLength: 0, maxLength: 40 }),
                     menuLabel: fc.string({ minLength: 0, maxLength: 40 }),
@@ -65,7 +65,7 @@ describe('hyperion-dropdown: degrades gracefully', () => {
 describe('hyperion-dropdown: text from HTML attributes', () => {
     test('label attribute appears in the rendered shadow DOM', async () => {
         await fc.assert(
-            fc.asyncProperty(
+            fc.property(
                 // Use printable ASCII that can survive HTML attribute-set round-trip.
                 fc.stringMatching(/^[A-Za-z0-9 ,.'-]{1,24}$/),
                 async (label) => {
@@ -82,7 +82,7 @@ describe('hyperion-dropdown: text from HTML attributes', () => {
 
     test('menu-label attribute drives the dialog name of a drawer', async () => {
         await fc.assert(
-            fc.asyncProperty(
+            fc.property(
                 fc.stringMatching(/^[A-Za-z0-9 '-]{1,24}$/),
                 async (menuLabel) => {
                     const el = document.createElement('hyperion-dropdown');

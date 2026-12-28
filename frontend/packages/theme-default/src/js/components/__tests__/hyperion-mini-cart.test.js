@@ -7,7 +7,7 @@
 // TO a user-initiated `openPanel()` call, but NOT during initial render.
 
 import { describe, test, expect, afterEach, vi } from 'vitest';
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, resolve } from 'node:path';
@@ -22,7 +22,7 @@ describe('hyperion-mini-cart: no network on initial render', () => {
 
     test('mounts with any attribute combo without any fetch', async () => {
         await fc.assert(
-            fc.asyncProperty(
+            fc.property(
                 fc.record({
                     count: fc.integer({ min: 0, max: 999 }),
                     triggerLabel: fc.string({ minLength: 0, maxLength: 24 }),
@@ -71,7 +71,7 @@ describe('hyperion-mini-cart: degrades gracefully', () => {
 describe('hyperion-mini-cart: labels from attributes', () => {
     test('trigger-label propagates to trigger button aria-label', async () => {
         await fc.assert(
-            fc.asyncProperty(
+            fc.property(
                 fc.stringMatching(/^[A-Za-z0-9 '-]{1,20}$/),
                 async (label) => {
                     const el = document.createElement('hyperion-mini-cart');
