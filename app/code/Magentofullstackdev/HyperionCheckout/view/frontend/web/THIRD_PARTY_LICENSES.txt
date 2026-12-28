@@ -182,7 +182,7 @@ OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ========================================================================
-signal-polyfill 0.2.2
+signal-polyfill 0.2.3
 License: Apache-2.0
 https://github.com/proposal-signals/signal-polyfill.git
 ========================================================================

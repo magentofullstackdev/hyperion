@@ -48,6 +48,14 @@ const outDir = resolve(
     'app/code/Magentofullstackdev/HyperionCheckout/view/frontend/web'
 );
 
+/**
+ * ES2022 without what Safari 15.4 cannot read (docs/compatibility.md,
+ * "Declared requirements"): the `static {}` blocks esbuild makes of class
+ * fields, and those of a dependency, are written another way. The test
+ * build/__tests__/browser-floor.test.mjs reads the result.
+ */
+const BROWSERS = ['es2022', 'safari15.4'];
+
 export default defineConfig({
     root: packageDir,
     // Relative base: Magento serves the assets from a versioned, per-locale
@@ -115,11 +123,11 @@ export default defineConfig({
             },
         },
         sourcemap: true,
-        target: 'es2022',
+        target: BROWSERS,
         minify: 'esbuild',
         cssMinify: 'esbuild',
     },
     esbuild: {
-        target: 'es2022',
+        target: BROWSERS,
     },
 });

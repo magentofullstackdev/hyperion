@@ -80,7 +80,7 @@
         "@lit-labs/signals": "^0.1.0",
         "@magentofullstackdev/hyperion-shared": "workspace:^",
         "lit": "^3.1.2",
-        "signal-polyfill": "^0.2.0"
+        "signal-polyfill": "^0.2.3"
     },
     "devDependencies": {
         "@playwright/test": "^1.66.1",
