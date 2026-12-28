@@ -65,7 +65,7 @@ jobs:
       version: ${{ steps.version.outputs.version }}
       dist-tag: ${{ steps.dist-tag.outputs.dist-tag }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
       - name: The tag is annotated and signed
@@ -96,7 +96,7 @@ jobs:
             fi
             echo "::warning title=Release tag::$problem (REQUIRE_SIGNED_TAGS is not set)"
           fi
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@v7
         with:
           node-version-file: frontend/.nvmrc
       - name: Every manifest carries the version of the tag
@@ -140,13 +140,13 @@ jobs:
           OPENSEARCH_JAVA_OPTS: -Xms512m -Xmx512m
         ports: ['9200:9200']
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@v7
         with:
           node-version-file: frontend/.nvmrc
-      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+      - uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # 2.41.0
         with:
           php-version: '8.4'
           extensions: bcmath, gd, intl, mbstring, pdo_mysql, soap, sockets, sodium, xsl, zip
@@ -212,11 +212,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v5
-      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v5.0.0
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
           package_json_file: frontend/package.json
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@v7
         with:
           node-version-file: frontend/.nvmrc
           cache: pnpm
@@ -245,7 +245,7 @@ jobs:
           npm init -y > /dev/null
           npm install --omit=dev --ignore-scripts --no-audit --no-fund "$RUNNER_TEMP"/tarballs/*.tgz
           npx --yes @cyclonedx/cyclonedx-npm@7.0.1 --omit dev --output-format JSON --output-file "$RUNNER_TEMP/tarballs/sbom.cdx.json"
-      - uses: actions/upload-artifact@v5
+      - uses: actions/upload-artifact@v7
         with:
           name: npm-tarballs
           path: ${{ runner.temp }}/tarballs
@@ -263,11 +263,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/download-artifact@v5
+      - uses: actions/download-artifact@v8
         with:
           name: npm-tarballs
           path: tarballs
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
           registry-url: https://registry.npmjs.org
@@ -296,11 +296,11 @@ jobs:
       contents: read
       id-token: write
     steps:
-      - uses: actions/download-artifact@v5
+      - uses: actions/download-artifact@v8
         with:
           name: npm-tarballs
           path: tarballs
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@v7
         with:
           # npm 11.5.1 or later publishes through a trusted publisher (no token).
           node-version: 24
@@ -359,8 +359,8 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/download-artifact@v5
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
         with:
           name: npm-tarballs
           path: tarballs
