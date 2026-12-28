@@ -143,8 +143,10 @@ Extensions that ship a Knockout, RequireJS or jQuery storefront (payment
 gateways, search overlays, sliders, pop-ups, GDPR tools) do not run on
 Hyperion: there is no RequireJS and no `x-magento-init` / `data-mage-init`
 processing. Each such extension needs a Hyperion adapter (a template
-override plus a Lit component or HTMX wiring). Server-side extensions
-(pricing, shipping, tax, ERP connectors, admin modules) are unaffected.
+override plus a Lit component or HTMX wiring); the payment extensions of
+Stripe, Mollie and Klarna have one ([Payment adapters](./checkout.md#payment-adapters)).
+Server-side extensions (pricing, shipping, tax, ERP connectors, admin
+modules) are unaffected.
 Payment methods without a renderer are not shown in the checkout; a
 module can register one ([Extending Hyperion](./extensions.md#payment-renderers)),
 and the checkout in developer mode, `bin/magento hyperion:checkout:payments`

@@ -224,6 +224,7 @@ reports):
 | Braintree local payment methods | Bancontact and EPS verified against a Braintree sandbox on Magento 2.4.9 (paid, canceled, failed, window closed, return page, 2026-12-16); the other methods implemented, not verified |
 | Braintree express buttons (PayPal, Google Pay) on the product page, in the cart, in the mini-cart and above the checkout | see [Checkout](./docs/checkout.md#braintree-express-buttons) for what was verified on 2026-12-16; a Google Pay payment was not made |
 | Braintree Venmo, ACH Direct Debit | implemented, not verified (Venmo opens up to its sign-in; ACH needs a sandbox account Braintree enabled for it) |
+| Stripe, Mollie, Klarna | through the [payment adapters](./docs/checkout.md#payment-adapters), a separate package for each provider's Magento extension: verified in the provider's test environment on Magento 2.4.9 and Mage-OS 4.2 (2026-12-28) |
 | Everything else | not shown to shoppers until a module registers a renderer ([Extending Hyperion](./docs/extensions.md#payment-renderers)) |
 
 **Customer**: registration (optional address fields), login, password reset,
@@ -299,7 +300,8 @@ The short version; the full list is in [Known limitations](./docs/known-limitati
   have no completed sandbox payment. Apple Pay is not available.
 - Accessibility: partially conforms to WCAG 2.2 Level AA; two success
   criteria are not fully met ([Accessibility](./docs/accessibility.md#known-gaps)).
-- Third-party extensions with Knockout / RequireJS frontends need an adapter.
+- Third-party extensions with Knockout / RequireJS frontends need an adapter;
+  Stripe, Mollie and Klarna have one ([Payment adapters](./docs/checkout.md#payment-adapters)).
 - Adobe Commerce / B2B were not tested.
 
 ## Documentation

@@ -459,7 +459,7 @@ note says the checkout needs it and links back to the cart.
 | `paypal_express`, in-context (`payment/paypal_express/in_context = 1`) | the built-in `paypal-express` renderer: smart button, Pay Later message, owns Place Order | verified with real sandbox payments (guest, customer, from the cart, mini-cart and product page) on a platform now in "Previously tested" ([Compatibility](./compatibility.md#previously-tested)) |
 | `paypal_express` redirect flow (`in_context = 0`), `payflow_express` | same renderer, redirect flow | reaches PayPal with the token; completion of the payment not verified; `payflow_express` unit tested only |
 | `braintree`, `braintree_paypal`, `braintree_googlepay`, `braintree_local_payment`, `braintree_venmo`, `braintree_ach_direct_debit` and the stored accounts of Braintree | the Braintree renderers | see [Braintree](#braintree) below |
-| any other code | none, unless a module registers one ([Extending Hyperion](./extensions.md#payment-renderers)) | not shown to shoppers ([Methods without a renderer](./extensions.md#methods-without-a-renderer)) |
+| any other code | none, unless a module registers one: a [payment adapter](#payment-adapters) (Stripe, Mollie, Klarna) or a module of your own ([Extending Hyperion](./extensions.md#payment-renderers)) | not shown to shoppers ([Methods without a renderer](./extensions.md#methods-without-a-renderer)) |
 
 Hyperion's own renderers are exactly the rows above, declared as entries
 of `Model\Payment\RendererPool` in `HyperionCheckout/etc/frontend/di.xml`:
@@ -606,6 +606,43 @@ sandbox; the three PayPal approvals and the closed window again on
 | "Skip order review" | not verified: it needs a public address |
 | A remembered, not signed-in visitor who pays with Google Pay | a guest order of the buyer |
 
+### Payment adapters
+
+The official Magento extensions of Stripe, Mollie and Klarna ship their
+payment form for the Luma checkout. An adapter is a small separate module
+that shows the methods of one of them in the Hyperion checkout, through the
+public contract only ([Extending Hyperion](./extensions.md)): the checkout is
+not rebuilt, and the payment, the order, webhooks, refunds and the admin stay
+with the provider's extension. Each adapter is a package on Packagist with a
+repository of its own, whose README holds the installation, the settings the
+extension needs, every case that was run and the known limits. A store
+installs only the ones it uses.
+
+| Package | For | In the checkout |
+|---|---|---|
+| [`magentofullstackdev/module-hyperion-compat-stripe`](https://github.com/magentofullstackdev/hyperion-compat-stripe) | `stripe/module-payments` 4.8, from 4.8.3 (`stripe_payments`) | Stripe's Payment Element inside the selected row: cards, Link and redirect methods |
+| [`magentofullstackdev/module-hyperion-compat-mollie`](https://github.com/magentofullstackdev/hyperion-compat-mollie) | `mollie/magento2` 3.4, from 3.4.1 (`mollie_methods_*`) | one row per method, with its logo; the order is placed, then paid on Mollie's hosted page |
+| [`magentofullstackdev/module-hyperion-compat-klarna`](https://github.com/magentofullstackdev/hyperion-compat-klarna) | `klarna/module-payments` 11.12, from 11.12.8 (`klarna_*`) | one row per option Klarna offers for the cart, Klarna's form inside the selected row |
+
+The adapters need Hyperion `0.9.0-beta.11` or later. Record of version 0.1.0
+in the test environment of each provider (2026-12-28, Magento Open Source
+2.4.9 with PHP 8.4 and Mage-OS 4.2 with PHP 8.5, Chromium):
+
+| Case | Stripe | Mollie | Klarna |
+|---|---|---|---|
+| Guest and signed-in customer | paid | paid | paid |
+| Virtual cart | paid, guest and customer | paid, guest and customer | paid as a guest; customer not verified |
+| 3D Secure | challenge passed: paid; refused: order canceled, cart back; a 3D Secure card that passes without a challenge: not verified | on Mollie's page | does not apply |
+| Payment refused, canceled or closed | no order, or the order canceled and the cart back | order canceled, cart back | no order, cart intact |
+| The order is placed and its answer is lost | paid once, or the order canceled and the cart back | the shopper reaches Mollie's page and pays | success page, one order |
+| A coupon and another shipping method (Klarna: another address) after the method was selected | the new total is charged | the new total is collected | the new total is authorized |
+| Terms and conditions | not verified | Place Order waits for the box | Place Order waits for the box |
+| Display currency other than the base one (Magento 2.4.9) | charged in the display currency | collected in the base currency, the module's default | the extension offers no Klarna method |
+
+Klarna was also paid by hand in Safari (macOS and iPhone), Firefox and Edge.
+The webhooks of Mollie were sent by the test script, not delivered by Mollie:
+the test stores have no public address.
+
 ## Writing a payment renderer
 
 A payment method of another module is rendered by an entry of
@@ -682,7 +719,8 @@ build syncs it into the CSV.
 
 Reference implementations to copy are the two sample modules under
 `dev/modules/Magentofullstackdev/`, written against the public contract only
-([Extending Hyperion](./extensions.md#testing-and-the-sample-modules)).
+([Extending Hyperion](./extensions.md#testing-and-the-sample-modules)). The
+[payment adapters](#payment-adapters) are complete packages built the same way.
 
 ## Gift messages
 
