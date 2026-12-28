@@ -64,7 +64,7 @@
         "lit": "^3.1.2",
         "signal-polyfill": "^0.2.0"
     },
-    "packageManager": "pnpm@10.33.2",
+    "packageManager": "pnpm@10.34.10",
     "pnpm": {
         "overrides": {
             "source-map-js": ">=1.2.2",
