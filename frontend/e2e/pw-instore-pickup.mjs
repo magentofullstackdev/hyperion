@@ -46,9 +46,8 @@
 //                 billing address preselected, the order placed, the card on the order view, no new address in the
 //                 address book (skipped when the login form refuses: a store with reCAPTCHA keys needs
 //                 customer_login relaxed for the run). The customer's active cart is set aside first.
-//   admin         "Notify Order is Ready for Pickup" on the guest pickup order (admin credentials read from the
-//                 install's .env, the order view URL taken from the order grid): MailHog receives the email.
-//                 Skipped when the .env has no admin credentials.
+//   admin         "Notify Order is Ready for Pickup" on the guest pickup order (a temporary admin user, deleted at
+//                 the end; the order view URL taken from the order grid): MailHog receives the email.
 //
 // node e2e/pw-instore-pickup.mjs <baseUrl> <slotDir> [--only=<part,...>]
 //   <baseUrl>  the store, with or without a store code in its path
@@ -519,37 +518,27 @@ const orderAddress = (orderId, type) => {
     return { street, city, postcode, country, regionId, firstname, lastname };
 };
 
-// The admin credentials of the install, read by the script itself from the install's .env; never printed.
-function adminCredentials() {
-    try {
-        const text = readFileSync(path.join(slotDir, '.env'), 'utf8');
-        const value = (key) => {
-            const match = text.match(new RegExp(`^\\s*(?:export\\s+)?${key}\\s*=\\s*(.*)$`, 'm'));
-            if (!match) return '';
-            const raw = match[1].trim();
-            const quoted = raw.match(/^(['"])(.*)\1$/);
-            return quoted ? quoted[2] : raw.replace(/\s+#.*$/, '');
-        };
-        const user = value('ADMIN_USER');
-        const password = value('ADMIN_PASSWORD');
-        return user && password ? { user, password } : null;
-    } catch {
-        return null;
-    }
+// A temporary administrator, removed at the end and on an interruption: no check depends on the install's own.
+const admin = { user: `hyperion_e2e_pickup_${RUN}`, password: `E2e${Math.random().toString(36).slice(2, 12)}Aa1`, token: null, unregister: null };
+const deleteAdmin = () => sql(`delete r, u from admin_user u left join authorization_role r on r.user_id = u.user_id and r.role_type = 'U' where u.username = '${admin.user}'`);
+function ensureAdmin() {
+    if (admin.unregister) return;
+    admin.unregister = runConfig.onAbort('temporary admin user deleted', deleteAdmin);
+    magento(`admin:user:create --admin-user=${admin.user} --admin-password=${admin.password} --admin-email=${admin.user}@example.com --admin-firstname=Hyperion --admin-lastname=Pickup > /dev/null`);
 }
-const admin = { credentials: undefined, token: null };
-const credentials = () => {
-    if (admin.credentials === undefined) admin.credentials = adminCredentials();
-    return admin.credentials;
-};
-/** `GET /V1/orders/:id` with an admin token; `{ skip }` when the install gives none. */
+function removeAdmin() {
+    if (!admin.unregister) return;
+    deleteAdmin();
+    admin.unregister();
+    admin.unregister = null;
+}
+/** `GET /V1/orders/:id` with an admin token; `{ skip }` when the install asks for a second factor. */
 async function orderOverRest(orderId) {
-    const creds = credentials();
-    if (!creds) return { skip: 'the install .env holds no ADMIN_USER / ADMIN_PASSWORD' };
+    ensureAdmin();
     const api = await apiRequest.newContext({ ignoreHTTPSErrors: true });
     try {
         if (!admin.token) {
-            const answer = await api.post(`${origin}/rest/V1/integration/admin/token`, { data: { username: creds.user, password: creds.password }, timeout: 60000 });
+            const answer = await api.post(`${origin}/rest/V1/integration/admin/token`, { data: { username: admin.user, password: admin.password }, timeout: 60000 });
             const body = await answer.json().catch(() => null);
             if (answer.status() !== 200 || typeof body !== 'string') {
                 const reason = `admin token: HTTP ${answer.status()} ${restMessage(body)}`;
@@ -1347,11 +1336,6 @@ async function mailTo(email) {
 }
 async function partAdmin() {
     const label = 'admin';
-    const creds = credentials();
-    if (!creds) {
-        skip(label, 'the install .env holds no ADMIN_USER / ADMIN_PASSWORD');
-        return;
-    }
     let order = guestOrder;
     if (!order) {
         const row = sql("select o.entity_id, o.increment_id, o.customer_email from sales_order o join inventory_pickup_location_order p on p.order_id = o.entity_id where o.customer_is_guest = 1 and o.shipping_method = 'instore_pickup' order by o.entity_id desc limit 1");
@@ -1367,6 +1351,7 @@ async function partAdmin() {
         skip(label, 'MailHog is not reachable (neither the mailhog service nor port 8025 of the host)');
         return;
     }
+    ensureAdmin();
     const front = compose('php-fpm', 'cd /var/www/html && php -r \'$c = include "app/etc/env.php"; echo $c["backend"]["frontName"] ?? "admin";\'', 'www-data').trim() || 'admin';
     browser ??= await chromium.launch({ headless: true, ...launchOptions });
     const ctx = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1440, height: 1000 } });
@@ -1377,15 +1362,15 @@ async function partAdmin() {
     page.on('dialog', (dialog) => { dialog.accept().catch(() => {}); });
     try {
         await page.goto(`${origin}/${front}/`, { waitUntil: 'domcontentloaded', timeout: 90000 });
-        await page.fill('input[name="login[username]"]', creds.user);
-        await page.fill('input[name="login[password]"]', creds.password);
+        await page.fill('input[name="login[username]"]', admin.user);
+        await page.fill('input[name="login[password]"]', admin.password);
         await Promise.all([
             page.waitForLoadState('domcontentloaded', { timeout: 60000 }).catch(() => {}),
             page.click('button.action-login, .action-login'),
         ]);
         await page.waitForSelector('.admin__menu, #menu-magento-backend-dashboard', { timeout: 60000 }).catch(() => {});
         const signedIn = (await page.locator('.admin__menu').count()) > 0;
-        check(`${label}: signed in to the admin with the install's credentials`, signedIn, signedIn ? '' : `${shortUrl(page.url())} (the login form is still shown)`);
+        check(`${label}: signed in to the admin`, signedIn, signedIn ? '' : `${shortUrl(page.url())} (the login form is still shown)`);
         if (!signedIn) return;
         const gridUrl = await page.evaluate(() => [...document.querySelectorAll('a[href]')].map((a) => a.href).find((href) => /\/sales\/order\/(index\/)?(key\/[0-9a-z]+\/)?$/i.test(href)) ?? null);
         if (!gridUrl) {
@@ -1516,6 +1501,11 @@ try {
             check('the in-store pickup fixture is removed', false, firstLine(e));
         }
         unregisterFixture();
+    }
+    try {
+        removeAdmin();
+    } catch (e) {
+        check('the temporary admin user is deleted', false, firstLine(e));
     }
     const failedRestore = runConfig.restoreAll();
     if (failedRestore.length) check('restore: every setting of the run is put back', false, failedRestore.join(', '));
