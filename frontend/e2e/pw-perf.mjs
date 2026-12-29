@@ -16,10 +16,16 @@
 //                      product, cart; a path without a role is refused with --assert)
 //   --json <file>      also write the result to <file>
 //   --manifest <path>  read the entry size from that build manifest
+//
+// PW_PERF_PROBES=load,interactions,checkout (or `all`) measures those parts instead of the pages, on the sample
+// catalog and a phone profile: the load cost of three pages with a slow CPU, the latency of the storefront's
+// interactions, the requests of each step of the guest checkout (lib/perf-probes.mjs defines every number; no
+// order is placed). It judges nothing: exit 1 only when an interaction could not be measured.
 import { readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { gzipSync } from 'node:zlib';
+import { PROBE_PARTS, runPerfProbes, trustStore } from './lib/perf-probes.mjs';
 import { makeUrl, resolveUrlSuffix } from './lib/url-suffix.mjs';
 const require = createRequire(import.meta.url);
 const { chromium } = require('@playwright/test');
@@ -59,9 +65,22 @@ if (!base) {
     console.error('Usage: node e2e/pw-perf.mjs <baseUrl> [[role=]path ...] [--assert] [--json <file>] [--manifest <path>]');
     process.exit(2);
 }
+const probes = process.env.PW_PERF_PROBES === 'all' ? PROBE_PARTS : (process.env.PW_PERF_PROBES ?? '').split(',').filter(Boolean);
+if (probes.some((part) => !PROBE_PARTS.includes(part))) {
+    console.error(`PW_PERF_PROBES: a list of ${PROBE_PARTS.join(', ')}, or all`);
+    process.exit(2);
+}
 const extended = flags.assert || flags.json !== '' || flags.manifest !== '';
 
 const u = makeUrl(await resolveUrlSuffix(base));
+if (probes.length) {
+    const browser = await chromium.launch({ headless: true, ...(await trustStore(base, launchOptions())) });
+    const measured = await runPerfProbes({ browser, base: base.replace(/\/$/, ''), u, parts: probes }).finally(() => browser.close());
+    console.log(JSON.stringify(measured, null, 1));
+    if (flags.json) writeFileSync(flags.json, JSON.stringify(measured, null, 1) + '\n');
+    measured.failures.forEach((line) => console.error(`FAIL ${line}`));
+    process.exit(measured.failures.length ? 1 : 0);
+}
 const defaults = [
     ['home', '/'],
     ['category', u('/women/tops-women.html')],

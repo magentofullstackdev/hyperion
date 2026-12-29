@@ -20,7 +20,7 @@
         "lint": "pnpm -r lint && pnpm lint:a11y",
         "lint:a11y": "node build/a11y-static.mjs",
         "clean": "pnpm -r clean",
-        "lint:e2e": "eslint 'e2e/**/*.mjs'",
+        "lint:e2e": "eslint 'e2e/**/*.{mjs,js}'",
         "lint:examples": "eslint --stdin --stdin-filename docs-example/adapter.js < ../docs/examples/pickup-map-leaflet/adapter.js",
         "e2e": "node e2e/pw-suite.mjs",
         "e2e:check": "node e2e/pw-check.mjs",
