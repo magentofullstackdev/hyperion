@@ -4,7 +4,7 @@
 /** The files of `hyperion create`. */
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { DEPENDENCY_OVERRIDES, HYPERION_RANGE, NPM_OVERRIDES, PARENT_THEME, ownPackage, toJson, toolRange } from '../lib/cli.js';
+import { HYPERION_RANGE, NPM_OVERRIDES, PARENT_THEME, PNPM_FIELD, PNPM_WORKSPACE, ownPackage, toJson, toolRange } from '../lib/cli.js';
 
 /** A vendor or theme name as part of a package name. */
 const slug = (value) => value.toLowerCase().replace(/_+/g, '-');
@@ -85,15 +85,10 @@ ComponentRegistrar::register(
                     .map((name) => [name, toolRange(name)]),
             ),
             overrides: NPM_OVERRIDES,
-            pnpm: {
-                overrides: DEPENDENCY_OVERRIDES,
-                // pnpm 10 runs no dependency lifecycle script unless it is
-                // allowlisted and prints "Ignored build scripts: esbuild"
-                // otherwise. esbuild's postinstall only places its native
-                // binary (Vite needs it); nothing else is enabled.
-                onlyBuiltDependencies: ['esbuild'],
-            },
+            pnpm: PNPM_FIELD,
         }),
+
+        'pnpm-workspace.yaml': PNPM_WORKSPACE,
 
         'jsconfig.json': toJson({
             compilerOptions: {

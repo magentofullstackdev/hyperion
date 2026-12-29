@@ -28,7 +28,9 @@ class MetaDescriptionFallbackPluginTest extends TestCase
     /** @var CatalogHelper&MockObject */
     private CatalogHelper $catalogHelper;
     private bool $enabled = true;
-    private string $current = '';
+    /** The description the page was given, as its metadata hold it; null when nothing wrote one. */
+    private ?string $current = null;
+    private string $storeDefault = '';
     private string $action = '';
     private ?LayoutInterface $layout = null;
 
@@ -46,7 +48,13 @@ class MetaDescriptionFallbackPluginTest extends TestCase
         $scopeConfig = $this->createStub(ScopeConfigInterface::class);
         $scopeConfig->method('isSetFlag')->willReturnCallback(fn (): bool => $this->enabled);
         $this->pageConfig = $this->createMock(PageConfig::class);
-        $this->pageConfig->method('getDescription')->willReturnCallback(fn (): string => $this->current);
+        $this->pageConfig->method('getMetadata')->willReturnCallback(
+            fn (): array => ['title' => null, 'description' => $this->current, 'robots' => null]
+        );
+        // As core: a page without a description answers the store default.
+        $this->pageConfig->method('getDescription')->willReturnCallback(
+            fn (): string => (string) $this->current !== '' ? (string) $this->current : $this->storeDefault
+        );
         $this->catalogHelper = $this->createMock(CatalogHelper::class);
         $request = $this->createStub(HttpRequest::class);
         $request->method('getFullActionName')->willReturnCallback(fn (): string => $this->action);
@@ -129,10 +137,39 @@ class MetaDescriptionFallbackPluginTest extends TestCase
         $subject->beforeRenderHeadContent($this->observer('catalog_category_view'));
 
         $subject = $this->subject();
-        $this->current = '';
+        $this->current = null;
         $this->enabled = false;
         $this->catalogHelper->expects(self::never())->method('getCategory');
         $this->pageConfig->expects(self::never())->method('setDescription');
+        $subject->beforeRenderHeadContent($this->observer('catalog_category_view'));
+    }
+
+    public function testTheTextOfThePageComesBeforeTheStoreDefault(): void
+    {
+        $subject = $this->subject();
+        $this->storeDefault = 'The default description of the store.';
+        // What the product helper of core writes for a product without one.
+        $this->current = '';
+        $product = $this->createStub(Product::class);
+        $product->method('getData')->willReturnMap([
+            ['short_description', null, '<p>Light hoodie.</p>'],
+            ['description', null, '<p>The long story.</p>'],
+        ]);
+        $this->catalogHelper->expects(self::once())->method('getProduct')->willReturn($product);
+        $this->pageConfig->expects(self::once())->method('setDescription')->with('Light hoodie.');
+
+        $subject->beforeRenderHeadContent($this->observer('catalog_product_view'));
+    }
+
+    public function testAPageWithoutATextOfItsOwnKeepsTheStoreDefault(): void
+    {
+        $subject = $this->subject();
+        $this->storeDefault = 'The default description of the store.';
+        $category = $this->createStub(Category::class);
+        $category->method('getData')->willReturnMap([['description', null, '<p> </p>']]);
+        $this->catalogHelper->expects(self::once())->method('getCategory')->willReturn($category);
+        $this->pageConfig->expects(self::never())->method('setDescription');
+
         $subject->beforeRenderHeadContent($this->observer('catalog_category_view'));
     }
 

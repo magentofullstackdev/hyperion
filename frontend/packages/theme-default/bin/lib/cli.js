@@ -43,8 +43,8 @@ export function toolRange(name) {
 // Pins that keep the dependency graph of a scaffold clear of the advisories
 // of the Hyperion workspace (frontend/package.json, `pnpm.overrides`): the
 // first two are build-time dependencies of Tailwind / PostCSS, the other two
-// belong to the test runner. Written as npm `overrides` and as
-// `pnpm.overrides` so both package managers honor them.
+// belong to the test runner. Written as npm `overrides` and for pnpm
+// (`PNPM_FIELD`, `PNPM_WORKSPACE`) so both package managers honor them.
 export const DEPENDENCY_OVERRIDES = {
     'source-map-js': '>=1.2.2',
     'postcss-selector-parser': '^6.1.6',
@@ -58,6 +58,30 @@ export const DEPENDENCY_OVERRIDES = {
  * Vitest 4 ("Cannot read properties of null (reading 'edgesOut')").
  */
 export const NPM_OVERRIDES = { ...DEPENDENCY_OVERRIDES, vite: '$vite' };
+
+/**
+ * The dependencies whose install script pnpm may run (it runs none that is
+ * not named): esbuild's only places its native binary, which Vite needs.
+ */
+const BUILT_DEPENDENCIES = ['esbuild'];
+
+/** The `pnpm` field of a scaffold's package.json: what pnpm 10 reads, and a later one no longer. */
+export const PNPM_FIELD = { overrides: DEPENDENCY_OVERRIDES, onlyBuiltDependencies: BUILT_DEPENDENCIES };
+
+/**
+ * The same settings where pnpm 11 and later look for them; without them the
+ * install stops on ERR_PNPM_IGNORED_BUILDS. Only settings every pnpm knows:
+ * 12 refuses `onlyBuiltDependencies` here, and the first 10 releases refuse
+ * the file without `packages`.
+ */
+export const PNPM_WORKSPACE = `# Settings of pnpm; npm does not read this file.
+packages:
+  - '.'
+# The install scripts pnpm may run: esbuild's places its native binary, which Vite needs.
+allowBuilds:
+${BUILT_DEPENDENCIES.map((name) => `  ${name}: true\n`).join('')}# The same pins as "overrides" of package.json.
+overrides:
+${Object.entries(DEPENDENCY_OVERRIDES).map(([name, range]) => `  '${name}': '${range}'\n`).join('')}`;
 
 export const toJson = (value) => `${JSON.stringify(value, null, 4)}\n`;
 

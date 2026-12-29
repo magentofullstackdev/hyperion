@@ -157,6 +157,7 @@ describe('create', () => {
             'i18n/en_US.csv',
             'jsconfig.json',
             'package.json',
+            'pnpm-workspace.yaml',
             'postcss.config.js',
             'registration.php',
             'src/css/entry.css',
@@ -178,6 +179,25 @@ describe('create', () => {
         // npm 10 cannot resolve Vitest next to a Vite of its own choice.
         expect(npm.overrides.vite).toBe('$vite');
         expect(composer).toMatchObject({ type: 'magento2-theme', require: { 'magentofullstackdev/theme-hyperion': range } });
+    });
+
+    test.each([
+        ['a theme', () => hyperion('create', 'Acme/Test'), THEME],
+        ['an extension', () => hyperion('create-extension', 'Acme_DemoPart', '--type', 'payment'), 'app/code/Acme/DemoPart'],
+    ])('%s tells every pnpm to run the install script of esbuild and to keep the pinned versions', (_name, scaffold, directory) => {
+        expect(scaffold().status).toBe(0);
+        const npm = JSON.parse(read(`${directory}/package.json`));
+        const workspace = read(`${directory}/pnpm-workspace.yaml`);
+        const pinned = Object.entries(npm.pnpm.overrides);
+
+        // pnpm 10 before 10.26 reads the manifest, a later one the workspace file.
+        expect(npm.pnpm.onlyBuiltDependencies).toEqual(['esbuild']);
+        expect(workspace).toContain('\nallowBuilds:\n  esbuild: true\n');
+        expect(pinned.length).toBeGreaterThan(3);
+        expect(workspace.split('\noverrides:\n')[1]).toBe(pinned.map(([name, range]) => `  '${name}': '${range}'\n`).join(''));
+        // The first pnpm 10 releases refuse a workspace file without packages, pnpm 12 a setting it does not know.
+        expect([...workspace.matchAll(/^(\w+):/gm)].map(([, key]) => key)).toEqual(['packages', 'allowBuilds', 'overrides']);
+        expect(workspace).toContain("\npackages:\n  - '.'\n");
     });
 
     test('the stylesheet link reaches the mini-cart, the editor knows the elements of the parent', () => {

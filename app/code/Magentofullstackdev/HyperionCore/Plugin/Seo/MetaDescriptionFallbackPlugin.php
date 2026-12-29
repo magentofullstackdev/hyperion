@@ -21,8 +21,10 @@ use Psr\Log\LoggerInterface;
  * made from its own text, right before the head renders: by then every
  * controller and helper has written its own metadata (the product helper
  * sets the description after the blocks are generated, so an earlier hook
- * is overwritten). A value the merchant typed, or the store's default
- * description, is never replaced; the option switches the fallback off.
+ * is overwritten). A value the merchant typed is never replaced. The store's
+ * default description stays what core makes of it, the text of a page that
+ * has none: it is printed when the page has no text of its own either. The
+ * option switches the fallback off.
  *
  * @internal
  */
@@ -50,7 +52,10 @@ class MetaDescriptionFallbackPlugin
             if (!$this->scopeConfig->isSetFlag(self::XML_PATH_ENABLED, ScopeInterface::SCOPE_STORE)) {
                 return;
             }
-            if (trim((string) $this->pageConfig->getDescription()) !== '') {
+            // The metadata, not getDescription(): that answers the store
+            // default for a page without a description, and writes it down.
+            $typed = $this->pageConfig->getMetadata()['description'] ?? '';
+            if (trim((string) $typed) !== '') {
                 return;
             }
             $source = $this->sourceText((string) $this->request->getFullActionName());

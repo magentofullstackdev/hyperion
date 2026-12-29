@@ -6,7 +6,8 @@
 // bundle running total, review breakdown, grid / list switch, per-page
 // limiter; one set of Open Graph tags whoever emits them (the theme, or a
 // platform SEO module together with its JSON-LD Product); bundle prices under
-// an including-tax catalog display; the variant price in the number format of
+// an including-tax catalog display, and the label of the second amount when
+// the catalog shows both; the variant price in the number format of
 // a decimal-comma store view and the deep link hash that preselects a
 // variant there; JSON-LD (one Product or ProductGroup and one BreadcrumbList
 // on product pages, one BreadcrumbList on category and CMS pages, none on the
@@ -515,6 +516,29 @@ try {
                 );
                 check('bundle tax display: no page errors / HTTP 5xx', k.problems.length === 0, k.problems.slice(0, 4).join(' | '));
                 await k.ctx.close();
+                // Including and excluding tax: core tells the second amount apart by its `data-label` alone.
+                sql("update core_config_data set value = '3' where scope = 'default' and path = 'tax/display/type'");
+                magento('cache:flush');
+                const both = await newJourney();
+                for (const [where, url, scope] of [['listing', '/gear/bags.html', '[data-hyperion-tile-price]'], ['product page', '/joust-duffle-bag.html', '[data-hyperion-pdp-price]']]) {
+                    await both.page.goto(base + u(url), { waitUntil: 'networkidle' });
+                    const amounts = await both.page.evaluate((selector) => [...document.querySelectorAll(`${selector} .price-container .price-excluding-tax`)]
+                        .filter((el) => el.checkVisibility())
+                        .map((el) => {
+                            const box = el.getBoundingClientRect();
+                            const including = el.parentElement.querySelector('.price-including-tax').getBoundingClientRect();
+                            return {
+                                named: el.dataset.label !== '' && getComputedStyle(el, '::before').content.includes(el.dataset.label),
+                                under: box.top >= including.bottom - 1 && Math.abs(box.left - including.left) < 1,
+                                text: el.textContent.trim(),
+                            };
+                        }), scope);
+                    check(`both tax displays (${where}): the amount without tax is named and stands under the one with it`,
+                        amounts.length > 0 && amounts.every((amount) => amount.named && amount.under),
+                        `${amounts.length} amounts, first ${JSON.stringify(amounts[0] ?? null)}`);
+                }
+                check('both tax displays: no page errors / HTTP 5xx', both.problems.length === 0, both.problems.slice(0, 4).join(' | '));
+                await both.ctx.close();
             }
         } finally {
             const removed = taxFixture('--remove');

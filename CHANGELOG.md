@@ -6,6 +6,11 @@ All notable changes to Hyperion are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Payment entries of type `element` take `logo`, on the entry and per method code from the `options_provider`, as the other types do: a static image of the module, drawn as decoration in a box of 40 by 24 pixels at the end of the row, also in the row the server prints before the application starts. `description` stays ignored on them, and the row of a stored card shows no logo ([The row of a payment method](./docs/payment-renderers.md#the-row-of-a-payment-method)). `extensionApi` stays `1.0-beta`; an extension built for 0.9.0-beta.11 runs unchanged.
+- The sample payment module declares a logo on its card row.
+
 ### Changed
 
 - Development toolchain: Playwright 1.66, axe-core 4.14.1, ESLint 10.17, typescript-eslint 8.77, PostCSS 8.5.35, Autoprefixer 10.7.1, postcss-import 17, Vitest 5, fast-check 5, Lighthouse CI 0.18 (Lighthouse 13.9) and pnpm 10.34.10. No change to the shipped assets.
@@ -14,6 +19,23 @@ All notable changes to Hyperion are documented here. The format follows
 ### Fixed
 
 - Checkout in Safari before 16.4 (an iPhone that stops at iOS 15, for example): no order could be placed. The browser could not read the script of the payment section, so a method with a form or a button of its own could not be chosen, Place Order did nothing and the page did not say why. The built scripts now keep to what Safari 15.4 can read, and a test of the build reads every one of them.
+- Checkout: when the script of the payment section did not arrive (a dropped connection, a file a deploy replaced), nothing said so: the chosen method opened no form and Place Order did nothing. The section now says "This payment method could not be loaded." with "Try again", for guests and customers, and Place Order says that the order was not placed. "Try again" asks for the script again and, when that is not enough, opens the page again with everything that was typed: Safari 26 does not ask twice for a script one of whose own imports failed, not even after a reload, so the checkout reads the missing files first.
+- Payment entries: `fallback_route` refuses the success page (`checkout/onepage/success`) with a log line, as the documentation asked: it told a shopper who had not paid that the payment was complete.
+- Listings and product pages with "Including and Excluding Tax" as the catalog price display (`tax/display/type`): the two amounts stood side by side with nothing to tell them apart. The amount without tax now has a line of its own with its label ("Excl. Tax: €34.00"), for regular, special, old, bundle and "As low as" prices.
+- Meta description: with a "Default Meta Description" in the design configuration, every product, category and CMS page without a typed description printed that same sentence, and the text made from the page was never used. The order is now the typed value, the text of the page, the store default.
+- `hyperion create` and `hyperion create-extension`: the new project installs with pnpm 11 and 12, which no longer read the `pnpm` field of `package.json` and stopped at esbuild's install script. The scaffold now also writes `pnpm-workspace.yaml` with the same settings; npm and pnpm 10 work as before.
+
+### Upgrade notes
+
+- **VCL or nginx change:** none.
+- **Schema or data patch:** none.
+- **Configuration default change:** none.
+- **Child theme contract change:** none.
+
+1. **Payment modules, `fallback_route`.** An entry whose `fallback_route` is the success page (`checkout/onepage/success`) keeps working without that key, and the log names it: when the step after the order did not finish, the checkout says that the payment is not complete and links back to the store. Name a route of the module that finds the order and says what is open. This is the only value the checkout accepted before and refuses now.
+2. **Meta description.** On a store with a "Default Meta Description" (Content > Design > Configuration > HTML Head) the pages without a typed description now print a text of their own instead of that default. To keep the default on all of them, set Generate a missing meta description (`hyperion/seo/meta_description_fallback`) to No.
+3. **Both tax displays.** With `tax/display/type` 3 a product tile is higher by one line for each price it shows (20 px for a single price). A child theme that already labels `.price-excluding-tax` with CSS of its own removes that rule, or the label shows twice.
+4. **Existing child themes and extensions with pnpm 11 or 12.** Add a `pnpm-workspace.yaml` with the `overrides` of `package.json` and `allowBuilds` for esbuild ([Child themes](./docs/child-themes.md)). Nothing to do with npm or pnpm 10.
 
 ## [0.9.0-beta.11] - 2026-12-27
 

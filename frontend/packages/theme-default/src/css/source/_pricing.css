@@ -182,6 +182,32 @@
     font-size: 0.875rem;
 }
 
+/* --- Both tax displays (`tax/display/type`: including and excluding) --
+   Core prints the amount without tax as a second wrapper after the first,
+   told apart by its `data-label` alone ("Excl. Tax"), for a special, an old
+   and a tier price too. In a price box it gets the line, and the size, that
+   <hyperion-swatches> writes there for a chosen variant; in the sentence of
+   a tier price it stays inline. */
+.price-container .price-excluding-tax {
+    flex-basis: 100%;
+    font-size: 0.875rem;
+    line-height: 1.25rem;
+    color: rgb(var(--color-muted));
+}
+
+.price-container .price-excluding-tax[data-label]:not([data-label=""])::before {
+    content: attr(data-label) ": ";
+}
+
+.price-container .price-excluding-tax .price {
+    font-weight: 400;
+    color: inherit;
+}
+
+.price-box .minimal-price-link .price-excluding-tax {
+    font-size: inherit;
+}
+
 /* --- PDP-specific: bigger numerals, stacked when wrapped ---------- */
 [data-hyperion-pdp-price] .price-box {
     font-size: 1.5rem;

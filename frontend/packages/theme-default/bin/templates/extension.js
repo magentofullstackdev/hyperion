@@ -6,7 +6,7 @@
  * contracts only: the pool item keys and the element members documented in
  * docs/extensions.md, nothing of the checkout's internals.
  */
-import { DEPENDENCY_OVERRIDES, HYPERION_RANGE, NPM_OVERRIDES, ownPackage, toJson, toolRange } from '../lib/cli.js';
+import { HYPERION_RANGE, NPM_OVERRIDES, PNPM_FIELD, PNPM_WORKSPACE, ownPackage, toJson, toolRange } from '../lib/cli.js';
 import { pascal } from '../lib/names.js';
 import { blockFiles } from './extension-block.js';
 import { paymentFiles } from './extension-payment.js';
@@ -103,8 +103,10 @@ ${sequence.map((name) => `            <module name="${name}"/>`).join('\n')}
                 vitest: toolRange('vitest'),
             },
             overrides: NPM_OVERRIDES,
-            pnpm: { overrides: DEPENDENCY_OVERRIDES, onlyBuiltDependencies: ['esbuild'] },
+            pnpm: PNPM_FIELD,
         }),
+
+        'pnpm-workspace.yaml': PNPM_WORKSPACE,
 
         'vite.config.js': `// Builds src/js/${file}.js, Lit included, into ONE module with a fixed name:
 // view/frontend/web/js/hyperion/${file}.js, which Magento publishes and

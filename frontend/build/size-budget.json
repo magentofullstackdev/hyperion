@@ -1,7 +1,7 @@
 {
-    "checkout-css": 5824,
-    "checkout-js": 42878,
+    "checkout-css": 5969,
+    "checkout-js": 44759,
     "note": "gzip level 9 bytes of single files, measured by build/size-check.mjs; updated deliberately with a release (node build/size-check.mjs --update), never to make a check pass",
-    "theme-entry-css": 26342,
-    "theme-entry-js": 15114
+    "theme-entry-css": 27231,
+    "theme-entry-js": 15584
 }
