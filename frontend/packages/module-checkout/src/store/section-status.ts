@@ -24,7 +24,7 @@ export type { SectionId, SectionStatus, SectionStatusMap, SectionStatusSource };
 
 export interface ReportFailureOptions {
     /** Runs the failed request again. */
-    retry?: () => void;
+    retry?: SectionStatus['retry'];
     source: SectionStatusSource;
 }
 
@@ -42,7 +42,7 @@ export function reportFailure(section: SectionId, error: CheckoutError, opts: Re
         status.retryAt = Date.now() + error.retryAfterMs;
     }
     store.sectionStatus.set({ ...store.sectionStatus.get(), [section]: status });
-    emitCheckoutEvent('error', { kind: publicErrorKind(error.kind), section });
+    emitCheckoutEvent('error', { kind: publicErrorKind(error.kind), section: section === 'payment-host' ? 'payment' : section });
 }
 
 /** A request of `section` succeeded: its failure, if any, no longer applies. */

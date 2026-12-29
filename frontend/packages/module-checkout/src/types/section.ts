@@ -8,12 +8,19 @@
  */
 import type { CheckoutErrorKind } from './errors.js';
 
+/**
+ * `payment-host` is the script of the payment section (the bodies of the
+ * rows and the order pipeline): it shows in the payment section, apart from
+ * its requests, so a payment method that was saved does not take the message
+ * away while the script is still missing.
+ */
 export type SectionId =
     | 'contact'
     | 'shipping-address'
     | 'shipping-methods'
     | 'billing'
     | 'payment'
+    | 'payment-host'
     | 'coupon'
     | 'gift'
     | 'order';
@@ -29,8 +36,8 @@ export interface SectionStatus {
     kind: CheckoutErrorKind;
     /** Translated, ready to show. */
     message: string;
-    /** Runs the failed request again; absent when a retry makes no sense. */
-    retry?: () => void;
+    /** Runs the failed request again; absent when a retry makes no sense. `pressed`: the shopper asked for it. */
+    retry?: (pressed?: boolean) => void;
     source: SectionStatusSource;
     /** Epoch milliseconds before which the server asked not to be called again. */
     retryAt?: number;

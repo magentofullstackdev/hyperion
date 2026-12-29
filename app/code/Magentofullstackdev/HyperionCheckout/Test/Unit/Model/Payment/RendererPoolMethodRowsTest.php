@@ -80,7 +80,9 @@ class RendererPoolMethodRowsTest extends RendererPoolTestCase
         return [
             'a description that is not text' => [['description' => ['Pay']] + self::REDIRECT, 'description'],
             'a description on an element entry' => [['description' => 'Pay'] + self::ELEMENT, 'description'],
-            'a logo on an element entry' => [['logo' => self::LOGO] + self::ELEMENT, 'logo'],
+            'a logo on an element entry that is a URL' => [
+                ['logo' => 'https://psp.test/logo.svg'] + self::ELEMENT, 'logo',
+            ],
             'a logo that is a URL' => [['logo' => 'https://psp.test/logo.svg'] + self::REDIRECT, 'logo'],
             'a logo that is not an image' => [['logo' => 'Vendor_Psp::js/logo.js'] + self::REDIRECT, 'logo'],
             'a logo that leaves its module' => [['logo' => 'Vendor_Psp::../logo.svg'] + self::REDIRECT, 'logo'],
@@ -104,6 +106,16 @@ class RendererPoolMethodRowsTest extends RendererPoolTestCase
         self::assertNull($config['renderers'][0]['logoUrl']);
         self::assertCount(1, $this->logged);
         self::assertStringContainsString('"' . $key . '" is invalid', $this->loggedAt('error')[0]);
+    }
+
+    public function testAnElementEntryEmitsItsLogoUrlAndStillNoDescription(): void
+    {
+        $config = $this->pool(['entry' => ['logo' => self::LOGO] + self::ELEMENT])
+            ->getRendererConfig(null, ['psp_a']);
+
+        self::assertSame(self::LOGO_URL, $config['renderers'][0]['logoUrl']);
+        self::assertNull($config['renderers'][0]['description']);
+        self::assertSame([], $this->logged);
     }
 
     public function testAnEmptyDescriptionOrLogoIsAbsent(): void
@@ -267,7 +279,7 @@ class RendererPoolMethodRowsTest extends RendererPoolTestCase
         self::assertStringContainsString('"icon"', $this->loggedAt('notice')[0]);
     }
 
-    public function testACodeOfAnElementEntryTakesATitleAndOptionsOnly(): void
+    public function testACodeOfAnElementEntryTakesATitleALogoAndOptionsButNoDescription(): void
     {
         $provider = $this->createStub(PaymentMethodOptionsProviderInterface::class);
         $provider->method('getMethodOptions')->willReturn([
@@ -281,9 +293,13 @@ class RendererPoolMethodRowsTest extends RendererPoolTestCase
             $this->serving($provider)
         )->getRendererConfig($this->createStub(CartInterface::class), ['psp_a'])['renderers'][0];
 
-        self::assertSame(['psp_a' => ['title' => 'Bank A', 'options' => ['issuer' => 'a']]], $renderer['methods']);
+        self::assertSame(
+            ['psp_a' => ['title' => 'Bank A', 'logoUrl' => self::LOGO_URL, 'options' => ['issuer' => 'a']]],
+            $renderer['methods']
+        );
         self::assertSame([], $this->loggedAt('error'));
-        self::assertCount(2, $this->loggedAt('notice'));
+        self::assertCount(1, $this->loggedAt('notice'));
+        self::assertStringContainsString('"methods.psp_a.description" is ignored', $this->loggedAt('notice')[0]);
     }
 
     public function testAClassThatIsNeitherProviderDropsTheEntry(): void

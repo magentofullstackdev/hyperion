@@ -21,13 +21,15 @@
 //   not-placed    the order request never reaches the store
 //   placed        the order request reaches the store and its answer is lost
 //   other-tab     the order is placed in a second tab of the same session
+//   payment-load  the script of the payment section never arrives: before the
+//                 first paint, when a method is chosen, on Place Order
 // In every scenario no text on the page may show a raw transport error, an
 // HTTP status, core's "No such entity" phrase or HTML source.
 // The shipping address of an order is read with e2e/fixtures/order-address-fixture.php
 // (read only, run inside php-fpm of the install). The store must offer two
 // shipping methods and Check / Money order, and the customer_login and
 // customer_create reCAPTCHA must let a headless browser through (see
-// docs/development.md). Eight orders are placed. Prints numbered PASS / FAIL
+// docs/development.md). Ten orders are placed. Prints numbered PASS / FAIL
 // lines and a JSON summary, exit code 1 on any failure, page error or HTTP 5xx
 // the scenario did not inject.
 import { createRequire } from 'node:module';
@@ -88,6 +90,7 @@ const TEXT = {
     retry: 'Try again',
     checkAgain: 'Check again',
     returnToCart: 'Return to cart',
+    paymentNotLoaded: 'This payment method could not be loaded.',
 };
 const HTML_BODY_MARKER = 'Backend fetch failed';
 // What no shopper may ever read: transport errors of the browser, a bare HTTP
@@ -296,6 +299,7 @@ const waitStatus = async (page, scope, kind, timeout = 20000) => {
 const waitNoStatus = (page, scope, timeout = 20000) => page.waitForFunction((selector) => !document.querySelector(`${selector} [data-section-status]`), scope, { timeout }).then(() => true).catch(() => false);
 const SHIPPING = 'checkout-shipping';
 const ORDER = 'hc-section-status[section="order"]';
+const PAYMENT = 'checkout-payment';
 const bannerText = (page) => page.evaluate(() => (document.querySelector('error-banner')?.innerText ?? '').trim());
 
 // Selects the shipping method that is not selected and returns the id of its radio.
@@ -340,9 +344,10 @@ async function login(page, email) {
 // A journey with the checkout open and ready for an order: a guest with a typed
 // address, or the customer signed in (who types one too while the account has
 // no saved address, because the checkout then shows the form).
-async function readyJourney(who, account, { clock = false } = {}) {
+async function readyJourney(who, account, { clock = false, refuse = null } = {}) {
     const j = await newJourney(who, { clock });
     if (who === 'customer' && !await login(j.page, account.email)) throw new Error('the customer could not sign in: ' + j.page.url());
+    if (refuse) await j.page.route(refuse, (route) => route.abort());
     j.config = await openCheckout(j.page);
     j.email = who === 'guest' ? `resilience.guest.${Date.now()}@example.com` : account.email;
     const typed = who === 'guest' || await j.page.locator('checkout-shipping [data-hyperion-address-card]').count() === 0;
@@ -759,6 +764,90 @@ async function otherTabScenario(j, who) {
     check(`${title}: no raw error text was shown`, leaks.length === 0, leaks.join(' | '));
 }
 
+// The script with the bodies of the payment rows and the order pipeline is refused, as by a deploy that
+// replaced it, a filter or a lost connection. The journey was prepared with it refused from the start.
+const PAYMENT_SCRIPT = /\/payment-host-[^/]+\.js(\?|$)/;
+async function paymentLoadScenario(j, who) {
+    const { page } = j;
+    const title = `${who} payment script refused`;
+    const leaksFrom = j.leaks.length;
+    const count = () => page.locator(`${PAYMENT} [data-section-status]`).count();
+    const toast = () => page.evaluate(() => {
+        const notification = document.querySelector('#hyperion-notification');
+        return notification && !notification.hidden ? notification.innerText.trim() : '';
+    });
+    const rowHeight = (id) => page.evaluate((radio) => document.getElementById(radio)?.closest('payment-method-row')?.getBoundingClientRect().height ?? 0, id);
+    const says = (status, role) => status?.text === TEXT.paymentNotLoaded && status.action === TEXT.retry && status.role === role;
+
+    // A method is chosen while the page is in use.
+    const chosen = await waitStatus(page, PAYMENT, null);
+    check(`${title}: choosing a method says once that it could not be loaded, with "${TEXT.retry}"`, says(chosen, 'status') && await count() === 1, JSON.stringify(chosen));
+    check(`${title}: no toast says it a second time`, await toast() === '', await toast());
+    const other = page.locator('input[name="payment_method"]:not(:checked):not(:disabled)').first();
+    if (await other.count() > 0) {
+        const id = await other.getAttribute('id');
+        const before = await rowHeight(id);
+        await other.focus();
+        await page.keyboard.press('Space');
+        await sleep(1500);
+        const after = await rowHeight(id);
+        const focused = await page.evaluate(() => document.activeElement?.id ?? '');
+        check(`${title}: another method keeps the message, the height of its row and the focus`,
+            says(await statusIn(page, PAYMENT), 'status') && await count() === 1 && before === after && focused === id,
+            JSON.stringify({ id, before, after, focused, messages: await count() }));
+    } else {
+        console.log(`NOTE  ${title}: one method only, nothing else to choose`);
+    }
+    await page.locator('#hc-pay-checkmo').check();
+
+    // The page opens with a method already chosen.
+    const typed = await snapshot(page);
+    await page.reload({ waitUntil: 'networkidle' });
+    const loaded = await waitStatus(page, PAYMENT, null);
+    await shot(page, `${who}-payment-load`);
+    const kept = sameInput(typed, await snapshot(page));
+    check(`${title}: a page that opens with the method chosen says so too`, says(loaded, 'status') && await count() === 1 && await toast() === '', JSON.stringify(loaded));
+    check(`${title}: the email, the address and the methods are intact`, kept.length === 0, `changed: ${kept.join(',') || 'nothing'}`);
+
+    // Place Order, whose pipeline is in that script.
+    await placeOrderUsable(page);
+    await placeOrderButton(page).click();
+    const refused = await waitStatus(page, ORDER, null);
+    await shot(page, `${who}-payment-load-order`);
+    check(`${title}: Place Order says that the order was not placed and takes the focus`,
+        refused?.text === TEXT.notPlaced && refused.role === 'alert' && refused.action === TEXT.retry && refused.focused, JSON.stringify(refused));
+
+    // Still refused, while the store answers: only a fresh page can help every browser.
+    const opened = page.waitForNavigation({ waitUntil: 'networkidle', timeout: 20000 }).then(() => true).catch(() => false);
+    await page.locator(`${PAYMENT} [data-section-status-action]`).click({ timeout: 5000 }).catch(() => {});
+    const reloaded = await opened;
+    const again = await waitStatus(page, PAYMENT, null);
+    const afterReload = sameInput(typed, await snapshot(page));
+    check(`${title}: "${TEXT.retry}" opens the page again and keeps the input`, reloaded && says(again, 'status') && afterReload.length === 0,
+        `opened again ${reloaded}, changed: ${afterReload.join(',') || 'nothing'}`);
+
+    // The script is there again.
+    await page.unroute(PAYMENT_SCRIPT);
+    let left = false;
+    const onNavigation = (frame) => { if (frame === page.mainFrame()) left = true; };
+    page.on('framenavigated', onNavigation);
+    await page.locator(`${PAYMENT} [data-section-status-action]`).click({ timeout: 5000 }).catch(() => {});
+    const cleared = await waitNoStatus(page, PAYMENT, 10000);
+    await sleep(500);
+    page.off('framenavigated', onNavigation);
+    const focus = await page.evaluate(() => document.activeElement?.id ?? '');
+    check(`${title}: "${TEXT.retry}" loads it in place, the message goes and the chosen method has the focus`, cleared && !left && focus === 'hc-pay-checkmo', JSON.stringify({ cleared, left, focus }));
+    const landed = page.waitForURL(onSuccessPage, { timeout: 60000 }).then(() => true).catch(() => false);
+    await placeOrderUsable(page);
+    await placeOrderButton(page).click();
+    const placed = await landed;
+    const number = placed ? await orderNumberOnPage(page) : '';
+    if (number) orders.push({ who, scenario: 'payment-load', number });
+    check(`${title}: the order is placed`, placed && number !== '', placed ? `order ${number}` : page.url().replace(base, ''));
+    const leaks = await leaksSince(j, leaksFrom);
+    check(`${title}: no raw error text was shown`, leaks.length === 0, leaks.join(' | '));
+}
+
 // ---------------------------------------------------------------- runs
 
 // One journey: prepared, its scenarios run in order, a script error is a failed check of its own.
@@ -811,6 +900,7 @@ async function actor(who) {
     await run(who, ['not-placed'], () => readyJourney(who, account), [['not-placed', (j) => notPlacedScenario(j, who)]]);
     await run(who, ['placed'], () => readyJourney(who, account), [['placed', (j) => placedScenario(j, who)]]);
     await run(who, ['other-tab'], () => readyJourney(who, account), [['other-tab', (j) => otherTabScenario(j, who)]]);
+    await run(who, ['payment-load'], () => readyJourney(who, account, { refuse: PAYMENT_SCRIPT }), [['payment-load', (j) => paymentLoadScenario(j, who)]]);
 }
 
 try {

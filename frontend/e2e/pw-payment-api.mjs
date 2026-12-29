@@ -43,6 +43,9 @@
 //                entry; the rows of a family served by one pattern show the title, description and logo their
 //                provider answers per method code; a code the provider withholds has no row; a reload of the
 //                checkout with those rows shifts nothing; an order with a method of the family goes through
+//                (the logo of the element row and the row without one of a stored card are read here and in `vault`)
+//   load         guest and customer: the script with the bodies of the payment rows is refused; choosing the form
+//                method says so once in the payment section, "Try again" brings the field and the order goes through
 //   form         guest, declarative form method: the required field blocks Place Order and gets the focus, the
 //                value reaches the order payment
 //   express      the express button on the product page and the cart, with its reserved height; its module is
@@ -179,7 +182,7 @@ const PRODUCTS = {
 };
 const MICHIGAN = { firstname: 'Payment', lastname: 'Checker', country: 'US', street: '1 Gateway Street', postcode: '49628', city: 'Calder', region: 'Michigan', telephone: '5552293326' };
 const ADMIN = { user: 'hyperion_e2e_payments', password: 'E2e' + Math.random().toString(36).slice(2, 10) + 'Aa1' };
-const PARTS = ['card', 'currency', 'threeds', 'vault', 'vault-add', 'redirect', 'lost-answer', 'continuation', 'fatal', 'message', 'presentation', 'form', 'express', 'cls', 'unsupported', 'italian', 'inactive'];
+const PARTS = ['card', 'currency', 'threeds', 'vault', 'vault-add', 'redirect', 'lost-answer', 'continuation', 'fatal', 'message', 'presentation', 'load', 'form', 'express', 'cls', 'unsupported', 'italian', 'inactive'];
 
 // ---------------------------------------------------------------- run setup
 const h = await createHarness({ usage: `<baseUrl> <slotDir> [--only ${PARTS.join(',')}] [--shots dir]`, parts: PARTS });
@@ -666,6 +669,9 @@ scenarios.vault = async () => {
         const rows = await j.page.evaluate((sel) => [...document.querySelectorAll(sel)].map((i) => ({ id: i.id, label: i.closest('payment-method-row')?.textContent.replace(/\s+/g, ' ').trim().slice(0, 80) })), SEL.vaultRows(METHOD.vault));
         check('customer: the next checkout lists the stored card as its own row', rows.length > 0, JSON.stringify(rows) + ' offered: ' + (await offeredRows(j.page)).join(', '));
         if (rows.length === 0) return;
+        const stored = rendererFor(await hyperionConfig(j.page), METHOD.vault);
+        check('customer: the row of the stored card shows no logo, though its entry declares one',
+            /\.svg(\?|$)/.test(stored?.logoUrl ?? '') && await j.page.locator(`label[for="${rows.at(-1).id}"] img`).count() === 0, String(stored?.logoUrl ?? null));
         await j.page.check(`#${rows.at(-1).id}`);
         await j.page.waitForFunction(() => (window.__e2eEvents ?? []).filter((e) => e.name === 'hyperion-payment:ready').length > 0, null, { timeout: 20000 }).catch(() => {});
         await j.settled(1200);
@@ -1139,6 +1145,9 @@ scenarios.presentation = async () => {
                 && alpha.described !== beta.described && alpha.words.includes(alpha.described), JSON.stringify([alpha?.described, beta?.described]));
             check(`${tag}: the code with a logo shows it in its box of 40 by 24, as decoration; the code without one shows none`,
                 alpha?.logo?.loaded === true && alpha.logo.alt === '' && alpha.logo.width === 40 && alpha.logo.height === 24 && beta?.logo === null, JSON.stringify([alpha?.logo, beta?.logo]).slice(0, 300));
+            const card = await rowFacts(page, METHOD.card);
+            check(`${tag}: the row of the card element shows the logo of its entry, as decoration, and no description`,
+                card?.logo?.loaded === true && card.logo.alt === '' && card.logo.width === 40 && card.logo.height === 24 && card.described === '', JSON.stringify(card).slice(0, 300));
             check(`${tag}: the redirect row shows the description and the logo of its entry`, hosted?.described === redirect?.description && hosted?.logo?.loaded === true && hosted.logo.width === 40 && hosted.logo.height === 24,
                 JSON.stringify(hosted).slice(0, 300));
             // The rows are in the first frame of a reload: the server prints them, the application takes over.
@@ -1164,6 +1173,44 @@ scenarios.presentation = async () => {
                 const result = await placeAndWait(j, mail, tag);
                 check(`${tag}: an order with ${pay} goes through and is recorded with that code`, result.order !== null && result.onSuccess && result.order.method === pay, `${JSON.stringify(result.order ?? null).slice(0, 160)} ${await visibleErrors(page)}`);
             }
+            h.noProblems(j, tag);
+        } finally { await j.close(); }
+    }
+};
+
+scenarios.load = async () => {
+    sampleOn();
+    const script = /\/payment-host-[^/]+\.js(\?|$)/;
+    const message = 'hc-section-status[section="payment-host"] [data-section-status]';
+    for (const who of ['guest', 'customer']) {
+        const j = await journey();
+        const { page } = j;
+        const tag = `${who}, payment script refused`;
+        try {
+            await page.route(script, (route) => route.abort());
+            const mail = await atPayment(j, who, PRODUCTS.form, `${who} refused script`);
+            await page.waitForSelector(SEL.payment(METHOD.form), { timeout: 40000 });
+            const label = () => page.evaluate((sel) => Math.round(document.querySelector(sel)?.closest('label')?.getBoundingClientRect().height ?? 0), SEL.payment(METHOD.form));
+            const height = await label();
+            await page.focus(SEL.payment(METHOD.form));
+            await page.keyboard.press('Space');
+            await page.waitForSelector(message, { timeout: 20000 }).catch(() => {});
+            await j.settled(1200);
+            const said = await page.locator('checkout-payment [data-section-status]').allInnerTexts();
+            const focused = await page.evaluate(() => document.activeElement?.id ?? '');
+            check(`${tag}: choosing the form method says once that it could not be loaded`, said.length === 1 && said[0].includes('This payment method could not be loaded.') && said[0].includes('Try again'), JSON.stringify(said));
+            check(`${tag}: the radio keeps the focus and its row the height`, `#${focused}` === SEL.payment(METHOD.form) && await label() === height, `${focused}, ${height} px`);
+            await page.unroute(script);
+            await page.locator(`${message} [data-section-status-action]`).click({ timeout: 5000 }).catch(() => {});
+            const input = page.locator(`${SEL.paymentRow(METHOD.form)} input[name="${FORM_FIELD.name}"]`).first();
+            await input.waitFor({ timeout: 20000 }).catch(() => {});
+            check(`${tag}: "Try again" brings the field of the row and the message goes`, await input.count() === 1 && await page.locator(message).count() === 0);
+            await input.fill(FORM_FIELD.value).catch(() => {});
+            await input.blur().catch(() => {});
+            await j.settled(1000);
+            check(`${tag}: Place Order usable with the field filled`, await waitForGate(page), await text(page, SEL.placeOrderHint));
+            const result = await placeAndWait(j, mail, tag);
+            check(`${tag}: the order goes through`, result.order?.method === METHOD.form && result.onSuccess, JSON.stringify(result.order ?? null).slice(0, 200));
             h.noProblems(j, tag);
         } finally { await j.close(); }
     }

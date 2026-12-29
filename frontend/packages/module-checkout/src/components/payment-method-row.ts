@@ -10,12 +10,13 @@
  * the row takes its title from the entry's element class
  * (`describeToken()`) or from the token details; the method title before.
  *
- * A `redirect`, `redirect-before-order` or `form` entry may give its row a
- * line of plain text under the title (the description of the radio button,
- * whose name stays the title) and a logo at the end of the label, those of
- * the method code first. The logo is a decoration in a fixed box: its URL
- * must be on an origin the store's files come from, any other is left out.
- * `checkout.phtml` prints the same boxes in its placeholder rows.
+ * An entry may give its row a logo at the end of the label and, unless it is
+ * an `element`, a line of plain text under the title (the description of the
+ * radio button, whose name stays the title), those of the method code first.
+ * The logo is a decoration in a fixed box: its URL must be on an origin the
+ * store's files come from, any other is left out. The row of a stored token
+ * shows neither. `checkout.phtml` prints the same boxes in its placeholder
+ * rows.
  *
  * The selected row shows the element of its entry in its body: created once
  * per row (`payment-host/mount.ts`), with its properties set before it is
@@ -76,9 +77,8 @@ export class PaymentMethodRow extends SignalWatcher(LitElement) {
         const title = row.token && host !== null ? host.tokenTitle(row) : m.title;
         const entry = row.entry;
         const own = entry.methods?.[m.code];
-        const plain = row.token !== null || entry.type === 'element';
-        const description = plain ? null : own?.description || entry.description;
-        const logo = plain ? null : logoSource(own?.logoUrl || entry.logoUrl);
+        const description = row.token || entry.type === 'element' ? null : own?.description || entry.description;
+        const logo = row.token ? null : logoSource(own?.logoUrl || entry.logoUrl);
         return html`
             <div class="rounded-md border ${this.selected ? 'border-accent bg-accent/5' : 'border-subtle bg-surface'}">
                 <label for=${id}
@@ -114,9 +114,8 @@ export class PaymentMethodRow extends SignalWatcher(LitElement) {
         if (!this.selected || row === null || this.unsupported !== null) return;
         const host = paymentHostNow();
         if (host === null) {
-            void loadPaymentHost().then(() => this.requestUpdate(), (err: unknown) => {
-                console.error('[hyperion-checkout] the payment host could not be loaded', err);
-            });
+            // The row renders again when the host arrives; the payment section says when it does not.
+            void loadEntry(row.entry);
             return;
         }
         const body = this.querySelector<HTMLElement>('[data-payment-body]');

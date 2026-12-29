@@ -47,13 +47,15 @@ use Magento\Quote\Api\Data\CartInterface;
  * but its continuation (`redirect_route`, `redirect_config_path` or
  * `afterPlaceOrder()` of the element) throws, gives no answer in time or
  * answers something the checkout cannot follow. The other types have no such
- * continuation: the key is an invalid optional value there.
+ * continuation: the key is an invalid optional value there. So is the success
+ * page: it would tell a shopper whose payment is still open that all is done.
  *
- * A `redirect`, `redirect-before-order` or `form` entry may give its row a
- * `description` (plain text, `translate="true"`, translated when the
- * configuration is built) and a `logo` (a view file id of an image,
- * `Vendor_Module::images/name.svg`, emitted as `logoUrl`). An element draws
- * its own row: both are invalid optional values there.
+ * An entry may give its row a `logo` (a view file id of an image,
+ * `Vendor_Module::images/name.svg`, emitted as `logoUrl`); the row of a
+ * stored card shows none. A `redirect`, `redirect-before-order` or `form`
+ * entry may also give it a `description` (plain text, `translate="true"`,
+ * translated when the configuration is built). An element says what it has to
+ * say in its own body: a `description` is an invalid optional value there.
  *
  * The `options_provider` may implement `ExtensionOptionsProviderInterface`
  * (the options of the entry), `PaymentMethodOptionsProviderInterface` (title,
@@ -110,6 +112,8 @@ class RendererPool
     private const METHOD_PATTERN = '/^[A-Za-z0-9_]+$/';
     private const FIELD_NAME_PATTERN = '/^[a-z][a-z0-9_]*$/';
     private const ROUTE_PATTERN = '#^[A-Za-z0-9_\-]+(/[A-Za-z0-9_\-]+){0,2}$#';
+    /** Where the browser goes when nothing went wrong, so never a `fallback_route`. */
+    private const SUCCESS_ROUTE = 'checkout/onepage/success';
     private const CONFIG_PATH_PATTERN = '/^[A-Za-z0-9_]+(\.[A-Za-z0-9_]+)*$/';
     private const HOST_PATTERN = '/^(?=.{1,253}$)[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)*$/';
 
@@ -519,9 +523,9 @@ class RendererPool
                 continue;
             }
             $name = 'methods.' . $code . '.' . $key;
-            if ($key !== 'title' && $entry['type'] === self::TYPE_ELEMENT) {
+            if ($key === 'description' && $entry['type'] === self::TYPE_ELEMENT) {
                 $this->log->notice(sprintf(
-                    'Hyperion checkout: payment renderer "%s": "%s" is ignored, an element draws its own row.',
+                    'Hyperion checkout: payment renderer "%s": "%s" is ignored, the row of an element has no description.',
                     $id,
                     $name
                 ));
@@ -769,8 +773,7 @@ class RendererPool
 
     /**
      * The `description` or the `logo` file id of an entry; null without one,
-     * for a value that is not a string and for an element, which draws its
-     * own row.
+     * for a value that is not a string and for the description of an element.
      *
      * @param string $id
      * @param array<mixed> $item
@@ -784,12 +787,13 @@ class RendererPool
         if ($value === null || (is_string($value) && trim($value) === '')) {
             return null;
         }
-        if ($type === self::TYPE_ELEMENT || !is_string($value)) {
+        $refused = $key === 'description' && $type === self::TYPE_ELEMENT;
+        if ($refused || !is_string($value)) {
             $this->rules->invalidOptional(
                 EntryRules::POOL_PAYMENT,
                 $id,
                 $key,
-                $type === self::TYPE_ELEMENT ? 'an element draws its own row' : 'not a string'
+                $refused ? 'the row of an element has no description' : 'not a string'
             );
             return null;
         }
@@ -798,8 +802,8 @@ class RendererPool
 
     /**
      * The route the shopper goes to when the continuation of a placed order
-     * fails; null without one, for an invalid path and for a type that has
-     * no continuation after the order.
+     * fails; null without one, for an invalid path, for the success page and
+     * for a type that has no continuation after the order.
      *
      * @param string $id
      * @param array<mixed> $item
@@ -818,6 +822,8 @@ class RendererPool
             $reason = sprintf('a %s entry has no continuation after the order', $type);
         } elseif ($route === null || !preg_match(self::ROUTE_PATTERN, $route)) {
             $reason = 'not a route path';
+        } elseif (strcasecmp($route, self::SUCCESS_ROUTE) === 0) {
+            $reason = 'the success page says that the payment is complete';
         }
         if ($reason !== null) {
             $this->rules->invalidOptional(EntryRules::POOL_PAYMENT, $id, 'fallback_route', $reason);

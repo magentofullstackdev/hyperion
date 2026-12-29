@@ -430,9 +430,12 @@ class CheckoutSkeletonTest extends TestCase
             'the presentation of another code' => [
                 ['type' => 'form', 'methods' => ['other' => $own]], 'Fastlane', null, null,
             ],
-            'an element draws its own row, under its title' => [
+            'an element shows its logo, never a description' => [
+                ['type' => 'element'] + $entry, 'Fastlane', null, 'https://cdn.test/bank.svg',
+            ],
+            'an element shows the title and the logo of the method before its own' => [
                 ['type' => 'element', 'methods' => ['payment_services_paypal_fastlane' => $own]] + $entry,
-                'Bank of Alpha', null, null,
+                'Bank of Alpha', null, 'https://cdn.test/alpha.svg',
             ],
         ];
     }

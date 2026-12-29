@@ -455,6 +455,8 @@ class RendererPoolTest extends RendererPoolTestCase
             'a URL' => [['fallback_route' => 'https://pay.test/resume'] + self::VALID_ELEMENT],
             'a path with a query' => [['fallback_route' => 'psp/checkout/resume?order=1'] + self::VALID_ELEMENT],
             'a value that is not a string' => [['fallback_route' => ['psp/checkout/resume']] + self::VALID_ELEMENT],
+            'the success page' => [['fallback_route' => 'checkout/onepage/success'] + self::VALID_ELEMENT],
+            'the success page in other letters' => [['fallback_route' => ' Checkout/onePage/Success '] + self::VALID_ELEMENT],
             'a route on a form entry' => [['fallback_route' => 'psp/checkout/resume'] + $form],
             'a route on an entry that redirects before the order' => [[
                 'method' => 'vendor_psp_card',

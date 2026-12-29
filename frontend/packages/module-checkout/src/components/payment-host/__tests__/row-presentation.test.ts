@@ -202,13 +202,29 @@ describe('the row of a payment entry', () => {
         });
     });
 
-    it('of an element entry shows neither a description nor a logo', async () => {
+    it('of an element entry shows its logo as a decoration, never a description', async () => {
         const entry = bareEntry({
             id: 'vendor_family', pattern: 'vendor_.*', type: 'element', tag: 'vendor-family-card', moduleUrl: `${ORIGIN}/static/family.js`,
             description: 'Text', logoUrl: LOGO, methods: { vendor_a: { description: 'Text A', logoUrl: LOGO } },
         });
         await show(entry, ['vendor_a']);
         expect(text(label('vendor_a'))).toBe('Method vendor_a');
+        expect(radio('vendor_a')?.hasAttribute('aria-describedby')).toBe(false);
+        const image = label('vendor_a').querySelector('img') as HTMLImageElement;
+        expect(image.getAttribute('src')).toBe(LOGO);
+        expect([image.getAttribute('alt'), image.getAttribute('width'), image.getAttribute('height')]).toEqual(['', '40', '24']);
+    });
+
+    it('of a stored card shows no logo, also when its entry has one', async () => {
+        const entry = bareEntry({
+            id: 'vendor_vault', pattern: null, method: 'vendor_vault', type: 'element', tag: 'vendor-family-card',
+            moduleUrl: `${ORIGIN}/static/family.js`, logoUrl: LOGO, methods: { vendor_vault: { logoUrl: LOGO } },
+        });
+        await show(entry, ['vendor_vault'], {
+            vault: { vendor_vault: {} },
+            payment: { vault: { vendor_vault_0: { config: { code: 'vendor_vault', publicHash: 'hash-1', details: {} } } } },
+        });
+        expect(list.querySelectorAll('input[name="payment_method"]')).toHaveLength(1);
         expect(list.querySelector('img')).toBeNull();
     });
 

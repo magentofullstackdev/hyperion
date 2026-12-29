@@ -26,6 +26,8 @@
                     <item name="eager" xsi:type="boolean">false</item>
                     <item name="awaits_ready" xsi:type="boolean">true</item>
                     <item name="saves_on_selection" xsi:type="boolean">true</item>
+                    <!-- The logo of the row; the rows of the stored cards below show none. -->
+                    <item name="logo" xsi:type="string">Magentofullstackdev_HyperionSamplePsp::images/card.svg</item>
                     <item name="sort_order" xsi:type="number">900</item>
                     <item name="options" xsi:type="array">
                         <item name="brand" xsi:type="string">Sample PSP</item>
@@ -52,6 +54,8 @@
                     <item name="module" xsi:type="string">Magentofullstackdev_HyperionSamplePsp::js/hyperion/card.js</item>
                     <item name="api_version" xsi:type="string">1</item>
                     <item name="awaits_ready" xsi:type="boolean">true</item>
+                    <!-- Accepted like any logo and never shown: a stored card is named by its brand and last digits. -->
+                    <item name="logo" xsi:type="string">Magentofullstackdev_HyperionSamplePsp::images/card.svg</item>
                     <item name="sort_order" xsi:type="number">899</item>
                     <item name="phrases" xsi:type="array">
                         <item name="ending" xsi:type="string" translate="true">Sample card ending {last4}</item>

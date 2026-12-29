@@ -102,6 +102,7 @@ export class CheckoutPayment extends SignalWatcher(LitElement) {
                     <hc-slot-outlet name="before-payment-methods"></hc-slot-outlet>
                     <payment-method-list></payment-method-list>
                     <hc-section-status section="payment"></hc-section-status>
+                    <hc-section-status section="payment-host"></hc-section-status>
                 </div>
             </section>
         `;

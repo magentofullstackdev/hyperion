@@ -67,7 +67,7 @@ class CheckoutSkeleton implements ArgumentInterface
 
     private const FREE_METHOD = 'free';
 
-    /** The renderer entries whose row the application draws with a description and a logo. */
+    /** The renderer entries whose row the application draws with a description. */
     private const DESCRIBED_ENTRY_TYPES = [
         RendererPool::TYPE_REDIRECT,
         RendererPool::TYPE_REDIRECT_BEFORE_ORDER,
@@ -348,8 +348,8 @@ class CheckoutSkeleton implements ArgumentInterface
      * A method its entry lists in `withheld` has no row, not even a
      * diagnostic one. The title is the one of `methods[code]` of the entry
      * when it gives one; the description and the logo come from there, else
-     * from the entry, for the types whose row the application draws (null for
-     * an element, a stored token and a method nobody serves).
+     * from the entry (null for a stored token and a method nobody serves, and
+     * the row of an element has no description).
      *
      * @param array<string, mixed> $config
      * @return array<int, array{title: string, supported: bool, description: string|null, logoUrl: string|null}>
@@ -2196,8 +2196,8 @@ class CheckoutSkeleton implements ArgumentInterface
 
     /**
      * A text of the row of a method: what its entry says for the code, else,
-     * for the description and the logo, for all its codes. An element draws
-     * its own row and has a title only.
+     * for the description and the logo, for all its codes. The row of an
+     * element has no description.
      *
      * @param array<string, mixed>|null $entry
      * @param string $code
@@ -2206,11 +2206,11 @@ class CheckoutSkeleton implements ArgumentInterface
      */
     private function rowText(?array $entry, string $code, string $key): ?string
     {
+        if ($key === 'description' && !in_array($entry['type'] ?? null, self::DESCRIBED_ENTRY_TYPES, true)) {
+            return null;
+        }
         $texts = [$entry['methods'][$code][$key] ?? null];
         if ($key !== 'title') {
-            if (!in_array($entry['type'] ?? null, self::DESCRIBED_ENTRY_TYPES, true)) {
-                return null;
-            }
             $texts[] = $entry[$key] ?? null;
         }
         foreach ($texts as $text) {

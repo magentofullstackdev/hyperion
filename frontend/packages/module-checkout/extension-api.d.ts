@@ -720,13 +720,14 @@ export interface PaymentRendererConfig {
     /**
      * Plain text under the title of the row, translated. Used by the types
      * `redirect`, `redirect-before-order` and `form`; an `element` entry
-     * draws what it needs itself.
+     * says what it needs to in its own body.
      */
     readonly description?: string | null;
     /**
      * Absolute URL of a static image at the end of the row, on the page's
      * origin or one of `staticOrigins` (any other is left out). A decoration
-     * in a box of 40 x 24 CSS pixels; same types as `description`.
+     * in a box of 40 x 24 CSS pixels, for every type; the row of a stored
+     * card or account shows none.
      */
     readonly logoUrl?: string | null;
     /** What the provider of the entry says for one method code; each part wins over the entry's. */

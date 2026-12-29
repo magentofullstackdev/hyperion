@@ -247,6 +247,7 @@ export function createStore(): Store {
             'shipping-methods': null,
             billing: null,
             payment: null,
+            'payment-host': null,
             coupon: null,
             gift: null,
             order: null,

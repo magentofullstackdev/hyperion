@@ -32,10 +32,9 @@ interface PaymentMethodOptionsProviderInterface
      * Asked once per page for every code the entry serves among the methods
      * active on the store view. `title` and `description` are plain text,
      * printed as given: translate them here. `logo` is a view file id of an
-     * image (`Vendor_Module::images/name.svg`). An entry of type `element`
-     * draws its own row, its `description` and `logo` are ignored. `options`
-     * are JSON serializable. Everything is printed into the page: never a
-     * secret.
+     * image (`Vendor_Module::images/name.svg`). The row of an entry of type
+     * `element` has no description: that key is ignored there. `options` are
+     * JSON serializable. Everything is printed into the page: never a secret.
      *
      * @param CartInterface $quote
      * @param string $methodCode

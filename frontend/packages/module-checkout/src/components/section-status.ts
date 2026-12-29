@@ -8,9 +8,10 @@
  * Renders nothing (and takes no space) while `sectionStatus[section]` is
  * null. A failure of something the shopper pressed is an alert, one of a
  * request the checkout started by itself a status. The keyboard focus moves
- * to the message only for a failed Place Order, Apply coupon or Sign in
- * (the control that was pressed is right there); never for a background
- * failure, which must not take the shopper out of a field.
+ * to the message only for a failed Place Order, Apply coupon, Sign in or
+ * retry of the payment script (the control that was pressed is right
+ * there); never for a background failure, which must not take the shopper
+ * out of a field.
  *
  * What the shopper can do follows from the kind of failure: "Try again"
  * runs the request again ("Check again" for an order whose outcome is not
@@ -29,7 +30,7 @@ import type { SectionId, SectionStatus } from '../types/section.js';
 import { t } from '../utils/i18n.js';
 
 /** The sections whose failed action leaves the focus on the message. */
-const FOCUSED_SECTIONS: ReadonlySet<SectionId> = new Set<SectionId>(['order', 'coupon', 'contact']);
+const FOCUSED_SECTIONS: ReadonlySet<SectionId> = new Set<SectionId>(['order', 'coupon', 'contact', 'payment-host']);
 
 function cartUrl(): string {
     const config = peekCheckoutConfig();
@@ -136,7 +137,7 @@ export class SectionStatusElement extends SignalWatcher(LitElement) {
 
     private _retry = (): void => {
         if (this._waiting) return;
-        this._status()?.retry?.();
+        this._status()?.retry?.(true);
     };
 
     private _reload = (): void => {

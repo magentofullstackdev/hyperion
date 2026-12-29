@@ -483,7 +483,10 @@ before the first render when a method is already selected (and preloaded
 when the server knows it) and otherwise on idle after the mount; a gateway
 renderer is imported the first time its method code appears in the
 available payment methods, and the gateway SDK (Braintree, PayPal) is
-fetched only after the shopper selects the method. A store without PayPal
+fetched only after the shopper selects the method. When the payment host
+does not arrive, the payment section says so with "Try again" and Place
+Order says that the order was not placed; "Try again" asks for it again and,
+when that is not enough, opens the page again with what was typed. A store without PayPal
 never downloads a byte of PayPal code.
 
 When the store offers no payment method for the cart, the list says so
@@ -625,7 +628,7 @@ installs only the ones it uses.
 | [`magentofullstackdev/module-hyperion-compat-klarna`](https://github.com/magentofullstackdev/hyperion-compat-klarna) | `klarna/module-payments` 11.12, from 11.12.8 (`klarna_*`) | one row per option Klarna offers for the cart, Klarna's form inside the selected row |
 
 The adapters need Hyperion `0.9.0-beta.11` or later. Record of version 0.1.0
-in the test environment of each provider (2026-12-28, Magento Open Source
+(Klarna 0.1.1) in the test environment of each provider (2026-12-28, Magento Open Source
 2.4.9 with PHP 8.4 and Mage-OS 4.2 with PHP 8.5, Chromium):
 
 | Case | Stripe | Mollie | Klarna |
