@@ -1,0 +1,73 @@
+# SPDX-License-Identifier: MIT
+#
+# The read-only package repositories Packagist reads: one repository per
+# Composer package, split from this one with its history
+# (.github/scripts/split-packages.sh, whose `list` names the repositories).
+# The release workflow can call it after the Composer repository is out; by
+# hand it runs on a tag, or on a branch without `push` as a rehearsal.
+#
+# One-time setup before the first push:
+#   * the repositories of `split-packages.sh list`, empty, public;
+#   * Environments > packagist: a `v*` tag rule, and the secret SPLIT_TOKEN (a
+#     fine-grained token limited to those repositories, Contents: read and write);
+#   * after the first push, each repository submitted on packagist.org.
+name: Package split
+
+on:
+  workflow_call:
+    inputs:
+      push:
+        description: Push the split of the tag to the package repositories (a tag only); off checks the split and pushes nothing
+        type: boolean
+        default: false
+  workflow_dispatch:
+    inputs:
+      push:
+        description: Push the split of the tag to the package repositories (a tag only); off checks the split and pushes nothing
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Every package splits into a valid repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Only a tag is pushed
+        if: ${{ inputs.push && github.ref_type != 'tag' }}
+        run: |
+          echo "::error title=Package split::push was asked on $GITHUB_REF_NAME, which is not a tag"
+          exit 1
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - run: .github/scripts/split-packages.sh list
+      - run: .github/scripts/split-packages.sh check
+
+  push:
+    name: Push to the package repositories
+    needs: check
+    if: ${{ inputs.push && github.ref_type == 'tag' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: packagist
+    # Two runs of one tag push the same commits; one after the other all the same.
+    concurrency:
+      group: package-split
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          # The token of this repository would be sent beside SPLIT_TOKEN: GitHub refuses two.
+          persist-credentials: false
+      - name: Push the branch and the tag of every package
+        env:
+          SPLIT_TOKEN: ${{ secrets.SPLIT_TOKEN }}
+        run: |
+          set -euo pipefail
+          [ -n "$SPLIT_TOKEN" ] || { echo "::error title=Package split::the environment packagist has no secret SPLIT_TOKEN"; exit 1; }
+          .github/scripts/split-packages.sh push "$GITHUB_REF_NAME"

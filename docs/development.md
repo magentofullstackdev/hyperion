@@ -36,11 +36,12 @@ frontend/
   packages/module-checkout/  @magentofullstackdev/hyperion-checkout
 docs/                      this documentation
 satis.json                 Composer repository definition (path repositories of this tree)
-.github/workflows/         frontend.yml, php.yml, release.yml, e2e.yml, ci-image.yml, codeql.yml,
-                           dependencies.yml
+.github/workflows/         frontend.yml, php.yml, release.yml, split.yml, e2e.yml, ci-image.yml,
+                           codeql.yml, dependencies.yml
 .github/e2e/               the end-to-end stack (compose.yaml, bootstrap.sh, run-scripts.sh)
 .github/                   allowed_signers, ISSUE_TEMPLATE/, PULL_REQUEST_TEMPLATE.md
 .github/scripts/           build-satis.sh (one path repository per release tag),
+                           split-packages.sh (one repository per Composer package),
                            check-plugin-targets.php (every plugin method has a target),
                            dependency-report.sh (the dependencies that have a newer version)
 ```
@@ -885,6 +886,16 @@ the working tree alone when no tag exists, and
 `.github/scripts/build-satis.sh http://127.0.0.1:8099` builds a repository
 for a local HTTP server (the release workflow installs from such a copy
 before it deploys).
+
+`.github/workflows/split.yml` (by hand, or called by another workflow) runs
+`.github/scripts/split-packages.sh`: it splits every Composer package of the
+tree, with its history, into the content of a repository of its own, the shape
+Packagist reads (one `composer.json` per repository). By default it only checks
+the split: the manifest, `LICENSE` and `registration.php` at the root,
+`composer validate`. With `push`, on a tag, it pushes to those repositories,
+whose archives carry `Test/`, like Magento's own modules. This is prepared,
+not in use: the packages are not on Packagist, and the Composer repository
+above is where they are installed from.
 
 `.github/workflows/e2e.yml` (nightly at 02:30 UTC, by hand, and on a pull
 request labeled `e2e`): starts the stack of `.github/e2e/` (Mage-OS 4.2 with

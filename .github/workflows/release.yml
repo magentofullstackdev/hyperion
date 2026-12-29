@@ -13,6 +13,9 @@
 #     npm-publish) for each package; then the repository variable
 #     NPM_TRUSTED_PUBLISHING=true. Until then the npm job is skipped and the
 #     packages are published by hand (docs/development.md, "Release procedure").
+#   * The repository variable PACKAGIST_SPLIT=true once the package
+#     repositories and their token exist (split.yml); until then the split is
+#     only checked.
 #   * The repository variable REQUIRE_SIGNED_TAGS=true once tags are signed by
 #     a key listed in .github/allowed_signers; until then an unsigned tag only
 #     raises a warning. A lightweight tag always stops the release.
@@ -174,6 +177,9 @@ jobs:
           set -euo pipefail
           # The built repository is served locally under the path of its homepage
           # (none when the homepage is a bare host), so the metadata and dist URLs resolve.
+          # Every package of the checkout, the optional ones the theme only suggests included.
+          names=$(.github/scripts/split-packages.sh list | cut -f1)
+          mapfile -t packages <<< "$names"
           home=$(jq -r .homepage satis.json)
           home=${home%/}
           path=$(sed -E 's#^https?://[^/]+##' <<< "$home")
@@ -195,12 +201,15 @@ jobs:
           composer config repositories.hyperion composer "$served"
           composer config minimum-stability beta
           composer config prefer-stable true
-          composer require "magentofullstackdev/theme-hyperion:$VERSION" --no-interaction --no-progress
-          test -d vendor/magentofullstackdev/module-hyperion-core
+          composer require "${packages[@]/%/:$VERSION}" --no-interaction --no-progress
+          for package in "${packages[@]}"; do test -f "vendor/$package/registration.php"; done
           bin/magento setup:install --base-url=http://ci.local/ --db-host=127.0.0.1 --db-name=magento --db-user=root --db-password=root \
             --admin-firstname=CI --admin-lastname=CI --admin-email=ci@example.com --admin-user=ci --admin-password=CiPassword123 \
             --search-engine=opensearch --opensearch-host=127.0.0.1 --opensearch-port=9200 --no-interaction
           bin/magento setup:upgrade
+          # One enabled module per package, the theme apart.
+          enabled=$(bin/magento module:status --enabled | grep -c '^Magentofullstackdev_Hyperion' || true)
+          test "$enabled" -eq $((${#packages[@]} - 1))
           bin/magento setup:di:compile
       - uses: actions/upload-pages-artifact@v5
         with:
@@ -349,6 +358,16 @@ jobs:
     steps:
       - id: deployment
         uses: actions/deploy-pages@v5
+
+  packagist:
+    name: Package repositories
+    needs: [verify, pages]
+    # After the Composer repository is out. Where that job was skipped (a rehearsal) the split is only checked.
+    if: ${{ !cancelled() && needs.verify.result == 'success' && (needs.pages.result == 'success' || needs.pages.result == 'skipped') }}
+    uses: ./.github/workflows/split.yml
+    with:
+      push: ${{ vars.PACKAGIST_SPLIT == 'true' && needs.pages.result == 'success' }}
+    secrets: inherit
 
   github-release:
     name: GitHub Release
