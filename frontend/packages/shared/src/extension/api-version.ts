@@ -28,7 +28,7 @@ export const API_VERSION_MISMATCH_SENTENCE = 'an extension element was written f
 /** Why an element class may not be used: no declaration, or another major. */
 export type ApiVersionProblem = 'missing' | 'mismatch';
 
-/** The major of a version (`"1.0-beta"` -> `"1"`), null when it has none. */
+/** The major of a version (`"1.0"` -> `"1"`), null when it has none. */
 export function apiMajor(version: unknown): string | null {
     if (typeof version !== 'string' && typeof version !== 'number') return null;
     const match = API_VERSION_PATTERN.exec(String(version).trim());

@@ -26,7 +26,7 @@ import type {
 } from '../extension-api.js';
 
 /** The version of the public extension contracts this kit mirrors. */
-export declare const API_VERSION: '1.0-beta';
+export declare const API_VERSION: '1.0';
 /** The major an element declares in `static hyperionApi`. */
 export declare const API_MAJOR: '1';
 /** Base URL of every mock context (`https://shop.example/`). */

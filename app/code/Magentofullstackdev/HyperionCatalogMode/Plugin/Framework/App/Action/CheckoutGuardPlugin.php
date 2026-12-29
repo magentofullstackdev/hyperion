@@ -36,12 +36,15 @@ use Psr\Log\LoggerInterface;
  * result (`Page|Redirect`), else the HTTP response itself (gateway actions
  * that declare `ResponseInterface`). An action declared `void` drops what a
  * plugin returns, so the redirect is written to the response for it as well.
+ *
+ * @internal The class is not public; its `guardedRoutes` argument is (see the constructor).
  */
 class CheckoutGuardPlugin
 {
     private const HTMX_HEADER = 'HX-Request';
 
     /**
+     * @api
      * @param Availability $availability
      * @param HttpRequest $request
      * @param CustomerSession $customerSession

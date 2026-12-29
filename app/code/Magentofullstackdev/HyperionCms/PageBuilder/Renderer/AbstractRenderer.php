@@ -7,6 +7,9 @@ namespace Magentofullstackdev\HyperionCms\PageBuilder\Renderer;
 
 use Psr\Log\LoggerInterface;
 
+/**
+ * @internal
+ */
 abstract class AbstractRenderer
 {
     /**

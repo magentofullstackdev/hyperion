@@ -275,11 +275,11 @@ class ExtensionPoolTest extends TestCase
     {
         $config = $this->pool([
             'a' => self::locker(['api_version' => '1-beta', 'tag' => 'vendor-a']),
-            'b' => self::locker(['api_version' => '1.0-beta', 'tag' => 'vendor-b']),
+            'b' => self::locker(['api_version' => '1.0', 'tag' => 'vendor-b']),
             'c' => self::locker(['api_version' => 1, 'tag' => 'vendor-c']),
         ])->build($this->quote());
 
-        self::assertSame(['1-beta', '1.0-beta', '1'], array_column($config, 'apiVersion'));
+        self::assertSame(['1-beta', '1.0', '1'], array_column($config, 'apiVersion'));
     }
 
     public function testAMatchExpressionTheBrowserCannotCompileDropsTheEntry(): void

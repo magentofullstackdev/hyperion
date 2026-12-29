@@ -16,6 +16,8 @@ use Psr\Log\LoggerInterface;
  * (`begin_checkout`), both from the current quote, and of the success page
  * (`purchase`, the last real order of the session). The three pages render a
  * `cacheable="false"` block, so the session data is live.
+ *
+ * @api
  */
 class GtagCheckout implements ArgumentInterface
 {

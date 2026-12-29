@@ -48,7 +48,7 @@ use Magentofullstackdev\HyperionCheckout\Model\Extension\InvalidEntryException;
  * The page loads an element entry's module only when the customer presses
  * its button (`<hyperion-vault-add>` of the theme), never with the page.
  *
- * @api
+ * @internal The class is not public; its `providers` argument is (see the constructor).
  * @since 0.9.0
  */
 class VaultManagementPool
@@ -67,6 +67,7 @@ class VaultManagementPool
     private ?array $entries = null;
 
     /**
+     * @api
      * @param EntryRules $rules
      * @param LogOnce $log
      * @param ObjectManagerInterface $objectManager

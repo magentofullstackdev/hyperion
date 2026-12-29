@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { setCheckoutConfig } from '../../bootstrap-config.js';
 import type { CheckoutConfig } from '../../types/config.js';
+import { EXTENSION_API } from '../version.js';
 import {
     allowedModuleUrl,
     ExtensionImportTimeout,
@@ -33,7 +34,7 @@ function defineElement(tag: string, hyperionApi?: unknown): void {
 }
 
 function configure(hyperion: Record<string, unknown> = {}): void {
-    setCheckoutConfig({ hyperion: { extensionApi: '1.0-beta', staticOrigins: [], ...hyperion } } as unknown as CheckoutConfig);
+    setCheckoutConfig({ hyperion: { extensionApi: '1.0', staticOrigins: [], ...hyperion } } as unknown as CheckoutConfig);
 }
 
 describe('extension loader', () => {
@@ -101,6 +102,24 @@ describe('extension loader', () => {
             expect(result.elementClass).toBe(customElements.get(tag));
         });
 
+        it('an extension built against the beta contract still loads', async () => {
+            // What a module written for the 0.9.0 betas declares: the major, as the guide says, or the whole
+            // version the betas announced (in two parts: a search for the retired string finds the changelog only).
+            const betaContract = ['1', '0-beta'].join('.');
+            configure({ extensionApi: EXTENSION_API });
+            expect(EXTENSION_API).toBe('1.0');
+            for (const declared of ['1', betaContract]) {
+                const tag = freshTag();
+                setModuleImporterForTests(() => {
+                    defineElement(tag, declared);
+                    return Promise.resolve({});
+                });
+                const result = await loadExtensionElement({ id: 'psp', tag, moduleUrl: `${ORIGIN}/${tag}.js`, builtin: null });
+                expect(result.state).toBe('ready');
+            }
+            expect(errors).not.toHaveBeenCalled();
+        });
+
         it('is a version mismatch for a class without hyperionApi or with another major', async () => {
             const missing = freshTag();
             const later = freshTag();
@@ -150,7 +169,7 @@ describe('extension loader', () => {
             expect(line).toContain('id "psp"');
             expect(line).toContain(`tag "${tag}"`);
             expect(line).toContain(`module "${ORIGIN}/card.js"`);
-            expect(line).toContain('checkout API "1.0-beta"');
+            expect(line).toContain('checkout API "1.0"');
         });
 
         it('loads a first-party module through its registered resolver', async () => {

@@ -21,6 +21,8 @@ use Psr\Log\LoggerInterface;
  * DirectoryHelper so country eligibility (allowed countries,
  * state-required flags) stays consistent with the rest of the
  * platform and with the checkout address form.
+ *
+ * @api
  */
 class AddressForm implements ArgumentInterface
 {

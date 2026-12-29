@@ -155,7 +155,7 @@ describe('the delivery mode actions, through the real flow actions and write que
     function configure(entries: readonly ShippingExtensionConfig[] = [PICKUP_ENTRY]): void {
         setCheckoutConfig({
             storeCode: 'default',
-            hyperion: { enabled: true, extensionApi: '1.0-beta', shippingExtensions: entries, paymentRenderers },
+            hyperion: { enabled: true, extensionApi: '1.0', shippingExtensions: entries, paymentRenderers },
         } as unknown as CheckoutConfig);
     }
 

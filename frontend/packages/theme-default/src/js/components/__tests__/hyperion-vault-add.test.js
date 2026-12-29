@@ -43,7 +43,7 @@ function entry(overrides = {}) {
         tag: 'vendor-vault-0',
         moduleUrl: `${location.origin}/static/Vendor_Psp/js/vault.js`,
         builtin: null,
-        apiVersion: '1.0-beta',
+        apiVersion: '1.0',
         sortOrder: 10,
         options: { brand: 'PSP' },
         phrases: { 'Card number': 'Numero della carta' },
@@ -135,7 +135,7 @@ describe('hyperion-vault-add', () => {
         expect(Object.isFrozen(options)).toBe(true);
         expect(options).toEqual({ brand: 'PSP' });
         expect(Object.isFrozen(context)).toBe(true);
-        expect(context.apiVersion).toBe('1.0-beta');
+        expect(context.apiVersion).toBe('1.0');
         expect(context.t('Card number')).toBe('Numero della carta');
         for (const name of ['storefront', 'notify', 'loadScript', 'redirect']) expect(typeof context[name]).toBe('function');
         expect('cspNonce' in context).toBe(true);

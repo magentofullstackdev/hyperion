@@ -18,6 +18,8 @@ use Psr\Log\LoggerInterface;
  * `allowScriptTags` off and drops scripts from swapped content. An htmx
  * answer delivers its records out of band into `#hyperion-gtag-events` with
  * `beforeend`, so a record the element has not read yet is never replaced.
+ *
+ * @api
  */
 class EventRecord
 {

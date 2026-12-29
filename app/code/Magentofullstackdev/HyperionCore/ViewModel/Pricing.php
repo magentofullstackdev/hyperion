@@ -24,6 +24,8 @@ use Psr\Log\LoggerInterface;
  * Amounts come from the product's price info: they carry the tax adjustment
  * of the catalog tax display and are already in the display currency, so
  * they are formatted and never converted again.
+ *
+ * @api
  */
 class Pricing implements ArgumentInterface
 {
@@ -44,6 +46,8 @@ class Pricing implements ArgumentInterface
     /**
      * A base currency amount converted to the display currency: formatted,
      * or as a plain number when `$format` is false.
+     *
+     * @internal
      */
     public function currency(float $amount, bool $format = true, bool $includeContainer = true): string
     {

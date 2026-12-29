@@ -8,10 +8,12 @@ namespace Magentofullstackdev\HyperionCore\Test\Unit;
 use PHPUnit\Framework\TestCase;
 
 /**
- * The public PHP surface of the Hyperion modules: every listed type keeps the
- * `@api` tag in its class docblock and every listed method in its own, so the
- * surface cannot shrink by accident. Types and methods are read through
- * reflection; the file is never executed beyond loading the class.
+ * The public PHP surface of the core module, seen from PHP: every listed type
+ * keeps the `@api` tag in its class docblock and every listed method in its
+ * own, so the surface cannot shrink by accident. Types and methods are read
+ * through reflection; the file is never executed beyond loading the class.
+ * The complete list of every module is `docs/api-surface.json`, which
+ * `frontend/build/api-surface.mjs --check` compares with the sources.
  *
  * @coversNothing
  */
@@ -20,20 +22,13 @@ class ApiSurfaceTest extends TestCase
     private const API_TYPES = [
         \Magentofullstackdev\HyperionCore\Model\Purchase\RestrictionInterface::class,
         \Magentofullstackdev\HyperionCore\Model\Purchase\Availability::class,
-        \Magentofullstackdev\HyperionCore\Model\Htmx\HeaderStatePool::class,
-        \Magentofullstackdev\HyperionCore\Model\PublicRouteRegistry::class,
         \Magentofullstackdev\HyperionCore\Model\Security\RateLimiter::class,
-        \Magentofullstackdev\HyperionCore\Model\CacheHeaders::class,
         \Magentofullstackdev\HyperionCore\Model\CacheHeadersInterface::class,
         \Magentofullstackdev\HyperionCore\Model\Htmx\MessageCollector::class,
-        \Magentofullstackdev\HyperionCore\Model\Htmx\NotificationRenderer::class,
         \Magentofullstackdev\HyperionCore\Model\Htmx\NotificationRendererInterface::class,
-        \Magentofullstackdev\HyperionCore\Model\Htmx\FragmentRenderer::class,
         \Magentofullstackdev\HyperionCore\Model\Htmx\FragmentRendererInterface::class,
-        \Magentofullstackdev\HyperionCore\Model\Htmx\RequestContext::class,
         \Magentofullstackdev\HyperionCore\Model\Htmx\ActionResponse::class,
         \Magentofullstackdev\HyperionCore\Model\Cache\DegradedResponse::class,
-        \Magentofullstackdev\HyperionCore\Model\Cache\ContainerIdentities::class,
         \Magentofullstackdev\HyperionCore\Model\Design\ThemeScope::class,
         \Magentofullstackdev\HyperionCore\Model\ViewModelRegistry::class,
         \Magentofullstackdev\HyperionCore\ViewModel\Purchase::class,
@@ -41,7 +36,6 @@ class ApiSurfaceTest extends TestCase
         \Magentofullstackdev\HyperionCore\ViewModel\Icon::class,
         \Magentofullstackdev\HyperionCore\Block\EsiFragment::class,
         \Magentofullstackdev\HyperionNavigation\Model\Menu\SourceInterface::class,
-        \Magentofullstackdev\HyperionNavigation\Model\Menu\SourcePool::class,
         \Magentofullstackdev\HyperionCheckout\Model\Cart\TotalRowPool::class,
         \Magentofullstackdev\HyperionCheckout\Api\Cart\TotalRowRendererInterface::class,
     ];
@@ -55,7 +49,14 @@ class ApiSurfaceTest extends TestCase
         [\Magentofullstackdev\HyperionCore\Block\AssetManifest::class, 'getStaticImportUrls'],
         [\Magentofullstackdev\HyperionCore\ViewModel\Icon::class, 'render'],
         [\Magentofullstackdev\HyperionCore\ViewModel\Icon::class, 'has'],
+        [\Magentofullstackdev\HyperionCore\Model\Htmx\RequestContext::class, 'isHtmx'],
+        [\Magentofullstackdev\HyperionCore\Model\Htmx\RequestContext::class, 'getCurrentUrl'],
+        // Classes that are not public themselves: the mark on the constructor makes its array arguments public.
         [\Magentofullstackdev\HyperionCore\Plugin\Framework\App\Action\RateLimitPlugin::class, '__construct'],
+        [\Magentofullstackdev\HyperionCore\Model\Htmx\HeaderStatePool::class, '__construct'],
+        [\Magentofullstackdev\HyperionCore\Model\PublicRouteRegistry::class, '__construct'],
+        [\Magentofullstackdev\HyperionCore\Model\Cache\ContainerIdentities::class, '__construct'],
+        [\Magentofullstackdev\HyperionNavigation\Model\Menu\SourcePool::class, '__construct'],
     ];
 
     /**

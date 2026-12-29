@@ -756,6 +756,11 @@ and `pnpm -r build`. Then:
   the trailing `/*` is what makes a git pathspec match the files of a
   directory). `BUILD_INFO.json` records the Node major and minor version of
   the build, so build the committed assets with the version of `.nvmrc`;
+- `node build/api-surface.mjs --check`: the public surface extracted from the
+  sources must still hold every entry of `docs/api-surface.json`
+  ([API stability](./api-stability.md)). A removed or changed entry fails; a
+  change made on purpose is recorded with `node build/api-surface.mjs --write`
+  and committed with the change that causes it, with its CHANGELOG line;
 - `pnpm size:check`: the gzip size (level 9) of the theme entry chunk, the
   theme stylesheet, the checkout entry and its stylesheet must stay within 5
   percent of `frontend/build/size-budget.json`. A deliberate growth is

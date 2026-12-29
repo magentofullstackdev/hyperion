@@ -18,6 +18,8 @@ use Magento\Framework\View\Element\Block\ArgumentInterface;
  * Magentofullstackdev\HyperionCore\Block\AssetManifest so the same hashing/fallback logic that
  * governs every other Hyperion asset governs HTMX too. No external CDN is
  * contacted at runtime.
+ *
+ * @internal Holds the htmx settings the theme scripts are written for.
  */
 class HtmxConfig implements ArgumentInterface
 {

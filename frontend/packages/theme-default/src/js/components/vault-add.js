@@ -82,7 +82,7 @@ function parseEntry(raw) {
  *
  * @example
  * <hyperion-vault-add class="block"
- *     data-hyperion-vault='{"id":"vendor_card","method":"vendor_card","label":"Add a card","url":null,"tag":"vendor-vault-card","moduleUrl":"https://example.com/static/vendor/vault.js","builtin":null,"apiVersion":"1.0-beta","sortOrder":10,"options":{},"phrases":{}}'
+ *     data-hyperion-vault='{"id":"vendor_card","method":"vendor_card","label":"Add a card","url":null,"tag":"vendor-vault-card","moduleUrl":"https://example.com/static/vendor/vault.js","builtin":null,"apiVersion":"1.0","sortOrder":10,"options":{},"phrases":{}}'
  *     base-url="https://example.com/"
  *     error-message="Something went wrong with your request. Please try again later.">
  *     <button type="button" data-hyperion-vault-open aria-expanded="false" aria-controls="hyperion-vault-form-vendor_card">Add a card</button>

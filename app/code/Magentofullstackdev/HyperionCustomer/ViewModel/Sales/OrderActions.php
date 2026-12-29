@@ -28,6 +28,8 @@ use Psr\Log\LoggerInterface;
  * Magento_OrderCancellationUi button) so the Hyperion order templates can
  * render the actions from any order block (view, invoice, shipment,
  * credit memo, history, recent orders), for customers and guests alike.
+ *
+ * @internal Serves the order action buttons, the optional order cancellation included.
  */
 class OrderActions implements ArgumentInterface
 {

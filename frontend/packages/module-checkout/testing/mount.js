@@ -24,7 +24,7 @@ import {
  */
 function majorOf(declared) {
     if (typeof declared !== 'string' && typeof declared !== 'number') return null;
-    // The server's rule (EntryRules::API_VERSION_PATTERN) after a trim: "1", "1.0", "1.0-beta".
+    // The server's rule (EntryRules::API_VERSION_PATTERN) after a trim: "1", "1.0", "1.2-rc".
     const match = /^([0-9]+)(?:[.-][0-9A-Za-z.-]*)?$/.exec(String(declared).trim());
     return match ? String(Number(match[1])) : null;
 }

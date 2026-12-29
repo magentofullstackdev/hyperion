@@ -17,6 +17,8 @@ use Magento\Store\Model\ScopeInterface;
  * Magento_Contact is reached by module name and configuration path only: the
  * page answers 404 when the module is disabled or its "Enable Contact Us"
  * setting is off.
+ *
+ * @api
  */
 class ContactLink implements ArgumentInterface
 {

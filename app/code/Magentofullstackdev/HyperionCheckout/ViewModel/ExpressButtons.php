@@ -20,6 +20,8 @@ use Psr\Log\LoggerInterface;
  * The purchase rules (catalog mode) gate every express button here, in one
  * place: when the visitor may not buy, a slot has no button and the template
  * prints nothing.
+ *
+ * @internal Serves the data of `<hyperion-express-slot>`.
  */
 class ExpressButtons implements ArgumentInterface
 {

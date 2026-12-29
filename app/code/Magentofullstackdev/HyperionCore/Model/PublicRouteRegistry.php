@@ -23,12 +23,13 @@ namespace Magentofullstackdev\HyperionCore\Model;
  * boundary: `/hyperion/category/filter` matches itself and
  * `/hyperion/category/filter/id/5`, never `/hyperion/category/filterx`.
  *
- * @api
+ * @internal The class is not public; its `paths` argument is (see the constructor).
  * @since 0.9.0
  */
 class PublicRouteRegistry
 {
     /**
+     * @api
      * @param string[] $paths Path-info prefixes (must start with "/").
      */
     public function __construct(

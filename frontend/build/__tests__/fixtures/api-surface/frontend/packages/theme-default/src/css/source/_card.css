@@ -1,0 +1,4 @@
+/* --hyperion-commented is no token. */
+hyperion-card {
+    gap: var(--hyperion-card-gap, 1rem);
+}

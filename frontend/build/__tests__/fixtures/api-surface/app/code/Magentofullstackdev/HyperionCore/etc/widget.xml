@@ -1,0 +1,13 @@
+<?xml version="1.0"?>
+<widgets xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+    <widget id="hyperion_fixture_widget" class="Magentofullstackdev\HyperionCore\Block\Fixture">
+        <label translate="true">Fixture</label>
+        <parameters>
+            <parameter name="device" xsi:type="select" visible="true">
+                <options>
+                    <option name="desktop" value="desktop"/>
+                </options>
+            </parameter>
+        </parameters>
+    </widget>
+</widgets>

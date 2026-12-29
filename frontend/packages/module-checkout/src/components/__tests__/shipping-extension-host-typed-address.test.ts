@@ -44,7 +44,7 @@ const ORIGIN = 'https://shop.example';
 const STORE_CODE = 'default';
 const GUEST_QUOTE = 'masked-1';
 const CUSTOMER_QUOTE = '2705';
-const CONFIG = { storeCode: STORE_CODE, hyperion: { enabled: true, extensionApi: '1.0-beta' } } as unknown as CheckoutConfig;
+const CONFIG = { storeCode: STORE_CODE, hyperion: { enabled: true, extensionApi: '1.0' } } as unknown as CheckoutConfig;
 
 const created: HTMLElement[] = [];
 

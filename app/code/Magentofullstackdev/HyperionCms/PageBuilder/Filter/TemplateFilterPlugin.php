@@ -33,6 +33,8 @@ use Psr\Log\LoggerInterface;
  * processor only then): a description of plain HTML keeps its tables as
  * stored. The tables of an email body are left alone: emails render through
  * their own filter, not the CMS one.
+ *
+ * @internal The class is not public; its `enabledThemes` argument is (see the constructor).
  */
 class TemplateFilterPlugin
 {
@@ -62,6 +64,7 @@ class TemplateFilterPlugin
     ];
 
     /**
+     * @api
      * @param ContentTypePool $pool
      * @param LoggerInterface $logger
      * @param ThemeScope $themeScope

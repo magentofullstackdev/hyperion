@@ -36,6 +36,8 @@ use Magento\Store\Model\ScopeInterface;
  * default) adds the codes an integrator wants blocked in pickup mode
  * whatever the settings, a wallet whose return path rewrites the address
  * for example.
+ *
+ * @internal The class is not public; its `always` argument is (see the constructor).
  */
 class PickupRestrictions
 {
@@ -54,6 +56,7 @@ class PickupRestrictions
     private const XML_PATH_SKIP_ORDER_REVIEW_STEP = 'payment/paypal_express/skip_order_review_step';
 
     /**
+     * @api
      * @param ScopeConfigInterface $scopeConfig
      * @param ModuleManager $moduleManager
      * @param array<int|string, mixed> $always payment method codes blocked in pickup mode in any case

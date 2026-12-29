@@ -35,6 +35,8 @@ use Psr\Log\LoggerInterface;
  * rate limited per client in the `review_list` group
  * (`hyperion/security/review_list_limit`, etc/frontend/di.xml), so a crawler
  * walking every page of every product meets the 429 of the limiter.
+ *
+ * @internal
  */
 class ListAjax implements HttpGetActionInterface
 {

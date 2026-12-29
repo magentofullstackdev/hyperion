@@ -8,6 +8,8 @@ namespace Magentofullstackdev\HyperionCheckout\Model\Extension;
 /**
  * A pool entry that breaks one of the registration rules; the message is the
  * reason written to the log next to the entry name.
+ *
+ * @internal
  */
 class InvalidEntryException extends \InvalidArgumentException
 {

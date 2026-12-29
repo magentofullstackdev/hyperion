@@ -21,6 +21,8 @@ use Psr\Log\LoggerInterface;
  * The name is the store information name, the store view's frontend name
  * when that is empty. Store configuration only, part of the cached page.
  * Nothing when MageOS_Seo owns the structured data (JsonLd::isOwnedExternally()).
+ *
+ * @internal Builds a schema.org document, whose shape follows the search engines.
  */
 class WebsiteData implements ArgumentInterface
 {

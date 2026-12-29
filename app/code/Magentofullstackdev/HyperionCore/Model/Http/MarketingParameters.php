@@ -16,6 +16,8 @@ namespace Magentofullstackdev\HyperionCore\Model\Http;
  * a change goes into both places. It covers the default list of Magento 2.4.9
  * and of Mage-OS 4.1, except `ie` and `origin`, which name an input encoding
  * and an application parameter and are passed through.
+ *
+ * @internal
  */
 class MarketingParameters
 {

@@ -30,6 +30,8 @@ use Psr\Log\LoggerInterface;
  * Cache: a page that prints these links already carries the category tags
  * of the top menu blocks (`cat_c` and one `cat_c_<id>` per menu category),
  * so a renamed or moved category purges it.
+ *
+ * @api
  */
 class TopCategories implements ArgumentInterface, ResetAfterRequestInterface
 {

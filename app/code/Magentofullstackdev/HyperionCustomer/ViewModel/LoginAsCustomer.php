@@ -22,6 +22,8 @@ use Psr\Log\LoggerInterface;
  * placeholder must exist on edge-cached pages whoever rendered them);
  * `isImpersonated()` is the live session check used by the header-state
  * fragment.
+ *
+ * @internal Serves the banner of the optional Magento_LoginAsCustomer modules.
  */
 class LoginAsCustomer implements ArgumentInterface
 {

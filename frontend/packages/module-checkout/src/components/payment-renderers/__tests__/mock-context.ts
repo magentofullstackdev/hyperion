@@ -110,7 +110,7 @@ export function createMockContext(options: {
         forgetTypedInput: vi.fn(),
     };
     const context = {
-        apiVersion: '1.0-beta',
+        apiVersion: '1.0',
         snapshot: () => snapshot,
         subscribe: (listener: (s: CheckoutSnapshot) => void) => {
             listeners.add(listener);

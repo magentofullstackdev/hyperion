@@ -57,6 +57,8 @@ use Psr\Log\LoggerInterface;
  * stored value: no value provider runs for it, so what the customer stored
  * (a courier note, a delivery date, the collector of a pickup) never reaches
  * whoever holds the persistent cart cookie.
+ *
+ * @internal The class is not public; its `extensions` argument is (see the constructor).
  */
 class ExtensionPool
 {
@@ -123,6 +125,7 @@ class ExtensionPool
     private ?array $entries = null;
 
     /**
+     * @api
      * @param EntryRules $rules
      * @param LogOnce $logOnce
      * @param LoggerInterface $logger

@@ -35,6 +35,8 @@ use Psr\Log\LoggerInterface;
  * with a notice; an invalid or missing required key drops the entry (logged
  * once). A provider that throws drops its entry for that page (logged),
  * `SkipExtensionException` drops it silently.
+ *
+ * @internal The class is not public; its `extensions` and `address_fields` arguments are (see the constructor).
  */
 class ExtensionPool
 {
@@ -58,6 +60,7 @@ class ExtensionPool
     private ?array $entries = null;
 
     /**
+     * @api
      * @param EntryRules $rules
      * @param AddressFields $addressFieldBuilder
      * @param LogOnce $logOnce

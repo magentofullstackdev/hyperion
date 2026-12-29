@@ -121,7 +121,7 @@ class PaymentRenderersConfigProviderTest extends RendererPoolTestCase
     {
         $core = $this->createStub(ConfigProviderInterface::class);
         $core->method('getConfig')->willReturn([
-            'hyperion' => ['extensionApi' => '1.0-beta', 'enabled' => true, 'topDestinations' => ['IT']],
+            'hyperion' => ['extensionApi' => '1.0', 'enabled' => true, 'topDestinations' => ['IT']],
         ]);
         $express = $this->createStub(ConfigProviderInterface::class);
         $express->method('getConfig')->willReturn([
@@ -141,7 +141,7 @@ class PaymentRenderersConfigProviderTest extends RendererPoolTestCase
 
         $hyperion = $composite->getConfig()['hyperion'];
 
-        self::assertSame('1.0-beta', $hyperion['extensionApi']);
+        self::assertSame('1.0', $hyperion['extensionApi']);
         self::assertTrue($hyperion['enabled']);
         self::assertSame(['vendor_psp_card', 'offline', 'purchaseorder'], array_column($hyperion['paymentRenderers'], 'id'));
         self::assertTrue(array_is_list($hyperion['paymentRenderers']));

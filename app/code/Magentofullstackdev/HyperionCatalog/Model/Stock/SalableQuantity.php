@@ -28,6 +28,8 @@ use Psr\Log\LoggerInterface;
  * stock), so the caller falls back to the legacy stock item. The stock id is
  * constant per website and resolved once per request; quantities and
  * settings are kept per SKU for the request.
+ *
+ * @internal Templates read stock from ViewModel\Stock.
  */
 class SalableQuantity implements ResetAfterRequestInterface
 {

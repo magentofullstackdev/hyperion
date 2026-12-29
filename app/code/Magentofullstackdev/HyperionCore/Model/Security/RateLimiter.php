@@ -32,6 +32,7 @@ use Magento\Store\Model\ScopeInterface;
  */
 class RateLimiter
 {
+    /** @internal A tuning value: it may change in a minor release. */
     public const WINDOW_SECONDS = 10;
     public const XML_PATH_ENABLED = 'hyperion/security/rate_limit_enabled';
     private const CACHE_PREFIX = 'hyperion_rate_';
@@ -76,12 +77,16 @@ class RateLimiter
         return $count <= $limit;
     }
 
+    /**
+     * @internal
+     */
     public function isEnabled(): bool
     {
         return $this->scopeConfig->isSetFlag(self::XML_PATH_ENABLED, ScopeInterface::SCOPE_STORE);
     }
 
     /**
+     * @internal
      * @return int requests per window for the group, 0 when the limiter is off or the group is unknown
      */
     public function limit(string $group): int
@@ -94,6 +99,7 @@ class RateLimiter
     }
 
     /**
+     * @internal
      * @return string[] the route groups that have a limit configured
      */
     public function getGroups(): array

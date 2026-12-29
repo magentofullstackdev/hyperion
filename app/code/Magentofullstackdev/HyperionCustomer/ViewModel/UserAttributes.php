@@ -29,6 +29,8 @@ use Psr\Log\LoggerInterface;
  * strings), `rules` (`min_text_length`, `max_text_length`, `input_validation`,
  * `date_range_min`, `date_range_max` when set), `value` (string, or a list of
  * strings for multiselect and multiline) and `lines` (multiline only).
+ *
+ * @internal The class is not public; its `excludedAttributes` argument is (see the constructor).
  */
 class UserAttributes implements ArgumentInterface
 {
@@ -48,6 +50,7 @@ class UserAttributes implements ArgumentInterface
     private array $skipLogged = [];
 
     /**
+     * @api
      * @param AttributeMetadataDataProvider $metadataProvider
      * @param TimezoneInterface $timezone
      * @param LoggerInterface $logger

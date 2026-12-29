@@ -27,6 +27,9 @@ namespace Magentofullstackdev\HyperionCore\Model\Email;
  * CDATA sections and the content of the raw text elements (`<script>`,
  * `<style>`, `<title>`, `<textarea>`, `<xmp>`, `<iframe>`, `<noembed>`,
  * `<noframes>`) are skipped, an unterminated one up to the end of the email.
+ *
+ * @internal The class is not public; its `layoutTableClasses` and `layoutRowClasses` arguments are
+ *   (see the constructor).
  */
 class DocumentSemantics
 {
@@ -66,6 +69,7 @@ class DocumentSemantics
     private readonly array $rowClasses;
 
     /**
+     * @api
      * @param array<string|int, string> $layoutTableClasses classes that make a table a layout table
      * @param array<string|int, string> $layoutRowClasses classes of a first row that make a table without class a layout table
      */

@@ -94,6 +94,8 @@ use Psr\Log\LoggerInterface;
  * - `streetLines` / `companyConfig` / `telephoneConfig` / `faxConfig` /
  *   `vatFrontendVisibility` -- customer-attribute visibility flags that
  *   drive which optional fields the address form exposes.
+ *
+ * @internal
  */
 class ConfigProvider implements ConfigProviderInterface
 {
@@ -104,7 +106,7 @@ class ConfigProvider implements ConfigProviderInterface
      * (`extension-api.d.ts`), emitted as `hyperion.extensionApi`. Kept equal
      * to `EXTENSION_API` of `frontend/packages/module-checkout/src/extension/version.ts`.
      */
-    public const EXTENSION_API = '1.0-beta';
+    public const EXTENSION_API = '1.0';
 
     public const CONFIG_ENABLED = 'hyperion_checkout/general/enabled';
 

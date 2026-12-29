@@ -124,7 +124,7 @@ describe('hyperion-express-slot', () => {
         expect(seen[0].placement).toBe('minicart');
         expect(seen[0].options).toEqual({ brand: 'PSP' });
         expect(Object.isFrozen(seen[0].options)).toBe(true);
-        expect(seen[0].context.apiVersion).toBe('1.0-beta');
+        expect(seen[0].context.apiVersion).toBe('1.0');
         expect(typeof seen[0].context.whenEngaged).toBe('function');
         expect(slot.querySelector('[data-hyperion-express-button="vendor_express"]').firstElementChild).toBe(seen[0].element);
     });

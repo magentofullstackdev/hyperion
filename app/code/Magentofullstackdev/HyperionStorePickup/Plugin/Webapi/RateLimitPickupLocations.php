@@ -28,6 +28,8 @@ use Psr\Log\LoggerInterface;
  * or the forwarded address behind a known proxy), with no session involved.
  *
  * The check is fail-open: a limiter that fails is logged and the search runs.
+ *
+ * @internal
  */
 class RateLimitPickupLocations
 {

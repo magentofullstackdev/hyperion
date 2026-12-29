@@ -42,6 +42,8 @@ use Psr\Log\LoggerInterface;
  * storefront shows prices in the display currency: an amount is passed to a
  * Pay Later message only while the two are the same currency
  * (`isAmountInPaymentCurrency()`), otherwise the message shows without one.
+ *
+ * @internal Mirrors the PayPal settings `<hyperion-paypal-buttons>` reads.
  */
 class PaypalExpress implements ArgumentInterface
 {

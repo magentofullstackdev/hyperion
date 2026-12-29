@@ -207,7 +207,9 @@ class EntryRulesTest extends TestCase
             'integer' => [1, '1'],
             'minor' => ['1.2', '1.2'],
             'pre-release' => ['1-beta', '1-beta'],
-            'the version the checkout announces' => ['1.0-beta', '1.0-beta'],
+            'the version the checkout announces' => ['1.0', '1.0'],
+            // In two parts: a search for the retired string finds the changelog only.
+            'the version the betas announced' => ['1.0-' . 'beta', '1.0-' . 'beta'],
             'another major' => ['2', null],
             'another major with a minor' => ['2.0', null],
             'not a version' => ['beta', null],

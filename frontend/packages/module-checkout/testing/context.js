@@ -28,7 +28,7 @@
 /** @typedef {import('../extension-api.js').CartSummary} CartSummary */
 
 /** The version of the public extension contracts this kit mirrors. */
-export const API_VERSION = '1.0-beta';
+export const API_VERSION = '1.0';
 
 /** The major an element declares in `static hyperionApi`. */
 export const API_MAJOR = '1';

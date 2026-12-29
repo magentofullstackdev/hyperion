@@ -43,6 +43,8 @@ use Psr\Log\LoggerInterface;
  * every case, so the action never executes. Actions implementing
  * CsrfAwareActionInterface own their failure answer and keep it; any error
  * while building the htmx answer falls back to core's exception.
+ *
+ * @internal
  */
 class CsrfValidatorPlugin
 {

@@ -14,6 +14,7 @@ use Magentofullstackdev\HyperionCheckout\Api\Cart\TotalRowRendererInterface;
  * against this name is still accepted by TotalRowPool. Implement
  * TotalRowRendererInterface instead.
  *
+ * @internal
  * @deprecated 0.9.0 Use \Magentofullstackdev\HyperionCheckout\Api\Cart\TotalRowRendererInterface.
  * @see TotalRowRendererInterface
  */

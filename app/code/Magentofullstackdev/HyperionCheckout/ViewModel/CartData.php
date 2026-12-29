@@ -39,6 +39,9 @@ use Magentofullstackdev\HyperionCheckout\Model\WeeeBridge;
 use Magentofullstackdev\HyperionCore\Model\Purchase\Availability;
 use Psr\Log\LoggerInterface;
 
+/**
+ * @api
+ */
 class CartData implements ArgumentInterface
 {
     private const WISHLIST_MODULE = 'Magento_Wishlist';
@@ -1139,6 +1142,7 @@ class CartData implements ArgumentInterface
     }
 
     /**
+     * @internal
      * @return string
      */
     public function getMinicartFragmentUrl(): string

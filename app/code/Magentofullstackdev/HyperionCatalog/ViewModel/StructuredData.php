@@ -51,6 +51,8 @@ use Psr\Log\LoggerInterface;
  *
  * One source per page: when MageOS_Seo owns the structured data
  * (JsonLd::isOwnedExternally()) Hyperion prints none.
+ *
+ * @internal Builds a schema.org document, whose shape follows the search engines.
  */
 class StructuredData implements ArgumentInterface
 {

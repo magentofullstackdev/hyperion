@@ -46,6 +46,8 @@ use Psr\Log\LoggerInterface;
  * Its identities name the linked categories (and the bare category tag, so a top category added,
  * removed or hidden purges it), the linked CMS pages and the about block. A failure to load any
  * of them marks the answer degraded, so an incomplete footer is never stored.
+ *
+ * @api
  */
 class Footer extends Template implements IdentityInterface
 {
@@ -185,6 +187,7 @@ class Footer extends Template implements IdentityInterface
      * the pages that were cached without it. The bare category tag is always present too: a
      * category save sends it when a category is added, removed or leaves the menu.
      *
+     * @internal
      * @return string[]
      */
     public function getIdentities(): array
@@ -536,6 +539,7 @@ class Footer extends Template implements IdentityInterface
      * (currency, customer group, login state) and the page URL, which the store switcher links
      * carry as their return address.
      *
+     * @internal
      * @return array
      */
     public function getCacheKeyInfo(): array

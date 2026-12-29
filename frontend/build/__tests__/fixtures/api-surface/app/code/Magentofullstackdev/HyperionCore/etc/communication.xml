@@ -1,0 +1,4 @@
+<?xml version="1.0"?>
+<config>
+    <topic name="hyperion.fixture.run" request="string"/>
+</config>

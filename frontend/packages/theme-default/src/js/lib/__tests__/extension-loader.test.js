@@ -7,6 +7,7 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import {
     apiMajor,
+    EXTENSION_API,
     isSupportedApi,
     loadExtensionElement,
     resetExtensionLoader,
@@ -41,7 +42,7 @@ describe('extension loader of the storefront', () => {
     });
 
     test('reads the major like the server: digits, then a dot, a hyphen or the end, after trim', () => {
-        expect(apiMajor('1.0-beta')).toBe('1');
+        expect(apiMajor('1.0')).toBe('1');
         expect(apiMajor(' 1 ')).toBe('1');
         expect(apiMajor(1)).toBe('1');
         expect(apiMajor('1-rc.1')).toBe('1');
@@ -52,6 +53,20 @@ describe('extension loader of the storefront', () => {
         expect(isSupportedApi(' 1.4 ')).toBe(true);
         expect(isSupportedApi('2')).toBe(false);
         expect(isSupportedApi(undefined)).toBe(false);
+    });
+
+    test('an extension built against the beta contract still loads', async () => {
+        // What a module written for the 0.9.0 betas declares: the major, as the guide says, or the whole
+        // version the betas announced (in two parts: a search for the retired string finds the changelog only).
+        const betaContract = ['1', '0-beta'].join('.');
+        expect(EXTENSION_API).toBe('1.0');
+        for (const declared of ['1', betaContract]) {
+            const tag = freshTag();
+            defineElement(tag, declared);
+            const result = await loadExtensionElement({ id: 'vendor_pay', tag, moduleUrl: `${location.origin}/${tag}.js`, builtin: null });
+            expect(result.state).toBe('ready');
+        }
+        expect(errors).not.toHaveBeenCalled();
     });
 
     test('names the element and the missing declaration when the class declares no hyperionApi', async () => {

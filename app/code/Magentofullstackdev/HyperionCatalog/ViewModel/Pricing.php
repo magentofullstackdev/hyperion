@@ -32,6 +32,8 @@ use Psr\Log\LoggerInterface;
  * Two zones are exposed:
  *   * item_list  -- PLP tiles, related/upsell/crosssell carousels, mini-cart.
  *   * item_view  -- PDP main price block (also activates schema.org meta).
+ *
+ * @api
  */
 class Pricing implements ArgumentInterface
 {

@@ -16,7 +16,7 @@ describe('shipping kit registration', () => {
     const importer = vi.fn(() => Promise.resolve({}));
 
     beforeEach(() => {
-        setCheckoutConfig({ hyperion: { extensionApi: '1.0-beta', staticOrigins: [] } } as unknown as CheckoutConfig);
+        setCheckoutConfig({ hyperion: { extensionApi: '1.0', staticOrigins: [] } } as unknown as CheckoutConfig);
         resetExtensionLoaderForTests(() => 'https://shop.example');
         setModuleImporterForTests(importer);
         importer.mockClear();

@@ -42,6 +42,8 @@ use Magento\Framework\View\Element\Template;
  *
  *   4. List the chunks the first render needs (`getPreloadUrls()`), so the
  *      head can preload them while the body is still streaming.
+ *
+ * @internal
  */
 class Checkout extends Template
 {

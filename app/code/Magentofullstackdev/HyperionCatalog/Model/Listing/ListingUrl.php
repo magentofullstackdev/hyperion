@@ -22,6 +22,8 @@ use Psr\Log\LoggerInterface;
  * `toFragment()` to the fragment URL; the fragment response pushes
  * `withQuery(getPageUrl(), request params)` as `HX-Push-Url` so every control
  * lands the browser on a URL that renders the whole page again.
+ *
+ * @internal Templates read listing URLs from ViewModel\Listing.
  */
 class ListingUrl
 {

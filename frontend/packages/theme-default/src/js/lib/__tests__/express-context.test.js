@@ -55,7 +55,7 @@ describe('express context', () => {
     test('is frozen and states the API version and the placement', () => {
         const context = createExpressContext(slot({ placement: 'minicart' }), ENTRY);
         expect(Object.isFrozen(context)).toBe(true);
-        expect(context.apiVersion).toBe('1.0-beta');
+        expect(context.apiVersion).toBe('1.0');
         expect(context.placement).toBe('minicart');
     });
 

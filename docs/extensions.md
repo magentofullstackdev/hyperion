@@ -6,10 +6,11 @@ the theme or the checkout bundle. Everything here goes through DI pools,
 layout containers, DOM events and plain custom elements: an extension
 imports nothing from the checkout's source.
 
-**Status: beta.** The browser contract is API version `1.0-beta`
-(`checkoutConfig.hyperion.extensionApi`). It may still change before 1.0;
-the changes will be listed in the [changelog](../CHANGELOG.md) under the
-upgrade notes of the release that makes them. The types are published in
+**Status: Stable.** The browser contract is API version `1.0`
+(`checkoutConfig.hyperion.extensionApi`). What is promised, at which level
+and how a change is announced is in [API stability](./api-stability.md); an
+extension written for the `0.9.0` betas declares the same major and keeps
+loading. The types are published in
 `@magentofullstackdev/hyperion-checkout/extension-api`
 (`frontend/packages/module-checkout/extension-api.d.ts`), which is the
 reference for every name below.
@@ -102,7 +103,7 @@ These rules are shared by every pool above (`Model\Extension\EntryRules`).
   true only for `1`, `true`, `on` or `yes` (any case); `"false"`, `"0"`,
   `"no"`, `"off"` and an empty string are false.
 - **`api_version`** (default `"1"`): the major of the contract the code was
-  written for. `1`, `1.2`, `1-beta` and `1.0-beta` are accepted; another
+  written for. `1`, `1.2`, `1-beta` and `1.0` are accepted; another
   major drops the entry.
 - **Unknown keys are ignored**, with one `notice` line naming the item and
   the key; the entry stays valid. An entry is dropped only for an invalid or
@@ -158,7 +159,7 @@ tag, the module URL and both API versions. A failed import is forgotten, so
 element class (payment, shipping, slot, express and vault) declares
 `static hyperionApi = '1'`. The checkout and the storefront read its major
 like the server reads `api_version` (digits, optionally followed by `.` or
-`-` and more characters: `'1'`, `'1.0'`, `'1.0-beta'`; spaces around are
+`-` and more characters: `'1'`, `'1.0'`, `'1.2-rc'`; spaces around are
 ignored). A class without it is not used and the console says "an extension
 element does not declare the API version it was written for (static
 hyperionApi is missing)"; a class with another major is not used and the

@@ -63,7 +63,7 @@ describe('checkout events', () => {
     });
 
     it('dispatches on the mounted application, bubbling and composed, with a frozen detail', () => {
-        expect(emitCheckoutEvent('ready', { apiVersion: '1.0-beta' })).toBe(true);
+        expect(emitCheckoutEvent('ready', { apiVersion: '1.0' })).toBe(true);
         const [ready] = seen;
         expect(ready?.event.target).toBe(app);
         expect(ready?.event.bubbles).toBe(true);
@@ -75,7 +75,7 @@ describe('checkout events', () => {
         app.addEventListener('hyperion:checkout:before-place-order', (event) => event.preventDefault());
         expect(emitCheckoutEvent('before-place-order', { method: 'checkmo' }, { cancelable: true })).toBe(false);
         app.addEventListener('hyperion:checkout:ready', (event) => event.preventDefault());
-        expect(emitCheckoutEvent('ready', { apiVersion: '1.0-beta' })).toBe(true);
+        expect(emitCheckoutEvent('ready', { apiVersion: '1.0' })).toBe(true);
     });
 
     it('does nothing before the application is mounted', () => {
@@ -117,7 +117,7 @@ describe('checkout events', () => {
         store.shippingAddress.set({ firstname: 'Veronica', lastname: 'Costello', street: ['x'], city: 'c', country_id: 'US', telephone: '1' });
         store.orderNumber.set('000000123');
         stop = startCheckoutEvents(store);
-        emitCheckoutEvent('ready', { apiVersion: '1.0-beta' });
+        emitCheckoutEvent('ready', { apiVersion: '1.0' });
         store.appliedShippingMethod.set({ carrier_code: 'flatrate', method_code: 'flatrate' });
         store.selectedPaymentMethod.set('checkmo');
         store.totals.set(totals('55.0000'));

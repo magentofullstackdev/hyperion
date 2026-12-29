@@ -1,0 +1,18 @@
+<?xml version="1.0"?>
+<config>
+    <system>
+        <section id="hyperion">
+            <group id="fixture">
+                <field id="enabled" type="select"/>
+                <field id="renamed" type="text">
+                    <config_path>hyperion/fixture/label</config_path>
+                </field>
+            </group>
+        </section>
+        <section id="hyperion_checkout">
+            <group id="payment">
+                <field id="unsupported_methods" type="label"/>
+            </group>
+        </section>
+    </system>
+</config>

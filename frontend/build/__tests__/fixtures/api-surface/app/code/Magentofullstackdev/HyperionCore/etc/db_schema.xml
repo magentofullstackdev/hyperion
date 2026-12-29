@@ -1,0 +1,7 @@
+<?xml version="1.0"?>
+<schema xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+    <table name="hyperion_fixture">
+        <column xsi:type="int" name="entity_id" nullable="false" identity="true"/>
+        <column xsi:type="varchar" name="note" nullable="true" length="64"/>
+    </table>
+</schema>

@@ -13,6 +13,8 @@ use Magento\Tax\Helper\Data as TaxHelper;
 
 /**
  * Per-rate tax breakdown for the order / invoice / credit memo totals.
+ *
+ * @api
  */
 class TaxSummary implements ArgumentInterface
 {

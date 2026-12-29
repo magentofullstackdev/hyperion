@@ -18,7 +18,7 @@ use Magentofullstackdev\HyperionCore\Model\Htmx\RequestContext;
  *
  * Type-hint CacheHeadersInterface, the public contract.
  *
- * @api
+ * @internal Type-hint CacheHeadersInterface.
  * @since 0.9.0
  */
 class CacheHeaders implements CacheHeadersInterface

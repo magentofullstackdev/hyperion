@@ -24,6 +24,8 @@ namespace Magentofullstackdev\HyperionImage\Api\Data;
  * codegen) refuses interfaces whose accessor return types aren't
  * spelled out in PHPDoc -- native PHP return types are not enough
  * here. Don't drop the docblocks.
+ *
+ * @internal The body of the queue message between the module's own publisher and consumer.
  */
 interface ConversionRequestInterface
 {

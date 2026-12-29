@@ -26,6 +26,8 @@ use Psr\Log\LoggerInterface;
  * and the product entity type, the index core keeps for that pair) and joins
  * the votes and the store links by `review_id`, so it never scans the votes
  * of other products.
+ *
+ * @api
  */
 class ReviewBreakdown implements ArgumentInterface
 {

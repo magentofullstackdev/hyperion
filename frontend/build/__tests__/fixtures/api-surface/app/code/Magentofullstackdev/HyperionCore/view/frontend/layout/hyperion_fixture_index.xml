@@ -1,0 +1,11 @@
+<?xml version="1.0"?>
+<page>
+    <body>
+        <referenceContainer name="content">
+            <container name="hyperion.fixture.after"/>
+            <container name="hyperion.fixture.inner"/>
+            <block name="hyperion.fixture.card" template="Magentofullstackdev_HyperionCore::card.phtml"/>
+            <block name="fixture.other"/>
+        </referenceContainer>
+    </body>
+</page>

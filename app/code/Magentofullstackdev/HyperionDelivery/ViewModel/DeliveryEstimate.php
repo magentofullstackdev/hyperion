@@ -23,6 +23,8 @@ use Psr\Log\LoggerInterface;
  * only what is true at any time: the calendar rules (`data-estimate`, the
  * browser computes the dates in the store time zone), the phrases
  * (`data-l10n`) and a static sentence. Nothing depends on the session.
+ *
+ * @internal Serves the data of `<hyperion-delivery-estimate>`.
  */
 class DeliveryEstimate implements ArgumentInterface
 {

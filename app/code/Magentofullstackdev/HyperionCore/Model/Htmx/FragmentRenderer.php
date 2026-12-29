@@ -25,7 +25,7 @@ use Psr\Log\LoggerInterface;
  *
  * Type-hint FragmentRendererInterface, the public contract.
  *
- * @api
+ * @internal Type-hint FragmentRendererInterface.
  * @since 0.9.0
  */
 class FragmentRenderer implements FragmentRendererInterface

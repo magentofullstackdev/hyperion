@@ -23,6 +23,8 @@ use Magento\Store\Model\ScopeInterface;
  * The amounts come from the core options block JSON config, so tax
  * display, catalog rules, percent prices and currency conversion match
  * what Magento charges in the cart.
+ *
+ * @api
  */
 class CustomOptions implements ArgumentInterface, ResetAfterRequestInterface
 {

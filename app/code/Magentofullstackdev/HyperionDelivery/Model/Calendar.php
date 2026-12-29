@@ -28,6 +28,8 @@ namespace Magentofullstackdev\HyperionDelivery\Model;
  *  6. Stepping is on civil dates, never on timestamps.
  *
  * The other methods apply the store's settings to it.
+ *
+ * @internal
  */
 class Calendar
 {

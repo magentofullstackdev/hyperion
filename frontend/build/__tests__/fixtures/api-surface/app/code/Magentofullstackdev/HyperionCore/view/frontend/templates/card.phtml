@@ -1,0 +1,14 @@
+<?php
+use Magentofullstackdev\HyperionCore\ViewModel\Icon;
+
+$icon = $viewModels->require(Icon::class);
+$partial = $viewModels->require('Magentofullstackdev\HyperionCore\ViewModel\Partial');
+$internal = $viewModels->optional(\Magentofullstackdev\HyperionCore\ViewModel\Internal::class);
+/* data-hyperion-commented is only named here. */
+?>
+<div data-hyperion-card data-hyperion-unread data-hyperion-promised>
+    <button type="button" data-hyperion-card-open>Open</button>
+    <p id="hyperion-status" hx-swap-oob="true"></p>
+    <p id="hyperion-private"></p>
+    <p data-hyperion-header>A second header.</p>
+</div>

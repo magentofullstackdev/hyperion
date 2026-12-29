@@ -25,6 +25,8 @@ use Magento\Store\Model\ScopeInterface;
  * page cache vary string, so the cached guest and customer variants of the
  * product page each get their own answer. Magento_SendFriend is reached by
  * name only: the module stays optional for the catalog module.
+ *
+ * @api
  */
 class SendFriend implements ArgumentInterface
 {

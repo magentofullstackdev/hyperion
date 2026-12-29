@@ -28,7 +28,7 @@ use Magento\Framework\Escaper;
  * link, `<a data-hyperion-notification-action href>`; the toast then stays
  * on screen for 6 s whatever its tone.
  *
- * @api
+ * @internal Type-hint NotificationRendererInterface.
  * @since 0.9.0
  */
 class NotificationRenderer implements NotificationRendererInterface

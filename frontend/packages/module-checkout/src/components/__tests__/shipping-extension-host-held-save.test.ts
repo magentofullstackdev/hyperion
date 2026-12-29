@@ -129,7 +129,7 @@ describe('a delivery date the new rate does not offer, through the real flow act
     beforeEach(() => {
         vi.clearAllMocks();
         setActiveCatalogForTests({});
-        setCheckoutConfig({ storeCode: 'default', hyperion: { enabled: true, extensionApi: '1.0-beta' } } as unknown as CheckoutConfig);
+        setCheckoutConfig({ storeCode: 'default', hyperion: { enabled: true, extensionApi: '1.0' } } as unknown as CheckoutConfig);
         resetGatesForTests();
         resetFiltersForTests();
         resetCheckoutContextForTests();

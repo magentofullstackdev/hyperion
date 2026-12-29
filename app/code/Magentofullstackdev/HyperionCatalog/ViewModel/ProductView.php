@@ -24,6 +24,9 @@ use Magentofullstackdev\HyperionCatalog\Model\Gallery\StageSources;
 use Magentofullstackdev\HyperionCore\ViewModel\Catalog\ImageRenderer;
 use Psr\Log\LoggerInterface;
 
+/**
+ * @api
+ */
 class ProductView implements ArgumentInterface
 {
     /**
@@ -42,6 +45,8 @@ class ProductView implements ArgumentInterface
 
     /**
      * Widths of the stage candidates (Model\Gallery\StageSources::WIDTHS).
+     *
+     * @internal The value follows the layout of the product page.
      */
     public const GALLERY_WIDTHS = StageSources::WIDTHS;
 
@@ -54,6 +59,8 @@ class ProductView implements ArgumentInterface
      * 1536. Below lg the stage spans the container: 736 from 768, 608 from
      * 640, the viewport minus 2rem below. The `<img>`, its `<source>`
      * elements and the head preload print this same value.
+     *
+     * @internal The value follows the layout of the product page.
      */
     public const GALLERY_SIZES = '(min-width: 1536px) 728px, (min-width: 1280px) 600px, (min-width: 1024px) 472px, '
         . '(min-width: 768px) 736px, (min-width: 640px) 608px, calc(100vw - 2rem)';
@@ -298,6 +305,7 @@ class ProductView implements ArgumentInterface
      * button. While the configured block does not exist (or is disabled) the
      * tag of its identifier alone, so creating or enabling it purges them too.
      *
+     * @internal
      * @return string[]
      */
     public function getSizeGuideIdentities(): array
@@ -495,6 +503,7 @@ class ProductView implements ArgumentInterface
     }
 
     /**
+     * @internal
      * @param Product $product
      * @return string
      */

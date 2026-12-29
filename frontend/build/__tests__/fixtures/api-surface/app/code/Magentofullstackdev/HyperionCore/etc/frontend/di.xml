@@ -1,0 +1,12 @@
+<?xml version="1.0"?>
+<config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+    <type name="Magentofullstackdev\HyperionCore\Model\GreetingPool">
+        <arguments>
+            <argument name="greetings" xsi:type="array">
+                <item name="hello" xsi:type="array">
+                    <item name="code" xsi:type="string">hello</item>
+                </item>
+            </argument>
+        </arguments>
+    </type>
+</config>

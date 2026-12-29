@@ -16,8 +16,8 @@ import {
 describe('the extension API version reader', () => {
     it('reads the major like the server: digits, then nothing, a dot or a hyphen, after a trim', () => {
         expect(apiMajor('1')).toBe('1');
-        expect(apiMajor('1.0-beta')).toBe('1');
-        expect(apiMajor(' 1.0-beta\n')).toBe('1');
+        expect(apiMajor('1.0')).toBe('1');
+        expect(apiMajor(' 1.0\n')).toBe('1');
         expect(apiMajor('1-rc.2')).toBe('1');
         expect(apiMajor('02.1')).toBe('2');
         expect(apiMajor(1)).toBe('1');
@@ -31,10 +31,20 @@ describe('the extension API version reader', () => {
     });
 
     it('supports a declaration of the same major only', () => {
-        expect(isSupportedApi('1', '1.0-beta')).toBe(true);
-        expect(isSupportedApi('1.7', '1.0-beta')).toBe(true);
-        expect(isSupportedApi('2', '1.0-beta')).toBe(false);
-        expect(isSupportedApi(undefined, '1.0-beta')).toBe(false);
+        expect(isSupportedApi('1', '1.0')).toBe(true);
+        expect(isSupportedApi('1.7', '1.0')).toBe(true);
+        expect(isSupportedApi('2', '1.0')).toBe(false);
+        expect(isSupportedApi(undefined, '1.0')).toBe(false);
+    });
+
+    it('an extension built against the beta contract still loads', () => {
+        // The version the 0.9.0 betas announced, in two parts: a search for the retired string finds the changelog only.
+        const betaContract = ['1', '0-beta'].join('.');
+        expect(apiMajor(betaContract)).toBe('1');
+        expect(isSupportedApi('1', '1.0')).toBe(true);
+        expect(isSupportedApi(betaContract, '1.0')).toBe(true);
+        expect(isSupportedApi('1', betaContract)).toBe(true);
+        expect(apiVersionProblem(betaContract, '1.0')).toBeNull();
     });
 
     it('tells a missing declaration from another major', () => {
@@ -42,11 +52,11 @@ describe('the extension API version reader', () => {
         expect(declaresApi(null)).toBe(false);
         expect(declaresApi('  ')).toBe(false);
         expect(declaresApi('v1')).toBe(true);
-        expect(apiVersionProblem(undefined, '1.0-beta')).toBe('missing');
-        expect(apiVersionProblem('', '1.0-beta')).toBe('missing');
-        expect(apiVersionProblem('2', '1.0-beta')).toBe('mismatch');
-        expect(apiVersionProblem('v1', '1.0-beta')).toBe('mismatch');
-        expect(apiVersionProblem('1', '1.0-beta')).toBeNull();
+        expect(apiVersionProblem(undefined, '1.0')).toBe('missing');
+        expect(apiVersionProblem('', '1.0')).toBe('missing');
+        expect(apiVersionProblem('2', '1.0')).toBe('mismatch');
+        expect(apiVersionProblem('v1', '1.0')).toBe('mismatch');
+        expect(apiVersionProblem('1', '1.0')).toBeNull();
     });
 
     it('writes one sentence per problem, followed by the details', () => {

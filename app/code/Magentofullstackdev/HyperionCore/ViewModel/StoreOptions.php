@@ -18,6 +18,8 @@ use Magento\Store\Model\ScopeInterface;
  * store view. Core's own helpers mix in the customer session (the wish list's
  * `isAllow()` also asks whether a customer is logged in), which a cached page must
  * not do.
+ *
+ * @api
  */
 class StoreOptions implements ArgumentInterface
 {

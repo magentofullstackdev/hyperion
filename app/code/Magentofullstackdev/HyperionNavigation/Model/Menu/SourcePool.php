@@ -15,12 +15,13 @@ use Psr\Log\LoggerInterface;
  * Public contract: the `sources` argument, declared in etc/frontend/di.xml
  * only (items are objects implementing SourceInterface, in priority order).
  *
- * @api
+ * @internal The class is not public; its `sources` argument is (see the constructor).
  * @since 0.9.0
  */
 class SourcePool
 {
     /**
+     * @api
      * @param SourceInterface[] $sources
      */
     public function __construct(

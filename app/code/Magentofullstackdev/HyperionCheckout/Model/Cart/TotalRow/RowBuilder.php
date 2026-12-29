@@ -12,6 +12,8 @@ use Magento\Quote\Model\Quote\Address;
 /**
  * Builds the rows of the cart summary: one shape, one way to format an
  * amount, one rule for the address the totals live on.
+ *
+ * @internal
  */
 class RowBuilder
 {

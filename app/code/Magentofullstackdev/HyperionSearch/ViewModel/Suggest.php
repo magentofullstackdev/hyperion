@@ -35,6 +35,8 @@ use Psr\Log\LoggerInterface;
  * categories (the root's children shown in the menu), no product search.
  * A section of the panel that fails marks the request degraded: the panel
  * is shown once, neither kept in the application cache nor sent public.
+ *
+ * @internal Mirrors the search suggestions fragment.
  */
 class Suggest implements ArgumentInterface, ResetAfterRequestInterface
 {

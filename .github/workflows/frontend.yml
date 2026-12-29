@@ -69,6 +69,8 @@ jobs:
           )
           git status --porcelain -- "${paths[@]}"
           test -z "$(git status --porcelain -- "${paths[@]}")"
+      - name: Public surface holds every entry of docs/api-surface.json
+        run: node build/api-surface.mjs --check
       - name: Size budget (entry script, theme stylesheet, checkout bundle)
         run: pnpm size:check
       - name: Checkout boot set within its budget

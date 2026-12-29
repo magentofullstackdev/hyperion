@@ -22,10 +22,15 @@ use Psr\Log\LoggerInterface;
  * `LIMIT` entries, the oldest is dropped first.
  *
  * Neither method throws: analytics never breaks the action that records it.
+ *
+ * @api
  */
 class PendingEvents
 {
+    /** @internal The session key that holds the records. */
     public const SESSION_KEY = 'hyperion_gtag_pending';
+
+    /** @internal A tuning value: it may change in a minor release. */
     public const LIMIT = 10;
 
     /**
@@ -69,6 +74,7 @@ class PendingEvents
     /**
      * The queued events, oldest first, and an empty queue. The session is not written when it holds none.
      *
+     * @internal
      * @return array<int, array{name: string, payload: array<string, mixed>}>
      */
     public function pull(): array

@@ -28,6 +28,8 @@ use Psr\Log\LoggerInterface;
  * so the output is part of every cached page.
  *
  * Nothing when MageOS_Seo owns the structured data (JsonLd::isOwnedExternally()).
+ *
+ * @internal Builds a schema.org document, whose shape follows the search engines.
  */
 class OrganizationData implements ArgumentInterface
 {

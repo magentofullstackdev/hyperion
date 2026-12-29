@@ -34,6 +34,8 @@ use Psr\Log\LoggerInterface;
  * MSI does not plug into it, so it never sees the reservations.
  *
  * Nothing here reads the session: the product page is block and edge cached.
+ *
+ * @api
  */
 class Stock implements ArgumentInterface
 {

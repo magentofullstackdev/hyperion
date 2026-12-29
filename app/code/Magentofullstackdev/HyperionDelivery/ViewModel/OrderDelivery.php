@@ -24,6 +24,8 @@ use Psr\Log\LoggerInterface;
  * `$viewModels->optional(OrderDelivery::class)?->getHtml($order)`, which is
  * silent when the module is absent. Every value is plain text: templates
  * escape it. Nothing is printed for an order without preferences.
+ *
+ * @api
  */
 class OrderDelivery implements ArgumentInterface
 {
@@ -52,6 +54,7 @@ class OrderDelivery implements ArgumentInterface
     /**
      * The order of the page (storefront and admin order views), null elsewhere.
      *
+     * @internal
      * @return OrderInterface|null
      */
     public function getCurrentOrder(): ?OrderInterface
@@ -155,6 +158,7 @@ class OrderDelivery implements ArgumentInterface
      * The requested day and slot of a delivery row as one sentence ("Requested delivery: Thursday
      * 14 November, 9:00 to 12:00"), empty without a date. Shared by the success page and the order email.
      *
+     * @internal
      * @param array{delivery_date: string|null, slot_label: string|null} $row
      * @param DateFormatter $dateFormatter
      * @param string $locale for the date
@@ -175,6 +179,7 @@ class OrderDelivery implements ArgumentInterface
     /**
      * The labeled values of a delivery row.
      *
+     * @internal
      * @param array{delivery_date: string|null, slot_label: string|null, courier_note: string|null,
      *     leave_safe: int} $row
      * @param DateFormatter $dateFormatter

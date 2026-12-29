@@ -43,7 +43,7 @@ function entry(name: string, builtin: string): CheckoutExtensionConfig {
 
 describe('first-party builtins and the generic runtime', () => {
     beforeEach(() => {
-        setCheckoutConfig({ storeCode: 'default', hyperion: { enabled: true, extensionApi: '1.0-beta' } } as unknown as CheckoutConfig);
+        setCheckoutConfig({ storeCode: 'default', hyperion: { enabled: true, extensionApi: '1.0' } } as unknown as CheckoutConfig);
         setStoreForTests(createStore());
         resetFlowSelectorsForTests();
         resetCheckoutContextForTests();

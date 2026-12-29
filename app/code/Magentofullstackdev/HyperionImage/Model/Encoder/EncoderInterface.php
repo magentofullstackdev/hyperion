@@ -18,6 +18,8 @@ use Magentofullstackdev\HyperionImage\Model\Format\FormatInterface;
  * Encoders MUST write atomically -- encode to a `<target>.tmp`
  * sibling and rename into place -- so the storefront never serves
  * a half-written file when conversion crashes mid-flight.
+ *
+ * @internal The encoders are a closed list.
  */
 interface EncoderInterface
 {

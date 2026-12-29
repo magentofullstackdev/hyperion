@@ -18,6 +18,8 @@ use Psr\Log\LoggerInterface;
  * its store group, else the website name, else the host of its base URL.
  * Never the store view name, which names a language or a region
  * ("English", "Italiano").
+ *
+ * @internal
  */
 class StoreBrand
 {

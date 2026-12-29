@@ -12,6 +12,8 @@ namespace Magentofullstackdev\HyperionCheckout\Model\Payment\Express;
  * The answer is clamped to the range the pool accepts.
  *
  * Internal to the first-party entries; not part of the public API.
+ *
+ * @internal
  */
 interface ReservedHeightProviderInterface
 {

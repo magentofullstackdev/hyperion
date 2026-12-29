@@ -24,6 +24,9 @@ use Magentofullstackdev\HyperionCore\Model\Purchase\Availability;
 use Magento\Wishlist\Helper\Data as WishlistHelper;
 use Psr\Log\LoggerInterface;
 
+/**
+ * @api
+ */
 class ProductList implements ArgumentInterface
 {
     private const XML_PATH_ADD_TO_CART_FROM_LISTING = 'hyperion/catalog/add_to_cart_from_listing';
@@ -269,6 +272,7 @@ class ProductList implements ArgumentInterface
     }
 
     /**
+     * @internal
      * @param Product $product
      * @return string
      */

@@ -40,7 +40,7 @@ use Psr\Log\LoggerInterface;
  * unknown or dropped code, a module URL that cannot be resolved or an
  * options provider that throws. The pool is empty by default.
  *
- * @api
+ * @internal The class is not public; its `adapters` argument is (see the constructor).
  * @since 0.9.0
  */
 class MapAdapterPool implements ResetAfterRequestInterface
@@ -56,6 +56,7 @@ class MapAdapterPool implements ResetAfterRequestInterface
     private array $staticOrigins = [];
 
     /**
+     * @api
      * @param EntryRules $rules
      * @param LogOnce $logOnce
      * @param LoggerInterface $logger

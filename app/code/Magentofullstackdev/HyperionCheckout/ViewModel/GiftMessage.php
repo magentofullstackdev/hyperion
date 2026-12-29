@@ -29,6 +29,8 @@ use Psr\Log\LoggerInterface;
  *
  * Every accessor returns the same shape, so one template renders all of
  * them: ['sender' => string, 'recipient' => string, 'message' => string].
+ *
+ * @api
  */
 class GiftMessage implements ArgumentInterface
 {

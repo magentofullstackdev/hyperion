@@ -130,7 +130,7 @@ async function renderHost(): Promise<ShippingExtensionHost> {
 
 function configure(entries: ShippingExtensionConfig[]): void {
     const base = guestFixture as unknown as CheckoutConfig;
-    setCheckoutConfig({ ...base, storeCode: 'default', hyperion: { ...base.hyperion, enabled: true, extensionApi: '1.0-beta', shippingExtensions: entries } } as unknown as CheckoutConfig);
+    setCheckoutConfig({ ...base, storeCode: 'default', hyperion: { ...base.hyperion, enabled: true, extensionApi: '1.0', shippingExtensions: entries } } as unknown as CheckoutConfig);
 }
 
 describe('the placeholders of the server skeleton for the shipping extensions', () => {

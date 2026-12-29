@@ -27,6 +27,8 @@ use Psr\Log\LoggerInterface;
  * tree's identities; `device` defaults to desktop (`mobile` for an
  * accordion). The tree comes from the same built tree cache as the top
  * navigation, so a block cache miss or an identities call costs no build.
+ *
+ * @api
  */
 class Menu extends Template implements BlockInterface, IdentityInterface
 {
@@ -74,6 +76,7 @@ class Menu extends Template implements BlockInterface, IdentityInterface
     }
 
     /**
+     * @internal
      * @return string[]
      */
     public function getIdentities()
@@ -84,6 +87,7 @@ class Menu extends Template implements BlockInterface, IdentityInterface
     }
 
     /**
+     * @internal
      * @return array<int, string>
      */
     public function getCacheKeyInfo()

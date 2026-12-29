@@ -1,0 +1,10 @@
+<?xml version="1.0"?>
+<config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+    <type name="Magentofullstackdev\HyperionCore\Model\PublicRouteRegistry">
+        <arguments>
+            <argument name="paths" xsi:type="array">
+                <item name="menu" xsi:type="string">/hyperion/header/state</item>
+            </argument>
+        </arguments>
+    </type>
+</config>

@@ -21,6 +21,8 @@ use Psr\Log\LoggerInterface;
  *  - Visual preview strip (getVisualSwatches): compact color/image indicator linking to PDP.
  *  - Add-to-Cart panel (getListingTileData): full size + color options with
  *    super-attribute IDs and a color->image map for in-tile image swapping.
+ *
+ * @internal
  */
 class Swatches implements ArgumentInterface
 {

@@ -15,6 +15,8 @@ use Psr\Log\LoggerInterface;
  *
  * The item count is kept in the catalog session by core's compare helper, so
  * an empty list answers without loading the item collection.
+ *
+ * @internal Serves the compare fragment of the header.
  */
 class CompareData implements ArgumentInterface
 {

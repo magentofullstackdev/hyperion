@@ -14,7 +14,7 @@ const MESSAGE = 'A required part of the checkout could not be loaded. Reload the
 function config(required: boolean): CheckoutConfig {
     return {
         hyperion: {
-            extensionApi: '1.0-beta',
+            extensionApi: '1.0',
             extensions: [{ name: 'vendor_vat', moduleUrl: null, builtin: 'x', apiVersion: '1', required, slots: [], options: {}, phrases: {} }],
         },
     } as unknown as CheckoutConfig;

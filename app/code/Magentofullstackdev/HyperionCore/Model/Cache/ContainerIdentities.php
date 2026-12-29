@@ -36,7 +36,7 @@ use Psr\Log\LoggerInterface;
  * parent's identities as they were. A child that fails to answer is logged
  * and skipped.
  *
- * @api
+ * @internal The class is not public; its `containers` argument is (see the constructor).
  * @since 0.9.0
  */
 class ContainerIdentities
@@ -45,6 +45,7 @@ class ContainerIdentities
     private const MAX_DEPTH = 8;
 
     /**
+     * @api
      * @param LoggerInterface $logger
      * @param array<string, mixed> $containers parent block name => [key => child alias or element name]
      */

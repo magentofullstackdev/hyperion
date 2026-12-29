@@ -20,6 +20,8 @@ use Psr\Log\LoggerInterface;
  *
  * Reads the customer session, so it is only used on private pages (the
  * account handles, rendered by an uncacheable block).
+ *
+ * @internal Serves the "Recently Ordered" sidebar.
  */
 class SidebarWidgets implements ArgumentInterface
 {

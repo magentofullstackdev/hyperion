@@ -36,7 +36,7 @@ function entry(overrides: Partial<CheckoutExtensionConfig>): CheckoutExtensionCo
 describe('generic extension runtime', () => {
     beforeEach(() => {
         setActiveCatalogForTests({ 'Hyperion_Checkout::extension_required_failed': 'A required part of the checkout could not be loaded. Reload the page.' });
-        setCheckoutConfig({ storeCode: 'default', hyperion: { enabled: true, extensionApi: '1.0-beta' } } as unknown as CheckoutConfig);
+        setCheckoutConfig({ storeCode: 'default', hyperion: { enabled: true, extensionApi: '1.0' } } as unknown as CheckoutConfig);
         setStoreForTests(createStore());
         resetFlowSelectorsForTests();
         resetCheckoutContextForTests();
@@ -61,7 +61,7 @@ describe('generic extension runtime', () => {
         setModuleImporterForTests(() => Promise.resolve({ hyperionApi: '1', default: (given: CheckoutExtensionApi) => { api = given; } }));
         await startExtensions([entry({})]);
         expect(api!.name).toBe('vendor_vat_check');
-        expect(api!.apiVersion).toBe('1.0-beta');
+        expect(api!.apiVersion).toBe('1.0');
         expect(api!.options).toEqual({ mode: 'strict' });
         expect(Object.isFrozen(api)).toBe(true);
         expect(typeof api!.context.snapshot().isSettling).toBe('boolean');

@@ -113,7 +113,7 @@ describe('a pick of a required shipping extension, through the real flow actions
         setActiveCatalogForTests({});
         setCheckoutConfig({
             storeCode: 'default',
-            hyperion: { enabled: true, extensionApi: '1.0-beta', shippingExtensions: [LOCKER_ENTRY] },
+            hyperion: { enabled: true, extensionApi: '1.0', shippingExtensions: [LOCKER_ENTRY] },
         } as unknown as CheckoutConfig);
         resetGatesForTests();
         resetFiltersForTests();

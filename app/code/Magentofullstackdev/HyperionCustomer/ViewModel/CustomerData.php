@@ -16,6 +16,9 @@ use Magento\Wishlist\Helper\Data as WishlistHelper;
 use Magentofullstackdev\HyperionCore\Model\Htmx\RequestContext;
 use Psr\Log\LoggerInterface;
 
+/**
+ * @api
+ */
 class CustomerData implements ArgumentInterface
 {
     /**

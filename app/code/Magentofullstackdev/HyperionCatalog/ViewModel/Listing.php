@@ -32,6 +32,8 @@ use Psr\Log\LoggerInterface;
  * listing AS IT IS FILTERED NOW (`getStateFragmentUrl()`): the active filters
  * come from the layer state, the thing the grid was really filtered by, so
  * every control keeps them without reading the page URL.
+ *
+ * @api
  */
 class Listing implements ArgumentInterface
 {

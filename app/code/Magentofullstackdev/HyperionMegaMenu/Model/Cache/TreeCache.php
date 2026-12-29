@@ -32,6 +32,8 @@ use Psr\Log\LoggerInterface;
  * Nothing is stored while the request is degraded: a tree built after a
  * failure (a lost batch of targets, a block filter that printed a
  * fallback) is shown once and built again by the next request.
+ *
+ * @internal
  */
 class TreeCache
 {

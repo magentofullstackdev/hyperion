@@ -24,6 +24,8 @@ use Psr\Log\LoggerInterface;
  * Magento_Persistent is optional: its session helper is resolved by name, only
  * while the module is enabled. When it cannot answer, the visitor counts as a
  * guest and the failure is logged.
+ *
+ * @internal Serves the header greeting of a remembered visitor.
  */
 class PersistentSession implements ArgumentInterface
 {

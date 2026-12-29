@@ -9,7 +9,7 @@ import { importSample } from './samples.js';
 describe('createMockExtensionApi', () => {
     it('implements every member of CheckoutExtensionApi', () => {
         const api = createMockExtensionApi({ name: 'vendor_extension', options: { brand: 'PSP' } });
-        expect(api.apiVersion).toBe('1.0-beta');
+        expect(api.apiVersion).toBe('1.0');
         expect(api.name).toBe('vendor_extension');
         expect(api.options).toEqual({ brand: 'PSP' });
         expect(Object.isFrozen(api.options)).toBe(true);

@@ -72,7 +72,7 @@ use Magento\Quote\Api\Data\CartInterface;
  * are resolved when the configuration is built, module URLs are resolved
  * through the asset repository for the current theme and locale.
  *
- * @api
+ * @internal The class is not public; its `renderers` argument is (see the constructor).
  * @since 0.9.0
  */
 class RendererPool
@@ -124,6 +124,7 @@ class RendererPool
     private array $matches = [];
 
     /**
+     * @api
      * @param EntryRules $rules
      * @param UrlInterface $urlBuilder
      * @param LogOnce $log

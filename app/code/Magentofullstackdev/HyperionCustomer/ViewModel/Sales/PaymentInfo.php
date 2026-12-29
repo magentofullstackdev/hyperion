@@ -22,6 +22,8 @@ use Magento\Sales\Api\Data\OrderPaymentInterface;
  * specific information) and returns plain rows so the templates own the
  * markup. Values are raw text: escape them in the template, multiline
  * rows keep their line breaks.
+ *
+ * @api
  */
 class PaymentInfo implements ArgumentInterface
 {

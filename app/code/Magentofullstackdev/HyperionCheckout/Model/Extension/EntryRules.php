@@ -30,7 +30,7 @@ use Magentofullstackdev\HyperionCheckout\Model\Payment\LogOnce;
  * - An invalid optional value is refused with one `error` line and its
  *   default applies (for example `internal` claimed by a foreign module).
  * - `api_version` (default "1"): accepted when its major is 1, whatever
- *   follows a `.` or `-` ("1", "1.2", "1-beta", "1.0-beta").
+ *   follows a `.` or `-` ("1", "1.2", "1-beta", "1.0").
  * - `internal` is honored for an entry whose `module` belongs to a Hyperion
  *   module, or which names a `builtin` of the closed first-party list of its
  *   pool (`BUILTINS`, the chunks the checkout bundle registers). A DI item
@@ -48,6 +48,8 @@ use Magentofullstackdev\HyperionCheckout\Model\Payment\LogOnce;
  * checked with `instanceof`, so one broken third-party class costs its own
  * entry, never the page. `SkipExtensionException` from a provider means
  * "not for this page": every pool drops the entry without a log line.
+ *
+ * @internal The guide of the extension pools documents the rules, not this class.
  */
 class EntryRules
 {

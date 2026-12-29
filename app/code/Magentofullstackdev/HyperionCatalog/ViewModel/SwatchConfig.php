@@ -31,13 +31,19 @@ use Psr\Log\LoggerInterface;
  * `<hyperion-swatches>` (full on the product page, compact on the tiles and
  * in the quick add dialog), the rows of its server rendered skeleton, and
  * the color dots a tile prints instead of the component.
+ *
+ * @api
  */
 class SwatchConfig implements ArgumentInterface, ResetAfterRequestInterface
 {
     /** The image id of the tile image (`etc/view.xml` of the theme). */
     public const TILE_IMAGE_ID = 'category_page_grid';
 
-    /** The most color dots a tile prints. */
+    /**
+     * The most color dots a tile prints.
+     *
+     * @internal A tuning value: it may change in a minor release.
+     */
     public const TILE_COLOR_MAX = 5;
 
     /** Keys of `optionPrices[child]` the component reads; the compact config keeps only these. */
@@ -260,6 +266,7 @@ class SwatchConfig implements ArgumentInterface, ResetAfterRequestInterface
      * not leave its first configurable tile as the current product of the
      * rest of the request.
      *
+     * @internal
      * @param Product $product
      * @param bool $compact
      * @param bool $allOptions

@@ -19,6 +19,8 @@ use Psr\Log\LoggerInterface;
  *
  * Core wires the submit route through `product.info`, a block the Hyperion
  * product page retires, so the template asks this view model instead.
+ *
+ * @api
  */
 class CartConfigure implements ArgumentInterface
 {

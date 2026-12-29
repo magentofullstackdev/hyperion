@@ -32,6 +32,8 @@ use Psr\Log\LoggerInterface;
  * `/<store code>/` when store codes are in URLs) and for any one segment prefix (`/x/`),
  * which covers the links to the other store views. The JSON depends on the store
  * configuration and the store base path only, so it is safe in a cached page.
+ *
+ * @internal Builds the speculation rules document of the page head.
  */
 class SpeculationRules implements ArgumentInterface
 {

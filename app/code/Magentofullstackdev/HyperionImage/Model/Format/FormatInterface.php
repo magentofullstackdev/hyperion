@@ -10,6 +10,8 @@ namespace Magentofullstackdev\HyperionImage\Model\Format;
  * generates next to Magento's JPG/PNG cache. Implementations are
  * stateless and side-effect-free -- they describe a format, the
  * encoder layer does the work.
+ *
+ * @internal The formats are a closed list.
  */
 interface FormatInterface
 {

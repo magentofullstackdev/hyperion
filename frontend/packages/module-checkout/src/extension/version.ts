@@ -8,4 +8,4 @@
  * an element class declares the major it was written for
  * (`static hyperionApi = '1'`) and is used only when that major matches.
  */
-export const EXTENSION_API = '1.0-beta';
+export const EXTENSION_API = '1.0';

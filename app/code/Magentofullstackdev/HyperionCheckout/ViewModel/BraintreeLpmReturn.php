@@ -48,6 +48,8 @@ use Psr\Log\LoggerInterface;
  * reached by class name, only while the module is enabled. Nothing here
  * writes: the masked id of a guest cart is read, never created (the
  * checkout created it before the payment started).
+ *
+ * @internal Serves the return page of the Braintree local payment methods.
  */
 class BraintreeLpmReturn implements ArgumentInterface, ResetAfterRequestInterface
 {

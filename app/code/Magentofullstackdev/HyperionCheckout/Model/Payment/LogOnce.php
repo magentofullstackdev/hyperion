@@ -17,6 +17,8 @@ use Psr\Log\LoggerInterface;
  * with the configuration cache, so a configuration flush lets it be logged
  * again). Within one request a line is written at most once even when the
  * cache is unavailable.
+ *
+ * @internal
  */
 class LogOnce
 {

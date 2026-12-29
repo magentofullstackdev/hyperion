@@ -39,6 +39,8 @@ use Psr\Log\LoggerInterface;
  *
  * Hyperion renders and transports the values; saving them on the quote
  * address and the order is the declaring module's job.
+ *
+ * @internal Register fields with the `address_fields` argument of ExtensionPool.
  */
 class AddressFields
 {

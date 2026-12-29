@@ -26,7 +26,6 @@ use Magento\Framework\Url\HostChecker;
  * that changed a value the vary string depends on (`markVaryChanged()`, a
  * remembered toolbar value) sends the cookie core computes, marked or not.
  *
- * @api
  * @since 0.9.0
  */
 class RequestContext implements ResetAfterRequestInterface
@@ -45,6 +44,9 @@ class RequestContext implements ResetAfterRequestInterface
     ) {
     }
 
+    /**
+     * @api
+     */
     public function isHtmx(): bool
     {
         return strtolower($this->header(self::HEADER_REQUEST)) === 'true';
@@ -53,6 +55,8 @@ class RequestContext implements ResetAfterRequestInterface
     /**
      * The page the htmx request was issued from, only when it belongs to this
      * installation (the header is client supplied).
+     *
+     * @api
      */
     public function getCurrentUrl(): ?string
     {

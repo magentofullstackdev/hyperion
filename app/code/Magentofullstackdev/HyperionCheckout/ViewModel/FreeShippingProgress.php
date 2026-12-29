@@ -32,6 +32,8 @@ use Psr\Log\LoggerInterface;
  * inspected for a threshold of their own.
  *
  * Read only: no rate is collected and no total is computed again.
+ *
+ * @api
  */
 class FreeShippingProgress implements ArgumentInterface, ResetAfterRequestInterface
 {

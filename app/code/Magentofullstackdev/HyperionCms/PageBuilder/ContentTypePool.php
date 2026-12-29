@@ -8,6 +8,9 @@ namespace Magentofullstackdev\HyperionCms\PageBuilder;
 use Magentofullstackdev\HyperionCms\PageBuilder\Renderer\RendererInterface;
 use Psr\Log\LoggerInterface;
 
+/**
+ * @internal
+ */
 class ContentTypePool
 {
     /** @var array<string, RendererInterface> */

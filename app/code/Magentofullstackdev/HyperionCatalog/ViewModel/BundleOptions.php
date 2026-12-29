@@ -19,6 +19,8 @@ use Psr\Log\LoggerInterface;
 /**
  * Prices and formatting for the server-rendered bundle option form
  * (Magento_Bundle::catalog/product/view/type/bundle/options.phtml).
+ *
+ * @api
  */
 class BundleOptions implements ArgumentInterface
 {

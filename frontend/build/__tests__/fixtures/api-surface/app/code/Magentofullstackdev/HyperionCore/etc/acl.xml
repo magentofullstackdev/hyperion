@@ -1,0 +1,10 @@
+<?xml version="1.0"?>
+<config>
+    <acl>
+        <resources>
+            <resource id="Magento_Backend::admin">
+                <resource id="Magentofullstackdev_HyperionCore::config" title="Hyperion"/>
+            </resource>
+        </resources>
+    </acl>
+</config>

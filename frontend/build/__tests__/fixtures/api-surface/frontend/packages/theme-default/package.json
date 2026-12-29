@@ -1,0 +1,5 @@
+{
+  "name": "@magentofullstackdev/hyperion-theme",
+  "bin": { "hyperion": "./bin/hyperion.js" },
+  "exports": { "./registry": "./src/js/lib/registry.js" }
+}

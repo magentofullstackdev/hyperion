@@ -115,7 +115,7 @@ function configure(entries: ShippingExtensionConfig[]): void {
     setCheckoutConfig({
         ...base,
         storeCode: 'default',
-        hyperion: { ...base.hyperion, enabled: true, extensionApi: '1.0-beta', shippingExtensions: entries },
+        hyperion: { ...base.hyperion, enabled: true, extensionApi: '1.0', shippingExtensions: entries },
     } as unknown as CheckoutConfig);
 }
 

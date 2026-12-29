@@ -41,6 +41,8 @@ use Throwable;
  * render of the page ships the `<source>` instead of staying without
  * one forever (the gallery sizes written by `catalog:images:resize`
  * otherwise never get a companion).
+ *
+ * @api
  */
 class ImageConfig implements ArgumentInterface
 {
@@ -207,6 +209,8 @@ class ImageConfig implements ArgumentInterface
      * then the only source, as for an image without variants) or when the
      * width of the source is unknown; a missing variant is scheduled like a
      * missing companion.
+     *
+     * @internal
      */
     public function getSrcset(string $sourceUrl, FormatInterface $format): string
     {
@@ -250,6 +254,8 @@ class ImageConfig implements ArgumentInterface
     /**
      * The `sizes` that goes with `getSrcset()`: a content image fills the
      * viewport up to its own width, never beyond it.
+     *
+     * @internal
      */
     public function getSizes(string $sourceUrl): string
     {
@@ -261,6 +267,9 @@ class ImageConfig implements ArgumentInterface
         return '(min-width: ' . $size[0] . 'px) ' . $size[0] . 'px, 100vw';
     }
 
+    /**
+     * @internal
+     */
     public function getIntrinsicSize(string $url): ?array
     {
         if (isset($this->sizeCache[$url]) || array_key_exists($url, $this->sizeCache)) {

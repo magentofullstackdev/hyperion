@@ -6,6 +6,9 @@ the same paths, and an optional Vite + Tailwind build for your own CSS and
 components. The parent's bundle (components, HTMX, base stylesheet) keeps
 loading unchanged; your build only adds what your overrides need.
 
+Which template paths, layout names, markup hooks, tokens and view models an
+override may rely on across releases is in [API stability](./api-stability.md).
+
 Requirements for the build: Node.js 22, the three npm packages listed at the
 end of this page. A child theme without JavaScript or CSS additions needs no
 Node at all.
@@ -446,8 +449,8 @@ sibling spans as direct children, after the optional icon:
 ("Adding to cart..."). The parent's `_components.css` lays the button out as
 a grid in which the busy text overlays the row of the icon and the label, so
 the button has the size of the larger state from the first paint, and swaps
-them while the form has htmx's `htmx-request` class. An override of a tile, of the product page or of
-`product/view/addtocart.phtml` copies that markup; without the spans the
+them while the form has htmx's `htmx-request` class. An override of a tile or of the product page
+copies that markup; without the spans the
 form still works and only the busy text is missing. A third span is optional:
 `<span data-hyperion-atc-added aria-hidden="true">` with the text shown for
 a moment after a successful add ("Added" with the check icon on the tiles, the

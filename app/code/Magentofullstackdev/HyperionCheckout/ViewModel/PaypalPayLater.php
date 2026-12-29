@@ -19,6 +19,8 @@ use Psr\Log\LoggerInterface;
  * Placements are the core ones: `home`, `category`, `product`, `cart`
  * and `checkout_payment`; positions `header`, `sidebar` and
  * `near_pp_button`. The rules mirror `Magento\Paypal\Block\PayLater\Banner`.
+ *
+ * @internal Mirrors the PayPal settings `<hyperion-paypal-message>` reads.
  */
 class PaypalPayLater implements ArgumentInterface
 {

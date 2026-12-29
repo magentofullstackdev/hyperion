@@ -27,6 +27,8 @@ use Psr\Log\LoggerInterface;
  * `Magento_Paypal` is optional: its agreement collection is resolved by class
  * name, only when the module is enabled. Every failure is logged and answers
  * "hide": the navigation never breaks.
+ *
+ * @internal Serves the account menu link of the optional Magento_Paypal module.
  */
 class PaypalBillingAgreements implements ArgumentInterface, ResetAfterRequestInterface
 {

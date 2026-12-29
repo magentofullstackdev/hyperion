@@ -18,6 +18,8 @@ use Psr\Log\LoggerInterface;
  * "Click for price" and "What's this?" dialogs come from the store
  * configuration through the core Msrp config model, which already escapes
  * them with the allowed inline tags (b, br, strong, i, u, p, span).
+ *
+ * @internal Serves the dialogs of the optional Magento_Msrp module.
  */
 class Msrp implements ArgumentInterface
 {

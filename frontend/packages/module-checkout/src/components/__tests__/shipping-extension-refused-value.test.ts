@@ -99,7 +99,7 @@ describe('the values the shipping extension host sends after an element called i
         for (const fn of Object.values(flow)) fn.mockClear();
         created.length = 0;
         setActiveCatalogForTests({ 'Hyperion_Checkout::shipping_extension_incomplete': 'Complete the delivery options.' });
-        setCheckoutConfig({ storeCode: 'default', hyperion: { enabled: true, extensionApi: '1.0-beta' } } as unknown as CheckoutConfig);
+        setCheckoutConfig({ storeCode: 'default', hyperion: { enabled: true, extensionApi: '1.0' } } as unknown as CheckoutConfig);
         store = createStore();
         setStoreForTests(store);
         store.availableShippingMethods.set([rate('flatrate', 'flatrate')]);

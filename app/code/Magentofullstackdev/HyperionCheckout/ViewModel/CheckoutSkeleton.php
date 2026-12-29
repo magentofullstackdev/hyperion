@@ -33,6 +33,8 @@ use Psr\Log\LoggerInterface;
  *
  * A skeleton is a placeholder: no method throws. A read that fails is logged
  * and answers the shape of an empty guest checkout.
+ *
+ * @internal Mirrors the markup of the checkout application.
  */
 class CheckoutSkeleton implements ArgumentInterface
 {

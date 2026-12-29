@@ -11,6 +11,8 @@ use Magento\Framework\View\Element\Block\ArgumentInterface;
 
 /**
  * Wraps Magento\Catalog\Helper\Image so templates no longer call $this->helper().
+ *
+ * @api
  */
 class ImageRenderer implements ArgumentInterface
 {

@@ -25,6 +25,8 @@ use Psr\Log\LoggerInterface;
  * Magento_ReCaptchaUi is optional: its three resolvers are looked up by
  * class name, and only while the module is enabled. Without it every form
  * answers "no reCAPTCHA".
+ *
+ * @internal Mirrors the settings `<hyperion-recaptcha>` reads.
  */
 class Recaptcha implements ArgumentInterface
 {

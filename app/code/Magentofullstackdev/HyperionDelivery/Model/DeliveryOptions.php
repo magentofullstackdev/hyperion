@@ -10,6 +10,8 @@ use Magentofullstackdev\HyperionDelivery\Api\Data\DeliveryOptionsInterface;
 
 /**
  * The delivery preferences of an order (see the interface).
+ *
+ * @internal Type-hint DeliveryOptionsInterface.
  */
 class DeliveryOptions extends AbstractSimpleObject implements DeliveryOptionsInterface
 {

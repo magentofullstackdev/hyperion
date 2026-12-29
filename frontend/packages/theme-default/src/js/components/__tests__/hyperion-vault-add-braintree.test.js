@@ -124,7 +124,7 @@ function installSdk() {
 /** A storefront context double: phrases are the sources, scripts load at once. */
 function makeContext() {
     return {
-        apiVersion: '1.0-beta',
+        apiVersion: '1.0',
         t: (source, params) => String(source).replace(/\{(\w+)\}/g, (match, name) => (params?.[name] ?? match)),
         storefront: vi.fn(),
         notify: vi.fn(),

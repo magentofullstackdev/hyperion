@@ -16,8 +16,8 @@ what is built on them:
 
 Published types: `frontend/packages/module-checkout/extension-api.d.ts`
 (`@magentofullstackdev/hyperion-checkout/extension-api`). The contract is
-API version `1.0-beta`: it may change before 1.0, and every change is listed
-in the [changelog](../CHANGELOG.md).
+API version `1.0`, Stable: what that promises is in
+[API stability](./api-stability.md).
 
 ## Kits
 

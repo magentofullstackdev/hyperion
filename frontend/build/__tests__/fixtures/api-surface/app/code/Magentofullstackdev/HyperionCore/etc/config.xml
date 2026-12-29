@@ -1,0 +1,12 @@
+<?xml version="1.0"?>
+<config>
+    <default>
+        <hyperion>
+            <fixture>
+                <!-- A comment is no value. -->
+                <enabled>1</enabled>
+                <label/>
+            </fixture>
+        </hyperion>
+    </default>
+</config>

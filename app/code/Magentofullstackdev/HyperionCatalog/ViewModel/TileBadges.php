@@ -25,12 +25,16 @@ use Psr\Log\LoggerInterface;
  * HTTP context as the tile (customer group, currency). Dates are evaluated at
  * render time: a cached listing block may keep a badge up to its cache
  * lifetime past the end of the window.
+ *
+ * @api
  */
 class TileBadges implements ArgumentInterface, ResetAfterRequestInterface
 {
     public const TYPE_NEW = 'new';
     public const TYPE_SALE = 'sale';
     public const TYPE_LOW_STOCK = 'low_stock';
+
+    /** @internal A tuning value: it may change in a minor release. */
     public const MAX_BADGES = 2;
 
     public const XML_PATH_TILE_BADGES = 'hyperion/catalog/tile_badges';

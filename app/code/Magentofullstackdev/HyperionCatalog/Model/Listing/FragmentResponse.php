@@ -35,6 +35,8 @@ use Psr\Log\LoggerInterface;
  * `CacheHeaders::applyPublic()`) and pushes no URL, so the browser stays on
  * the last state that rendered. `buildDegraded()` is the same answer for a
  * failure that left no grid to send at all.
+ *
+ * @internal
  */
 class FragmentResponse
 {

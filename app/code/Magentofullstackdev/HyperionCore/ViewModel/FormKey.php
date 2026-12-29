@@ -10,6 +10,8 @@ use Magento\Framework\View\Element\Block\ArgumentInterface;
 
 /**
  * ViewModel providing the form key for CSRF-protected HTMX forms.
+ *
+ * @api
  */
 class FormKey implements ArgumentInterface
 {

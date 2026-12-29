@@ -86,6 +86,7 @@ class GoogleGtag implements ArgumentInterface, ResetAfterRequestInterface
     /**
      * Whether any Google tag runs on the storefront: the direct GA4 or Ads tag, or the container.
      *
+     * @api
      * @return bool
      */
     public function isEnabled(): bool
@@ -265,6 +266,7 @@ class GoogleGtag implements ArgumentInterface, ResetAfterRequestInterface
     /**
      * `view_item` for a product page.
      *
+     * @api
      * @param Product $product
      * @return array<string, mixed>
      */
@@ -276,6 +278,7 @@ class GoogleGtag implements ArgumentInterface, ResetAfterRequestInterface
     /**
      * `add_to_wishlist` for a product added to the wish list.
      *
+     * @api
      * @param Product $product
      * @return array<string, mixed>
      */
@@ -287,6 +290,7 @@ class GoogleGtag implements ArgumentInterface, ResetAfterRequestInterface
     /**
      * `search` for a search results page.
      *
+     * @api
      * @param string $term
      * @return array<string, mixed>
      */
@@ -298,6 +302,7 @@ class GoogleGtag implements ArgumentInterface, ResetAfterRequestInterface
     /**
      * `view_item_list` for a listing (category, search, widget).
      *
+     * @api
      * @param iterable<Product> $products
      * @param string $listId
      * @param string $listName
@@ -444,6 +449,7 @@ class GoogleGtag implements ArgumentInterface, ResetAfterRequestInterface
     /**
      * The payload as JSON for a `data-hyperion-gtag-payload` attribute; `''` when it cannot be encoded (logged).
      *
+     * @api
      * @param array<string, mixed> $payload
      * @return string
      */

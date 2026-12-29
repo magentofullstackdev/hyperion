@@ -34,6 +34,8 @@ use Psr\Log\LoggerInterface;
  * The class implements a Magento_Csp interface, so the code of that module must
  * be installed for `setup:di:compile` to load it; Magento_Theme and
  * Magento_Checkout, both required by this module, require Magento_Csp.
+ *
+ * @internal
  */
 class CspPolicyCollector implements PolicyCollectorInterface
 {

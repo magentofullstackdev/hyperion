@@ -55,6 +55,8 @@ use Magentofullstackdev\HyperionCheckout\Model\Payment\Express\ReservedHeightPro
  * buttons in sort order are kept: a button whose provider declines does not
  * count, and the providers after the last kept button are not asked. The
  * slot reserves the height of the kept buttons only.
+ *
+ * @internal The class is not public; its `buttons` argument is (see the constructor).
  */
 class ExpressButtonPool
 {
@@ -102,6 +104,7 @@ class ExpressButtonPool
     private ?array $entries = null;
 
     /**
+     * @api
      * @param EntryRules $rules
      * @param LogOnce $log
      * @param ObjectManagerInterface $objectManager

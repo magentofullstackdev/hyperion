@@ -19,7 +19,7 @@ function mockApi(): { api: CheckoutExtensionApi; slots: [string, string][]; filt
     const slots: [string, string][] = [];
     const filters = new Map<string, PaymentFilter>();
     const api = {
-        apiVersion: '1.0-beta',
+        apiVersion: '1.0',
         name: 'hyperion_newsletter_optin',
         options: {},
         context,

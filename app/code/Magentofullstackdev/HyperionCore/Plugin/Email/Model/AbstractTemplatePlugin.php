@@ -37,11 +37,12 @@ use Psr\Log\LoggerInterface;
  * email and an email without design parameters are returned unchanged. A
  * failure is logged and leaves the email unchanged.
  *
- * @internal
+ * @internal The class is not public; its `enabledThemes` argument is (see the constructor).
  */
 class AbstractTemplatePlugin
 {
     /**
+     * @api
      * @param DocumentSemantics $semantics
      * @param LoggerInterface $logger
      * @param array<string|int, string> $enabledThemes theme paths (`Vendor/theme`) whose emails are changed

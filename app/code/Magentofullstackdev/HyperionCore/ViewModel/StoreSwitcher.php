@@ -45,6 +45,8 @@ use Psr\Log\LoggerInterface;
  * language ("Deutsch") is read in that language. A group entry (the `group`
  * scope) carries an empty `lang`: the group name is not written in the
  * language of its default store view by any rule.
+ *
+ * @api
  */
 class StoreSwitcher implements ArgumentInterface
 {

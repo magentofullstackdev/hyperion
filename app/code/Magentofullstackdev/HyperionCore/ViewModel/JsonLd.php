@@ -78,6 +78,7 @@ class JsonLd implements ArgumentInterface
      * or an empty string (fewer than two usable crumbs, or another module
      * owns the structured data).
      *
+     * @api
      * @param array<int|string, mixed> $crumbs The block's crumbs (`label`, `link`)
      * @return string
      */

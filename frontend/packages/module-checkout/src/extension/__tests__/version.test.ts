@@ -24,7 +24,7 @@ describe('extension API version', () => {
     });
 
     it('compares majors', () => {
-        expect(apiMajor('1.0-beta')).toBe('1');
+        expect(apiMajor('1.0')).toBe('1');
         expect(apiMajor(1)).toBe('1');
         expect(apiMajor('v1')).toBeNull();
         expect(isSupportedApi('1')).toBe(true);
@@ -34,7 +34,7 @@ describe('extension API version', () => {
     });
 
     it('reads the major like the server (EntryRules::API_VERSION_PATTERN after trim)', () => {
-        expect(apiMajor(' 1.0-beta ')).toBe('1');
+        expect(apiMajor(' 1.0 ')).toBe('1');
         expect(apiMajor('01')).toBe('1');
         expect(apiMajor('1-rc.1')).toBe('1');
         expect(apiMajor('1x')).toBeNull();

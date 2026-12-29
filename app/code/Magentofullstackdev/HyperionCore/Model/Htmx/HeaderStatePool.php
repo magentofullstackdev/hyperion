@@ -35,7 +35,7 @@ use Psr\Log\LoggerInterface;
  * `hx-swap-oob="innerHTML"` element. An item without `handle` or `block` is
  * skipped with one warning in the log.
  *
- * @api
+ * @internal The class is not public; its `fragments` argument is (see the constructor).
  * @since 0.9.0
  */
 class HeaderStatePool
@@ -44,6 +44,7 @@ class HeaderStatePool
     private ?array $resolved = null;
 
     /**
+     * @api
      * @param LoggerInterface $logger
      * @param array<string, mixed> $fragments
      */

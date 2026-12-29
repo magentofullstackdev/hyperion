@@ -27,6 +27,8 @@ use Psr\Log\LoggerInterface;
  * theme's own templates no longer read it (every color chip draws its edge
  * with the field color); it stays in the data for child theme copies of the
  * earlier layered navigation templates, which print an inner ring with it.
+ *
+ * @api
  */
 class LayerFilterSwatches implements ArgumentInterface
 {
@@ -36,6 +38,8 @@ class LayerFilterSwatches implements ArgumentInterface
 
     /**
      * Relative luminance (0 black, 1 white) from which a color chip counts as light.
+     *
+     * @internal A tuning value: it may change in a minor release.
      */
     public const LIGHT_LUMINANCE = 0.8;
 

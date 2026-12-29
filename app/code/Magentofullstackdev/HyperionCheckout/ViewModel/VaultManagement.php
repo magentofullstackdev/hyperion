@@ -25,6 +25,8 @@ use Psr\Log\LoggerInterface;
  * the store view (`PaymentMethodListInterface::getActiveList()`, the list the
  * checkout's payment renderers are matched against). Every failure is logged
  * and answers no entry: the page never breaks.
+ *
+ * @internal Serves the data of `<hyperion-vault-add>`.
  */
 class VaultManagement implements ArgumentInterface
 {

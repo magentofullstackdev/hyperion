@@ -5,6 +5,9 @@ declare(strict_types=1);
 
 namespace Magentofullstackdev\HyperionCms\PageBuilder\Renderer;
 
+/**
+ * @internal
+ */
 interface RendererInterface
 {
     /**

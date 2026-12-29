@@ -206,7 +206,7 @@ date, a courier note; [Shipping extensions](./docs/shipping-extensions.md)),
 checkout fields, gates and request filters through DI pools and plain
 custom elements, without rebuilding the checkout, and blocks through named layout containers on the
 product page, the tiles, the cart, the header and the account pages
-(API version `1.0-beta`, [Extending Hyperion](./docs/extensions.md)).
+(API version `1.0`, [Extending Hyperion](./docs/extensions.md)).
 Optional order comment and newsletter opt-in in the checkout.
 
 **Payment methods in the checkout** (verification status from the test
@@ -319,6 +319,7 @@ The short version; the full list is in [Known limitations](./docs/known-limitati
 - [Design tokens](./docs/tokens.md)
 - [Checkout and payment renderers](./docs/checkout.md)
 - [Extending Hyperion](./docs/extensions.md)
+- [API stability](./docs/api-stability.md)
 - [Payment extensions outside the checkout](./docs/payment-renderers.md)
 - [Delivery and in-store pickup](./docs/delivery.md)
 - [Shipping extensions: kits, pickup points and map adapters](./docs/shipping-extensions.md)

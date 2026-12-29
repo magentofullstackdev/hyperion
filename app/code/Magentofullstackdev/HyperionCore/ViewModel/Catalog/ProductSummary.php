@@ -25,12 +25,16 @@ use Psr\Log\LoggerInterface;
  * keys its storage on, so a currency switch never shows stale amounts.
  * A product whose page shows the MSRP instead of its price (MapPriceGate)
  * has no `price` / `price_formatted`: readers print no price for it.
+ *
+ * @api
  */
 class ProductSummary implements ArgumentInterface
 {
     /**
      * The flags of every JSON record printed for the browser (this class, `ViewModel\GoogleGtag`,
      * `Model\Gtm\EventRecord`): safe inside an HTML attribute or a script block.
+     *
+     * @internal The list of flags may grow in a minor release.
      */
     public const JSON_FLAGS = JSON_HEX_TAG | JSON_HEX_AMP | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE
         | JSON_INVALID_UTF8_SUBSTITUTE;

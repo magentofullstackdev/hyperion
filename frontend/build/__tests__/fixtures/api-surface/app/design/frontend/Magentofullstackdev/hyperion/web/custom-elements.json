@@ -1,0 +1,27 @@
+{
+  "schemaVersion": "1.0.0",
+  "modules": [
+    {
+      "kind": "javascript-module",
+      "path": "src/js/components/card.js",
+      "declarations": [
+        {
+          "kind": "class",
+          "name": "HyperionCard",
+          "tagName": "hyperion-card",
+          "customElement": true,
+          "description": "A card. A page may call `open()`.",
+          "attributes": [{ "name": "heading", "type": { "text": "string" } }],
+          "members": [
+            { "kind": "method", "name": "open" },
+            { "kind": "method", "name": "_render" }
+          ],
+          "events": [{ "name": "hyperion:card-open" }],
+          "slots": [{ "name": "" }],
+          "cssParts": [{ "name": "panel" }],
+          "cssProperties": [{ "name": "--hyperion-card-gap" }]
+        }
+      ]
+    }
+  ]
+}

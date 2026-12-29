@@ -6,13 +6,20 @@ All notable changes to Hyperion are documented here. The format follows
 
 ## [Unreleased]
 
+The public API is frozen as described in [API stability](./docs/api-stability.md). From this release to 1.0.0 only fixes are accepted.
+
 ### Added
 
-- Payment entries of type `element` take `logo`, on the entry and per method code from the `options_provider`, as the other types do: a static image of the module, drawn as decoration in a box of 40 by 24 pixels at the end of the row, also in the row the server prints before the application starts. `description` stays ignored on them, and the row of a stored card shows no logo ([The row of a payment method](./docs/payment-renderers.md#the-row-of-a-payment-method)). `extensionApi` stays `1.0-beta`; an extension built for 0.9.0-beta.11 runs unchanged.
+- [API stability](./docs/api-stability.md): what a store, a child theme or an extension may rely on, in fourteen classes (PHP types, view models, DI arguments, events, layout names, template paths, markup hooks, custom elements, design tokens, the checkout contracts, configuration and data, routes and the VCL, npm packages and command lines, the end-to-end command lines), each at one of three levels (Stable, Stable in intent, Internal), with the versioning and deprecation rules of the 1.x line.
+- `docs/api-surface.json`, the generated list of every entry of those classes, and `node build/api-surface.mjs` (`--check`, `--write`, `--root <dir>` for another checkout). The continuous integration fails when an entry of the list is gone or changed; an addition passes.
+- PHP: the view models a child theme template may call, the blocks `HyperionNavigation\Block\Footer` and `HyperionMegaMenu\Block\Menu`, and `HyperionCore\Model\Gtm\EventRecord` and `PendingEvents` carry `@api`. The DI arguments a module may fill carry `@api` on the constructor that takes them, also where no mark said so before (the express, shipping and checkout extension pools, `enabledThemes` of the email and PageBuilder plugins, `guardedRoutes` of catalog mode, `excludedAttributes` of the customer attribute form, `always` of the pickup payment restrictions, the two class lists of the email document semantics).
+- Payment entries of type `element` take `logo`, on the entry and per method code from the `options_provider`, as the other types do: a static image of the module, drawn as decoration in a box of 40 by 24 pixels at the end of the row, also in the row the server prints before the application starts. `description` stays ignored on them, and the row of a stored card shows no logo ([The row of a payment method](./docs/payment-renderers.md#the-row-of-a-payment-method)). An extension built for 0.9.0-beta.11 runs unchanged.
 - The sample payment module declares a logo on its card row.
 
 ### Changed
 
+- Checkout extension contract: the API version is `1.0` (`checkoutConfig.hyperion.extensionApi`, `context.apiVersion`, `API_VERSION` of the testing kit), and its status is Stable. The host compares the major only, as before: an extension that declares `hyperionApi = '1'` or `api_version` `1`, or the whole version of the betas, loads unchanged.
+- PHP `@api` marks say what is promised and nothing more. Where an interface exists, the concrete class is `@internal` (`CacheHeaders`, `FragmentRenderer`, `NotificationRenderer`). Where the promise of a pool is its DI argument, the mark moved from the class to the constructor and the class is `@internal` (`RendererPool`, `VaultManagementPool`, `MapAdapterPool`, `HeaderStatePool`, `SourcePool`, `PublicRouteRegistry`, `ContainerIdentities`). In `RateLimiter` and `RequestContext` only the documented methods stay public (`hit()`; `isHtmx()`, `getCurrentUrl()`). No signature and no behavior changed.
 - Development toolchain: Playwright 1.66, axe-core 4.14.1, ESLint 10.17, typescript-eslint 8.77, PostCSS 8.5.35, Autoprefixer 10.7.1, postcss-import 17, Vitest 5, fast-check 5, Lighthouse CI 0.18 (Lighthouse 13.9) and pnpm 10.34.10. No change to the shipped assets.
 - `hyperion create` writes `vitest` `^5.1.2`, `postcss` `^8.5.35` and `autoprefixer` `^10.7.1` into a new child theme or extension. An existing one keeps working with the versions it has.
 
@@ -35,7 +42,9 @@ All notable changes to Hyperion are documented here. The format follows
 1. **Payment modules, `fallback_route`.** An entry whose `fallback_route` is the success page (`checkout/onepage/success`) keeps working without that key, and the log names it: when the step after the order did not finish, the checkout says that the payment is not complete and links back to the store. Name a route of the module that finds the order and says what is open. This is the only value the checkout accepted before and refuses now.
 2. **Meta description.** On a store with a "Default Meta Description" (Content > Design > Configuration > HTML Head) the pages without a typed description now print a text of their own instead of that default. To keep the default on all of them, set Generate a missing meta description (`hyperion/seo/meta_description_fallback`) to No.
 3. **Both tax displays.** With `tax/display/type` 3 a product tile is higher by one line for each price it shows (20 px for a single price). A child theme that already labels `.price-excluding-tax` with CSS of its own removes that rule, or the label shows twice.
-4. **Existing child themes and extensions with pnpm 11 or 12.** Add a `pnpm-workspace.yaml` with the `overrides` of `package.json` and `allowBuilds` for esbuild ([Child themes](./docs/child-themes.md)). Nothing to do with npm or pnpm 10.
+4. **Checkout extensions.** Nothing to do: the API version reads `1.0` and the major is still 1. Code that compares `context.apiVersion` with the whole string of the betas compares the major instead.
+5. **PHP code that calls a Hyperion class.** Check the type against [API stability](./docs/api-stability.md): a class or method that is not marked `@api` may change in a minor release. The pools keep accepting the same `di.xml` items in the same scope files.
+6. **Existing child themes and extensions with pnpm 11 or 12.** Add a `pnpm-workspace.yaml` with the `overrides` of `package.json` and `allowBuilds` for esbuild ([Child themes](./docs/child-themes.md)). Nothing to do with npm or pnpm 10.
 
 ## [0.9.0-beta.11] - 2026-12-27
 

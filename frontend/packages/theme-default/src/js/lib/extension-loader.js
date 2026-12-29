@@ -31,7 +31,7 @@ import {
 } from '@magentofullstackdev/hyperion-shared/extension/api-version';
 
 /** Version of the storefront extension API (same value as the checkout's). */
-export const EXTENSION_API = '1.0-beta';
+export const EXTENSION_API = '1.0';
 
 /** How long a module may take to define its tag. */
 export const DEFINE_TIMEOUT_MS = 8000;

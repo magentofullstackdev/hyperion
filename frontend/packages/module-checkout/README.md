@@ -25,7 +25,7 @@ Vite writes hashed bundles into the matching Magento module under
   fields of other Magento modules need no rebuild of the bundle: a module
   registers a DI pool entry and ships a custom element in its own static
   files, written against the types of `./extension-api` (API version
-  `1.0-beta`, may change before 1.0). See
+  `1.0`). See
   [`docs/extensions.md`](https://github.com/magentofullstackdev/hyperion/blob/main/docs/extensions.md).
   A change to the checkout itself is built from a fork of the repository
   (next section).

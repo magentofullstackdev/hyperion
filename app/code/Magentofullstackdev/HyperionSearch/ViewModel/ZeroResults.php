@@ -37,6 +37,8 @@ use Psr\Log\LoggerInterface;
  * store, page cache context and normalized query (`FallbackCache`), so a
  * repeated query costs no engine request and no category query; a result
  * computed while something failed is shown once and never stored.
+ *
+ * @api
  */
 class ZeroResults implements ArgumentInterface, ResetAfterRequestInterface
 {

@@ -5,8 +5,8 @@
  * Public contracts of the Hyperion checkout: what an extension element, a
  * generic extension module and an express button receive from the checkout
  * and may send back, and the shape of the configuration the server emits
- * under `checkoutConfig.hyperion`. API version "1.0-beta": it may change
- * until 1.0.
+ * under `checkoutConfig.hyperion`. API version "1.0", Stable: see
+ * `docs/api-stability.md` of the repository.
  *
  * Only plain data, DOM elements, events and promises cross this boundary:
  * nothing of Lit, of the signals or of the stylesheet.
@@ -168,7 +168,7 @@ export interface PaymentFailure extends Error {
 
 /** Shared by every checkout extension element. One stable object per element. */
 export interface CheckoutContext {
-    readonly apiVersion: string;                       // "1.0-beta"
+    readonly apiVersion: string;                       // "1.0"
     snapshot(): CheckoutSnapshot;                      // frozen, a new object after each change
     subscribe(listener: (snapshot: CheckoutSnapshot) => void): Unsubscribe;
     rest<T>(path: string, init?: RequestInit): Promise<T>;
@@ -345,7 +345,7 @@ export interface ShippingExtensionElementClass extends ExtensionElementClass {
     readonly hyperionApi: string;                      // "1"
     /**
      * Optional, default false; part of the shipping extension contract of
-     * API version "1.0-beta" like `hyperionApi`. Read once the element's
+     * API version "1.0" like `hyperionApi`. Read once the element's
      * module has loaded.
      *
      * False or absent: the checkout creates one element per rate the entry
@@ -811,7 +811,7 @@ export interface CheckoutExtensionConfig {
 }
 
 export interface HyperionExtensionConfig {
-    readonly extensionApi: string;                     // "1.0-beta"
+    readonly extensionApi: string;                     // "1.0"
     readonly staticOrigins: readonly string[];         // origins other than the page's that may serve modules
     readonly debug: { readonly showUnsupportedPayments: boolean };
     readonly paymentRenderers: readonly PaymentRendererConfig[];

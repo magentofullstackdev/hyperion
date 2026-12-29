@@ -38,7 +38,7 @@ describe('checkout context', () => {
         });
         setCheckoutConfig({
             storeCode: 'default',
-            hyperion: { enabled: true, baseUrl: `${BASE}/`, extensionApi: '1.0-beta', cartUrl: `${BASE}/checkout/cart/` },
+            hyperion: { enabled: true, baseUrl: `${BASE}/`, extensionApi: '1.0', cartUrl: `${BASE}/checkout/cart/` },
             checkoutUrl: `${BASE}/checkout/`,
             defaultSuccessPageUrl: `${BASE}/checkout/onepage/success/`,
             priceFormat: { pattern: '$%s', precision: 2, requiredPrecision: 2, decimalSymbol: '.', groupSymbol: ',', groupLength: 3, integerRequired: false },
@@ -61,7 +61,7 @@ describe('checkout context', () => {
     });
 
     it('declares the version of the API', () => {
-        expect(createCheckoutContext().apiVersion).toBe('1.0-beta');
+        expect(createCheckoutContext().apiVersion).toBe('1.0');
     });
 
     describe('rest()', () => {

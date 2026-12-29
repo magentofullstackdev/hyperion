@@ -181,7 +181,7 @@ describe('in-store pickup through the shipping extension host, the real flow act
         setActiveCatalogForTests({});
         setCheckoutConfig({
             storeCode: 'default',
-            hyperion: { enabled: true, extensionApi: '1.0-beta', shippingExtensions: [PICKUP_ENTRY], paymentRenderers },
+            hyperion: { enabled: true, extensionApi: '1.0', shippingExtensions: [PICKUP_ENTRY], paymentRenderers },
         } as unknown as CheckoutConfig);
         resetGatesForTests();
         resetFiltersForTests();

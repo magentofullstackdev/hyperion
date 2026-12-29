@@ -43,10 +43,16 @@ use Psr\Log\LoggerInterface;
  * the order is loaded through the order repository; pages that load the
  * order another way (the order view, the success page) get it from the
  * repository here, and only for orders whose method is `instore_pickup`.
+ *
+ * @api
  */
 class OrderPickup implements ArgumentInterface, ResetAfterRequestInterface
 {
-    /** Tags the store description may keep. */
+    /**
+     * Tags the store description may keep.
+     *
+     * @internal The list may change in a minor release.
+     */
     public const ALLOWED_TAGS = ['p', 'br', 'b', 'strong', 'i', 'em', 'ul', 'ol', 'li', 'a', 'span'];
 
     /** @var array<int, array<string, mixed>|null> the answer per order id */

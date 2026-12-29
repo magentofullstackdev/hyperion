@@ -31,6 +31,8 @@ use Psr\Log\LoggerInterface;
  * key of the "sign a billing agreement" choice. A method is in it under
  * core's own rule: a logged-in customer, the method set to ask, and no
  * active agreement of that customer yet.
+ *
+ * @internal
  */
 class PaypalExpressConfigProvider implements ConfigProviderInterface
 {

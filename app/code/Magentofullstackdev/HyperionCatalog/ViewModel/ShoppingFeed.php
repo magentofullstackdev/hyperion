@@ -15,6 +15,8 @@ use Magento\Framework\View\Element\Block\ArgumentInterface;
  * module enabled the swatches also accept its query form (`preselect-from-url`); without it
  * the product page prints exactly the markup it printed before. The answer is the same for
  * every visitor, so the cached page stays valid.
+ *
+ * @api
  */
 class ShoppingFeed implements ArgumentInterface
 {

@@ -29,6 +29,8 @@ use Psr\Log\LoggerInterface;
  * results page action only (never for a listing fragment). The marker holds
  * the endpoint and the query text, nothing of the visitor, so the cached page
  * stays the same for everyone.
+ *
+ * @api
  */
 class SearchBeacon implements ArgumentInterface
 {
