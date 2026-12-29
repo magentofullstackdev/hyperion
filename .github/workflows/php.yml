@@ -187,7 +187,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        varnish: ['7.7', '8']
+        varnish: ['7.7', '8', '9']
     steps:
       - uses: actions/checkout@v7
       - name: varnishd -C and the varnishtest suite

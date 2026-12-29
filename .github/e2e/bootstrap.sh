@@ -17,8 +17,13 @@
 #   base          create the Mage-OS project, install it with the sample data
 #                 and the store settings that do not need Hyperion (the web
 #                 server stays stopped until `hyperion` is done)
-#   hyperion      install Hyperion from the checkout (copies, like a Composer
-#                 install from a repository), configure it, compile, deploy
+#   hyperion      install Hyperion from the checkout, the optional modules
+#                 included (copies, like a Composer install from a repository),
+#                 configure it, compile, deploy
+#   sample-styles check that the pages leave out the stylesheet link of the
+#                 Luma sample data while the configuration still holds it (part
+#                 of `cold`: a later setup:upgrade takes the link out of the
+#                 configuration, and a warm start runs one)
 #   package <tag> dump the database, archive the application tree and build the
 #                 prebuilt image <tag> from ./app (run after `hyperion`)
 #   restock       top up the sample products earlier runs sold out
@@ -234,7 +239,7 @@ cmd_hyperion() {
     php_run 'rm -rf vendor/magentofullstackdev'
     # -W: the lock of a prebuilt image holds the modules at the version of its
     # build, and the theme requires them at its own version.
-    php_run "composer require -W --no-interaction --no-progress 'magentofullstackdev/theme-hyperion:*' 'magentofullstackdev/module-hyperion-sample-data:*'"
+    php_run "composer require -W --no-interaction --no-progress 'magentofullstackdev/theme-hyperion:*' 'magentofullstackdev/module-hyperion-sample-data:*' 'magentofullstackdev/module-hyperion-store-pickup:*' 'magentofullstackdev/module-hyperion-delivery:*'"
     magento setup:upgrade
 
     step "Hyperion settings"
@@ -285,6 +290,26 @@ curl_check() {
     done
 }
 
+# The theme was assigned after the last setup:upgrade, so design/head/includes
+# still holds the link to pub/media/styles.css and only the filter of
+# HyperionSampleData keeps it out of the pages.
+cmd_sample_styles() {
+    local port=${HYPERION_CI_HTTPS_PORT:-443} url html links failed=0
+    step "sample data stylesheet"
+    if [ "$(sql "SELECT COUNT(*) FROM core_config_data WHERE path = 'design/head/includes' AND value LIKE '%styles.css%'")" = 0 ]; then
+        echo "bootstrap: design/head/includes holds no styles.css link, the check would prove nothing" >&2
+        exit 1
+    fi
+    php_run 'test -s pub/media/styles.css' || { echo "bootstrap: pub/media/styles.css is missing" >&2; exit 1; }
+    for url in / /gear/bags.html; do
+        html=$(curl -ksf --resolve "$HOST:$port:127.0.0.1" "https://$HOST:$port$url")
+        links=$(grep -oE '<link[^>]*media/styles\.css[^>]*>' <<< "$html" | wc -l || true)
+        echo "$url: ${#html} characters, $links link(s) to media/styles.css"
+        [ "$links" = 0 ] || failed=1
+    done
+    [ "$failed" = 0 ] || { echo "bootstrap: a page prints the stylesheet link of the sample data" >&2; exit 1; }
+}
+
 cmd_package() {
     local tag=${1:?image tag}
     step "package $tag"
@@ -320,13 +345,14 @@ cmd_restock() {
 }
 
 case ${1:-} in
-    cold) cmd_prepare; cmd_image; cmd_up; cmd_base; cmd_hyperion ;;
+    cold) cmd_prepare; cmd_image; cmd_up; cmd_base; cmd_hyperion; cmd_sample_styles ;;
     warm) cmd_warm ;;
     prepare) cmd_prepare ;;
     image) cmd_image ;;
     up) cmd_up ;;
     base) cmd_base ;;
     hyperion) cmd_hyperion ;;
+    sample-styles) cmd_sample_styles ;;
     package) shift; cmd_package "$@" ;;
     restock) cmd_restock ;;
     magento) shift; magento "$@" ;;

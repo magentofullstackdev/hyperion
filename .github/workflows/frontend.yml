@@ -90,6 +90,13 @@ jobs:
             echo "::warning title=pnpm audit --prod::advisories in production dependencies, see the log of this step"
           fi
           cat "$RUNNER_TEMP/audit.txt"
+      - name: pnpm audit (every dependency, high and critical, reported only)
+        if: matrix.node == '22'
+        run: |
+          if ! pnpm audit --audit-level high > "$RUNNER_TEMP/audit-all.txt" 2>&1; then
+            echo "::warning title=pnpm audit --audit-level high::high or critical advisories in the build and test dependencies, see the log of this step"
+          fi
+          cat "$RUNNER_TEMP/audit-all.txt"
 
   workflows:
     name: actionlint and shellcheck

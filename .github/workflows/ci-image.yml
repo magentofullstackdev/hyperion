@@ -46,6 +46,7 @@ jobs:
           .github/e2e/bootstrap.sh up
           .github/e2e/bootstrap.sh base
           .github/e2e/bootstrap.sh hyperion
+          .github/e2e/bootstrap.sh sample-styles
       - name: Package the image
         run: .github/e2e/bootstrap.sh package "$IMAGE"
       - name: Publish

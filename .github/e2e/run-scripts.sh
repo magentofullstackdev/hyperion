@@ -27,7 +27,9 @@ WARN_MINUTES=${HYPERION_CI_WARN_MINUTES:-35}
 
 # The nightly list. pw-search-shield spends the rate limit budget of the
 # client, so it closes the storefront group; the mega menu, admin and catalog
-# mode scripts change settings and restore them.
+# mode scripts change settings and restore them. The store pickup and delivery
+# modules are installed too, their scripts (pw-instore-pickup, pw-delivery: seven
+# minutes on a workstation) are left to a run that names them.
 DEFAULT=(pw-suite pw-a11y pw-keyboard pw-reflow pw-cls pw-ui-polish pw-listing-state pw-search-shield pw-megamenu pw-megamenu-admin pw-catalogmode)
 if [ $# -gt 0 ]; then SCRIPTS=("$@"); else SCRIPTS=("${DEFAULT[@]}"); fi
 
@@ -38,9 +40,9 @@ args_for() {
     case $1 in
         pw-suite) printf '%s\n' --shots "$shots" ;;
         # no order from the accessibility gates: the journeys of pw-suite place the orders of a nightly run
-        pw-a11y) printf '%s\n' "--shots=$shots" --skip-order ;;
-        pw-keyboard) printf '%s\n' --skip-order ;;
-        pw-reflow) ;;
+        # (the install directory is for the parts that read or switch a setting, the cookie notice for example)
+        pw-a11y) printf '%s\n' "$HERE" "--shots=$shots" --skip-order ;;
+        pw-keyboard) printf '%s\n' "$HERE" --skip-order ;;
         pw-listing-state | pw-megamenu | pw-megamenu-admin | pw-sidebars | pw-infinite-scroll) printf '%s\n' "$HERE" "$shots" ;;
         pw-perf | pw-critical | pw-check) ;;
         *) printf '%s\n' "$HERE" ;;
