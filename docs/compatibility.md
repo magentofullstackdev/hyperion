@@ -2,13 +2,25 @@
 
 ## Support policy
 
-- Tier 1: Magento Open Source 2.4.9 and Mage-OS 4.x (tested on 4.2.0), PHP 8.4 and 8.5. Full battery on every release, blocking CI gate.
-- Tier 2: Magento Open Source 2.4.8 and Mage-OS 3.6 (upstream no longer maintains 3.6 since 4.0 shipped; expected to work, kept at no code cost). One smoke battery per release candidate, best-effort fixes, not in the CI gate.
-- Dropped: Magento 2.4.7 and Mage-OS 2.x. `0.9.0-beta.4` is the last release whose notes mention them; those rows were last verified on 2026-10-29. Newer `magento/framework` versions install but are untested until their row appears.
+Which platforms a release is made for, and for how long. What was run on each
+of them, and when, is the [test record](#tested-matrix).
 
-Tier 1 rows are rerun on every release, Tier 2 rows on every release
-candidate. Each row of the matrix below shows the release it was run on and
-the date of the run.
+| Tier | Platforms | What it means |
+|---|---|---|
+| 1 | Magento Open Source 2.4.9 and Mage-OS 4.x (tested on 4.2.0), PHP 8.4 and 8.5 | The full battery for every release, on an install of each line, and a blocking gate in CI. |
+| 2 | Magento Open Source 2.4.8 and Mage-OS 3.6 (which upstream no longer maintains), PHP 8.3 and 8.4 | One smoke battery per release candidate, best-effort fixes, not in the CI gate. |
+
+- **New lines.** Tier 1 follows the latest lines of Magento Open Source and
+  Mage-OS. A new line is adopted within 30 days of its release: the battery
+  runs, then a release adds its row. A newer `magento/framework` installs
+  before that, and is untested until its row appears.
+- **End of Tier 2.** Magento 2.4.8 stays until the first minor release of
+  Hyperion after Magento 2.4.10 is generally available, Mage-OS 3.6 until
+  Mage-OS 5 is released. PHP 8.3 stays allowed by the Composer constraint.
+- **Dropped.** Magento 2.4.7 and Mage-OS 2.x: `0.9.0-beta.4` is the last
+  release whose notes mention them ([Previously tested](#previously-tested)).
+- **Fixes.** Which Hyperion versions receive fixes is in the
+  [security policy](../SECURITY.md#supported-versions).
 
 ## Declared requirements
 
@@ -16,11 +28,11 @@ the date of the run.
 |---|---|
 | PHP | `~8.3.0 \|\| ~8.4.0 \|\| ~8.5.0`, `ext-gd` (`ext-imagick` suggested) |
 | Magento framework | `magento/framework ^103.0.8`: Magento Open Source 2.4.8 and 2.4.9, Mage-OS 3.6 and 4.x |
-| Magento modules | `magento/module-catalog >= 104.0.8` and `magento/module-media-storage >= 100.4.7` (HyperionImage, the 2.4.8 versions), the others unconstrained. Hard requirements on core modules that a store could in principle remove: `magento/module-re-captcha-ui` (Core), `magento/module-page-builder` (Cms), `magento/module-wishlist` (Customer), `magento/module-elasticsearch` and `magento/module-advanced-search` (Search), `magento/module-backend`, `module-ui`, `module-widget` (MegaMenu); all of them ship with every Open Source and Mage-OS install |
+| Magento modules | `magento/module-catalog >= 104.0.8` and `magento/module-media-storage >= 100.4.7` (HyperionImage, the 2.4.8 versions), the others unconstrained. Hard requirements on core modules that a store could in principle remove: `magento/module-page-builder` (Cms), `magento/module-wishlist` (Customer), `magento/module-elasticsearch` and `magento/module-advanced-search` (Search), `magento/module-backend`, `module-ui`, `module-widget` (MegaMenu); all of them ship with every Open Source and Mage-OS install |
 | Search engine | Elasticsearch or OpenSearch (the Search module queries the engine) |
 | Varnish | Varnish 7.4 to 8.x tested; the VCL is `vcl 4.1` and uses only `std`; 6.0 LTS untested |
 | Browsers | The current Chrome, Edge, Firefox and Safari. The oldest Safari the built scripts are written for is 15.4 (iOS 15.4): a test of the build checks their syntax, and a guest order was placed in WebKit 15.4 |
-| Node.js | `>= 22` (child themes and development only); 1.0 raises it to 24 |
+| Node.js | `>= 22` (child themes and development only); 1.1 raises it to 24 |
 
 The two optional delivery modules add requirements of their own, met by
 every Open Source and Mage-OS install that keeps Magento's Multi-Source
@@ -41,6 +53,10 @@ resolve, and so do Mage-OS 3.6 and 4.x (both replace `magento/framework`
 platforms is under [Previously tested](#previously-tested).
 
 ## Tested matrix
+
+The test record. A row says what ran, on which release and on which day, and
+nothing more: a row whose release is older than the current one was not run
+again since.
 
 The full battery is the end-to-end suite (guest and logged-in customer
 journeys, every product type, orders placed), every feature script of
@@ -385,7 +401,7 @@ The public demo ([demo.hyperionfront.dev](https://demo.hyperionfront.dev),
 Magento 2.4.9, PHP 8.5, Varnish 8) runs in production mode and is the
 standing production-mode install. On every other row the battery ran in
 developer mode. HTML minification is supported from `0.9.0-beta.6` on, see
-[Install](./install.md#production-checklist). The production mode run
+[Minification](./production.md#minification). The production mode run
 before this one was that of `0.9.0-beta.9`, on 2026-12-06.
 
 ### Built-in page cache
@@ -512,7 +528,7 @@ rows of the matrix come from the batteries above.
 - `Magento_Theme::root.phtml` prints `$headCritical` and `$headAssets`,
   which every supported version provides.
 - Symfony Mailer (every supported version) rejects `sendmail_path` helper
-  scripts; configure SMTP (see [Install](./install.md#mail)).
+  scripts; configure SMTP (see [Mail](./production.md#mail)).
 - Mage-OS 4.0 adds `MageOS_PasskeyAuth`, which depends on `Magento_TwoFactorAuth`:
   a development install that switches the admin 2FA off has to disable the two
   modules together (`module:disable MageOS_PasskeyAuth Magento_TwoFactorAuth`).
@@ -594,8 +610,9 @@ Graph tags and its JSON-LD documents.
   payments (card, 3D Secure, stored card, PayPal, Bancontact, EPS) were made
   on Magento 2.4.9 only.
 - Downloadable link download limits and shareable links.
-- Persistent cart ("Remember Me"): not exercised. Fixed product tax is
-  covered by the cart features check (`pw-cart-features.mjs --with-fpt`) and
-  the swatch filter chips by `pw-catalog-completeness.mjs`, both on Magento
-  2.4.9.
-- Third-party extensions of any kind.
+- Fixed product tax and the swatch filter chips outside Magento 2.4.9, where
+  `pw-cart-features.mjs --with-fpt` and `pw-catalog-completeness.mjs` cover
+  them.
+- Third-party extensions, apart from the payment extensions of Stripe, Mollie
+  and Klarna with their adapters
+  ([Payment adapters](./checkout.md#payment-adapters)).

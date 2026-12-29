@@ -1,6 +1,6 @@
 # Contributing to Hyperion
 
-Thank you for taking the time. Hyperion is a solo-maintained project in beta,
+Thank you for taking the time. Hyperion is a solo-maintained project,
 so small, focused pull requests are the ones that get merged fastest.
 
 ## Ground rules

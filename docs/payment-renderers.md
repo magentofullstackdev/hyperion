@@ -53,7 +53,7 @@ custom element on the page itself (`tag` with `module`):
 | `method` | required: the payment method code (`^[A-Za-z0-9_]+$`). The entry is shown only while that method is active on the store view (`PaymentMethodListInterface::getActiveList()`); the provider of an inactive method is not asked. |
 | `label` | required: the text of the link or of the button that opens the element, translated when the page renders. |
 | `route` | a link to `route` (`front/controller/action`, one to three parts), built as a secure URL of the store view. |
-| `tag`, `module` | the custom element and the module that defines it, as for a payment renderer (`module` is `Vendor_Module::path.js`, or a same-origin URL). |
+| `tag`, `module` | the custom element and the module that defines it, as for a payment renderer (`module` is an asset id, `Vendor_Module::path.js`; an address is refused). |
 | `sort_order` | the order of the entries, lowest first. |
 | `provider` | a class implementing `Api\VaultManagementProviderInterface`. |
 | `options` | static options for the element, merged under the provider's. |

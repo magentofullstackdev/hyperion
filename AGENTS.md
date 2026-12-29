@@ -4,7 +4,7 @@ Instructions for AI coding agents working in this repository. Paths below are re
 
 ## Read First
 
-Read [CLAUDE.md](./CLAUDE.md) for architecture rules and conventions; it is tool agnostic despite its name. Read [CONTRIBUTING.md](./CONTRIBUTING.md) and [docs/development.md](./docs/development.md) for setup, quality gates and release procedures. Consult [ARCHITECTURE.md](./ARCHITECTURE.md) when a change crosses module boundaries, and [docs/extensions.md](./docs/extensions.md) for the extension pools, slots and containers other modules use.
+Read [CLAUDE.md](./CLAUDE.md) for architecture rules and conventions; it is tool agnostic despite its name. Read [CONTRIBUTING.md](./CONTRIBUTING.md) and [docs/development.md](./docs/development.md) for setup, quality gates and release procedures. Consult [ARCHITECTURE.md](./ARCHITECTURE.md) when a change crosses module boundaries, and [docs/extensions.md](./docs/extensions.md) for the extension pools, slots and containers other modules use. Before you rename or remove anything a store or an extension may rely on, read [docs/api-stability.md](./docs/api-stability.md): CI fails when an entry of `docs/api-surface.json` is gone or changed.
 
 ## Project Structure
 

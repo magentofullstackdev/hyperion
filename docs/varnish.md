@@ -118,7 +118,8 @@ for several seconds after every reload.
 
 `/health_check.php` answers 500, and every page then 503, when the database
 or a cache backend cannot be reached, and also when a cache frontend of
-`app/etc/env.php` has options but no `backend`. Mage-OS 4.0 writes such an
+`app/etc/env.php` has no `backend` or no `backend_options` (an entry that
+holds only an `id_prefix` is accepted). Mage-OS 4.0 writes such an
 entry for `page_cache` when `setup:install` runs without `--page-cache`
 (only the `igbinary` serializer). Give the page cache a backend even though
 Varnish caches the pages, for example
@@ -448,6 +449,99 @@ it. What is different, as measured on Magento Open Source 2.4.9:
 The end-to-end scripts are told about such a store with
 `HYPERION_E2E_NO_EDGE=1` ([Development](./development.md#end-to-end-suite)).
 
+## A CDN in front of Varnish
+
+A content delivery network (CDN) in front of the TLS edge and Varnish is not
+part of the test runs. What follows comes from the shipped VCL, the nginx
+sample and the code that reads the client address.
+
+- **It may cache `/static/` and `/media/`.** The VCL exempts both from the
+  `no-store` it writes on everything else, and the backend block of
+  `hyperion-edge.conf.sample` sends their images, styles, scripts and fonts
+  with `Cache-Control: public` and a lifetime of one year. The addresses
+  under `/static/` change with every deploy, because Magento signs them with
+  a version. An image replaced under the same name in `/media/` does not get
+  a new address, and Magento's `PURGE` goes to `http_cache_hosts` only: purge
+  that address at the CDN.
+- **It must not cache HTML.** Every page and public fragment leaves Varnish
+  with `no-store`, and a CDN that follows the response headers stores none of
+  them. A "cache everything" rule overrides that header. The CDN does not
+  know the `X-Magento-Vary` cookie, so it would serve one currency, one
+  customer group and one login state to everybody, and no purge of Magento
+  would reach the copy. Do not write such a rule for `/hyperion/` either: the
+  cart drawer and the header state are private answers under that prefix.
+- **Do not take Varnish out and leave the CDN in its place.** While Varnish
+  is the caching application PHP sends the public fragments as
+  `public, max-age=<ttl>, s-maxage=<ttl>`, and it is the VCL that turns this
+  into `no-store`. A CDN connected to PHP would store those fragments without
+  the vary cookie in the key.
+- **Its addresses are proxies.** The rate limiter reads `X-Forwarded-For`
+  from the right and takes the first address that is not in
+  `hyperion/security/trusted_proxies`. Add the address ranges the CDN
+  publishes, IPv4 and IPv6, next to Varnish and the TLS terminator. Without
+  them the first unknown address is the CDN's, and all shoppers behind one
+  CDN address share one budget. Hyperion reads no other client address
+  header. Check with
+  `bin/magento hyperion:shield:whoami --peer=<varnish ip> --xff="<shopper ip>, <cdn ip>, <edge ip>"`:
+  "Client key" must be the shopper's address.
+- **The limits of nginx see the CDN too.** The sign-in limit of the sample is
+  keyed on `$binary_remote_addr`, which is the CDN's address for every
+  shopper. Let the real IP module of nginx restore the client address, with
+  one `set_real_ip_from` line per CDN range, never a range that covers
+  everybody, and `real_ip_header` set to the header the CDN writes.
+- **`PURGE` stays refused at the origin edge.** Keep
+  `if ($request_method = PURGE) { return 405; }` in every proxied location of
+  your own nginx, whatever the CDN does with the method.
+- **Close the origin to everybody else.** Accept connections to the TLS edge
+  only from the ranges of the CDN. A request that goes around the CDN skips
+  whatever you filter there. The nginx sample appends the address of its peer
+  to `X-Forwarded-For`, so such a request still counts under its real
+  address; an edge that passes a client address header on without checking
+  who sent it lets the request choose its address.
+- **The CDN talks HTTPS to the origin.** The sample answers plain HTTP with a
+  redirect to HTTPS, so a CDN that connects on port 80 gets that redirect for
+  every page.
+
+## Fastly
+
+Fastly as the page cache is not supported and not tested. The shipped VCL is
+`vcl 4.1` for Varnish and cannot be loaded there: Fastly runs a VCL dialect
+of its own, which the Fastly module for Magento (`fastly/magento2`) uploads
+from its snippets. This section describes what the Hyperion code does with
+that module, read from the source of its version 1.2.252, not from a run.
+
+- **The menus render inline.** The Fastly module stores its own caching
+  application (value 42) and a plugin of it reports Varnish to the rest of
+  Magento. `HyperionCore\Block\EsiFragment` therefore finds the caching
+  application it asks for, but it also needs the request header
+  `Surrogate-Capability` with `ESI/1.0`, and no VCL snippet of the module
+  sends it. The block then prints its inline child, so both menus are part of
+  every page, with the consequence described under
+  [Running without Varnish](#running-without-varnish): a change of the menu
+  invalidates every cached page that carries its tags.
+- **The public fragments are sent as cacheable** (`public`, `s-maxage`),
+  because the reported caching application is Varnish.
+- **`hyperion doctor` reads the stored value**, not the reported one: it calls
+  the setup a built-in page cache, and `http-cache-hosts` and
+  `trusted-proxies` answer that they are not needed.
+
+The module's snippets sort the query string, vary HTML on `X-Magento-Vary`
+and remove `Set-Cookie` from cached answers, as the shipped VCL does. These
+behaviors of the shipped VCL are missing there and would need snippets of
+your own:
+
+| Behavior of the shipped VCL | With the Fastly module |
+|---|---|
+| `Surrogate-Capability` on every request, so the menus are ESI fragments | not sent |
+| `no-store` to the browser on every page and fragment | only on answers that carry `X-Magento-Tags` |
+| private fragments passed by address | passed only because their `Cache-Control` says `private` |
+| the marketing parameter list of [The VCL](#the-vcl) | a shorter default list, extended in the module's configuration |
+| a background refresh answered with a 429 keeps the stale copy | stale copies are kept for 5xx answers only |
+| `X-Hyperion-Fragment`, `X-Hyperion-Edge-Cache` and `X-Hyperion-Suggest-Cache` removed for visitors | not removed |
+
+The rate limiter behind Fastly, the purge of the fragments by tag and the
+checkout were not tried.
+
 ## Crawlers
 
 A crawler that walks every sort order and filter combination of a catalog
@@ -570,6 +664,172 @@ exempt name, is not caught by this key; Hyperion's own rate limiter (per
 client address, Anti-Abuse Shield in [Configuration](./configuration.md))
 still covers the search and filter routes.
 
+### Deep filtered URLs without a cookie
+
+One kind of traffic passes both the crawler limit above and Hyperion's own
+rate limiter: a large pool of addresses that sends one request each, with the
+user agent of an ordinary browser, to listing URLs with many filter
+parameters. Every combination is a new URL, so Varnish has no copy and PHP
+builds each page. A limit per address counts to one, a limit per user agent
+would hit real visitors, and up to `hyperion/catalog/max_active_filters`
+filters the request is valid.
+
+What such a client usually lacks is a cookie. The recipe below asks for one:
+a request with three or more query parameters and without a marker cookie is
+answered with a small page that sets the cookie and reloads itself after two
+seconds. It is a recipe to adapt, not a feature: neither the shipped VCL nor
+`hyperion-edge.conf.sample` contains it, and no test run of a release covers
+it. Check the syntax (`nginx -t`, `varnishd -C -f <file>`) and try it on a
+staging copy first.
+
+**Which cookie.** No cookie of the storefront can be the marker. A cacheable
+page leaves Varnish without `Set-Cookie`, so a first visitor gets none from
+it. `form_key` is written later by the theme's script, `hyperion_state` only
+at sign-in or when a cart exists, and `X-Magento-Vary` only for a visitor
+whose currency, customer group or login state differs from the default. The
+edge therefore sets a cookie of its own, here `listing_gate=1`, on the
+answers to visitors who do not have it. It holds no identifier. Varnish
+ignores it for the cache key. List it in the cookie policy of the store.
+
+**Who gets what:**
+
+- A visitor who has seen any page of the store has the cookie and notices
+  nothing.
+- A visitor whose first page is a deep filtered link (a shared URL) may see
+  the small page once; the reload carries the cookie and shows the listing.
+- A visitor who blocks cookies sees the small page again after each reload,
+  so it carries a link to the home page. Listings with fewer parameters work
+  for this visitor.
+- A search engine without cookies gets the 429 on those URLs. Category pages
+  with two or more filters are served with `noindex, nofollow`, so no page
+  meant for the index is lost, but the crawler does not get to read that
+  directive. The user agent list in both forms exempts the crawlers you
+  name. A user agent is only a claim: where that matters, exempt the address
+  ranges the search engine publishes instead.
+- A client that keeps cookies, or that sends `listing_gate=1` from the first
+  request, passes. The recipe is a filter for one shape of traffic, not a
+  proof that a browser is asking.
+
+**What counts.** Every query parameter except marketing parameters: filters,
+sort order, page size and page number. An ad link with three `utm_*`
+parameters is not deep, and adding one to a deep URL does not take it out.
+Change `{3}` to move the threshold. The exempt paths are a starting point:
+add every address that another system calls with several parameters and
+without a cookie (payment notifications, feeds, an ERP). The listing
+fragments under `/hyperion/` are exempt because the page that requests them
+has already set the cookie; Hyperion's rate limiter covers them per client.
+
+**nginx**, at the TLS edge. Requests without the cookie share one budget, and
+the small page is served only above it, so without a flood hardly anybody sees it:
+
+```nginx
+# http level
+map $args $gate_args {
+    default "";
+    "~(?:(?:^|&)(?!(?:utm_[a-z]+|gclid|gbraid|wbraid|gad_source|gad_campaignid|srsltid|msclkid|fbclid|ttclid|li_fat_id|mc_[a-z]+)=)[^&]+(?:&(?:utm_[a-z]+|gclid|gbraid|wbraid|gad_source|gad_campaignid|srsltid|msclkid|fbclid|ttclid|li_fat_id|mc_[a-z]+)=[^&]*)*){3}" "deep";
+}
+map $uri $gate_page {
+    default $gate_args;
+    "~^/(?:[a-z0-9_]+/)?(?:static|media|rest|graphql|hyperion|checkout|customer|sales|wishlist|stores|paypal|braintree)(?:/|$)" "";
+}
+map $http_user_agent $gate_agent {
+    default $gate_page;
+    "~*(Googlebot|bingbot|Applebot|DuckDuckBot)" "";
+}
+map $cookie_listing_gate $gate_key {
+    default $gate_agent;
+    "1" "";
+}
+map "$cookie_listing_gate:$uri" $gate_cookie {
+    default "listing_gate=1; Path=/; Max-Age=2592000; Secure; SameSite=Lax";
+    "~^1:" "";
+    "~^[^:]*:/(?:static|media)/" "";
+}
+# One bucket for all requests that carry the key; an empty key is not counted.
+limit_req_zone $gate_key zone=listing_gate:1m rate=30r/m;
+
+# server block of the TLS edge: the location that proxies to Varnish
+location / {
+    if ($request_method = PURGE) { return 405; }
+    limit_req zone=listing_gate burst=10 nodelay;
+    limit_req_status 429;
+    limit_req_log_level warn;
+    error_page 429 @listing_gate;
+    # A header with an empty value is not sent.
+    add_header Set-Cookie $gate_cookie always;
+    proxy_pass http://hyperion_varnish;
+}
+location @listing_gate {
+    default_type text/html;
+    add_header Set-Cookie $gate_cookie always;
+    add_header Retry-After 2 always;
+    add_header Cache-Control "no-store" always;
+    return 429 '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta http-equiv="refresh" content="2"><meta name="robots" content="noindex"><meta name="viewport" content="width=device-width, initial-scale=1"><title>One moment</title></head><body><p>One moment, the page is loading. If it does not, allow cookies or go to the <a href="/">home page</a>.</p></body></html>';
+}
+```
+
+- An `add_header` in a location ends the inheritance of the ones above it:
+  repeat there what the server block adds (`Strict-Transport-Security`, for
+  example).
+- To use it together with the crawler limit, put both `limit_req` lines into
+  the one `location /`. A location has one `error_page 429`, so the target
+  must serve both cases: keep `@listing_gate`, put its last three
+  `add_header` lines and its `return` into `if ($gate_key) { ... }`, and let
+  the crawler's `Retry-After` and text follow it (sent as `text/html` then).
+- Only refusals of nginx itself reach the named location. A 429 of
+  Hyperion's rate limiter passes through unchanged, because nginx leaves the
+  answers of the proxied server alone (`proxy_intercept_errors` is off by
+  default).
+- `limit_req_log_level warn` keeps the refusals out of an error log at the
+  default level. Count them as 429 in the access log.
+
+**VCL**, for a store without nginx at the edge. `default.vcl` uses only
+`std`, which has no rate limit, so this form has no budget: every request
+that matches gets the small page. Load it while a flood runs, or accept that
+each first visitor of a deep link waits two seconds. Save it as a file of
+its own and include it in your copy of `default.vcl` after `import std;` and
+before the first `sub vcl_recv`: Varnish runs subroutines of the same name
+in the order of the file, and the shipped `vcl_recv` always returns.
+
+```vcl
+sub vcl_recv {
+    std.collect(req.http.Cookie);
+    if ((req.method == "GET" || req.method == "HEAD")
+        && req.esi_level == 0
+        && req.http.Cookie !~ "(^|;\s*)listing_gate=1(;|$)"
+        && req.http.User-Agent !~ "(?i)(Googlebot|bingbot|Applebot|DuckDuckBot)"
+        && req.url !~ "^/([a-z0-9_]+/)?(static|media|rest|graphql|hyperion|checkout|customer|sales|wishlist|stores|paypal|braintree)(/|\?|$)"
+        && req.url ~ "(?:[?&](?!(?:utm_[a-z]+|gclid|gbraid|wbraid|gad_source|gad_campaignid|srsltid|msclkid|fbclid|ttclid|li_fat_id|mc_[a-z]+)=)[^?&]+(?:&(?:utm_[a-z]+|gclid|gbraid|wbraid|gad_source|gad_campaignid|srsltid|msclkid|fbclid|ttclid|li_fat_id|mc_[a-z]+)=[^&]*)*){3}") {
+        return (synth(429, "Listing gate"));
+    }
+}
+
+sub vcl_synth {
+    if (resp.status == 429 && resp.reason == "Listing gate") {
+        set resp.reason = "Too Many Requests";
+        set resp.http.Content-Type = "text/html; charset=utf-8";
+        set resp.http.Cache-Control = "no-store";
+        set resp.http.Retry-After = "2";
+        set resp.http.Set-Cookie = "listing_gate=1; Path=/; Max-Age=2592000; Secure; SameSite=Lax";
+        set resp.body = {"<!doctype html><html lang="en"><head><meta charset="utf-8"><meta http-equiv="refresh" content="2"><meta name="robots" content="noindex"><meta name="viewport" content="width=device-width, initial-scale=1"><title>One moment</title></head><body><p>One moment, the page is loading. If it does not, allow cookies or go to the <a href="/">home page</a>.</p></body></html>"};
+        return (deliver);
+    }
+}
+
+sub vcl_deliver {
+    # Never over a cookie Magento sets: this would replace it.
+    if (req.esi_level == 0 && !resp.http.Set-Cookie
+        && req.http.Cookie !~ "(^|;\s*)listing_gate=1(;|$)"
+        && req.url !~ "^/(pub/)?(media|static)/") {
+        set resp.http.Set-Cookie = "listing_gate=1; Path=/; Max-Age=2592000; Secure; SameSite=Lax";
+    }
+}
+```
+
+`Secure` keeps the cookie off plain HTTP: remove it only on a test host
+without TLS. The text of the page is English; replace it with the language of
+the store.
+
 ## Tests
 
 The VCL ships with a `varnishtest` suite in `etc/varnish/tests/` (part of
@@ -611,6 +871,7 @@ The script reads the `default.vcl` next to `tests/` and expects the shipped
 `backend default` block (host `web`): it stops with a message when that
 block was changed, so run it on the shipped file, not on your adapted copy.
 
-CI runs the suite on every push and pull request on Varnish 7.7 and 8 (the
-`vcl` job of `.github/workflows/php.yml`). A change of the VCL comes with a
+CI runs the suite on every push and pull request on Varnish 7.7, 8 and 9 (the
+`vcl` job of `.github/workflows/php.yml`); the versions a store may run are in
+[Compatibility](./compatibility.md#declared-requirements). A change of the VCL comes with a
 new or updated case.

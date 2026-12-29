@@ -2,7 +2,7 @@
 
 This is the procedure that was verified on a clean Magento Open Source
 2.4.8-p5 with the Luma sample data (2,040 products), then repeated on Magento
-2.4.9, Mage-OS 3.6.0 and 4.0.0. The supported platforms, their tiers and the
+2.4.9, Mage-OS 3.6.0 and Mage-OS 4. The supported platforms, their tiers and the
 dates of the test runs are in [Compatibility](./compatibility.md).
 
 ## Prerequisites
@@ -283,8 +283,8 @@ Anti-Abuse Shield ([Configuration](./configuration.md)).
 - A category page, a product page, the cart and the checkout render with the
   Hyperion markup, as a guest and as a logged-in customer.
 - Stores > Configuration shows the "Hyperion Theme" tab with the sections
-  Hyperion Theme, Catalog Mode, Checkout, Images and Search; Content > Menu >
-  Menu Management opens the mega menu builder; the category edit form has
+  Hyperion Theme, Catalog Mode, Checkout, Images and Search (and Delivery with
+  its optional module); Content > Menu > Menu Management opens the mega menu builder; the category edit form has
   "Infinite Scroll" under Display Settings.
 - The header search field opens the autocomplete after two characters
   (products, popular terms, categories), served by `/hyperion/search/suggest`
@@ -292,139 +292,25 @@ Anti-Abuse Shield ([Configuration](./configuration.md)).
 
 ## Production checklist
 
-- **Production mode**: `bin/magento deploy:mode:set production` (or your
-  pipeline's equivalent), then `setup:di:compile` and
-  `setup:static-content:deploy`. The build output of the theme and of the
-  checkout is committed, so the deploy only publishes files.
-- **JS and CSS minification are supported** (`dev/js/minify_files`,
-  `dev/css/minify_files`). The theme and checkout bundles are already
-  minified by Vite and import each other by file name, so Magento must
-  neither rewrite nor rename them: `HyperionCore` ships two exclude defaults,
-  `dev/js/minify_exclude/hyperion_build` =
-  `/assets/[^/]+[.-][A-Za-z0-9_-]{8}\.js$` and
-  `dev/css/minify_exclude/hyperion_build` =
-  `/assets/[^/]+[.-][A-Za-z0-9_-]{8}\.css$`, which match every hashed file
-  directly under an `assets/` directory (`name.<hash>.js`, `name-<hash>.js`
-  and the `.css` twins: the theme's and the checkout's output). Everything
-  else is minified by Magento as usual, including the email stylesheets
-  (`css/email.css`, `css/email-inline.css`) and the mega menu admin files.
-  The two values are configuration defaults, not admin fields:
-  `bin/magento config:set` refuses the path, an override goes through
-  `app/etc/env.php` / `config.php` or an environment variable. Redeploy the
-  static content after switching minification on or off.
-- **HTML minification is supported** (`dev/template/minify_html`).
-  Magento's template minifier joins a template into one line, so no Hyperion
-  template carries a PHP heredoc or nowdoc block: the inline scripts are
-  built from single-line strings and print the same JavaScript with the
-  option on or off. A child theme or a module that adds templates must
-  follow the same rule, and must not put `//` inside a PHP string of a
-  template (an XPath such as `'.//a'`, a protocol-relative URL): the minifier
-  takes it for a line comment and cuts the line, so the template no longer
-  parses (write `descendant::a` instead). Redeploy the static content and flush the cache
-  after switching it (the minified templates live under
-  `var/view_preprocessed`).
-- **Child themes**: a theme scaffolded with this release is covered by the
-  same excludes; one scaffolded earlier may need three lines in its
-  `vite.config.js`, see [Child themes](./child-themes.md#minification).
-- **Trusted proxies** (`hyperion/security/trusted_proxies`), the Varnish
-  purge ACL and the edge rule that refuses `PURGE`: see step 5 above and
-  [Varnish](./varnish.md).
-- **Crawlers**: `robots.txt` rules for listing parameters, session areas and
-  the `/hyperion/` routes, and an nginx limit for declared crawlers: see
-  [Varnish](./varnish.md#crawlers).
-- **Store name**: the header and footer wordmark print Stores >
-  Configuration > General > Store Information > Store Name (then the store
-  group name, the website name, the host). Set it, or upload a logo.
-
-## Mail
-
-Every supported platform uses Symfony Mailer, which rejects the
-`sendmail_path` helper scripts that local stacks (MailHog, Mailpit) often
-configure ("Unsupported sendmail command flags"). Configure an SMTP transport
-instead: `system/smtp/transport = smtp`, `system/smtp/host`, `system/smtp/port`.
-This is a platform behavior, not a Hyperion one, but order emails were the
-first place it showed up in the test run.
-
-## Redis session concurrency
-
-The storefront header sends one session-bound request per page
-(`hyperion/header/state`). That is within the stock Redis session
-`max_concurrency` of 6, but the admin exceeds it on grid-heavy pages. On the
-test installs `max_concurrency` was raised to 24:
-
-```bash
-bin/magento setup:config:set --session-save-redis-max-concurrency=24
-```
+Before a store opens, work through the [Production checklist](./production.md):
+production mode, static content, minification, product images, cron and the
+queue consumers, the session store, Varnish, the nginx edge, trusted proxies,
+crawlers, mail, the warm-up of the cache, the deploy order and what to
+monitor, each with a way to check it. JS, CSS and HTML minification are
+supported ([Minification](./production.md#minification)).
 
 ## Upgrading
 
-```bash
-composer update "magentofullstackdev/*"
-bin/magento setup:upgrade
-bin/magento setup:di:compile
-bin/magento setup:static-content:deploy -f
-bin/magento cache:flush
-```
+[Upgrading](./upgrading.md) has the steps between two releases and the chapter
+[0.9 to 1.0](./upgrading.md#09-to-10). Every Hyperion package (the theme, the
+eleven suite modules and the two optional delivery modules, whichever of them
+are installed) carries the same version and requires the others with
+`self.version`, so they always move together. A release that needs more than
+the usual commands says so in the "Upgrade notes" of the
+[changelog](../CHANGELOG.md).
 
-Every Hyperion package (the theme, the eleven suite modules and the two
-optional delivery modules, whichever of them are installed) carries the same
-version and requires the others with `self.version`, so they always move
-together. Read the [changelog](../CHANGELOG.md)
-for the release you upgrade to: a release that needs more than these
-commands has an "Upgrade notes" block (`0.9.0-beta.6` asks for
-`setup:upgrade`, a compile, a cache flush and a look at three new store
-settings). If `pub/static` keeps symlinks to old hashed
-assets (developer mode), remove the dangling ones before the deploy:
-`find pub/static -xtype l -delete`.
-
-**Product images after an update.** A release that adds or changes an image
-id of the theme's `etc/view.xml` (`0.9.0-beta.8` makes `category_page_grid`
-4:5 and adds `category_page_grid_240`, `category_page_grid_600` and the four
-`hyperion_gallery_*` ids) needs the new cache files. Run
-`bin/magento catalog:images:resize` once after the deploy: it writes every
-size and, through `HyperionImage`, their WebP / AVIF companions, then
-invalidates the pages of those products. Without it the image helper
-resizes a missing size during the first render that needs it (see 3b
-above). Cache files written another way get their companions from the
-`hyperion.image.convert` consumer or, in one synchronous pass, from
-`bin/magento hyperion:image:convert --paths=catalog/product/cache`; until
-every width of an image has its companion in a format, that format is left
-out and the JPEG candidates serve.
-
-**Deploy order and open pages.** Deploy the code, run the commands above in
-that order, then flush the page cache and ban Varnish, so no cached page
-names the assets of the previous build. A visitor whose page was loaded
-before the deploy may still ask for a script chunk that the new build no
-longer has: the theme then reloads that page once (at most once per path
-and tab, `sessionStorage` key `hyperion_reloaded`), never while the browser
-is offline and never over a form field the visitor has edited (a toast
-appears instead). Plain links and forms keep working without the chunk.
-
-A `composer install` that stops with "The checksum verification of the file
-failed" on a `magentofullstackdev/*` archive runs from a `composer.lock`
-written before `0.9.0-beta.6` was published: the archives of the earlier
-releases were built again at that publication and got other checksums under
-the same URLs. `composer update --lock` writes the current checksums into
-the lock file without changing a version. From `0.9.0-beta.7` on a published
-archive is never built again.
-
-**Repository address.** Up to `0.9.0-beta.9` the Composer repository was
-`https://magentofullstackdev.github.io/hyperion/`. That address redirects to
-`https://repo.hyperionfront.dev/`, and Composer follows the redirect for the
-index, the package metadata and the archives, so a project that names the
-old address and a `composer.lock` with the old archive URLs keep working.
-Switch when convenient:
-`composer config repositories.hyperion composer https://repo.hyperionfront.dev/`;
-`composer update --lock` then writes the new archive URLs into the lock file
-(same archives, same checksums).
-
-A store that installed a build before the search and mega menu modules
-existed receives them with `composer update`: `setup:upgrade` enables
-`Magentofullstackdev_HyperionSearch` and `Magentofullstackdev_HyperionMegaMenu`
-in `app/etc/config.php`, creates the three `hyperion_megamenu_*` tables and
-the `hyperion_infinite_scroll` category attribute. Nothing changes on the
-storefront until a menu group is saved or the infinite scroll setting is
-turned on; the autocomplete starts querying the engine right away.
+When something does not work after the install or an update, start with
+[Troubleshooting](./troubleshooting.md).
 
 ## Uninstalling
 
@@ -435,7 +321,8 @@ turned on; the autocomplete starts querying the engine right away.
    removes the theme package and its registration (Composer-installed themes
    only), then `composer remove` the `magentofullstackdev/module-hyperion-*`
    packages.
-3. `bin/magento setup:upgrade`, `setup:di:compile`, `cache:flush`.
+3. Empty `generated/code` and `generated/metadata`, then
+   `bin/magento setup:upgrade`, `setup:di:compile`, `cache:flush`.
 
 The Hyperion configuration rows (`hyperion/*`, `hyperion_catalog_mode/*`,
 `hyperion_checkout/*`, `hyperion_image/*`, `hyperion_search/*`,

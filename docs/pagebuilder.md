@@ -56,7 +56,7 @@ directives and PageBuilder background images render in product descriptions.
 Verified with a page holding every content type in varied settings (20 rows,
 6 banners, 2 sliders, 2 tab sets, 2 maps, 3 product lists, video, block,
 HTML code, dividers, buttons, images, hidden elements) at 1440 and 390 px
-on the three tested platforms, including hover overlays, tab switching by
+on three platforms, including hover overlays, tab switching by
 click and keyboard, slider autoplay / fade / loop, carousel modes and
 same-width button groups. The maintainers keep a generator script for this
 "kitchen sink" page in their tooling; it is not part of the packages.

@@ -85,8 +85,8 @@ mode run `bin/magento setup:static-content:deploy` after every build.
 
 ### Toolchain
 
-- **Node.js 22** is the minimum of the 0.9 releases (`engines.node` is
-  `>=22`). Release 1.0 raises it to Node.js 24; CI runs both today.
+- **Node.js 22** is the minimum (`engines.node` is `>=22`), in 1.0 as in the
+  0.9 releases. Release 1.1 raises it to Node.js 24; CI runs both today.
 - **Tailwind CSS 3.4** serves the whole 1.x line (stated in December 2026).
   The preset, the tokens and the critical sheets are built for it; a move to
   Tailwind 4 changes how a child theme is configured and is left to 2.0.
@@ -128,7 +128,7 @@ prints the report for a pipeline. Every finding comes with its remedy.
 | `caching-application`, `http-cache-hosts`, `trusted-proxies` | Varnish is the page cache, Magento can purge it, shoppers are told apart behind it | warning |
 | `vcl-version` | with `--vcl <file>`: the revision of a deployed VCL against the shipped one | warning |
 | `checkout-flag`, `multishipping` | the Hyperion checkout is on, shipping to multiple addresses (which has no Hyperion pages) is off | warning |
-| `consumers`, `image-companions` | the image queue is worked off, a sample of the resized catalog images has WebP companions | warning |
+| `consumers`, `image-companions` | fewer than 10,000 messages wait in the image queue, a sample of the resized catalog images has WebP companions | warning |
 | `session-concurrency` | `max_concurrency` of the Redis or Valkey session is 12 or more | warning |
 | `design-scripts` | a `<script` in "Scripts and Style Sheets" or "Miscellaneous HTML" of the design configuration, per store view; the content is never printed ([Third-party scripts](./third-party-scripts.md#why-not-the-design-configuration-fields)) | warning |
 | `child-theme-xml` | the parent in `theme.xml` | error |
@@ -191,7 +191,7 @@ itself; it would break every other chunk, because the entry imports those
 by the file name Vite wrote. `HyperionCore` therefore excludes from
 Magento's minification every hashed file directly under an `assets/`
 directory (`name.<8 characters>.js`, `name-<8 characters>.js` and the `.css`
-twins; see [Install](./install.md#production-checklist)), and the scaffold
+twins; see [Minification](./production.md#minification)), and the scaffold
 writes exactly that shape:
 
 ```js
@@ -658,15 +658,16 @@ form:
 </page>
 ```
 
-(`Magento_Customer/layout/customer_form_register.xml` in your theme.)
+(`Magento_Customer/layout/customer_account_create.xml` in your theme.)
 
 Body classes: one `<attribute name="class" value="..."/>` per class; Magento
 joins a multi-word value into a single hyphenated token.
 
 ### Removing a head block
 
-The theme renders `head.additional`, so a head block of any module reaches
-the page. Core's own children that only feed RequireJS (the analytics and
+The theme renders `head.additional`
+([Storefront containers](./extensions.md#storefront-containers)), so a head
+block of any module reaches the page. Core's own children that only feed RequireJS (the analytics and
 Ads tags, the form key provider, the SRI hashes, the translation config)
 and core's Open Graph block are removed by name in the parent's
 `Magento_Theme/layout/default.xml`. To remove one more, for example a
@@ -701,7 +702,8 @@ merges the parts of the shipped file:
   `data-hyperion-skeleton-extension`, `data-hyperion-skeleton-kit`, rows from
   `CheckoutSkeleton::getShippingKitRows()`) reserves the space of the
   first-party kits; without it nothing breaks, the kits move the layout when
-  they mount.
+  they mount. `CheckoutSkeleton` is Internal: its rows may change in a minor
+  release, so compare this block with the parent's after an update.
 - `Magento_CatalogSearch::result.phtml`: the `data-hyperion-search-beacon`
   marker (`HyperionSearch\ViewModel\SearchBeacon`) counts the term of a
   results page served from the page cache.

@@ -593,6 +593,21 @@ are written `role=/path` (`category=/gear/bags.html`, roles `home`,
 Run it after adding a component, a loader line or a chunk group member, and
 after a change that adds markup to every tile.
 
+With `PW_PERF_PROBES=load,interactions,checkout` (one or more of the three, or
+`all`) the script measures those parts instead, on the sample catalog and a
+phone profile: the load cost of three pages and the latency of the
+interactions of the storefront, both with the CPU slowed down four times, and
+the requests of each step of the guest checkout. It has no limits: it fails
+only when an interaction could not be measured.
+
+### Load scripts
+
+`frontend/e2e/load/` holds two [k6](https://grafana.com/docs/k6/) scripts, for
+the listing fragments and for the header state request. They are run by hand
+against a store of your own, never by a workflow; the
+[README](../frontend/e2e/load/README.md) of the directory has the limits they
+enforce and how to run them.
+
 ### Lighthouse
 
 `node e2e/lighthouse.mjs <baseUrl>` (from `frontend/`, settings in
@@ -736,7 +751,7 @@ and on the layered navigation; listing URLs come from
 The build output must keep the file name shape the minification excludes
 match: a hashed file directly under `assets/`, named `name.<hash>` or
 `name-<hash>` with an eight character hash
-([Install](./install.md#production-checklist)).
+([Minification](./production.md#minification)).
 
 ## CI workflows
 
@@ -775,7 +790,8 @@ and `pnpm -r build`. Then:
   the workspace, scaffolds a child theme and a payment extension with the
   packed CLI, tests and builds both, bundles every exported subpath and runs
   `hyperion doctor --json` on the result;
-- `pnpm audit --prod` on the `.nvmrc` leg, reported as a warning, never
+- `pnpm audit --prod`, and `pnpm audit --audit-level high` over the build and
+  test dependencies too, on the `.nvmrc` leg: reported as warnings, never
   blocking.
 
 A second job, `actionlint and shellcheck`, lints every workflow (actionlint
@@ -824,7 +840,9 @@ repository needs keys): Magento 2.4.9 and 2.4.8 are covered by the batteries
 of [Compatibility](./compatibility.md).
 
 One more job of `php.yml`: `vcl` runs `varnishd -C` and the `varnishtest`
-suite of the VCL (see [Varnish](./varnish.md), "Tests") on Varnish 7.7 and 8.
+suite of the VCL (see [Varnish](./varnish.md), "Tests") on Varnish 7.7, 8 and
+9 (the versions a store may run are in
+[Compatibility](./compatibility.md#declared-requirements)).
 That `HyperionCore` only suggests reCAPTCHA UI, review and wish list has no
 job of its own: a project cannot `replace` the three together with every
 package requiring them, because the catalog, customer, sales and backend
@@ -873,10 +891,11 @@ request labeled `e2e`): starts the stack of `.github/e2e/` (Mage-OS 4.2 with
 the Luma sample data behind nginx, rendered from
 `HyperionCore/etc/nginx/hyperion-edge.conf.sample`, and Varnish with the
 shipped VCL; see `CONTRIBUTING.md`, "A store in three commands") from the
-prebuilt image, installs the checkout, and runs
+prebuilt image, installs the checkout with the optional modules, and runs
 `.github/e2e/run-scripts.sh` (by default `pw-suite`, `pw-a11y`, `pw-keyboard`, `pw-reflow`, `pw-cls`,
 `pw-ui-polish`, `pw-listing-state`, `pw-search-shield`, `pw-megamenu`,
-`pw-megamenu-admin`, `pw-catalogmode`; the `scripts` input picks others).
+`pw-megamenu-admin`, `pw-catalogmode`; the `scripts` input picks others, among
+them `pw-instore-pickup` and `pw-delivery`, which the nightly run leaves out).
 The job summary lists each script with its result and duration and, for a
 script that failed, its FAIL lines; the logs,
 screenshots and a Varnish log of the 5xx answers are kept for 14 days. A

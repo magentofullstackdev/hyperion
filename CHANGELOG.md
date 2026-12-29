@@ -15,6 +15,8 @@ The public API is frozen as described in [API stability](./docs/api-stability.md
 - PHP: the view models a child theme template may call, the blocks `HyperionNavigation\Block\Footer` and `HyperionMegaMenu\Block\Menu`, and `HyperionCore\Model\Gtm\EventRecord` and `PendingEvents` carry `@api`. The DI arguments a module may fill carry `@api` on the constructor that takes them, also where no mark said so before (the express, shipping and checkout extension pools, `enabledThemes` of the email and PageBuilder plugins, `guardedRoutes` of catalog mode, `excludedAttributes` of the customer attribute form, `always` of the pickup payment restrictions, the two class lists of the email document semantics).
 - Payment entries of type `element` take `logo`, on the entry and per method code from the `options_provider`, as the other types do: a static image of the module, drawn as decoration in a box of 40 by 24 pixels at the end of the row, also in the row the server prints before the application starts. `description` stays ignored on them, and the row of a stored card shows no logo ([The row of a payment method](./docs/payment-renderers.md#the-row-of-a-payment-method)). An extension built for 0.9.0-beta.11 runs unchanged.
 - The sample payment module declares a logo on its card row.
+- Six core names a module can print into are part of the promise: `head.additional`, `after.body.start`, `fieldset_create_info_additional`, `fieldset_edit_info_additional`, `customer_form_user_attributes` and `customer_form_address_user_attributes` ([Storefront containers](./docs/extensions.md#storefront-containers)). The theme printed them before.
+- Documentation: a [production checklist](./docs/production.md), [troubleshooting](./docs/troubleshooting.md), [frequently asked questions](./docs/faq.md) and the chapter [0.9 to 1.0](./docs/upgrading.md#09-to-10) for a store on any beta. [Known limitations](./docs/known-limitations.md) separates the deliberate limits from the open items accepted for 1.0, and [SECURITY.md](./SECURITY.md) says how long each version and platform receives fixes.
 
 ### Changed
 
@@ -22,6 +24,7 @@ The public API is frozen as described in [API stability](./docs/api-stability.md
 - PHP `@api` marks say what is promised and nothing more. Where an interface exists, the concrete class is `@internal` (`CacheHeaders`, `FragmentRenderer`, `NotificationRenderer`). Where the promise of a pool is its DI argument, the mark moved from the class to the constructor and the class is `@internal` (`RendererPool`, `VaultManagementPool`, `MapAdapterPool`, `HeaderStatePool`, `SourcePool`, `PublicRouteRegistry`, `ContainerIdentities`). In `RateLimiter` and `RequestContext` only the documented methods stay public (`hit()`; `isHtmx()`, `getCurrentUrl()`). No signature and no behavior changed.
 - Development toolchain: Playwright 1.66, axe-core 4.14.1, ESLint 10.17, typescript-eslint 8.77, PostCSS 8.5.35, Autoprefixer 10.7.1, postcss-import 17, Vitest 5, fast-check 5, Lighthouse CI 0.18 (Lighthouse 13.9) and pnpm 10.34.10. No change to the shipped assets.
 - `hyperion create` writes `vitest` `^5.1.2`, `postcss` `^8.5.35` and `autoprefixer` `^10.7.1` into a new child theme or extension. An existing one keeps working with the versions it has.
+- Node.js 22 stays the minimum in 1.0. The move to Node.js 24, announced for 1.0 with 0.9.0-beta.10, comes with 1.1 ([Toolchain](./docs/child-themes.md#toolchain)).
 
 ### Fixed
 
@@ -37,7 +40,9 @@ The public API is frozen as described in [API stability](./docs/api-stability.md
 - **VCL or nginx change:** none.
 - **Schema or data patch:** none.
 - **Configuration default change:** none.
-- **Child theme contract change:** none.
+- **Child theme contract change:** none; notes 3 and 6 name two cases to look at.
+
+The whole way from a 0.9 beta to 1.0 is in [Upgrading](./docs/upgrading.md#09-to-10).
 
 1. **Payment modules, `fallback_route`.** An entry whose `fallback_route` is the success page (`checkout/onepage/success`) keeps working without that key, and the log names it: when the step after the order did not finish, the checkout says that the payment is not complete and links back to the store. Name a route of the module that finds the order and says what is open. This is the only value the checkout accepted before and refuses now.
 2. **Meta description.** On a store with a "Default Meta Description" (Content > Design > Configuration > HTML Head) the pages without a typed description now print a text of their own instead of that default. To keep the default on all of them, set Generate a missing meta description (`hyperion/seo/meta_description_fallback`) to No.

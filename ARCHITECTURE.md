@@ -1,6 +1,6 @@
 # Architecture
 
-How a Hyperion page is served, where the state lives and which pieces talk to each other. Read this before a change that crosses a module boundary. The per topic docs go deeper: [Varnish and caching](./docs/varnish.md), [Checkout](./docs/checkout.md), [PageBuilder](./docs/pagebuilder.md), [Child themes](./docs/child-themes.md), [Development](./docs/development.md).
+How a Hyperion page is served, where the state lives and which pieces talk to each other. Read this before a change that crosses a module boundary. The per topic docs go deeper: [Varnish and caching](./docs/varnish.md), [Checkout](./docs/checkout.md), [PageBuilder](./docs/pagebuilder.md), [Child themes](./docs/child-themes.md), [Development](./docs/development.md). What of it is a promise and what may change is in [API stability](./docs/api-stability.md); running it in production is in the [Production checklist](./docs/production.md).
 
 ## 1. The request path
 

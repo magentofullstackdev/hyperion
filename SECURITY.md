@@ -2,16 +2,31 @@
 
 ## Supported versions
 
-| Hyperion | Security fixes |
-|---|---|
-| 0.9.x (beta) | the latest published beta only: a fix ships in the next beta |
+| Hyperion | Security fixes | Bug fixes |
+|---|---|---|
+| 1.0.x, once 1.0.0 is released | yes | yes |
+| 0.9.x (beta) | until 1.0.0 is released, in the next pre-release only | the same |
+
+After 1.0.0 the 0.9 betas get no fixes: [upgrade to
+1.0](./docs/upgrading.md#09-to-10). Fixes go into the latest minor release.
+When a new minor ships, the one before it receives security fixes for three
+more months.
 
 | Platform | Tier | Covered by security fixes |
 |---|---|---|
-| Magento Open Source 2.4.9, Mage-OS 4.x | 1 | yes: verified on every release |
+| Magento Open Source 2.4.9, Mage-OS 4.x | 1 | yes: the full battery runs for every release |
 | Magento Open Source 2.4.8, Mage-OS 3.6 | 2 | yes: smoke tested per release candidate |
 
-The tiers and the PHP versions are those of
+- A new Magento Open Source or Mage-OS line is adopted in Tier 1 within 30
+  days of its release.
+- Magento 2.4.8 stays in Tier 2 until the first minor release of Hyperion
+  after Magento 2.4.10 is generally available, Mage-OS 3.6 until Mage-OS 5 is
+  released.
+- The whole 1.x line stays on htmx 2, Tailwind CSS 3 and Lit 3, and receives
+  the security releases of those lines. Node.js, needed only to build a child
+  theme or an extension, is 22 or later; 1.1 raises the minimum to 24.
+
+The tiers, the PHP versions and the dates of the test runs are in
 [docs/compatibility.md](./docs/compatibility.md).
 
 ## Reporting a vulnerability

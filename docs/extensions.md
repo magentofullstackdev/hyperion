@@ -29,6 +29,9 @@ reference for every name below.
 | an extra address field (fiscal code, SDI code) | an entry of `Model\Checkout\ExtensionPool` (`address_fields`) | [Address fields](#address-fields) |
 | a row of your own in the cart totals (the checkout summary prints the total as a plain row) | a renderer in `Model\Cart\TotalRowPool` | [Total rows](#total-rows) |
 | a block on the product page, a tile, the cart, the account pages, the header | a layout container | [Storefront containers](#storefront-containers) |
+| a counter or a menu in the header that depends on the session | an entry of `HyperionCore\Model\Htmx\HeaderStatePool` | [Header fragments](#header-fragments-public-routes-and-menu-sources) |
+| a fragment route of your own that Varnish may cache | an entry of `HyperionCore\Model\PublicRouteRegistry` | [Public routes](#header-fragments-public-routes-and-menu-sources) |
+| another source for the top menu | an entry of `HyperionNavigation\Model\Menu\SourcePool` | [Menu sources](#header-fragments-public-routes-and-menu-sources) |
 | out of band markup in an htmx answer or in the header state answer | the events `hyperion_htmx_action_response`, `hyperion_header_state_render_after` | [Events of the storefront](#events-of-the-storefront) |
 
 All class names in this document are relative to
@@ -58,7 +61,10 @@ names what to change first. The tag comes from the module name
 
 ## Rules common to every pool
 
-These rules are shared by every pool above (`Model\Extension\EntryRules`).
+These rules are shared by the pools of the checkout module above
+(`Model\Extension\EntryRules`), with one exception: `Model\Cart\TotalRowPool`
+takes class names, not entries, and only the first rule and the providers
+rule concern it ([Total rows](#total-rows)).
 
 - **Declare in `etc/frontend/di.xml`.** The pools exist in the frontend
   area only. An item declared in a global `etc/di.xml` is lost on the
@@ -129,9 +135,15 @@ These rules are shared by every pool above (`Model\Extension\EntryRules`).
   without a log line. Any other exception drops the entry for that page and
   is logged. Options are printed into the page: never put a secret there.
   The provider interfaces are `Api\ExtensionOptionsProviderInterface`,
+  `Api\PaymentMethodOptionsProviderInterface` (an answer per method code,
+  [Entries](#entries)),
   `Api\ShippingExtensionValueProviderInterface`
   ([Shipping extensions](#shipping-extensions)),
-  `Api\ExpressButtonProviderInterface` ([Express buttons](#express-buttons))
+  `Api\MapAdapterOptionsInterface`
+  ([Map adapters](./shipping-extensions.md#map-adapters)),
+  `Api\ExpressButtonProviderInterface` ([Express buttons](#express-buttons)),
+  `Api\VaultManagementProviderInterface`
+  ([Adding a stored payment method](#adding-a-stored-payment-method-in-the-account))
   and `Api\Cart\TotalRowRendererInterface` ([Total rows](#total-rows)), all
   under `Magentofullstackdev\HyperionCheckout`.
 - **The checkout pools emit nothing while the Lit checkout is off**
@@ -247,8 +259,9 @@ both:
 ### Entries
 
 An entry tells the checkout which element, generic renderer or form
-serves a payment method code. From the sample payment module
-(`dev/modules/Magentofullstackdev/HyperionSamplePsp/etc/frontend/di.xml`):
+serves a payment method code. From the sample payment module, shortened (the
+file, `dev/modules/Magentofullstackdev/HyperionSamplePsp/etc/frontend/di.xml`,
+has more keys and all the phrases of the element):
 
 ```xml
 <type name="Magentofullstackdev\HyperionCheckout\Model\Payment\RendererPool">
@@ -1088,21 +1101,35 @@ there with `<move>`.
 | `sales.order.info.buttons` (core) | order view, invoice, shipment, credit memo; customer and guest | its children print next to the order actions |
 | `customer.login.container` (core) | sign in (`customer_account_login`) | under the sign in form (social sign in, notices) |
 | `login-as-customer-notice-links` (core name) | the Login as Customer banner (`hyperion_customer_lac_notice`) | next to the "Close Session" form, only in the banner of an impersonated session |
+| `head.additional` (core block) | every page (`default`) | the end of `<head>`: a child prints as its module wrote it. The theme removes by name only core's own children that feed RequireJS ([Removing a head block](./child-themes.md#removing-a-head-block)) |
+| `after.body.start` (core) | every page (`default`) | the start of `<body>`, where the theme prints its scripts and the toast placeholder as well: a target for out of band markup, a notice |
+| `fieldset_create_info_additional` (core child alias) | registration (`customer_account_create`), child of `customer_form_register` | after the personal fields of the form; its inputs post with it |
+| `fieldset_edit_info_additional` (core child alias) | account edit (`customer_account_edit`), child of `customer_edit` | under the "Change Email" and "Change Password" switches; its inputs post with the form |
+| `customer_form_user_attributes` (core child alias) | registration and account edit, child of the same two blocks | in place of the generic customer attribute fields ([Custom attributes](#custom-customer-and-address-attributes)) |
+| `customer_form_address_user_attributes` (core child alias) | the address form (`customer_address_form`), child of `customer_address_edit`; registration with address fields, child of `customer_form_register` | in place of the generic address attribute fields. On the registration form the child is a block with the methods of the Adobe Commerce attribute form (`setFieldNameFormat()`, `getMetadataForm()` and others), because the template calls them |
 | `paypal.additional.actions` (core block) | PayPal review (`paypal_express_review`, `paypal_payflowexpress_review`, and the Braintree PayPal and Google Pay review pages) | under the address, shipping and payment cards; core's coupon child is never printed (a discount is applied in the cart) |
+
+For the names marked core the promise is the place: the theme keeps printing
+them. What core or another module puts into them is not part of it.
 
 The cache contract of each place:
 
-- **Product page, listings, header, footer, sign in page:** the pages are
+- **Product page, listings, header, footer, sign in and registration page,
+  `head.additional` and `after.body.start`:** the pages are
   cached at the edge and `hyperion.product.view`, `category.products.list`
   and `search_result_list` are block cached. A child must be session
   agnostic and must NOT be `cacheable="false"` (that would make every such
   page uncacheable). Content that depends on the visitor renders client side
   or through an htmx fragment. The cache identities of blocks placed in the
-  product page containers and the tile hooks are added to the cache tags of
-  their parent block (`HyperionCore\Model\Cache\ContainerIdentities`), so a
-  product save purges them.
-- **Cart, mini-cart, account and order pages, the PayPal review page and
-  the Login as Customer banner:** private. A child may read the session
+  product page containers, in `category.product.list.additional` and in the
+  two `addto` hooks of the tiles are added to the cache tags of their parent
+  block (`HyperionCore\Model\Cache\ContainerIdentities`), so a save of what
+  they show purges them. `category.product.type.details.renderers` is left
+  out: a renderer there shows the tile's product, whose tags the list already
+  carries. A CMS block printed in that place stays as it was until the list is
+  purged for another reason.
+- **Cart, mini-cart, account and order pages (account edit and address form
+  included), the PayPal review page and the Login as Customer banner:** private. A child may read the session
   and the quote. The banner is the header state fragment of an
   impersonated session (its block is `cacheable="false"`): a child of
   `login-as-customer-notice-links` there never reaches a cached page. The cart containers are rendered again for
@@ -1141,6 +1168,74 @@ is not printed (it would end up on cached pages): declare the block in the
 totals container of its own: a total your module collects shows in its
 summary through the cart total rows ([Total rows](#total-rows)).
 
+### Header fragments, public routes and menu sources
+
+Three DI arguments outside the checkout, each declared in
+`etc/frontend/di.xml` only (the same argument in a global `etc/di.xml` is
+lost on the storefront).
+
+**A header fragment that depends on the session.** A cached page asks for all
+of them with one request, `hyperion/header/state`, and only for a visitor who
+has a session. Register a layout handle that holds nothing but your block:
+
+```xml
+<type name="Magentofullstackdev\HyperionCore\Model\Htmx\HeaderStatePool">
+    <arguments>
+        <argument name="fragments" xsi:type="array">
+            <item name="vendor_points" xsi:type="array">
+                <item name="handle" xsi:type="string">vendor_points_header</item>
+                <item name="block" xsi:type="string">vendor.points.header</item>
+                <item name="target_id" xsi:type="string">vendor-points</item>
+                <item name="sort_order" xsi:type="number">60</item>
+            </item>
+        </argument>
+    </arguments>
+</type>
+```
+
+The cached page carries the empty target (`<span id="vendor-points"></span>`),
+printed by a session agnostic block. With `target_id` the block returns the
+inner markup of that element. Without it, the block prints the element itself
+with its id and `hx-swap-oob`. `handle` and `block` are required: an item
+without one of them is skipped with a warning in the log.
+
+**A fragment route that Varnish may cache.** Register its path, so that PHP's
+session start does not add its no-cache headers to the answer:
+
+```xml
+<type name="Magentofullstackdev\HyperionCore\Model\PublicRouteRegistry">
+    <arguments>
+        <argument name="paths" xsi:type="array">
+            <item name="vendor_stores" xsi:type="string">/vendor/stores/list</item>
+        </argument>
+    </arguments>
+</type>
+```
+
+The value is a path that starts with `/` and matches itself and what follows
+after another `/`. The controller still decides: after its blocks have
+rendered it calls `HyperionCore\Model\CacheHeadersInterface::applyPublic()`
+with a lifetime in seconds, and it names the cache tags of what it shows in
+`X-Magento-Tags`, so a save purges it. Such an answer is the same for every
+visitor and reads no session.
+
+**A source for the top menu.** The first source that applies to the store and
+the device replaces the category tree:
+
+```xml
+<type name="Magentofullstackdev\HyperionNavigation\Model\Menu\SourcePool">
+    <arguments>
+        <argument name="sources" xsi:type="array">
+            <item name="vendor_menu" xsi:type="object">Vendor\Menu\Model\Source</item>
+        </argument>
+    </arguments>
+</type>
+```
+
+The class implements `HyperionNavigation\Model\Menu\SourceInterface`
+(`isApplicable()`, `getHtml()`, `getIdentities()`, `getCacheKeyInfo()`). A
+source that throws is logged and skipped. The mega menu module is one.
+
 ### Events of the storefront
 
 Two `HyperionCore` events let a module add markup to answers without a
@@ -1166,7 +1261,8 @@ The markup is appended to the answer as given: out of band elements
 exist on every page that receives the answer (htmx logs
 `htmx:oobErrorNoTarget` as a console error when it does not); the header
 state answer reaches every page, so put its target in a session agnostic
-block of your own in core's `after.body.start` container. Both answers are
+block of your own in `after.body.start` ([the table](#storefront-containers)
+lists it). Both answers are
 private, so an observer may read the session. An observer that throws is
 logged and the answer goes out without the added markup; the answer itself
 is never lost. A GA4 event of your module travels the same way, as an out of
@@ -1194,7 +1290,8 @@ no, dropdown, multiple select and multiline; other input types (file,
 image) are skipped.
 
 A module that renders an attribute itself has two ways to keep the generic
-renderer out of the way:
+renderer out of the way (the four child aliases are in the table of
+[Storefront containers](#storefront-containers)):
 
 - A hook block. A child `customer_form_user_attributes` of the registration
   or account edit form, or `customer_form_address_user_attributes` of the
@@ -1390,8 +1487,9 @@ export and a `hyperionApi` named export) gets its `register(api)` call with
 gate it registered. Then the harness waits for the tag and mounts the
 element, a slot element defined inside `register(api)` included.
 
-**The sample modules** are worked examples of every point above, written
-against the public contract only:
+**The sample modules** are worked examples of the points above. What they
+register and call is the public contract; two of their unit tests also read
+Internal classes of the suite, so copy the modules, not those tests:
 
 - `dev/modules/Magentofullstackdev/HyperionSamplePsp`: a fake payment
   provider with a card (hosted field iframe, 3D Secure challenge, stored
@@ -1403,7 +1501,7 @@ against the public contract only:
   `/hyperionsample/kit/points`, and a fake map adapter registered in
   `MapAdapterPool`), a generic extension (slot, gate, request filter), two
   address fields, a cart total with its row renderer, and marker blocks in
-  every storefront container and both events.
+  most of the storefront containers and both events.
 
 They are development and test aids: they are not part of the Composer
 packages or of a release archive, and every feature in them is off by

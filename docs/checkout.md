@@ -351,9 +351,9 @@ store's privacy notice should say so where that is required.
   sent to the server and goes away with the tab. One entry per store view
   and cart, removed 60 minutes after its last change, when the order is
   placed, when the shopper leaves for the cart from a notice of the
-  checkout, and when the shopper signs out: the sign-out page removes every
+  checkout, and when the shopper signs out: the signed-out page removes every
   `hyperion.checkout.*` entry of the tab. Entries of other carts are cleaned
-  up at the next visit. The same sign-out page also removes from the
+  up at the next visit. The same signed-out page also removes from the
   browser's `localStorage` every destination the cart estimator remembered
   (`hyperion_estimate_dest:<store code>`, [Cart page](#cart-page)), the
   recent searches and the recently viewed and compared products (when they
@@ -444,7 +444,8 @@ The page itself is server rendered first: `checkout.phtml` prints a skeleton
 with the geometry of the application (the contact card, the shipping card,
 the payment card, the summary, and the rows of the first-party shipping
 kits the quote will show: `data-hyperion-skeleton-part="shipping-extensions"`,
-from `CheckoutSkeleton::getShippingKitRows()`), the head preloads the entry module and its
+from `CheckoutSkeleton::getShippingKitRows()`, an Internal method that a
+minor release may change), the head preloads the entry module and its
 application chunk (`modulepreload`) and links the stylesheet, and messages
 have a reserved line under their field, so mounting the application and
 showing an error do not move the page. Without JavaScript a `<noscript>`
@@ -761,6 +762,11 @@ first-party entries of the generic extension pool
 ([Extending Hyperion](./extensions.md#checkout-extensions-and-slots)), so a
 store with both off loads nothing for them.
 
+They are used by the order that is created in the same request. A payment
+that creates its order in a later request loses both: PayPal Express, and a
+module's entry of type `redirect-before-order`
+([Known limitations](./known-limitations.md#checkout)).
+
 ## Persistent shopping cart
 
 With Persistent Shopping Cart on (`persistent/options/enabled`), a visitor
@@ -832,7 +838,7 @@ and the visitor starts with an empty cart. For such a visitor:
   (`Model\Cart\EstimateDestination`). Until then the estimator gives the
   browser no storage key (`data-hyperion-estimate-key` is empty), so a
   destination remembered in the browser is neither filled in nor stored.
-  The signed out page removes every destination the estimator remembered in
+  The signed-out page removes every destination the estimator remembered in
   the browser, together with the checkout drafts.
 - The shipping extensions reach the checkout with their options and a null
   `value`: no `value_provider` runs for such a cart, so what the customer
@@ -868,7 +874,7 @@ cart reads of the web API have no theme: they are redacted on every store
 view.
 
 What stays readable with the cart id is listed in
-[Known limitations](./known-limitations.md#should-have-features-missing-for-10).
+[Known limitations](./known-limitations.md#persistent-cart-remember-me).
 
 ## Cart page
 
@@ -993,7 +999,7 @@ back, without a request, into an estimator that shows no destination and
 was not edited. With an empty key nothing is read or stored: that is the
 case for a cart Persistent Shopping Cart restored for a visitor who is not
 signed in, until the visitor enters a destination
-([Persistent shopping cart](#persistent-shopping-cart)); the signed out page
+([Persistent shopping cart](#persistent-shopping-cart)); the signed-out page
 removes every remembered destination. `data-hyperion-estimate-outcome` on
 the panel says what the estimate it shows found: `rates`, `empty` or
 `none`.

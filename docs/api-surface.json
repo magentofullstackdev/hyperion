@@ -1530,6 +1530,7 @@
   "layout": {
     "level": "Stable",
     "entries": [
+      "after.body.start = core",
       "catalogsearch.product.addto = core",
       "category.product.addto = core",
       "category.product.list.additional = core",
@@ -1538,7 +1539,12 @@
       "customer.account.dashboard.info.extra = core",
       "customer.login.container = core",
       "customer_account_dashboard_top = core",
+      "customer_form_address_user_attributes = core",
+      "customer_form_user_attributes = core",
+      "fieldset_create_info_additional = core",
+      "fieldset_edit_info_additional = core",
       "footer_links = core",
+      "head.additional = core",
       "hyperion.account.content.open = block",
       "hyperion.account.shell = block",
       "hyperion.account.shell.close = block",

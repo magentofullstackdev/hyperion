@@ -42,11 +42,12 @@ Built and maintained by [Sergiu Ro](https://ropot.dev).
 | License | [MIT](./LICENSE) |
 | Supported versions | see [SECURITY.md](./SECURITY.md) |
 
-Beta means: the default flows of a Magento Open Source store (browse, search,
-every product type, cart, checkout, account, orders) pass the same end-to-end
-suite on every platform of the table below, but the long tail of native
-features is not fully covered yet. Read [Known limitations](./docs/known-limitations.md) before you
-plan a migration.
+The default flows of a Magento Open Source store (browse, search, every
+product type, cart, checkout, account, orders) pass the same end-to-end suite
+on every platform of the table below. What Hyperion leaves out on purpose, and
+what is still open, is in [Known limitations](./docs/known-limitations.md):
+read it before you plan a migration. What a store or an extension may rely on
+is in [API stability](./docs/api-stability.md).
 
 ## Tested platforms
 
@@ -56,12 +57,12 @@ Hyperion supports two tiers ([support policy](./docs/compatibility.md#support-po
   The full battery (the end-to-end suite with guest and logged-in customer
   journeys, every product type and orders placed; every feature script; the
   accessibility, layout shift and critical CSS gates; PHPUnit, phpstan,
-  phpcs) runs on every release.
+  phpcs) runs for every release, on an install of each line.
 - **Tier 2**: Magento Open Source 2.4.8 and Mage-OS 3.6. One smoke battery
   per release candidate, best-effort fixes.
 
-Tier 1 rows are rerun on every release, Tier 2 rows on every release
-candidate; each row shows the release and the date of its run.
+Each row shows the release and the date of its run; the full record is in
+[Compatibility](./docs/compatibility.md#tested-matrix).
 
 | Tier | Platform | PHP | Varnish | Mode | Release | Date | E2E suite |
 |---|---|---|---|---|---|---|---|
@@ -290,9 +291,8 @@ check run on every release.
 The short version; the full list is in [Known limitations](./docs/known-limitations.md).
 
 - Analytics is GA4 / Google Ads, directly or through a Google Tag Manager
-  container (no Universal Analytics); a few events are not sent (wish list
-  adds from the cart, promotions, refunds).
-- Multishipping is not available. In-store pickup (an optional module,
+  container (no Universal Analytics); promotions and refunds are not sent.
+- Multishipping and Adobe Payment Services are not available. In-store pickup (an optional module,
   [Delivery](./docs/delivery.md)) is offered in the Lit checkout only, not in
   express flows that start outside it.
 - Saving a PayPal account through Braintree, a Google Pay payment, a card
@@ -307,7 +307,10 @@ The short version; the full list is in [Known limitations](./docs/known-limitati
 ## Documentation
 
 - [Install](./docs/install.md)
-- [Upgrading](./docs/upgrading.md)
+- [Production checklist](./docs/production.md)
+- [Upgrading](./docs/upgrading.md), with the chapter [0.9 to 1.0](./docs/upgrading.md#09-to-10)
+- [Troubleshooting](./docs/troubleshooting.md)
+- [Frequently asked questions](./docs/faq.md)
 - [Configuration](./docs/configuration.md)
 - [How the storefront behaves](./docs/storefront.md)
 - [Analytics and consent](./docs/analytics.md)
@@ -341,6 +344,6 @@ Frontend package READMEs: [`@magentofullstackdev/hyperion-shared`](./frontend/pa
 
 - [CONTRIBUTING.md](./CONTRIBUTING.md): ground rules and development setup.
 - [CODE_OF_CONDUCT.md](./CODE_OF_CONDUCT.md): Contributor Covenant 2.1.
-- [SECURITY.md](./SECURITY.md): how to report a vulnerability.
+- [SECURITY.md](./SECURITY.md): supported versions, how to report a vulnerability.
 - [THIRD_PARTY_NOTICES.md](./THIRD_PARTY_NOTICES.md): bundled libraries.
 - [LICENSE](./LICENSE): MIT.
