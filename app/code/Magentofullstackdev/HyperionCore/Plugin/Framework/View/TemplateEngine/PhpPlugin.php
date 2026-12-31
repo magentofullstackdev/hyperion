@@ -18,7 +18,7 @@ use Psr\Log\LoggerInterface;
  *   - `$hyperionViewModels`: always the Hyperion registry, whatever else is installed.
  *   - `$viewModels`: the Hyperion registry under the Hyperion theme (or a child of it),
  *     and wherever no other module set the variable. Under another theme a value that
- *     another module already put there (Hyvä ships a registry of the same name) is
+ *     another module already put there (a registry of the same name, for example) is
  *     kept, so that theme's templates keep the registry they were written for.
  *
  * The plugin runs late (sortOrder in etc/di.xml) so the theme decides over a

@@ -19,7 +19,7 @@ use Psr\Log\LoggerInterface;
  *
  * Code that changes markup or behavior only for the Hyperion theme asks this
  * service instead of comparing theme codes on its own, so a store view on
- * Luma, Hyvä or any other theme of the same installation keeps core behavior.
+ * Luma or any other theme of the same installation keeps core behavior.
  * Both questions answer by the area of the request (`AppState::getAreaCode()`)
  * and answer true only in the frontend area: they hold for storefront
  * requests and for the admin email preview (which renders in an emulated

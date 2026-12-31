@@ -19,8 +19,7 @@ use Psr\Log\LoggerInterface;
  *
  *     $state = $viewModels->require(\Magentofullstackdev\HyperionCore\ViewModel\Checkout\State::class);
  *
- * This is the Hyvä pattern, adopted verbatim so the "one ViewModel per concern"
- * discipline works end-to-end without bloating layout XML.
+ * This keeps one ViewModel per concern without bloating layout XML.
  *
  * Public contract: `require()`, `optional()` and the template variables.
  * Every template of the Hyperion theme (and of its children) receives the
