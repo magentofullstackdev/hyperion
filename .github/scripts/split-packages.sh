@@ -135,7 +135,11 @@ push_all() {
 
 case ${1:-} in
     list) packages ;;
-    check) check_all HEAD "$(mktemp)" ;;
+    check)
+        splits=$(mktemp)
+        trap 'rm -f "$splits"' EXIT
+        check_all HEAD "$splits"
+        ;;
     push) push_all "${2:?tag}" ;;
     *) sed -n '2,/^set -euo/p' "$0" | sed '$d; s/^# \{0,1\}//'; exit 2 ;;
 esac

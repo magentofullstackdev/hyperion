@@ -170,13 +170,27 @@ jobs:
           # Every module that ships a Test directory; a new module joins without a workflow change.
           # --no-extensions: core's phpunit.xml.dist bootstraps the Allure extension with a config path
           # relative to the cwd; from the Magento root every test passes and the runner still exits 1.
+          run_tests() {
+            echo "::group::$1"
+            vendor/bin/phpunit --no-extensions --do-not-cache-result -c dev/tests/unit/phpunit.xml.dist "$1"
+            echo "::endgroup::"
+          }
           found=0
           for t in ../hyperion/app/code/Magentofullstackdev/*/Test; do
             [ -d "$t" ] || continue
             found=$((found + 1))
-            echo "::group::$t"
-            vendor/bin/phpunit --no-extensions --do-not-cache-result -c dev/tests/unit/phpunit.xml.dist "$t"
-            echo "::endgroup::"
+            run_tests "$t"
+          done
+          test "$found" -gt 0
+          # The development modules are no Composer package of this install: each is copied into
+          # app/code, where the project autoloads it, once the tests of the packages ran without them.
+          found=0
+          for module in ../hyperion/dev/modules/Magentofullstackdev/*/; do
+            [ -d "${module}Test" ] || continue
+            found=$((found + 1))
+            mkdir -p app/code/Magentofullstackdev
+            cp -a "$module" app/code/Magentofullstackdev/
+            run_tests "app/code/Magentofullstackdev/$(basename "$module")/Test"
           done
           test "$found" -gt 0
 

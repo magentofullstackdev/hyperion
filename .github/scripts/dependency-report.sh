@@ -3,8 +3,8 @@
 # Copyright (c) 2026 Sergiu Ro -- magentofullstackdev
 #
 # Prints a Markdown list of the dependencies that have a newer version: the
-# npm packages of the frontend workspace, pnpm itself and the actions the
-# workflows use. It reports and changes nothing. The workflow
+# npm packages of the frontend workspace, pnpm itself, the actions the
+# workflows use and the Satis image of build-satis.sh. It reports and changes nothing. The workflow
 # dependencies.yml runs it once a week and keeps one issue up to date with the
 # output.
 #
@@ -98,7 +98,19 @@ while read -r repository reference version; do
     action_rows+="| \`$repository\` | $used | $latest | $change |"$'\n'
 done <<< "$actions"
 
-[ -n "$npm_rows" ] || [ -n "$action_rows" ] || exit 0
+# The image build-satis.sh runs, pinned by digest: listed when `latest` is another
+# one. Without Docker, or when the registry does not answer, nothing is listed.
+image_rows=''
+pinned=$(sed -n 's/^SATIS_IMAGE=//p' "$root/.github/scripts/build-satis.sh")
+if [ -n "$pinned" ] && command -v docker > /dev/null 2>&1; then
+    image=${pinned%@*}
+    latest=$(docker buildx imagetools inspect "$image:latest" --format '{{json .Manifest}}' 2> /dev/null | jq -r '.digest // empty' || true)
+    if [[ $latest == sha256:* ]] && [ "$latest" != "${pinned#*@}" ]; then
+        image_rows="| \`$image\` | ${pinned#*@sha256:} | ${latest#sha256:} | pinned by digest |"$'\n'
+    fi
+fi
+
+[ -n "$npm_rows" ] || [ -n "$action_rows" ] || [ -n "$image_rows" ] || exit 0
 
 # The backticks below are Markdown, not command substitutions.
 # shellcheck disable=SC2016
@@ -113,5 +125,8 @@ done <<< "$actions"
     fi
     if [ -n "$action_rows" ]; then
         printf '\n### Actions (`.github/workflows/`)\n\n| Action | In use | Latest | Change |\n|---|---|---|---|\n%s' "$action_rows"
+    fi
+    if [ -n "$image_rows" ]; then
+        printf '\n### Images (`.github/scripts/build-satis.sh`)\n\n| Image | In use | Latest | Change |\n|---|---|---|---|\n%s' "$image_rows"
     fi
 }

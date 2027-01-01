@@ -23,7 +23,7 @@
 #   when no tag carries it yet: a rehearsal of the next release, never for a
 #   repository that is published.
 # Requires: git, jq, unzip, curl, sha1sum, Node 22 or later, and either `satis` on the PATH or Docker
-# (composer/satis).
+# (the image SATIS_IMAGE below).
 # Path repository URLs are relative to the working directory (the repository
 # root), which is where Satis runs.
 set -euo pipefail
@@ -32,6 +32,9 @@ ROOT=$(git rev-parse --show-toplevel)
 cd "$ROOT"
 WORK=.satis
 HOMEPAGE=${1:-}
+# The image that writes every archive and the index of a release, by digest: two builds
+# of one tag run the same tool. The weekly dependency report lists it when `latest` moved.
+SATIS_IMAGE=composer/satis@sha256:078827dde166c0a35bfe89cbf8f474798056cbcbf733618d7f7dea4b1183ad30
 
 rm -rf "$WORK"
 # A run that stopped half way leaves its worktrees registered.
@@ -138,7 +141,7 @@ fi
 if command -v satis >/dev/null 2>&1; then
     satis build "$WORK/satis.json" "$WORK/output" --no-interaction
 else
-    docker run --rm --user "$(id -u):$(id -g)" -v "$ROOT:/build" composer/satis \
+    docker run --rm --user "$(id -u):$(id -g)" -v "$ROOT:/build" "$SATIS_IMAGE" \
         build "$WORK/satis.json" "$WORK/output" --no-interaction
 fi
 
