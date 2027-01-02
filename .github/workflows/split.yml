@@ -20,6 +20,10 @@ on:
         description: Push the split of the tag to the package repositories (a tag only); off checks the split and pushes nothing
         type: boolean
         default: false
+    secrets:
+      SPLIT_TOKEN:
+        description: The token of the environment packagist, named by the caller; the job that pushes receives the value of its environment
+        required: false
   workflow_dispatch:
     inputs:
       push:
